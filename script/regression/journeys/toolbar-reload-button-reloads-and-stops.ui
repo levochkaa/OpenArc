@@ -1,3 +1,4 @@
+fresh
 openarc open {site}/loads.html
 wait button "Loads: 1"
 click browser.site.reload
@@ -6,7 +7,9 @@ expect button "Loads: 1" --gone
 drag browser.site.reload 300,200
 ! wait button "Loads: 3" --ms 500
 expect button "Loads: 2" --state selected
-openarc open {site}/slow.html
+press Mod+T
+fill browser.command.query {site}/slow.html
+press Enter
 # Stop takes Reload's place once a page has loaded for a while.
 wait 'browser.site.reload "Stop Loading"' --ms 3000
 click browser.site.reload

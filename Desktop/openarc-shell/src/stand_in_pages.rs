@@ -165,7 +165,7 @@ impl Pages {
         }
         let opened_by_a_page = self.state.borrow().pages.get(&id).is_some_and(|page| page.opened_by_a_page);
         if let Document::File = page::document(url, &self.fixtures, opened_by_a_page) {
-            self.download(id, url);
+            self.download(id, url, "");
             // The page stays where it was, which on a new one is nowhere.
             let (can_go_back, can_go_forward) = self.reach(id);
             return self.send(PageEvent::LoadingChanged { page: id, loading: false, can_go_back, can_go_forward });
@@ -244,8 +244,8 @@ impl Pages {
         let link = link.unwrap_or_default();
         if let Some(href) = page::value(&link, "href") {
             let to = page::resolved(&url, href);
-            if page::value(&link, "download").is_some() {
-                self.download(id, &to);
+            if let Some(name) = page::value(&link, "download") {
+                self.download(id, &to, name);
             } else if page::value(&link, "target") == Some("_blank") {
                 self.open_from(id, &to, page::value(&link, "rel") == Some("opener"));
             } else {
@@ -298,12 +298,13 @@ impl Pages {
     }
 
     /// Copies the fixture into the person's folder. A file the fixtures lack stays under way, as from a slow server,
-    /// until it is cancelled.
-    fn download(&self, id: PageId, url: &str) {
-        let name = page::file_name(url).to_owned();
+    /// until it is cancelled. `name` is what the link calls it, empty for the file's own.
+    fn download(&self, id: PageId, url: &str, name: &str) {
+        let file = page::file_name(url);
+        let source = self.fixtures.join(file);
+        let name = if name.is_empty() { file } else { name }.to_owned();
         let folder = (self.downloads)();
         let path = folder.join(&name);
-        let source = self.fixtures.join(&name);
         let size = std::fs::metadata(&source).map_or(0, |file| i64::try_from(file.len()).unwrap_or(i64::MAX));
         let mut download = Download {
             page: id,
@@ -317,11 +318,13 @@ impl Pages {
             bytes_per_second: 0,
             state: DownloadState::InProgress,
         };
-        self.send(PageEvent::DownloadUpdated(download.clone()));
         if !source.is_file() {
+            download.received_bytes = 1024;
+            self.send(PageEvent::DownloadUpdated(download.clone()));
             self.state.borrow_mut().downloads.insert(download.id, download);
             return;
         }
+        self.send(PageEvent::DownloadUpdated(download.clone()));
         let saved = std::fs::create_dir_all(&folder).and_then(|()| std::fs::copy(&source, &path));
         download.received_bytes = saved.as_ref().map_or(0, |_| size);
         download.state = if saved.is_ok() { DownloadState::Complete } else { DownloadState::Interrupted };

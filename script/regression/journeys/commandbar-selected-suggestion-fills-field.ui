@@ -1,3 +1,4 @@
+fresh
 openarc open {site}/red.html
 press Mod+T
 fill browser.command.query re
@@ -5,7 +6,7 @@ wait browser.command.suggestion.command|openSettings|*
 press ArrowDown
 press ArrowDown
 wait 'browser.command.suggestion.history* "Red"' --state selected
-expect browser.command.query --value openarc-check.localhost:8000/red.html
+expect browser.command.query --value {host}/red.html
 press ArrowUp
 press ArrowUp
 expect browser.command.query --value re

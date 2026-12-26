@@ -1,3 +1,4 @@
+fresh
 openarc open {site}/article.html
 openarc settings set chat-button on
 hover browser.sidebar.url

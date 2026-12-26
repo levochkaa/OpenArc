@@ -73,14 +73,15 @@ The convention for new steps:
 
 `script/regression/journeys/<journey id>.ui` plays the journey in OpenArc's own interface, one `openarc ui` command a
 line ([agent-access.md](../../docs/agent-access.md)). `script/ui_journeys.py` starts a background copy of the Debug
-build on a virtual display of its own and plays every file in about half a minute; `--only <journey id>` plays one, and `--socket` with `--cli` plays
-them in a copy that already runs, on any system. `--windowless` plays them in memory in seconds, without an app or an
-engine: run it after every edit of the shell, and write a new file against it, then play it once in the copy
-([what it does not see](../../docs/regression-journeys.md#playing-the-journeys-today)). `--pointer` (Mac, with cua-driver) sends the presses and drags as the
-system's own events into the copy's window in the background, about 3 minutes: it catches a page's window over a
-control, which an `openarc ui` click passes. The person's pointer does not move. A press right after `hover` stays the
-app's own, and a journey that needs `real-pointer` is still not covered by it: nothing hovers or comes to the front.
-The scenarios (`parity.py`, `linux_check.py`, `windows_check.py`) play every file too, as the steps `j-<journey id>`.
+build on a virtual display of its own and plays every file it can in about 17 minutes; `--only <journey id>` plays one,
+and `--socket` with `--cli` plays them in a copy that already runs, on any system. `--windowless` plays them in memory
+in seconds, without an app or an engine: run it after every edit of the shell, and write a new file against it, then
+play it once in the copy ([what it does not see](../../docs/regression-journeys.md#playing-the-journeys-today)).
+`--pointer` (Mac, with cua-driver) sends the presses and drags as the system's own events into the copy's window in the
+background: it catches a page's window over a control, which an `openarc ui` click passes. The person's pointer does not
+move. A press right after `hover` stays the app's own, and a journey that needs `real-pointer` is still not covered by
+it: nothing hovers or comes to the front.
+The scenarios (`parity.py`, `linux_check.py`, `windows_check.py`) play every file without a marker or a `relaunch` too, as the steps `j-<journey id>`.
 
 `script/regression/journeys/mobile/<journey id>.ui` does the same in the iOS and Android apps, with the commands of
 `script/mobile_ui.sh` ([mobile-ui-checks.md](../../docs/mobile-ui-checks.md)); `script/mobile_journeys.py` plays them.
@@ -93,7 +94,21 @@ expect browser.command.query --state focused
 ```
 
 `{site}` is the server of the fixture pages (`script/gpui_shell/parity/pages`) and `{host}` the same without the
-scheme. A line that starts with `!` passes when OpenArc refuses it. `coverage` fails when something in sight takes a
+scheme. A line that starts with `!` passes when OpenArc refuses it; `relaunch` quits OpenArc and starts it again on
+the same data. The first lines may hold markers:
+
+| Marker | Start |
+| --- | --- |
+| `as-person` | Presses what is kept for the person and sees private windows. |
+| `welcome` | As for someone new. |
+| `browsers` | With the made-up browsers of `browsers.py` to import from. |
+| `fresh` | A copy of its own, with nothing another journey left: a second window, a changed setting, a tip already shown. |
+| `in-memory` | Only with `--windowless`: the chat's made-up assistant, what the engine or macOS draws or asks in a copy, a page in full screen, or a new window in front of the others, which a background copy opens behind them. |
+| `updated` | Only with `--windowless`: as after an update. |
+| `web-app` | Only with `--windowless`: the installed app of the red page instead of the browser. |
+| `on macos-gpui windows` | Only on these systems. |
+
+Further down, `on windows linux: press Alt+Shift+=` is a command of those systems alone. `coverage` fails when something in sight takes a
 click and has no role or name; every file ends with one. Name controls by id, or by the English title where they have
 none, and wait for what shows (`wait`, `expect`), never for a time.
 

@@ -5,7 +5,7 @@ a person takes to see it, and the result that must show. A journey is played wit
 pointer, real keys, a finger) on every platform it applies to. A fix is done when its journey passes there; a check
 that calls the handler and reads the model back does not count for a journey that needs the pointer.
 
-The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 360 journeys that cover 832
+The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 361 journeys that cover 832
 reports from April to December 2026. Its fields, the validator and the naming of check steps are in
 [`script/regression/README.md`](../script/regression/README.md). This page has the coverage, the first-priority list,
 what today's checks cannot see, and the order in which to automate.
@@ -50,9 +50,9 @@ platform:
 ```sh
 ./build.sh build && ./build.sh test                          # Swift unit tests of what the shell calls on the Mac
 script/gpui_shell.sh test                                    # the shell's Rust tests (logic; no view is drawn)
-script/ui_journeys.py --windowless                           # the journeys written as `openarc ui` commands, in memory, 10 s
-script/ui_journeys.py                                        # the same in a copy of the app, 1 min
-script/ui_journeys.py --pointer                              # their presses as system events, in the background, 3 min
+script/ui_journeys.py --windowless                           # the journeys written as `openarc ui` commands, in memory, 10 s (Linux too)
+script/ui_journeys.py                                        # 185 of the 218 in a copy of the app, 17 min
+script/ui_journeys.py --pointer                              # their presses as system events, in the background
 script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app            # engines, through pages and AX
 script/gpui_shell/parity.py prepare .build/xcode/Build/Products/Debug/OpenArc.app
 script/gpui_shell/parity.py run                              # background tier: AX presses, posted keys
@@ -64,13 +64,19 @@ script/gpui_shell/parity.py run --area journeys              # the `openarc ui` 
 
 `--windowless` is for every edit of the shell, on the Mac and on Linux, with no app built: the shell's real browser
 window, in memory, over pages that only stand for an engine's. Each journey has a process and a home of its own and
-the clock moves only as the commands need it, so none waits and every run is the same. `--pictures` keeps a picture of
+the clock moves only as the commands need it, so none waits and every run is the same. What answers from outside is
+made up too: the chat's assistant and its models, sign-in to an account, search suggestions, other browsers' data. `--pictures` keeps a picture of
 each step, equal byte for byte from run to run on one machine; a failure keeps one with the outline of the window.
 What it leaves to the other runs:
 
 - the page: it stays blank, and its script does nothing but what `stand_in_pages/page.rs` knows of a fixture;
 - the engine: focus between the page and the shell, a page's window over a control, real loads and errors;
 - the system: windows, their blur and shadows, native menus, real keys and pointer, the clipboard and other apps.
+
+In a copy, the files share one, with its tabs, bookmarks bar and windows closed between them; one that fails there is
+played again in a new copy, and only that result counts. The first lines of a file say what else it needs
+([script/regression/README.md](../script/regression/README.md)): `fresh` for a copy of its own, `in-memory` for what a
+background copy cannot give, so 33 files play only with `--windowless`.
 
 A fixture whose script opens a page or asks for a permission needs its reaction in `stand_in_pages/page.rs`. A command
 the pages do not know fails and says so.
@@ -146,53 +152,55 @@ table and the next).
 
 | Area | Journeys | Mac | Windows | Linux | iOS | iPadOS | Android | web |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `window` | 43 | 0/31/12 | 0/11/23 | 0/11/23 |  |  |  |  |
-| `tabs` | 38 | 0/35/3 | 0/26/12 | 0/26/12 |  |  |  |  |
-| `pointer` | 17 | 0/16/1 | 0/12/2 | 0/12/2 |  |  |  |  |
-| `menus` | 24 | 0/22/1 | 0/10/11 | 0/9/11 |  |  |  |  |
-| `toolbar` | 25 | 1/22/2 | 0/13/12 | 0/13/12 |  |  |  |  |
-| `commandbar` | 24 | 0/23/1 | 0/20/4 | 0/20/4 |  |  |  |  |
+| `window` | 43 | 3/35/5 | 0/11/23 | 1/25/8 |  |  |  |  |
+| `tabs` | 38 | 3/35/0 | 0/26/12 | 3/33/2 |  |  |  |  |
+| `pointer` | 17 | 0/16/1 | 0/12/2 | 0/14/0 |  |  |  |  |
+| `menus` | 24 | 1/22/0 | 0/10/11 | 1/17/2 |  |  |  |  |
+| `toolbar` | 26 | 2/24/0 | 0/13/13 | 1/23/2 |  |  |  |  |
+| `commandbar` | 24 | 1/23/0 | 0/20/4 | 1/22/1 |  |  |  |  |
 | `shortcuts` | 6 | 0/6/0 | 0/6/0 | 0/6/0 |  |  |  |  |
-| `split` | 6 | 1/5/0 | 0/5/1 | 0/5/1 |  |  |  |  |
+| `split` | 6 | 2/4/0 | 0/5/1 | 2/4/0 |  |  |  |  |
 | `settings` | 11 | 0/11/0 | 0/9/2 | 0/9/2 |  |  |  |  |
-| `onboarding` | 9 | 0/8/1 | 0/4/4 | 0/3/4 |  |  |  |  |
+| `onboarding` | 9 | 0/8/1 | 0/4/4 | 0/6/1 |  |  |  |  |
 | `defaultbrowser` | 1 | 0/0/1 | 0/0/1 | 0/0/1 |  |  |  |  |
 | `updates` | 7 | 0/3/3 | 0/3/3 | 0/3/2 |  |  |  | 0/1/0 |
-| `sync` | 8 | 0/6/2 | 0/6/2 | 0/6/2 | 0/4/1 | 0/4/1 |  | 3/1/0 |
-| `downloads` | 7 | 1/6/0 | 3/1/3 | 3/1/3 |  |  |  |  |
+| `sync` | 8 | 2/5/1 | 0/6/2 | 2/5/1 | 0/4/1 | 0/4/1 |  | 3/1/0 |
+| `downloads` | 7 | 1/6/0 | 3/1/3 | 3/3/1 |  |  |  |  |
 | `extensions` | 6 | 0/2/4 | 0/3/2 | 0/3/2 |  |  |  |  |
-| `media` | 5 | 0/4/1 | 0/3/2 | 0/3/2 |  |  |  |  |
-| `pages` | 18 | 1/5/12 | 2/11/5 | 2/11/5 | 0/1/1 | 0/1/1 |  |  |
-| `chat` | 12 | 0/11/1 | 1/11/0 | 1/11/0 | 0/0/1 | 0/0/1 |  |  |
-| `agents` | 3 | 1/1/1 | 0/3/0 | 0/3/0 |  |  |  |  |
-| `other` | 15 | 0/14/1 | 0/10/5 | 0/10/5 |  |  |  |  |
-| `l10n` | 3 | 0/2/1 | 0/2/1 | 0/2/1 | 0/1/0 | 0/1/0 |  |  |
+| `media` | 5 | 0/5/0 | 0/3/2 | 0/5/0 |  |  |  |  |
+| `pages` | 18 | 6/4/8 | 2/11/5 | 6/7/5 | 0/1/1 | 0/1/1 |  |  |
+| `chat` | 12 | 0/12/0 | 1/11/0 | 1/11/0 | 0/0/1 | 0/0/1 |  |  |
+| `agents` | 3 | 1/1/1 | 0/3/0 | 1/2/0 |  |  |  |  |
+| `other` | 15 | 0/14/1 | 0/10/5 | 0/11/4 |  |  |  |  |
+| `l10n` | 3 | 0/3/0 | 0/2/1 | 0/3/0 | 0/1/0 | 0/1/0 |  |  |
 | `perf` | 6 | 0/5/1 | 0/4/1 | 0/4/1 |  |  |  |  |
-| `crash` | 12 | 0/7/5 | 0/7/5 | 0/6/6 |  |  |  |  |
+| `crash` | 12 | 1/7/4 | 0/7/5 | 1/8/3 |  |  |  |  |
 | `ios` | 46 | 0/1/0 | 0/1/0 | 0/1/0 | 0/39/7 | 0/35/2 | 0/11/0 |  |
 | `web` | 8 |  |  |  |  |  |  | 2/3/3 |
-| **all** | 360 | 5/246/54 | 6/181/101 | 6/178/101 | 0/45/10 | 0/41/5 | 0/11/0 | 5/5/3 |
+| **all** | 361 | 23/252/31 | 6/181/102 | 23/225/38 | 0/45/10 | 0/41/5 | 0/11/0 | 5/5/3 |
 
-Read with the classes below: on Windows and Linux 102 of 284 journeys have no check and 6 are covered; on the Mac
-most journeys are `partly`, because the scenario run saves pictures for review and never fails.
+Read with the classes below: 101 of 288 journeys have no check on Windows, 37 of 285 on Linux and 31 of 305 on the
+Mac. Most of the others are `partly`: their file shows that the interface does the right thing with a click given
+inside the app, not that a real click arrives. The files are played in memory on the Mac and on Linux; Windows has
+them only in its scenario run, and the table does not count them there.
 
 ## First priority: the p0 journeys
 
-82 journeys a person meets in the first five minutes. `c` covered, `p` partly, **u** uncovered; an empty cell means the
-journey does not apply there. No p0 journey is covered on any platform yet.
+84 journeys a person meets in the first five minutes. `c` covered, `p` partly, **u** uncovered; an empty cell means the
+journey does not apply there. Three are covered, on the Mac and Linux.
 
 | Journey | Behaviour | Needs | Mac | Windows | Linux | iOS | iPadOS | Android | web |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `window-sidebar-resize-limits` | The sidebar opens 228 pt wide and its edge drags between 228 pt and 500 pt | real-pointer, geometry | p | **u** | **u** |  |  |  |  |
-| `window-sidebar-resize-follows-pointer` | The sidebar edge, the page and the bars follow the pointer live in both directions of a resize drag | real-pointer, screenshot, geometry | p | **u** | **u** |  |  |  |  |
-| `window-sidebar-resize-handle-line-on-hover` | The sidebar resize line shows only after the pointer rests on the gap; a drag starts at once, follows the pointer and freezes row hover | real-pointer, screenshot, geometry | p | **u** | **u** |  |  |  |  |
+| `window-sidebar-resize-limits` | The sidebar opens 228 pt wide and its edge drags between 228 pt and 500 pt | real-pointer, geometry | p | **u** | p |  |  |  |  |
+| `window-sidebar-resize-follows-pointer` | The sidebar edge, the page and the bars follow the pointer live in both directions of a resize drag | real-pointer, screenshot, geometry | p | **u** | p |  |  |  |  |
+| `window-sidebar-resize-handle-line-on-hover` | The sidebar resize line shows only after the pointer rests on the gap; a drag starts at once, follows the pointer and freezes row hover | real-pointer, screenshot, geometry | p | **u** | p |  |  |  |  |
 | `window-sidebar-toggle-button-hides-and-shows` | The sidebar button hides the sidebar on a real click and pins it back from the floating sidebar | real-pointer, geometry | p | p | p |  |  |  |  |
 | `window-sidebar-toggle-keeps-page-position` | Toggling the sidebar many times keeps the page where it is drawn and where it takes clicks | real-pointer, real-keyboard, screenshot, geometry | p | p | p |  |  |  |  |
-| `window-full-screen-button-enters-full-screen` | The green window button puts the window into the system's full screen, not a zoom | real-pointer | **u** |  |  |  |  |  |  |
+| `window-full-screen-button-enters-full-screen` | The green window button puts the window into the system's full screen, not a zoom | real-pointer | p |  |  |  |  |  |  |
 | `window-close-button-closes-each-window` | The close button closes the window it belongs to, an incognito window and the main window alike | real-pointer | p | p | p |  |  |  |  |
 | `window-overlays-above-page` | The command bar, the find bar and tooltips are drawn above the page | real-pointer, screenshot | p | p | p |  |  |  |  |
-| `window-hover-sidebar-slides-in-and-out` | The hidden sidebar floats in from the window's edge, stays under the pointer, resizes by its edge and slides fully out when the pointer leaves for the page | real-pointer, screenshot, geometry | p | **u** | **u** |  |  |  |  |
-| `window-close-shortcut-closes-tabless-window` | The Close Tab shortcut closes a window that shows no tab | real-keyboard | **u** | **u** | **u** |  |  |  |  |
+| `window-hover-sidebar-slides-in-and-out` | The hidden sidebar floats in from the window's edge, stays under the pointer, resizes by its edge and slides fully out when the pointer leaves for the page | real-pointer, screenshot, geometry | p | **u** | p |  |  |  |  |
+| `window-close-shortcut-closes-tabless-window` | The Close Tab shortcut closes a window that shows no tab | real-keyboard | p | **u** | p |  |  |  |  |
 | `window-drag-areas-move-the-window` | Empty chrome (sidebar header and free space, bookmarks bar, Spaces row, window margins) moves the window; the page, the resize handle and a dragged tab do not | real-pointer, geometry | p | p | p |  |  |  |  |
 | `tabs-close-button-closes-tab` | A click on a tab's close button removes the tab at once, and new tabs and reload keep working | real-pointer | p | p | p |  |  |  |  |
 | `tabs-close-button-shows-on-row-hover` | A tab's close button shows only while its row is hovered, and gets its own fill only under the pointer | real-pointer, screenshot, geometry | p | p | p |  |  |  |  |
@@ -212,12 +220,13 @@ journey does not apply there. No p0 journey is covered on any platform yet.
 | `toolbar-back-and-forward-buttons-navigate` | Back and Forward go one page back and forward on one click, in the toolbar and in the sidebar header | real-pointer | p | p | p |  |  |  |  |
 | `toolbar-reload-button-reloads-and-stops` | The Reload button reloads the page, is a Stop button while the page loads, and rotates while held | real-pointer, screenshot | p | p | p |  |  |  |  |
 | `toolbar-address-click-opens-command-bar` | A click on the toolbar's address opens the command bar on the page's URL | real-pointer | p | p | p |  |  |  |  |
-| `toolbar-copy-url-button-copies-and-releases` | Copy URL copies the page's address on one click, shows a checkmark for about a second and returns to rest | real-pointer, screenshot | p | **u** | **u** |  |  |  |  |
+| `toolbar-copy-url-button-copies-and-releases` | Copy URL copies the page's address on one click, shows a checkmark for about a second and returns to rest | real-pointer, screenshot | p | **u** | p |  |  |  |  |
 | `toolbar-site-control-center-button-toggles-popover` | The Site Control Center button opens its popover under itself on one click, and the next click closes it for good | real-pointer, geometry | p | p | p |  |  |  |  |
 | `toolbar-split-view-button-opens-split-menu` | Split View is the toolbar's last button, after Site Control Center; it opens a menu of four directions, and the new pane appears on the chosen side | real-pointer | p | p | p |  |  |  |  |
 | `toolbar-empty-space-drags-window` | Only the link icon copies and only the address opens the command bar: the rest of the toolbar drags the window | real-pointer, geometry | p | p | p |  |  |  |  |
 | `toolbar-sidebar-address-row-hover-buttons` | Hovering the sidebar's address row shows exactly two buttons, Copy URL and Site Control Center, and both work | real-pointer, geometry | p | p | p |  |  |  |  |
 | `toolbar-address-hover-highlight` | The address shows the same padded hover highlight in the sidebar and in the toolbar, and its text stays put | real-pointer, screenshot | p | p | p |  |  |  |  |
+| `toolbar-bookmarks-survive-restarts` | Bookmarks changed after a restart are still changed after the next one | two-launches | c | **u** | **u** |  |  |  |  |
 | `commandbar-opens-focused-on-shortcut` | Cmd+T (Ctrl+T) pressed over a page opens the command bar with the keyboard in its field | real-keyboard | p | p | p |  |  |  |  |
 | `commandbar-shortcut-toggles-closed` | A second Cmd+T (Ctrl+T) closes the command bar without making a tab | real-keyboard | p | p | p |  |  |  |  |
 | `commandbar-new-tab-button-opens-and-stays` | The New Tab row opens the command bar on a full click and closes it on the next click | real-pointer | p | p | p |  |  |  |  |
@@ -231,8 +240,8 @@ journey does not apply there. No p0 journey is covered on any platform yet.
 | `shortcuts-sidebar-toggle-and-save-page` | Cmd+S or Ctrl+S toggles the sidebar from the page and from the shell, and Save Page As is the same key with Shift | real-keyboard | p | p | p |  |  |  |  |
 | `shortcuts-tab-switcher` | Control+Tab opens the tab switcher and steps through recent tabs; letting go of Control shows the chosen one | real-keyboard | p | p | p |  |  |  |  |
 | `settings-window-opens-and-closes` | Settings opens as a fixed-size window with a visible close button, and the button and the close shortcut close it | real-pointer, screenshot | p | p | p |  |  |  |  |
-| `onboarding-first-launch-shows-only-the-welcome` | The first launch shows the welcome alone, asks for no keychain password, and opens one browser window after it | installer, two-launches | p | **u** | **u** |  |  |  |  |
-| `onboarding-welcome-steps-advance-with-one-primary-button` | Every welcome step is a flat, unclipped page with one primary button that Return presses | screenshot, geometry | p | **u** | **u** |  |  |  |  |
+| `onboarding-first-launch-shows-only-the-welcome` | The first launch shows the welcome alone, asks for no keychain password, and opens one browser window after it | installer, two-launches | p | **u** | p |  |  |  |  |
+| `onboarding-welcome-steps-advance-with-one-primary-button` | Every welcome step is a flat, unclipped page with one primary button that Return presses | screenshot, geometry | p | **u** | p |  |  |  |  |
 | `onboarding-import-lists-each-found-browser-once` | The welcome's import step and Settings list every browser found on the machine once, most recently used first | screenshot, unit | p | p | p |  |  |  |  |
 | `onboarding-chrome-import-brings-passwords-and-working-sign-ins` | Import from Chrome brings bookmarks, passwords and sign-ins, and imported sites open signed in | unit, network | p | p | p |  |  |  |  |
 | `onboarding-chrome-import-keeps-bookmarks-flat-and-pins-only-chosen-sites` | After an import from Chrome the bookmarks sit on the bar as they were and only the chosen sites enter the sidebar | unit | p | p | p |  |  |  |  |
@@ -243,18 +252,18 @@ journey does not apply there. No p0 journey is covered on any platform yet.
 | `updates-restart-and-update-relaunches-into-one-window` | Restart and Update installs the update and comes back as one window with the session kept | network, installer, two-launches | p | p | p |  |  |  |  |
 | `updates-refused-update-says-update-failed-and-offers-the-download` | Restart and Update never does nothing: an update that cannot be installed shows Update Failed with Download Update | network, installer | p | p | p |  |  |  |  |
 | `updates-check-for-updates-and-channel-change-always-answer` | Check for Updates is always enabled, and a manual check or a channel change always shows what it is doing | network, installer | **u** | **u** | **u** |  |  |  |  |
-| `sync-account-pane-offers-providers-and-email-behind-a-button` | The signed-out account pane shows every sign-in method with its logo, focuses no field by itself, and shows the e-mail field only after its own button | screenshot, device, network | p | p | p | p | p |  |  |
+| `sync-account-pane-offers-providers-and-email-behind-a-button` | The signed-out account pane shows every sign-in method with its logo, focuses no field by itself, and shows the e-mail field only after its own button | screenshot, device, network | c | p | c | p | p |  |  |
 | `sync-sign-in-on-a-fresh-release-install-reaches-the-server` | On a freshly installed release build, e-mail sign-in completes against the production server and sync starts | real-keyboard, network, installer | p | p | p |  |  |  |  |
 | `sync-provider-sign-in-through-the-web-completes` | Continue with Apple, Google or GitHub opens the provider's page from openarcbrowser.app and ends signed in | unit, network | p | p | p | p | p |  | p |
-| `pages-render-at-full-size` | A page fills its whole page area at every zoom level, after a tab switch, a Space change and a reload | screenshot, geometry | p | p | p |  |  |  |  |
+| `pages-render-at-full-size` | A page fills its whole page area at every zoom level, after a tab switch, a Space change and a reload | screenshot, geometry | c | p | c |  |  |  |  |
 | `pages-internal-pages-open-under-openarc-scheme` | Internal pages open from `openarc://` addresses, and `chrome://` addresses show as `openarc://` |  | p | p | p |  |  |  |  |
-| `agents-controls-kept-for-the-person-refuse-commands` | An agent's click, key or setting never answers a question or changes a switch kept for the person |  | c | p | p |  |  |  |  |
+| `agents-controls-kept-for-the-person-refuse-commands` | An agent's click, key or setting never answers a question or changes a switch kept for the person |  | c | p | c |  |  |  |  |
 | `other-one-instance-and-clean-quit` | A second launch keeps one OpenArc, and Quit ends the app with every helper process | real-keyboard, two-launches | p | p | p |  |  |  |  |
 | `perf-launch-time` | The first window is on screen within 3 s of launching the app |  | p | p | p |  |  |  |  |
 | `crash-launch-stays-alive` | The app launches, shows a window with a loaded page and stays alive, also with an extension installed |  | p | p | p |  |  |  |  |
-| `crash-quit-and-relaunch` | Quitting and launching again ends the process cleanly every time | two-launches | p | p | **u** |  |  |  |  |
-| `crash-fullscreen-round-trip` | The window enters and leaves full screen with its own chrome, also while the app is not active |  | **u** | p | p |  |  |  |  |
-| `crash-tab-drag-across-sections` | Dragging a tab back and forth across the favorites, the pinned and the Today lists never crashes the app | real-pointer, unit | p | **u** | **u** |  |  |  |  |
+| `crash-quit-and-relaunch` | Quitting and launching again ends the process cleanly every time | two-launches | p | p | p |  |  |  |  |
+| `crash-fullscreen-round-trip` | The window enters and leaves full screen with its own chrome, also while the app is not active |  | p | p | p |  |  |  |  |
+| `crash-tab-drag-across-sections` | Dragging a tab back and forth across the favorites, the pinned and the Today lists never crashes the app | real-pointer, unit | p | **u** | p |  |  |  |  |
 | `crash-release-build-pages` | Pages load and run JavaScript in the release build as it ships | installer | p | **u** | **u** |  |  |  |  |
 | `crash-leave-video-tab` | Leaving and closing a tab that plays video works on every engine |  | p | p | p |  |  |  |  |
 | `ios-launch-takes-touches-without-abort` | The app launches cold and takes taps, typing and scrolling without aborting, in every fold state | device, two-launches |  |  |  | p | p | p |  |
@@ -388,7 +397,7 @@ ties it to its journey.
 4. **Release flows, all desktop platforms.** One scripted pass on the published artifact: install, first launch,
    import, sign in, set as default, update to a newer test build, relaunch, count windows.
 5. **The Mac, p0.** Run the pointer tier of `parity.py` for the p0 journeys on a free Mac or a virtual one, and make
-   a failed expectation fail the run for those steps. Play the same steps against the GPUI interface alone, where six
+   a failed expectation fail the run for those steps. Play the same steps against the GPUI interface alone, where three
    p0 journeys have no check.
 6. **iOS and iPadOS, p0.** Simulator runs with real touch input for the eleven p0 journeys: launch and touch, tabs,
    search, the bar's controls, Settings, sign-in.

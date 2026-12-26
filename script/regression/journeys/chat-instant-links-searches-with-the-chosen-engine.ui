@@ -1,3 +1,4 @@
+in-memory
 openarc open {site}/red.html
 openarc settings set search-engine microsoftBing
 press Mod+,

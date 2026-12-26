@@ -86,6 +86,8 @@ The shell (`Desktop/openarc-shell/src/chat`) runs the agent's process with threa
 
 `script/gpui_shell/linux_check.py` and `windows_check.py` run the chat's steps (`checks.py`, `chat_*`): the panel, the assistant installed from its release, Sign in with ChatGPT up to OpenAI's page and back through a callback sent to the listener, answered by `chat_stub.py`, and a message its Chat Completions stand-in (a `stub` provider in the agent's `models.json`) answers by opening a page through `browser_open`, then in words, a page `show_html` shows in the conversation (`chat-html`, `chat_pages` in the control file's state), and a command whose question card shows its three answers. For a message with "apps", the stand-in loads Cua Driver's window list with `tool_search` and calls it, where the driver is installed.
 
+`script/ui_journeys.py --windowless` plays the panel in memory with a made-up assistant: the release to install, the sign-in, the models and the answers come from the shell's `ui-check` build, so no network, account or pi is needed.
+
 ## Code
 
 | Piece | Where |

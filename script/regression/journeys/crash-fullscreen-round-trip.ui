@@ -1,3 +1,4 @@
+fresh
 on macos-gpui
 openarc open {site}/red.html
 wait --settled

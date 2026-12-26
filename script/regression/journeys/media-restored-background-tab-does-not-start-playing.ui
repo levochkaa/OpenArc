@@ -1,3 +1,4 @@
+in-memory
 openarc open {site}/audio.html
 openarc open {site}/red.html
 wait browser.mini-player.play-pause

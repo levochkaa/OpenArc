@@ -1,3 +1,4 @@
+fresh
 openarc open {site}/download-archive.html
 openarc open {site}/download-disk-image.html
 openarc open {site}/download-document.html
@@ -10,5 +11,5 @@ wait 'browser.library.download.* "archive.zip"' --value "Zip Archive from openar
 expect 'browser.library.download.* "Installer.dmg"' --value "Disk Image from openarc-check.localhost"
 expect 'browser.library.download.* "paper.pdf"' --value "PDF from openarc-check.localhost"
 expect 'browser.library.download.* "chart.png"' --value "Image from openarc-check.localhost"
-expect 'browser.library.download.* "video.webm"' --value "Movie from openarc-check.localhost"
-expect 'browser.library.download.* "slow-download.bin"' --value "Zero KB downloaded"
+expect 'browser.library.download.* "clip.webm"' --value "Movie from openarc-check.localhost"
+wait 'browser.library.download.* "slow-download.bin"' --value "1 KB downloaded"

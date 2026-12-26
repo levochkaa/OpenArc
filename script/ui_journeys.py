@@ -10,14 +10,17 @@
 `script/regression/journeys/<journey id>.ui` plays that journey of `script/regression/journeys.json`. In a file
 `{site}` is where the fixture pages are served and `{host}` the same without the scheme; a `coverage` line fails when
 something in sight takes a click and has no role or name, and every file ends with one. A `relaunch` line quits
-OpenArc and starts it again on the same data. A first line `as-person` lets the journey press what is kept for the
-person ([person only]: a site's permission, a sign-in) and see private windows. The first lines may also say
-`welcome`, to start as for someone new; `browsers`, to find the made-up browsers of `regression/browsers.py` to import
-from. Played only with --windowless are the files that say `in-memory`, for the chat's stand-in assistant; `updated`,
-to start as after an update; and `web-app`, to start the installed app of the red page instead of the browser. In a
-copy, a file with one of the others gets a copy of its own, and the scenario runs of `gpui_shell` leave it out. A first line
-`on macos-gpui windows` keeps a file whose keys or controls are only there to those systems, and a line further down
-that starts `on windows linux:` is a command of those systems alone.
+OpenArc and starts it again on the same data.
+
+The first lines say what a journey needs. `as-person` lets it press what is kept for the person ([person only]: a
+site's permission, a sign-in) and see private windows. `browsers` puts the made-up browsers of
+`regression/browsers.py` where an import looks. `welcome` starts as for someone new, and `fresh` with nothing another
+journey left (a second window, a changed setting, a tip already shown): both get a copy of their own. `in-memory`
+needs what a copy in the background has not got (made-up answers, sound, macOS's own permissions, the keyboard's
+focus, a page in full screen, a new window in front of the others) or has too much of (this Mac's browsers),
+`updated` starts as after an update and `web-app` starts the installed app of the red page: these three play only with
+--windowless. The scenario runs of `gpui_shell` leave out a file with any of them. `on macos-gpui windows` keeps a file
+to those systems, and a line further down that starts `on windows linux:` is a command of those systems alone.
 
 The clicks and keys are sent inside the app: no screen access, no pointer, nothing comes to the front, and
 the copy's windows open on a virtual display of its own (own_display.py), never on the person's. With --pointer
@@ -38,6 +41,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import plistlib
 import re
 import shlex
 import shutil
@@ -61,12 +65,14 @@ HOST = "openarc-check.localhost"
 # One journey takes seconds; past this the app hangs.
 JOURNEY_LIMIT = 60
 # What a file needs of the copy it is played in: its first lines.
-NEEDS = re.compile(r"\A(?:\s*(?:as-person|welcome|browsers|in-memory|updated|web-app|on(?: (?:macos-gpui|windows|linux))+)\s*$\n?)+",
+NEEDS = re.compile(r"\A(?:\s*(?:as-person|welcome|browsers|fresh|in-memory|updated|web-app|on(?: (?:macos-gpui|windows|linux))+)\s*$\n?)+",
                    re.MULTILINE)
 # `on windows linux: press Alt+Shift+=`: a command of those systems alone.
 ONLY_ON = re.compile(r"^[ \t]*on((?: (?:macos-gpui|windows|linux))+): *(.*)$", re.MULTILINE)
 RELAUNCH = re.compile(r"^\s*relaunch\s*$\n?", re.MULTILINE)
 FLAGS = {"as-person": "--ui-press-protected", "welcome": "--show-onboarding"}
+# What another file in the same copy would spoil.
+OWN_COPY = {"fresh", "welcome"}
 # What only --windowless can give a file.
 IN_MEMORY = {"in-memory", "updated", "web-app"}
 # How long a copy may take to write its session and preferences before it is quit.
@@ -95,7 +101,7 @@ class Copy:
             raise RuntimeError((done.stderr or done.stdout).strip() or "no answer") from None
 
     def clear(self) -> None:
-        """Back to one browser window without tabs, menus or Settings."""
+        """Back to one browser window without tabs, the Library, the bookmarks bar, a notice, menus or Settings."""
         for _ in range(4):
             windows = self.json("ui", "windows")["windows"]
             snapshot = self.call("ui", "snapshot", "--ids").stdout
@@ -105,8 +111,16 @@ class Copy:
                 self.call("ui", "press", "Escape")
             else:
                 break
+        if "browser.library.back" in snapshot:
+            self.call("ui", "click", "browser.library.back")
+        if "browser.bookmarks." in snapshot:
+            self.call("ui", "press", "Mod+Shift+B")
         for tab in self.json("tabs") or []:
+            # A pinned one closed keeps its row.
+            if tab.get("pinned"):
+                self.call("pin", tab["id"])
             self.call("close", tab["id"])
+        self.call("ui", "wait", "browser.page-note", "--gone", "--ms", "8000")
 
 
 def this_system() -> str:
@@ -310,9 +324,14 @@ def start_copy(app: Path, out: Path, wanted: frozenset[str], site: str):
         browsers.write(others, site)
     # Never the person's browsers, also when the journey needs none.
     instance.more_environment = {"OPENARC_IMPORT_HOME": str(others)}
+    # A file of the same name would come down as "archive (1).zip".
+    shutil.rmtree(out / "downloads", ignore_errors=True)
     instance.prepare({})
     # The files name controls by their English titles.
     instance._write_default("AppleLanguages", "-array", "en")
+    # This build as the last one run: the card about an update would take room in the sidebar, then give it back.
+    version = plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
+    instance._write_default("browser.whatsNew.lastRunVersion", "-string", f"{version} (999999)")
     instance.launch()
     instance.wait_ready()
     return instance
@@ -470,9 +489,9 @@ def main() -> int:
             try:
                 wanted = needs(path)
                 # The welcome comes once.
-                if index and (wanted != needs(files[index - 1]) or "welcome" in wanted):
+                if index and (wanted != needs(files[index - 1]) or wanted & OWN_COPY):
                     copy = fresh(wanted)
-                if "welcome" not in wanted:
+                if not wanted & OWN_COPY:
                     copy.clear()
                 if options.pointer:
                     problem = play_with_pointer(copy, path, site, pointer, again)
@@ -480,7 +499,15 @@ def main() -> int:
                     problem = play(copy, path, site, again)
             except (RuntimeError, subprocess.TimeoutExpired) as error:
                 problem = str(error)
-            print(f"{'FAIL' if problem else 'ok  '} {path.stem}  {time.monotonic() - began:.1f} s", flush=True)
+            alone = ""
+            if problem and index and not wanted & OWN_COPY and not (options.socket or options.pointer):
+                # An earlier journey's folder, Space or setting may be in its way: on its own it counts.
+                try:
+                    copy = fresh(wanted)
+                    problem, alone = play(copy, path, site, again), "  in a new copy, not in the shared one"
+                except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                    problem = str(error)
+            print(f"{'FAIL' if problem else 'ok  '} {path.stem}  {time.monotonic() - began:.1f} s{alone}", flush=True)
             if problem:
                 failures.append(path.stem)
                 print(f"     {problem}", flush=True)

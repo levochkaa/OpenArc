@@ -1,3 +1,4 @@
+fresh
 openarc open {site}/red.html
 press Mod+S
 wait browser.sidebar.url --gone

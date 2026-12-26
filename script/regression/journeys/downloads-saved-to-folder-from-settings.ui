@@ -1,3 +1,4 @@
+fresh
 openarc open {site}/red.html
 press Mod+T
 fill browser.command.query {site}/archive.zip

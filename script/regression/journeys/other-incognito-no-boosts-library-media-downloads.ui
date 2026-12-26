@@ -1,3 +1,4 @@
+in-memory
 as-person
 openarc open {site}/red.html
 press Mod+Shift+N
@@ -7,7 +8,7 @@ click browser.sidebar.library
 wait browser.library.section.downloads
 expect browser.library.section.media
 expect browser.library.section.media --above browser.library.section.downloads
-expect browser.library.section.archived --gone
+expect browser.library.section.archive --gone
 expect browser.library.section.boosts --gone
 expect browser.library.section.easels --gone
 expect browser.library.section.spaces --gone

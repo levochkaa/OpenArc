@@ -1,3 +1,4 @@
+fresh
 openarc open {site}/violet.html
 openarc pin
 openarc open {site}/red.html

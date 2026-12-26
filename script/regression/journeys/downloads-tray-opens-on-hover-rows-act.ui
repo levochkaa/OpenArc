@@ -1,3 +1,4 @@
+fresh
 openarc open {site}/download-archive.html
 openarc open {site}/download-picture.html
 wait --settled

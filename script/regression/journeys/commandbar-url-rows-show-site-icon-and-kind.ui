@@ -1,3 +1,4 @@
+in-memory
 openarc open {site}/green.html
 openarc open {site}/red.html
 press Mod+T

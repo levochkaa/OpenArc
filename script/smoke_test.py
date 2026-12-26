@@ -303,7 +303,7 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         # `/slow?ms=N` answers after N ms, as a slow API does.
-        if self.path.startswith("/slow"):
+        if self.path.partition("?")[0] == "/slow":
             query = dict(part.split("=", 1) for part in self.path.partition("?")[2].split("&") if "=" in part)
             time.sleep(min(int(query.get("ms", "500")), 10000) / 1000)
             body = b'["Alpha", "Beta", "Gamma"]'
@@ -313,7 +313,23 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        super().do_GET()
+        # `/slow-download.bin` sends a first KB and no more for a minute, for a download still under way.
+        if self.path == "/slow-download.bin":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.end_headers()
+            self.wfile.write(bytes(1024))
+            self.wfile.flush()
+            time.sleep(60)
+            return
+        # `/slow.html` answers after 4 s, or `?s=` seconds, as a page that keeps loading.
+        if self.path.startswith("/slow.html"):
+            query = dict(part.split("=", 1) for part in self.path.partition("?")[2].split("&") if "=" in part)
+            time.sleep(min(float(query.get("s", "4")), 10))
+        try:
+            super().do_GET()
+        except BrokenPipeError:
+            pass  # Stop, or another address, while the page still loaded.
 
 
 class FixtureServer:

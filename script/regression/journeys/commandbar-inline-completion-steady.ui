@@ -1,3 +1,4 @@
+in-memory
 openarc open https://shopify.com/
 openarc open https://youtube.com/
 openarc open {site}/red.html
