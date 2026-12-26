@@ -2777,6 +2777,11 @@ impl PlatformWindow for MacWindow {
         };
 
         lock.accesskit_adapter = Some(adapter);
+        // SAFETY: the adapter just gave the live window's content view its class, on the main thread.
+        unsafe {
+            let content_view: *mut AnyObject = msg_send![lock.native_window, contentView];
+            native_views::accessibility::adopt(&*content_view);
+        }
     }
 
     fn a11y_tree_update(&self, tree_update: accesskit::TreeUpdate) {

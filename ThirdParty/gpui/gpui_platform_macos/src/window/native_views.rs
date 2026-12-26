@@ -9,6 +9,8 @@
 //! offered a key ahead of it for a pending or reserved binding, and otherwise
 //! receives the keys that no view used, as AppKit passes them back up.
 
+pub(super) mod accessibility;
+
 use super::{
     MacWindowState, convert_mouse_position, current_capslock, current_modifiers,
     window_state_if_set, with_input_handler,
