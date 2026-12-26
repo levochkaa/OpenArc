@@ -19,7 +19,10 @@ internal class PrivateProfile {
     private var pageCount = 0
     private var hasDeletedLast = false
 
-    val cookies: CookieManager get() = profiles?.getProfile(NAME)?.cookieManager ?: CookieManager.getInstance()
+    /** Downloads read it on their own threads, where WebView refuses to look a profile up. */
+    @Volatile private var ownCookies: CookieManager? = null
+
+    val cookies: CookieManager get() = ownCookies ?: CookieManager.getInstance()
 
     /** Called before anything else happens to the page's WebView. */
     fun open(webView: WebView) {
@@ -29,7 +32,7 @@ internal class PrivateProfile {
             hasDeletedLast = true
             profiles.deleteProfile(NAME)
         }
-        profiles.getOrCreateProfile(NAME)
+        ownCookies = profiles.getOrCreateProfile(NAME).cookieManager
         WebViewCompat.setProfile(webView, NAME)
     }
 
