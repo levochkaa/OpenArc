@@ -220,6 +220,9 @@ pub fn can_prompt(window: &gpui::Window) -> bool {
     }
     #[cfg(target_os = "macos")]
     {
+        if drawn() {
+            return true;
+        }
         // SAFETY: the window owns its view through this update on the main thread.
         crate::platform::native_view(window).is_some_and(|view| unsafe { openarc_native::can_present_sheet(view) })
     }

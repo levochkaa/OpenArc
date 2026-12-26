@@ -496,23 +496,23 @@ fn profile_reply<T, Id: Eq>(owner: Id, current: Option<Id>, reply: Option<T>) ->
 
 /// Asks before deleting every unused profile, naming them, as the Mac app does.
 fn confirm_deleting_unused_profiles(window: &mut Window, cx: &mut App) {
-    if !crate::ui::dialogs::can_prompt(window) {
-        return;
-    }
-    let unused = unused_profiles(cx);
-    if unused.is_empty() {
+    confirm_deleting(unused_profiles(cx), &t("browser.settings.profiles.delete_unused_prompt.title"), window, cx);
+}
+
+/// Asks before deleting `unused` profiles: their history, passwords and site data go too.
+fn confirm_deleting(unused: Vec<openarc_core::profiles::CoreProfile>, title: &str, window: &mut Window, cx: &mut App) {
+    if unused.is_empty() || !crate::ui::dialogs::can_prompt(window) {
         return;
     }
     let names: Vec<String> = unused.iter().map(crate::profiles::name).collect();
     let message = tf("browser.settings.profiles.delete_unused_prompt.message", &[&names.join(", ")]);
-    let title = t("browser.settings.profiles.delete_unused_prompt.title");
     let buttons = [
         gpui::PromptButton::cancel(t("browser.action.cancel")),
         gpui::PromptButton::destructive(t("browser.settings.profiles.delete")),
     ];
     let owner = window.window_handle().window_id();
     let answer = crate::ui::dialogs::for_person(|| {
-        window.prompt(gpui::PromptLevel::Warning, &title, Some(&message), &buttons, cx)
+        window.prompt(gpui::PromptLevel::Warning, title, Some(&message), &buttons, cx)
     });
     window
         .spawn(cx, async move |cx| {
@@ -749,17 +749,12 @@ fn profile_rows(
                     t("browser.settings.profiles.delete"),
                     can_delete,
                     colors,
-                    move |_, cx| {
-                        if !unused_profiles(cx).iter().any(|profile| profile.directory_name == deleted) {
-                            return;
+                    move |window, cx| {
+                        let unused = unused_profiles(cx);
+                        if let Some(profile) = unused.into_iter().find(|profile| profile.directory_name == deleted) {
+                            let title = tf("browser.delete_container.title", &[&crate::profiles::name(&profile)]);
+                            confirm_deleting(vec![profile], &title, window, cx);
                         }
-                        if let Some(store) = profile_store() {
-                            if store.delete_profile(deleted.clone()) {
-                                prefs::remove_profile_settings(&deleted);
-                            }
-                            crate::profiles::refresh();
-                        }
-                        refresh(cx);
                     },
                 )
                 .when(can_delete, |button| button.text_color(controls::SystemColor::Red.rgba(colors.dark))),
@@ -1117,13 +1112,24 @@ fn site_search_row(
     });
     let secondary = colors.secondary;
     url.update(cx, |field, _| field.text_color = secondary.into());
+    // The rows look alike to a screen reader and an agent unless each control names its site.
+    let site = if search.name.is_empty() { &search.keyword } else { &search.name };
+    let labeled = |label: String| if site.is_empty() { label } else { format!("{site}: {label}") };
+    for (field, key, label) in [
+        (&name, "name", "browser.settings.site_search.name"),
+        (&keyword, "keyword", "browser.settings.site_search.keyword"),
+        (&url, "url", "browser.settings.site_search.url"),
+    ] {
+        let label = labeled(t(label));
+        field.update(cx, |field, _| field.name(format!("browser.settings.site-search.{id}.{key}"), label));
+    }
     let minus = symbols::symbol("minus.circle", 13., Weight::Regular);
     let removed = id.clone();
     let remove = div()
         .id("browser.settings.site-search.remove")
         .role(gpui::Role::Button)
         .accessibility_id("browser.settings.site-search.remove")
-        .aria_label(t("browser.settings.site_search.remove"))
+        .aria_label(labeled(t("browser.settings.site_search.remove")))
         .flex_none()
         .child(svg().path(minus.path).w(minus.size.width).h(minus.size.height).text_color(colors.secondary))
         .on_click(move |_, _, cx: &mut App| {
