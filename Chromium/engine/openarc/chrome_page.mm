@@ -1269,6 +1269,15 @@ NSString* TextOfValue(const base::Value& value) {
 
 namespace openarc {
 
+NSArray* WithoutHostWindows(NSArray* elements) {
+  if (!g_host_windows.count) {
+    return elements;
+  }
+  return [elements filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id element, NSDictionary*) {
+                     return ![g_host_windows containsObject:element];
+                   }]];
+}
+
 // OpenArc's throttles: its tabs open only the chrome:// pages that work in a tab.
 // Addresses the app takes from a page before Chrome loads them, in any frame, as CEF's tabs take them in
 // OnBeforeBrowse: a web sign-in's callback, an app's link, a shared page's Add to OpenArc button.

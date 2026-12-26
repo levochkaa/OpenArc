@@ -32,6 +32,9 @@ void StartPages();
 // Chrome is quitting: pages stop asking for new contents.
 void StopPages();
 
+// `elements` without the hidden windows Chrome's own interface lives in.
+NSArray* WithoutHostWindows(NSArray* elements);
+
 void CancelDownload(NSString* downloadID);
 // Sets cookies imported from another browser in a profile (nil: the default one), as CEF's cookie manager does;
 // the number accepted.

@@ -91,6 +91,20 @@ __attribute__((visibility("default")))
 - (void)cancelTerminate:(id)sender {
 }
 
+// VoiceOver would offer a hidden window as a second browser window, with Chrome's toolbar and tabs. AppKit lists every
+// window here whatever the window says of itself.
+- (NSArray*)accessibilityWindows {
+  return openarc::WithoutHostWindows([super accessibilityWindows]);
+}
+
+- (NSArray*)accessibilityChildren {
+  return openarc::WithoutHostWindows([super accessibilityChildren]);
+}
+
+- (NSArray<id<NSAccessibilityElement>>*)accessibilityChildrenInNavigationOrder {
+  return openarc::WithoutHostWindows([super accessibilityChildrenInNavigationOrder]);
+}
+
 @end
 
 // Exported from the framework (framework.exports), like OpenArcChromeApplication: the app looks both up by name.
