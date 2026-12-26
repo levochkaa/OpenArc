@@ -446,6 +446,11 @@ impl Render for DraggedTab {
             Some(size) => sidebar_drag::tile_preview(&self.url, size, &theme),
             None => sidebar_drag::tab_preview(&self.title, &self.url, self.width, &theme),
         };
+        let preview = preview
+            .id("browser.sidebar.drag-preview")
+            .accessibility_id("browser.sidebar.drag-preview")
+            .role(Role::Image)
+            .aria_label(self.title.clone());
         sidebar_drag::clip_to_sidebar(preview.into_any_element(), window)
     }
 }
@@ -771,6 +776,8 @@ pub struct BrowserWindow {
     clear_kept: Option<sidebar::KeptAfterClear>,
     /// The pinned tab away from its page whose icon the pointer is over, and each row's caption.
     pinned_icon_hovered: Option<TabId>,
+    /// When the sidebar's empty place took the first click of a double click.
+    empty_place_pressed: Option<crate::clock::Instant>,
     /// The tab a plain press showed at once, whose release then does nothing more (`select_on_press`).
     selected_on_press: Option<TabId>,
     /// The tab shown before that press, which comes back while the pressed tab is dragged past the sidebar.
@@ -1143,6 +1150,7 @@ impl BrowserWindow {
             clear_hover: Animated::new(0.),
             clear_kept: None,
             pinned_icon_hovered: None,
+            empty_place_pressed: None,
             selected_on_press: None,
             shown_before_press: None,
             row_captions: HashMap::new(),

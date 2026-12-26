@@ -837,6 +837,9 @@ impl BrowserWindow {
         Some(
             div()
                 .id("browser.sidebar.favorites")
+                .role(Role::Group)
+                .accessibility_id("browser.sidebar.favorites")
+                .aria_label(t("browser.onboarding.top_sites_favorites"))
                 .relative()
                 .flex_none()
                 .mt(theme::SIDEBAR_LIST_TOP_SPACING)
@@ -925,6 +928,9 @@ impl BrowserWindow {
         let grid = (!tiles.is_empty() || grid_height > 0.).then(|| {
             div()
                 .id("browser.sidebar.favorites")
+                .role(Role::Group)
+                .accessibility_id("browser.sidebar.favorites")
+                .aria_label(t("browser.onboarding.top_sites_favorites"))
                 .absolute()
                 .top(px(favorites_drag::GUIDE_GAP))
                 .left(px(0.))
@@ -1320,6 +1326,7 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(space_id.clone())
         .aria_label(space.title.clone())
+        .when(has_pinned, |row| row.aria_expanded(!collapsed))
         .on_hover({
             let space_id = space_id.clone();
             cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&space_id, *hovered, cx))
@@ -1728,7 +1735,16 @@ impl BrowserWindow {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
-                            if event.click_count == 2 && this.command_bar.is_none() {
+                            // Both clicks belong to the empty place. The second of two quick ones on close buttons
+                            // may come through the gap a closed row leaves while the others move up.
+                            let first = this.empty_place_pressed.take();
+                            if event.click_count == 1 {
+                                this.empty_place_pressed =
+                                    this.hovered_row.is_none().then(crate::clock::Instant::now);
+                            } else if event.click_count == 2
+                                && first.is_some_and(|pressed| pressed.elapsed() < std::time::Duration::from_secs(1))
+                                && this.command_bar.is_none()
+                            {
                                 cx.stop_propagation();
                                 this.new_tab(&NewTab, window, cx);
                             }
@@ -2354,6 +2370,9 @@ impl BrowserWindow {
             row.child(
                 div()
                     .id(SharedString::from(format!("browser.sidebar.pinned-icon.{tab_id}")))
+                    .role(Role::Button)
+                    .accessibility_id(format!("browser.sidebar.pinned-icon.{tab_id}"))
+                    .aria_label(t("browser.pinned_tab.back_to_pinned_url"))
                     .absolute()
                     .left(indent)
                     .top(px(0.))
@@ -2422,6 +2441,10 @@ impl BrowserWindow {
             let motion = motion.clone();
             let press_id = tab_id.to_owned();
             cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                // A double click renames the tab: the list's empty place under the row would open a new one.
+                if event.click_count > 1 {
+                    cx.stop_propagation();
+                }
                 set_press(&motion, true, cx);
                 tooltip::dismiss(this, cx);
                 this.select_on_press(&press_id, event, window, cx);
@@ -2656,6 +2679,7 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(row_id)
         .aria_label(title.to_owned())
+        .aria_expanded(expanded)
         .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
         .on_hover(cx.listener({
             let preview_folder = id.to_owned();
@@ -3581,9 +3605,13 @@ impl BrowserWindow {
             }
             TabMenuAction::NewFolder(ids) => {
                 self.clear_pick();
-                self.session.create_folder(&ids);
+                let folder = self.session.create_folder(&ids);
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
+                // Its name turns into a field at once, as a folder's made any other way does.
+                if let Some(folder) = folder {
+                    self.begin_rename_folder(&folder, window, cx);
+                }
                 return;
             }
             TabMenuAction::AddSplitView => {
