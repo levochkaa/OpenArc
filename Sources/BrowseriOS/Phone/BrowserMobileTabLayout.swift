@@ -25,20 +25,28 @@ enum BrowserMobileTabLayout: String, CaseIterable {
 
     static let recentKey = "BrowserMobileSettings.moveRecentToEnd"
     static let fullWidthKey = "BrowserMobileSettings.fullWidth"
+    static let hidesBarKey = "BrowserMobileSettings.hidesBottomBar"
     static let desktopKey = "BrowserMobileSettings.desktopUnfolded"
+
+    private static let key = "BrowserMobileSettings.tabLayout"
 
     /// iPhone Duo's pages take the whole screen, under the status bar too.
     static var isFullWidth: Bool {
         isDuo && UserDefaults.standard.bool(forKey: fullWidthKey)
     }
 
-    private static let key = "BrowserMobileSettings.tabLayout"
-
     var title: String {
         switch self {
         case .cards: String(mobile: "Tab Cards")
         case .grid: String(mobile: "Grid")
         }
+    }
+
+    /// Scrolling down takes the bar off the screen, with no strip left over the home indicator. With VoiceOver or
+    /// Switch Control the strip stays: it is the button that brings the bar back.
+    @MainActor static func hidesBar(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: hidesBarKey) && !UIAccessibility.isVoiceOverRunning
+            && !UIAccessibility.isSwitchControlRunning
     }
 
     @MainActor static func movesRecent(_ defaults: UserDefaults = .standard) -> Bool {

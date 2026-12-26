@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.engine.chromium
 
 import com.levochkaa.openarc.bridge.PageBridge
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.ViewTreeObserver
 import com.levochkaa.openarc.engine.PageError
@@ -261,8 +262,21 @@ internal class ChromiumPage(
         updateNavigation(tab)
     }
 
+    /** What the page's contents last heard from [leaveRoom]. */
+    private var room = 0
+
+    /** [pixels] at the page's bottom lie under the system's bar: `env(safe-area-inset-bottom)` for a page that asks. */
+    fun leaveRoom(pixels: Int) {
+        if (room == pixels) return
+        val contents = tab?.webContents ?: return
+        room = pixels
+        val density = owner.activity.resources.displayMetrics.density
+        contents.setDisplayCutoutSafeArea(Rect(0, 0, 0, (pixels / density).roundToInt()))
+    }
+
     private fun connect(tab: Tab) {
         val contents = tab.webContents ?: return
+        room = 0
         PageBridge.connect(contents, bridgeClient)
         owner.activity.miniPlayer.watch(contents)
         if (owner.isSelected(this)) owner.activity.miniPlayer.show(contents)

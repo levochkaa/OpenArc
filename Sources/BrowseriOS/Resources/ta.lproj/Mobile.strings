@@ -207,6 +207,7 @@
 "Smaller Text" = "உரையைச் சிறிதாக்கு";
 "App Settings" = "ஆப்ஸ் அமைப்புகள்";
 "Collapse Bottom Bar" = "கீழ்ப்பட்டியைச் சுருக்கு";
+"Fully Hide Bottom Bar on Scroll" = "உருட்டும்போது கீழ்ப்பட்டியை முழுவதும் மறை";
 "Page Zoom" = "பக்க அளவு";
 "Request Desktop Site" = "டெஸ்க்டாப் தளத்தைக் கோரு";
 "Request Mobile Site" = "மொபைல் தளத்தைக் கோரு";

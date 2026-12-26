@@ -207,6 +207,7 @@
 "Smaller Text" = "Text més petit";
 "App Settings" = "Configuració de l'aplicació";
 "Collapse Bottom Bar" = "Replega la barra inferior";
+"Fully Hide Bottom Bar on Scroll" = "Amaga del tot la barra inferior en desplaçar-se";
 "Page Zoom" = "Zoom de la pàgina";
 "Request Desktop Site" = "Demana el lloc per a ordinador";
 "Request Mobile Site" = "Demana el lloc per a mòbil";

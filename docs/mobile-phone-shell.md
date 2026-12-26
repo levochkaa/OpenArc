@@ -30,6 +30,8 @@ While a page loads, a 2-point line along the bar's top edge (`BrowserMobileLoadi
 
 The bar rides the page's scrolling point for point: scrolling down slides it down until only the home-indicator strip shows, its controls fading by the same share, and scrolling up brings it back the same way once the page has moved 7 points back. Moving the bar changes the page's obscured insets, and WebKit reports the same scroll offset again from inside that change; `BrowserMobileBarScrolling` takes each offset before the bar moves, so the repeat moves nothing and the bar never runs ahead of the page. Let go with the bar part of the way down, it springs back up (critically damped, 0.18 s); reaching the top, or a tap on the strip, brings it back (0.09 s, controls 0.12 s). The bar keeps its height while it slides, so its blur never resizes. While collapsed, a tap on the strip expands it; that recognizer is off while the controls show, so it never takes their taps.
 
+With Fully Hide Bottom Bar on Scroll (Settings, off by default) the strip leaves the screen too, and only scrolling up or the page's end brings the bar back. The page then reaches the bottom edge and gets the home indicator's height as its own safe area: `env(safe-area-inset-bottom)` with `viewport-fit=cover`. The strip stays while VoiceOver or Switch Control runs, since it is their button to bring the bar back.
+
 Over the tab switcher the same bar stays: the tab stack and the page menu crossfade into Spaces and Settings, New Tab stays put, and the material fades out so the switcher shows through (critically damped, 0.2 s).
 
 A drag on the bar starts from anywhere on it, buttons included:

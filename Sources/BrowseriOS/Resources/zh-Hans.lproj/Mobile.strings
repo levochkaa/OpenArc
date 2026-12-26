@@ -207,6 +207,7 @@
 "Smaller Text" = "较小的文字";
 "App Settings" = "应用设置";
 "Collapse Bottom Bar" = "收起底栏";
+"Fully Hide Bottom Bar on Scroll" = "滚动时完全隐藏底栏";
 "Page Zoom" = "页面缩放";
 "Request Desktop Site" = "请求桌面版网站";
 "Request Mobile Site" = "请求移动版网站";

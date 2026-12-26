@@ -207,6 +207,7 @@
 "Smaller Text" = "చిన్న టెక్స్ట్";
 "App Settings" = "యాప్ సెట్టింగ్‌లు";
 "Collapse Bottom Bar" = "దిగువ బార్‌ను కుదించండి";
+"Fully Hide Bottom Bar on Scroll" = "స్క్రోల్ చేసేటప్పుడు దిగువ బార్‌ను పూర్తిగా దాచండి";
 "Page Zoom" = "పేజీ జూమ్";
 "Request Desktop Site" = "డెస్క్‌టాప్ సైట్‌ను అభ్యర్థించండి";
 "Request Mobile Site" = "మొబైల్ సైట్‌ను అభ్యర్థించండి";

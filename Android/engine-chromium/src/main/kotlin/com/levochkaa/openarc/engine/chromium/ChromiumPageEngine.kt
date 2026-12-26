@@ -521,6 +521,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     /** A scroll moves the bar and Chromium's idea of it alike; where the bar comes to rest decides. */
     private fun settleControls() {
         val height = view.insets.bottom
+        // With the bar gone from the screen the system's bar lies over the page itself.
+        selected?.leaveRoom((systemBar - height).coerceAtLeast(0))
         if (height > minimumInsets.bottom && height < maximumInsets.bottom) return
         val tab = selected?.tab?.takeIf { it.webContents != null } ?: return
         val state = if (height == maximumInsets.bottom) BrowserControlsState.SHOWN else BrowserControlsState.HIDDEN

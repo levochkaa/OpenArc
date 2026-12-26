@@ -207,6 +207,7 @@
 "Smaller Text" = "Менший текст";
 "App Settings" = "Налаштування програми";
 "Collapse Bottom Bar" = "Згорнути нижню панель";
+"Fully Hide Bottom Bar on Scroll" = "Повністю ховати нижню панель під час прокручування";
 "Page Zoom" = "Масштаб сторінки";
 "Request Desktop Site" = "Версія сайту для комп’ютера";
 "Request Mobile Site" = "Мобільна версія сайту";

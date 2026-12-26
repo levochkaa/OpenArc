@@ -207,6 +207,7 @@
 "Smaller Text" = "Văn bản nhỏ hơn";
 "App Settings" = "Cài đặt ứng dụng";
 "Collapse Bottom Bar" = "Thu gọn thanh dưới cùng";
+"Fully Hide Bottom Bar on Scroll" = "Ẩn hoàn toàn thanh dưới cùng khi cuộn";
 "Page Zoom" = "Thu phóng trang";
 "Request Desktop Site" = "Yêu cầu trang web cho máy tính";
 "Request Mobile Site" = "Yêu cầu trang web cho di động";

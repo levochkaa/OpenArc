@@ -207,6 +207,7 @@
 "Smaller Text" = "텍스트 작게";
 "App Settings" = "앱 설정";
 "Collapse Bottom Bar" = "하단 바 접기";
+"Fully Hide Bottom Bar on Scroll" = "스크롤 시 하단 바 완전히 숨기기";
 "Page Zoom" = "페이지 확대/축소";
 "Request Desktop Site" = "데스크탑 사이트 요청";
 "Request Mobile Site" = "모바일 사이트 요청";

@@ -207,6 +207,7 @@
 "Smaller Text" = "Mindre text";
 "App Settings" = "Appinställningar";
 "Collapse Bottom Bar" = "Fäll ihop nedre fältet";
+"Fully Hide Bottom Bar on Scroll" = "Dölj nedre fältet helt vid rullning";
 "Page Zoom" = "Sidzoom";
 "Request Desktop Site" = "Begär datorversion";
 "Request Mobile Site" = "Begär mobilversion";

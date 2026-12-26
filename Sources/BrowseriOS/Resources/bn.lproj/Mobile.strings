@@ -207,6 +207,7 @@
 "Smaller Text" = "ছোট টেক্সট";
 "App Settings" = "অ্যাপ সেটিংস";
 "Collapse Bottom Bar" = "নিচের বার সঙ্কুচিত করুন";
+"Fully Hide Bottom Bar on Scroll" = "স্ক্রল করার সময় নিচের বার পুরোপুরি লুকান";
 "Page Zoom" = "পৃষ্ঠার জুম";
 "Request Desktop Site" = "ডেস্কটপ সাইটের অনুরোধ করুন";
 "Request Mobile Site" = "মোবাইল সাইটের অনুরোধ করুন";

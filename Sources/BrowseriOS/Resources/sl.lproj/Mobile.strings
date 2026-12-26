@@ -207,6 +207,7 @@
 "Smaller Text" = "Manjše besedilo";
 "App Settings" = "Nastavitve aplikacije";
 "Collapse Bottom Bar" = "Strni spodnjo vrstico";
+"Fully Hide Bottom Bar on Scroll" = "Med drsenjem povsem skrij spodnjo vrstico";
 "Page Zoom" = "Povečava strani";
 "Request Desktop Site" = "Zahtevaj različico za računalnike";
 "Request Mobile Site" = "Zahtevaj mobilno različico";

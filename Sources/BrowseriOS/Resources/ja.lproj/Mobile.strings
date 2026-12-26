@@ -207,6 +207,7 @@
 "Smaller Text" = "文字を小さく";
 "App Settings" = "アプリの設定";
 "Collapse Bottom Bar" = "下部バーを折りたたむ";
+"Fully Hide Bottom Bar on Scroll" = "スクロール時に下部バーを完全に隠す";
 "Page Zoom" = "ページの拡大/縮小";
 "Request Desktop Site" = "デスクトップ用サイトを表示";
 "Request Mobile Site" = "モバイル用サイトを表示";

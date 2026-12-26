@@ -31,6 +31,14 @@ class BarHeightTest {
     }
 
     @Test
+    fun `a bar that hides leaves nothing but the strip under the system's buttons`() {
+        assertEquals(0f, BarView.height(bottom = 24f, gestures = 32f, isCollapsed = true, hides = true))
+        assertEquals(0f, BarView.height(bottom = 0f, gestures = 0f, isCollapsed = true, hides = true))
+        assertEquals(48f, BarView.height(bottom = 48f, gestures = 48f, isCollapsed = true, hides = true))
+        assertEquals(76f, BarView.height(bottom = 24f, gestures = 32f, isCollapsed = false, hides = true))
+    }
+
+    @Test
     fun `a swipe along the bar may rise or fall`() {
         assertTrue(BarView.isSideways(dx = -30f, dy = -34f))
         assertTrue(BarView.isSideways(dx = 30f, dy = 20f))

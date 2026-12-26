@@ -207,6 +207,7 @@
 "Smaller Text" = "نص أصغر";
 "App Settings" = "إعدادات التطبيق";
 "Collapse Bottom Bar" = "طي الشريط السفلي";
+"Fully Hide Bottom Bar on Scroll" = "إخفاء الشريط السفلي بالكامل عند التمرير";
 "Page Zoom" = "تكبير/تصغير الصفحة";
 "Request Desktop Site" = "طلب موقع الكمبيوتر";
 "Request Mobile Site" = "طلب موقع الجوال";

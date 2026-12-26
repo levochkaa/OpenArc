@@ -207,6 +207,7 @@
 "Smaller Text" = "較小的文字";
 "App Settings" = "應用程式設定";
 "Collapse Bottom Bar" = "收合底部列";
+"Fully Hide Bottom Bar on Scroll" = "捲動時完全隱藏底部列";
 "Page Zoom" = "頁面縮放";
 "Request Desktop Site" = "切換為電腦版網站";
 "Request Mobile Site" = "切換為行動版網站";

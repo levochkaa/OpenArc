@@ -641,7 +641,7 @@ import WebKit
 
     func setObscuredInsets(_ insets: UIEdgeInsets) {
         obscuredInsets = insets
-        storeButtonBottom?.constant = -(insets.bottom + 16)
+        storeButtonBottom?.constant = -(max(insets.bottom, hostView.safeAreaInsets.bottom) + 16)
         for record in records.values {
             if let webView = record.webView { applyObscuredInsets(to: webView) }
         }

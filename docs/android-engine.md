@@ -69,6 +69,8 @@ Things to know when changing it:
   makes the window small by itself once told that it may; before, the app asks for it as the person leaves.
 - The bottom bar is Chromium's own "bottom controls" (`ChromiumPageEngine.placeControls`): it sizes `svh` and `lvh`, holds
   up what a site fixes to the bottom, and ends the page above the bar. `bar-over-page.patch` still draws the page behind it.
+- A bar that hides fully leaves the page under the gesture line. `ChromiumPage.leaveRoom` then gives the page the system
+  bar's height as its safe area (`setDisplayCutoutSafeArea`, in dp), which a bar above that height takes back.
 - The pages' view keeps its size under the keyboard, so the keyboard counts as Chrome's strip above the keyboard would
   (`overlayKeyboard`), and only while a page has the focus.
 - Tabs are Chrome's, but the app's own model restores them: a restored page is a name and an address until it shows.

@@ -339,6 +339,7 @@ class BrowserWindow(
                 edgesChanged(view.edges)
             }
         }
+        scope.launch(Dispatchers.Main) { services.settings.hidesBottomBar.flow.collect { edgesChanged(view.edges) } }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
@@ -646,7 +647,8 @@ class BrowserWindow(
         }
         bar.sideInsets = edges.bars.left to edges.bars.right
         val page = pageInsets(edges)
-        val collapsed = (BarView.height(bottom, gestures, isCollapsed = true) * density).roundToInt()
+        val hides = services.settings.hidesBottomBar.value
+        val collapsed = (BarView.height(bottom, gestures, isCollapsed = true, hides = hides) * density).roundToInt()
         workspace.engine.setInsetRange(page.copy(bottom = collapsed), page.copy(bottom = height))
         motion.setHeights(height, collapsed)
         find.translationY = -edges.keyboard.toFloat()
@@ -670,7 +672,7 @@ class BrowserWindow(
     internal fun barMoved(height: Int) {
         workspace.engine.setInsets(if (isFullscreen) PageInsets() else pageInsets(view.edges).copy(bottom = height))
         downloads.place()
-        extensions.place(height)
+        extensions.place(max(height, view.edges.bars.bottom))
     }
 
     internal fun panelMoved() = downloads.place()

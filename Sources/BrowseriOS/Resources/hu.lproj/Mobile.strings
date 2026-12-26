@@ -207,6 +207,7 @@
 "Smaller Text" = "Kisebb szöveg";
 "App Settings" = "Alkalmazásbeállítások";
 "Collapse Bottom Bar" = "Alsó sáv összecsukása";
+"Fully Hide Bottom Bar on Scroll" = "Alsó sáv teljes elrejtése görgetéskor";
 "Page Zoom" = "Oldalnagyítás";
 "Request Desktop Site" = "Asztali webhely kérése";
 "Request Mobile Site" = "Mobilwebhely kérése";

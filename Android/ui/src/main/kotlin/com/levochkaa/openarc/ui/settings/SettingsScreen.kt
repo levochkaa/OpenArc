@@ -43,6 +43,7 @@ import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.search.SiteSearchScreen
 import com.levochkaa.openarc.ui.spaces.ArchiveScreen
 import com.levochkaa.openarc.ui.spaces.DownloadsScreen
+import com.levochkaa.openarc.ui.shell.BarView
 import com.levochkaa.openarc.ui.shell.DownloadToasts
 import com.levochkaa.openarc.ui.system.DefaultBrowser
 import com.levochkaa.openarc.ui.system.Notifications
@@ -176,6 +177,12 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         )
         switch("recent", R.string.oa_move_recent_tabs_to_end, "arrow.right.to.line", palette.orange, settings.movesRecent) {
             settings.moveRecentToEnd.value = it
+        }
+        // Over the system's buttons the bar's strip stays.
+        if (!BarView.hasButtons(context.window.edges.bars.bottom / context.resources.displayMetrics.density)) {
+            switch("hidesBottomBar", R.string.oa_fully_hide_bottom_bar_on_scroll, "iphone.gen3", palette.indigo, settings.hidesBottomBar.value) {
+                settings.hidesBottomBar.value = it
+            }
         }
         if (settings.hasLargeScreen && context.isFoldable) {
             switch("desktop", R.string.oa_desktop_sites_when_unfolded, "desktopcomputer", palette.blue, settings.desktopUnfolded.value) {

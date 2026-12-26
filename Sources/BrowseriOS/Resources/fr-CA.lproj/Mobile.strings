@@ -207,6 +207,7 @@
 "Smaller Text" = "Texte plus petit";
 "App Settings" = "Paramètres de l'application";
 "Collapse Bottom Bar" = "Réduire la barre inférieure";
+"Fully Hide Bottom Bar on Scroll" = "Masquer entièrement la barre inférieure au défilement";
 "Page Zoom" = "Zoom de la page";
 "Request Desktop Site" = "Version pour ordinateur";
 "Request Mobile Site" = "Version mobile";

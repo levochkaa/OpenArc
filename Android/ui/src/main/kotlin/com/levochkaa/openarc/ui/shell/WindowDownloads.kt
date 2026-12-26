@@ -119,9 +119,12 @@ internal class WindowDownloads(private val window: BrowserWindow) {
         toasts.requestLayout()
     }
 
-    /** Twenty dp above the bar; only over the page, and not while Find on Page is in the bar's place. */
+    /**
+     * Twenty dp above the bar, or above the system's navigation once the bar is gone; only over the page, and not while
+     * Find on Page is in the bar's place.
+     */
     fun place() {
-        val rest = window.motion.top - window.view.height - activity.dp(20f)
+        val rest = minOf(window.motion.top - window.view.height, -window.view.edges.bars.bottom.toFloat()) - activity.dp(20f)
         toasts.translationY = rest + drop.value * (window.barHeight + activity.dp(20f) + toasts.height)
         toasts.isAway = window.mode != BrowserWindow.Mode.BROWSING || !window.bar.isVisible
     }

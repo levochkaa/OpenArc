@@ -207,6 +207,7 @@
 "Smaller Text" = "ข้อความขนาดเล็กลง";
 "App Settings" = "การตั้งค่าแอป";
 "Collapse Bottom Bar" = "ยุบแถบด้านล่าง";
+"Fully Hide Bottom Bar on Scroll" = "ซ่อนแถบด้านล่างทั้งหมดเมื่อเลื่อน";
 "Page Zoom" = "ซูมหน้า";
 "Request Desktop Site" = "ขอไซต์เดสก์ท็อป";
 "Request Mobile Site" = "ขอไซต์สำหรับอุปกรณ์เคลื่อนที่";

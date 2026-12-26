@@ -207,6 +207,7 @@
 "Smaller Text" = "Μικρότερο κείμενο";
 "App Settings" = "Ρυθμίσεις εφαρμογής";
 "Collapse Bottom Bar" = "Σύμπτυξη κάτω γραμμής";
+"Fully Hide Bottom Bar on Scroll" = "Πλήρης απόκρυψη κάτω γραμμής κατά την κύλιση";
 "Page Zoom" = "Ζουμ σελίδας";
 "Request Desktop Site" = "Αίτημα για ιστότοπο υπολογιστή";
 "Request Mobile Site" = "Αίτημα για ιστότοπο κινητού";

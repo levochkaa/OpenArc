@@ -604,6 +604,12 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     key: BrowserMobileTabLayout.recentKey,
                     toggle: movingRecent,
                 ),
+                toggleRow(
+                    String(mobile: "Fully Hide Bottom Bar on Scroll"),
+                    symbol: "iphone.gen3",
+                    color: .systemIndigo,
+                    key: BrowserMobileTabLayout.hidesBarKey,
+                ),
             ] + duoRows() + archivalRows(),
             [
                 .init(

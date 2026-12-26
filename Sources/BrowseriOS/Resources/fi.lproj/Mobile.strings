@@ -207,6 +207,7 @@
 "Smaller Text" = "Pienempi teksti";
 "App Settings" = "Sovellusasetukset";
 "Collapse Bottom Bar" = "Kutista alapalkki";
+"Fully Hide Bottom Bar on Scroll" = "Piilota alapalkki kokonaan vieritettäessä";
 "Page Zoom" = "Sivun zoomaus";
 "Request Desktop Site" = "Pyydä tietokoneversiota";
 "Request Mobile Site" = "Pyydä mobiiliversiota";

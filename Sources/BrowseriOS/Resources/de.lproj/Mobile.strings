@@ -207,6 +207,7 @@
 "Smaller Text" = "Kleinerer Text";
 "App Settings" = "App-Einstellungen";
 "Collapse Bottom Bar" = "Untere Leiste einklappen";
+"Fully Hide Bottom Bar on Scroll" = "Untere Leiste beim Scrollen ganz ausblenden";
 "Page Zoom" = "Seitenzoom";
 "Request Desktop Site" = "Desktop-Website anfordern";
 "Request Mobile Site" = "Mobile Website anfordern";

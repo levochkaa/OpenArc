@@ -337,11 +337,17 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var expandedBarHeight: CGFloat { BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: false)
     }
 
+    /// What scrolling down leaves of the bar: the home indicator's strip, or nothing by the person's choice.
+    private var collapsedBarHeight: CGFloat {
+        BrowserMobileTabLayout.hidesBar()
+            ? 0
+            : BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
+    }
+
     /// The bar keeps its full height; collapsed, it slides down until only
-    /// the home indicator's strip shows, so its material never resizes.
+    /// `collapsedBarHeight` shows, so its material never resizes.
     private var barFrame: CGRect {
-        let strip = BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
-        let drop = (expandedBarHeight - strip) * barHidden
+        let drop = (expandedBarHeight - collapsedBarHeight) * barHidden
         return CGRect(
             x: 0, y: view.bounds.height - expandedBarHeight + drop + barEntryDrop,
             width: view.bounds.width, height: expandedBarHeight,
@@ -821,7 +827,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// the system's side inset, which WebKit fills with the page's background.
     private func updateObscuredInsets() {
         let safe = pageSafeArea
-        let collapsed = BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
+        let collapsed = collapsedBarHeight
         let bottom = (expandedBarHeight - (expandedBarHeight - collapsed) * barHidden).rounded()
         let insets = UIEdgeInsets(top: safe.top, left: safe.left, bottom: bottom, right: safe.right)
         let viewport = (
@@ -891,12 +897,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
         layoutTip()
     }
 
-    /// The toasts sit 20 points above the bar's top edge and ride it.
+    /// The toasts sit 20 points above the bar's top edge and ride it, down to the home indicator.
     private func layoutDownloadToasts() {
         let width = min(view.bounds.width - 40, BrowserMobileDownloadToasts.maxWidth)
         let height = downloadToasts.contentHeight
         downloadToasts.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        downloadToasts.center = CGPoint(x: view.bounds.midX, y: barFrame.minY - 20 - height / 2)
+        downloadToasts.center = CGPoint(
+            x: view.bounds.midX,
+            y: min(barFrame.minY, view.bounds.height - safeBottom) - 20 - height / 2,
+        )
     }
 
     /// Folding, unfolding or turning with a panel up: the panel and the
@@ -1295,7 +1304,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // The bar rides the scrolling point for point.
         let movement = barScrolling.barMovement(forPageDelta: delta)
         if movement != 0 {
-            let travel = expandedBarHeight - BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
+            let travel = expandedBarHeight - collapsedBarHeight
             setBarHidden(barHidden + movement / max(travel, 1))
         }
         scheduleBarSnap(scrollView)

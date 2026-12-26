@@ -624,7 +624,7 @@ import WebKit
         #expect(await eventually {
             view.fullscreenState == .notInFullscreen && view.superview === engine.hostView
                 && view.obscuredContentInsets == after
-                && view.scrollView.contentInset.bottom == after.bottom - view.safeAreaInsets.bottom
+                && view.scrollView.contentInset.bottom == max(0, after.bottom - view.safeAreaInsets.bottom)
         })
     }
 

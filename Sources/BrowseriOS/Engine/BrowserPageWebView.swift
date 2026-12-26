@@ -107,7 +107,8 @@ final class BrowserPageWebView: WKWebView {
     private func updateScrollInsets(followsBar: Bool) {
         guard !isInElementFullscreen else { return }
         let safe = safeAreaInsets
-        var added = UIEdgeInsets(top: 0, left: 0, bottom: coveredInsets.bottom - safe.bottom, right: 0)
+        // With the bar off the screen the page's end still rests above the home indicator.
+        var added = UIEdgeInsets(top: 0, left: 0, bottom: max(0, coveredInsets.bottom - safe.bottom), right: 0)
         if BrowserMobileTabLayout.isFullWidth {
             added.top = -safe.top
             added.left = -safe.left
