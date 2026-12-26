@@ -8016,10 +8016,14 @@ impl Window {
             .titlebar_double_click(self.is_resizable, self.is_minimizable);
     }
 
-    /// Gets the window's title at the platform level.
-    /// This is macOS specific.
+    /// Gets the window's title: the platform's, or the one set last where the platform keeps none to read back.
     pub fn window_title(&self) -> String {
-        self.platform_window.get_title()
+        let title = self.platform_window.get_title();
+        if title.is_empty() {
+            self.a11y.window_title().unwrap_or_default().to_string()
+        } else {
+            title
+        }
     }
 
     /// Returns a list of all tabbed windows and their titles.

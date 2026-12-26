@@ -1053,12 +1053,13 @@ fn sync_row(on: bool, colors: &Colors, cx: &App) -> AnyElement {
 
 /// A secondary note in a card, 10 pt above and below (`BrowserSettingsViewController.note`).
 fn note(value: String, colors: &Colors) -> AnyElement {
-    div().py(px(10.)).child(controls::text(value, 12., FontWeight::NORMAL, colors.secondary)).into_any_element()
+    let shown = controls::text(value.clone(), 12., FontWeight::NORMAL, colors.secondary);
+    controls::spoken(format!("browser.settings.note.{value}"), value, div().py(px(10.)).child(shown)).into_any_element()
 }
 
 fn error_note(error: String, colors: &Colors) -> AnyElement {
     let glyph = crate::ui::symbols::symbol("exclamationmark.triangle.fill", 12., crate::ui::symbols::Weight::Regular);
-    div()
+    let shown = div()
         .py(px(10.))
         .flex()
         .flex_row()
@@ -1071,8 +1072,8 @@ fn error_note(error: String, colors: &Colors) -> AnyElement {
                 .h(glyph.size.height)
                 .text_color(controls::SystemColor::Red.rgba(colors.dark)),
         )
-        .child(controls::text(error, 12., FontWeight::NORMAL, colors.secondary))
-        .into_any_element()
+        .child(controls::text(error.clone(), 12., FontWeight::NORMAL, colors.secondary));
+    controls::spoken("browser.settings.error", error, shown).into_any_element()
 }
 
 fn provider_name(provider: &str) -> &'static str {

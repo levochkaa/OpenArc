@@ -356,7 +356,15 @@ pub fn card_with(rows: Vec<AnyElement>, dividers: bool, colors: &Colors) -> Div 
 
 /// A secondary note inside a card, 8 pt above and below.
 pub fn note(value: impl Into<SharedString>, colors: &Colors) -> AnyElement {
-    div().py(px(8.)).child(text(value, 12., FontWeight::NORMAL, colors.secondary)).into_any_element()
+    let value = value.into();
+    let shown = text(value.clone(), 12., FontWeight::NORMAL, colors.secondary);
+    spoken(format!("browser.settings.note.{value}"), value, div().py(px(8.)).child(shown)).into_any_element()
+}
+
+/// Text that VoiceOver and agents read too, under an identifier of its own.
+pub fn spoken(id: impl Into<SharedString>, says: impl Into<SharedString>, shown: Div) -> Stateful<Div> {
+    let id = id.into();
+    shown.id(id.clone()).role(Role::Label).accessibility_id(id).aria_label(says.into())
 }
 
 /// `BrowserActionToggle`: the system's mini switch, a 36 × 16 pt track with a 21 × 13 pt knob, the accent's while

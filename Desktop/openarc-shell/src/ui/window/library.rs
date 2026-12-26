@@ -2426,6 +2426,7 @@ pub(super) fn library_row(
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(title.clone())
+        .when(!detail.is_empty(), |row| row.aria_value(detail.clone()))
         .absolute()
         .left(px(8.))
         .w(px(width))

@@ -536,6 +536,7 @@ impl BrowserWindow {
             .role(Role::Button)
             .accessibility_id(id)
             .aria_label(entry.title.clone())
+            .aria_value(detail.clone())
             .absolute()
             .left(px(0.))
             .top(px(y))

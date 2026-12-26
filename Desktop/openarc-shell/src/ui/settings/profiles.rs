@@ -679,11 +679,16 @@ fn profile_rows(
                     svg().path(icon.path.clone()).w(icon.size.width).h(icon.size.height).text_color(colors.label),
                 ))
                 .child(
-                    controls::title_detail(
+                    controls::spoken(
+                        format!("browser.settings.profile.name.{directory}"),
                         name.clone(),
-                        current.then(|| t("browser.settings.profiles.current_profile")),
-                        colors,
+                        controls::title_detail(
+                            name.clone(),
+                            current.then(|| t("browser.settings.profiles.current_profile")),
+                            colors,
+                        ),
                     )
+                    .when(current, |label| label.aria_value(t("browser.settings.profiles.current_profile")))
                     .flex_1(),
                 );
             let mut actions = div().flex().flex_row().items_center().gap(px(8.));
