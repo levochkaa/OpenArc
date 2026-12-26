@@ -107,8 +107,8 @@ What it does:
 Checks:
   architecture, chromium-engine, sandbox, no-notification-request-at-launch, engine-version, page-load-js-navigation,
   webassembly, proprietary-codecs, agent-actions, extension-sees-tabs, passkeys, media-devices, history, history-title,
-  adaptive-dark-mode, webkit-engine, print-preview, cast-dialog, screen-share-picker, extension-popup, extension-side-panel,
-  notification-after-site-permission, translate-in-place, background-launch,
+  adaptive-dark-mode, webkit-engine, page-accessibility, print-preview, cast-dialog, screen-share-picker, extension-popup,
+  extension-side-panel, notification-after-site-permission, translate-in-place, background-launch,
   stability.
 
 Set up once per Mac (docs/smoke-test.md):
@@ -575,7 +575,6 @@ class Instance:
         self.started_at = time.time()
         # LaunchServices with -g starts the app in the background. Started directly,
         # macOS makes a new GUI process frontmost even though it never activates itself.
-        # Apps it starts get launchd's environment, so no OPENARC_SYNC_BASE_URL reaches the copy.
         # --arch x86_64 starts a universal build's Intel slice, under Rosetta on Apple silicon.
         arch = [] if self.arch == "native" else ["--arch", self.arch]
         override = os.environ.get("OPENARC_SYSTEM_VERSION")
@@ -589,8 +588,12 @@ class Instance:
         if self.display is None:
             self.display = OwnDisplay(self.app, log)
         system_version += ["--env", f"OPENARC_PARITY_DISPLAY={self.display.display_id}"]
+        # `open` hands its environment on. An agent's own proxy must not reach the engine: Ladybird takes it for the
+        # person's and keeps WebRTC off the network. Without a sync address the copy does not sync.
+        environment = {key: value for key, value in os.environ.items()
+                       if not key.lower().endswith("_proxy") and key != "OPENARC_SYNC_BASE_URL"}
         run(["/usr/bin/open", "-g", "-n", "-a", str(self.app), *arch, *system_version,
-             "--stdout", str(log_path), "--stderr", str(log_path), "--args", *arguments], timeout=60)
+             "--stdout", str(log_path), "--stderr", str(log_path), "--args", *arguments], timeout=60, env=environment)
         executable = str(self.app / "Contents" / "MacOS" / "OpenArc")
 
         def main_pid():
@@ -707,7 +710,7 @@ class Instance:
 
     def clean(self) -> None:
         for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}", f"Ladybird-{self.suffix}",
-                     f"Userscripts-{self.suffix}", f"Plugins-{self.suffix}"):
+                     f"Userscripts-{self.suffix}", f"Plugins-{self.suffix}", f"Chat-{self.suffix}"):
             shutil.rmtree(SUPPORT / name, ignore_errors=True)
         shutil.rmtree(self.config_dir, ignore_errors=True)
         self._reset_defaults()
@@ -1075,6 +1078,7 @@ class SmokeTest:
         self.check("webkit-engine", self.check_webkit)
         self.check("userscripts", self.check_userscripts, needs=("userscripts",))
         gui_checks = [
+            ("page-accessibility", self.check_page_accessibility, ()),
             ("find-in-page", self.check_find, ()),
             ("print-preview", self.check_print_preview, ()),
             ("cast-dialog", self.check_cast, ("cast",)),
@@ -1591,6 +1595,8 @@ class SmokeTest:
         self.instance.cli("press", "--tab", tab, "Enter")
         self.instance.cli("click", "--tab", tab, refs["Go"])
         self.instance.cli("click", "--tab", tab, refs["Keep"])
+        self.instance.cli("mouse", "--tab", tab, "scroll", "200", "200", "300")
+        steps["wheel"] = wait_until(lambda: self.instance.eval("Math.round(scrollY)", tab), 5, 0.2)
         self.instance.cli("click", "--tab", tab, "#far")
         steps["read"] = self.instance.cli("read", "--tab", tab, "h1").get("text")
         result = wait_until(lambda: (lambda v: v if v and v.get("far") else None)(
@@ -1605,6 +1611,8 @@ class SmokeTest:
         far = (result or {}).get("far") or {}
         if far.get("trusted") is not True or not far.get("scrolled"):
             wrong["far"] = far
+        if not steps["wheel"]:
+            wrong["wheel"] = steps["wheel"]
         if steps["read"] != "Agent actions":
             wrong["read"] = steps["read"]
         self.instance.cli("close", tab)
@@ -1617,6 +1625,37 @@ class SmokeTest:
         return {"evidence": f"snapshot gave 4 refs; fill + type wrote 'smoketest'; Enter, the Go click ({activation}), "
                             f"the checkbox and a click 3000 px down (scrolled to {far['scrolled']}) arrived as "
                             "trusted events", **details}
+
+    def check_page_accessibility(self) -> dict:
+        """The shown page is part of its window's accessibility tree, where VoiceOver looks for it."""
+        self.require_window()
+        tab = self.open_tab("page-accessibility", self.server.url("agent.html"))
+        self.select(tab)
+        window = wait_until(lambda: next((w for w in self.copy_windows().values()
+                                          if w.get("title") == "Smoke Agent" and w.get("is_on_screen")), None), 10, 0.5)
+        if not window:
+            raise CheckFailed("no browser window titled Smoke Agent showed the fixture")
+        wanted = {"heading": ("Agent actions", r"Agent actions"), "button": ("Go", r"Button.*\bGo\b"),
+                  "link": ("Open results", r"Link.*Open results")}
+        found: dict = {}
+
+        # Engines build a page's tree once something reads the window, so the first reads can come back without it.
+        def read() -> bool:
+            for name, (query, pattern) in wanted.items():
+                row = find_row(self.cua.state(self.instance.pid, window["window_id"], query=query,
+                                              max_elements=2000), pattern)
+                if row:
+                    found[name] = row[1][:160]
+            return len(found) == len(wanted)
+
+        wait_until(read, 20, 1)
+        self.instance.cli("close", tab)
+        details = {"method": "agent.html in the shown window, read through macOS accessibility (cua-driver)",
+                   "rows": found}
+        missing = sorted(set(wanted) - set(found))
+        if missing:
+            raise CheckFailed(f"the window's accessibility tree lacks the page's {', '.join(missing)}", details)
+        return {"evidence": "the window's accessibility tree holds the page's heading, button and link", **details}
 
     def check_agent_changes(self) -> dict:
         """Actions answer with what they changed after the page settles; a covered or disabled target is handled;
