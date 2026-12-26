@@ -396,7 +396,7 @@ pub fn switch(
         .h(px(height))
         .rounded_full()
         .bg(track)
-        .when(!enabled, |switch| switch.opacity(0.5))
+        .when(!enabled, |switch| switch.opacity(0.5).aria_disabled(true))
         .when(enabled, |switch| {
             let pressed = toggle.clone();
             switch
@@ -489,6 +489,7 @@ pub fn popup(
         )
         .child(probe)
         .child(svg().path(chevrons.path).w(chevrons.size.width).h(chevrons.size.height).text_color(color))
+        .when(!enabled, |popup| popup.aria_disabled(true))
         .when(enabled, |popup| {
             popup.on_click(move |_: &ClickEvent, window, cx| {
                 let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
@@ -566,6 +567,7 @@ pub fn button_with(
         .text_color(color)
         .children(leading)
         .child(title)
+        .when(!enabled, |button| button.aria_disabled(true))
         .when(enabled, |button| {
             button.active(move |style| style.bg(pressed)).on_click(move |_: &ClickEvent, window, cx| press(window, cx))
         })

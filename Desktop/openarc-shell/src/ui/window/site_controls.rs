@@ -351,7 +351,11 @@ impl SiteControls {
         let button = keycap(key.identifier().into(), 0.1, lit, enabled, 8.)
             .role(gpui::Role::Button)
             .accessibility_id(key.identifier())
-            .aria_label(title.clone());
+            .aria_label(title.clone())
+            .when(matches!(key, Key::Reader | Key::DarkMode), |button| {
+                button.aria_toggled(if lit { gpui::Toggled::True } else { gpui::Toggled::False })
+            })
+            .when(!enabled, |button| button.aria_disabled(true));
         self.named(button, key.identifier().into(), title, cx)
             .absolute()
             .left(px(x))

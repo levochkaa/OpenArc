@@ -587,6 +587,8 @@ impl ThemeEditor {
             .role(Role::Button)
             .accessibility_id(id)
             .aria_label(label)
+            .when(selected, |button| button.aria_toggled(gpui::Toggled::True))
+            .when(!enabled, |button| button.aria_disabled(true))
             .absolute()
             .left(px(origin.0))
             .top(px(origin.1))
@@ -609,6 +611,15 @@ impl ThemeEditor {
             .role(Role::Group)
             .accessibility_id("browser.space-theme.pad")
             .aria_label(crate::ui::settings::strings::t("browser.space.theme.empty"))
+            .when(!self.theme.colors.is_empty(), |pad| {
+                // The colors picked, the key one first.
+                let hex = |color| {
+                    let Rgba { r, g, b, .. } = rgba(color, 1.);
+                    let [r, g, b] = [r, g, b].map(|channel| (channel * 255.).round() as u8);
+                    format!("#{r:02X}{g:02X}{b:02X}")
+                };
+                pad.aria_value(self.theme.colors.iter().map(hex).collect::<Vec<_>>().join(", "))
+            })
             .absolute()
             .left(px(PAD))
             .top(px(PAD))
@@ -791,6 +802,8 @@ impl ThemeEditor {
             .role(Role::Slider)
             .accessibility_id("browser.space-theme.intensity")
             .aria_label(crate::ui::settings::strings::t("browser.space.theme.intensity"))
+            .aria_value(format!("{:.0}%", value * 100.))
+            .when(!enabled, |slider| slider.aria_disabled(true))
             .absolute()
             .left(px(SLIDER[0]))
             .top(px(SLIDER[1]))
@@ -884,6 +897,8 @@ impl ThemeEditor {
             .role(Role::Button)
             .accessibility_id("browser.space-theme.texture")
             .aria_label(crate::ui::settings::strings::t("browser.space.theme.cycle_texture"))
+            .aria_value(format!("{:.0}%", noise * 100.))
+            .when(!enabled, |dial| dial.aria_disabled(true))
             .absolute()
             .left(px(DIAL[0]))
             .top(px(DIAL[1]))
