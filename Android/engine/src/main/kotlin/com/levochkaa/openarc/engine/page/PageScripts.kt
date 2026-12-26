@@ -21,6 +21,7 @@ class PageScripts(private val reportsColors: Boolean = true, private val read: (
         val parts = listOfNotNull(
             tools.replace(WEBKIT_POST, "$CHANNEL.postMessage(JSON.stringify(message))"),
             "window.__openArcPageTools.Readability = Readability;",
+            TEXT_WIDTH,
             OBSERVER.takeIf { reportsColors },
         )
         "(function () {\nif (window.__openArcPageTools) return;\n${parts.joinToString("\n;\n")}\n})"
@@ -32,6 +33,15 @@ class PageScripts(private val reportsColors: Boolean = true, private val read: (
         /** Has a page report its colors if they changed; a page that comes back to the screen does so by itself. */
         const val REPORT_COLORS = "window.__openArcPageObserver && window.__openArcPageObserver()"
         private const val WEBKIT_POST = "window.webkit.messageHandlers.openArcPageTools.postMessage(message)"
+
+        /** A plain text says no width, and Chromium lays it out for a desktop's: letters too small to read. */
+        private const val TEXT_WIDTH = """if (/^(text\/(?!html)|application\/json)/.test(document.contentType) && document.head &&
+    document.querySelector("body > pre") && !document.querySelector('meta[name="viewport"]')) {
+  const meta = document.createElement("meta");
+  meta.name = "viewport";
+  meta.content = "width=device-width";
+  document.head.append(meta);
+}"""
 
         /** What WebKit tells the iOS app itself: the page's theme color and background, and whether it plays sound. */
         private const val OBSERVER = """(function () {
