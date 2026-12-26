@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """Makes the Sparkle deltas of a release's archives, several at a time (script/create_sparkle_release.sh).
 
-  script/make_deltas.py --tool BinaryDelta --build N [--maximum 5] UPDATES_DIR...
+  script/make_deltas.py --tool BinaryDelta --build N --releases JSON UPDATES_DIR...
 
-In each Sparkle directory, the archive of build N gets a delta from each of the newest archives before it, named as
-`generate_appcast` names them. That tool makes the deltas it does not find one after another, some four minutes each,
-and only signs those it finds. A delta that does not turn the old app into the new one stops the release.
+In each Sparkle directory, the archive of build N gets a delta from the published build before it, which the Beta channel
+runs, and from the newest stable one before it: one delta when they are the same. An app further behind downloads the
+full archive once. JSON is what `gh release list --json tagName,isPrerelease` prints; a build it does not name was never
+published, and nobody runs it. Every other archive and delta moves to the directory's old_updates, where `generate_appcast` does not look.
+
+The deltas are named as `generate_appcast` names them. That tool makes the deltas it does not find one after another,
+some four minutes each, and only signs those it finds. A delta that does not turn the old app into the new one stops
+the release.
 """
 
 from __future__ import annotations
 
 import argparse
 import filecmp
+import json
 import os
 import plistlib
 import re
@@ -47,12 +53,31 @@ def archive_build(archive: Path) -> int | None:
     return int(found[1]) if found else None
 
 
-def archives(folder: Path, build: int, maximum: int) -> tuple[Path, list[Path]]:
-    """The new build's archive, and those it gets deltas from, newest first."""
-    builds = {number: path for path in sorted(folder.glob("*.zip")) if (number := archive_build(path)) is not None}
-    if build not in builds:
+def published_builds(releases: str) -> dict[int, bool]:
+    """The builds the releases' tags name, v<version>-<build>, and whether each is stable."""
+    return {int(found[1]): not release["isPrerelease"] for release in json.loads(releases)
+            if (found := re.fullmatch(r"v.*-([0-9]+)", release["tagName"]))}
+
+
+def archives(folder: Path, build: int, published: dict[int, bool]) -> tuple[Path, list[Path]]:
+    """The new build's archive, and those it gets deltas from, newest first. Leaves only these in the folder: a stable
+    build set aside while it was a pre-release comes back."""
+    aside = folder / "old_updates"
+    aside.mkdir(exist_ok=True)
+    builds = {number: path for place in (aside, folder) for path in sorted(place.glob("*.zip"))
+              if (number := archive_build(path)) is not None}
+    if build not in builds or builds[build].parent != folder:
         raise SystemExit(f"error: no archive of build {build} in {folder}")
-    return builds[build], [builds[number] for number in sorted(builds, reverse=True) if number < build][:maximum]
+    earlier = sorted((number for number in builds if number < build and number in published), reverse=True)
+    sources = {*earlier[:1], *[number for number in earlier if published[number]][:1]}
+    for number, path in builds.items():
+        place = folder if number in sources or number == build else aside
+        for file in (path, path.with_suffix(".md")):
+            if place != path.parent and file.exists():
+                file.replace(place / file.name)
+    for delta in folder.glob("*.delta"):
+        delta.replace(aside / delta.name)
+    return builds[build], [folder / builds[number].name for number in sorted(sources, reverse=True)]
 
 
 def unpack(archive: Path, folder: Path) -> Path:
@@ -151,7 +176,7 @@ def main() -> None:
     parser.add_argument("folders", nargs="+", type=Path)
     parser.add_argument("--tool", type=Path, required=True, help="Sparkle's BinaryDelta")
     parser.add_argument("--build", type=int, required=True)
-    parser.add_argument("--maximum", type=int, default=5, help="deltas of each archive (5)")
+    parser.add_argument("--releases", required=True, help="the published releases: tagName and isPrerelease of each")
     parser.add_argument("--jobs", type=int, default=max(1, min(6, (os.cpu_count() or 2) // 3)),
                         help="deltas at a time, where the memory allows (a third of the cores, at most 6)")
     parser.add_argument("--memory", type=float, default=os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2e9,
@@ -159,12 +184,15 @@ def main() -> None:
     parser.add_argument("--reserve", type=float, default=6,
                         help="gigabytes left unused for the other apps when one more delta starts (6)")
     options = parser.parse_args()
+    published = published_builds(options.releases)
+    if not published:
+        parser.error("--releases names no release")
     began = time.monotonic()
     # Beside the Sparkle directories: the same volume, so a finished delta moves into place whole.
     with tempfile.TemporaryDirectory(prefix="deltas.", dir=options.folders[0].parent) as folder, \
             ThreadPoolExecutor(options.jobs) as pool:
         work = Path(folder)
-        plan = [(updates, *archives(updates, options.build, options.maximum)) for updates in options.folders]
+        plan = [(updates, *archives(updates, options.build, published)) for updates in options.folders]
         apps = {archive: pool.submit(unpack, archive, work / f"{updates.name}-{archive.stem}")
                 for updates, new, earlier in plan for archive in (new, *earlier)}
 

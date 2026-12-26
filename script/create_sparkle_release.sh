@@ -151,7 +151,9 @@ work_dir="$release_root/work/$tag"
 download_url_prefix="${OPENARC_UPDATE_DOWNLOAD_URL_PREFIX:-https://api.openarcbrowser.app/downloads/}"
 # A prefix without a trailing slash loses its last path component.
 download_url_prefix="${download_url_prefix%/}/"
-maximum_deltas="${SPARKLE_MAXIMUM_DELTAS:-5}"
+# Deltas start from the published build before this one and from the newest stable one (script/make_deltas.py). Asked for
+# before the builds, so a GitHub that does not answer stops the release here.
+releases="$(gh release list --repo "${repo:-levochkaa/OpenArc}" --exclude-drafts --limit 100 --json tagName,isPrerelease)"
 sparkle_key_account="${SPARKLE_KEY_ACCOUNT:-OpenArc}"
 release_title="${RELEASE_TITLE:-OpenArc $short_version ($build_version)}"
 release_notes_for_github="$work_dir/release-notes.md"
@@ -179,7 +181,7 @@ generate_appcast_args=(
   "--embed-release-notes"
   # Only this release goes into the appcast. The earlier archives beside it are there for deltas.
   "--versions" "$build_version"
-  "--maximum-deltas" "$maximum_deltas"
+  "--maximum-deltas" 2
 )
 
 if [[ -n "$sparkle_key_account" ]]; then
@@ -205,40 +207,6 @@ generate_appcast() {
 
 assets=()
 summary=()
-
-# The build number an archive's name carries: OpenArc-<Title>-<version>-<build>[-<architecture>].zip.
-archive_build() {
-  basename "$1" .zip | sed -E 's/-(arm64|x64)$//; s/.*-//'
-}
-
-# The archives in $1 of builds before this one, newest first.
-earlier_archives() {
-  local archive number
-  for archive in "$1"/*.zip; do
-    [[ -f "$archive" ]] || continue
-    number="$(archive_build "$archive")"
-    if [[ "$number" =~ ^[0-9]+$ && "$number" -lt "$build_version" ]]; then
-      printf '%s\t%s\n' "$number" "$archive"
-    fi
-  done | sort -rn | cut -f2-
-}
-
-# Leaves in $1 the archives this release makes deltas from, the newest $maximum_deltas, and moves older files to
-# old_updates, where generate_appcast does not look.
-prune_updates() {
-  local archive kept=0
-  mkdir -p "$1/old_updates"
-  while IFS= read -r archive; do
-    kept=$((kept + 1))
-    if [[ $kept -gt $maximum_deltas ]]; then
-      mv -f "$archive" "$1/old_updates/"
-      if [[ -f "${archive%.zip}.md" ]]; then
-        mv -f "${archive%.zip}.md" "$1/old_updates/"
-      fi
-    fi
-  done < <(earlier_archives "$1")
-  find "$1" -maxdepth 1 -type f -name '*.delta' -exec mv -f {} "$1/old_updates/" \;
-}
 
 # Makes $2 the signed app of edition $1. Further arguments go to release_edition.sh: --arch, or none for a universal app.
 build_app() {
@@ -302,13 +270,13 @@ build_arch() {
   mkdir -p "$arch_dir"
   if [[ ! -d "$updates_dir" ]]; then
     mkdir -p "$updates_dir"
-    while IFS= read -r archive; do
+    for archive in "$sparkle_updates_dir-$edition"/*.zip; do
+      [[ -f "$archive" ]] || continue
       cp -c "$archive" "$updates_dir/" 2>/dev/null || cp "$archive" "$updates_dir/"
-    done < <(earlier_archives "$sparkle_updates_dir-$edition" | sed -n "1,${maximum_deltas}p")
+    done
   fi
   # Whatever an earlier run of this release left is made anew: its deltas lead to that run's build.
   rm -f "$archive_path" "$generated_notes_path" "$updates_dir/appcast.xml" "$updates_dir/OpenArc$build_version-"*.delta
-  prune_updates "$updates_dir"
 
   build_app "$edition" "$arch_app" --arch "$arch"
 
@@ -448,10 +416,8 @@ if [[ "$failed" == true ]]; then
   exit 1
 fi
 
-if [[ "$maximum_deltas" -gt 0 ]]; then
-  "$ROOT_DIR/script/make_deltas.py" --tool "$SPARKLE_TOOLS_DIR/bin/BinaryDelta" --build "$build_version" \
-    --maximum "$maximum_deltas" "${updates_dirs[@]}"
-fi
+"$ROOT_DIR/script/make_deltas.py" --tool "$SPARKLE_TOOLS_DIR/bin/BinaryDelta" --build "$build_version" \
+  --releases "$releases" "${updates_dirs[@]}"
 
 for edition in "${editions[@]}"; do
   finish_edition "$edition"

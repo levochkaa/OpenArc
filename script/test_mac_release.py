@@ -11,7 +11,7 @@ import unittest
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
-from make_deltas import Budget, archives, memory  # noqa: E402
+from make_deltas import Budget, archives, memory, published_builds  # noqa: E402
 from merge_appcasts import AppcastError, merge  # noqa: E402
 
 ARM64_ONLY = "<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>"
@@ -45,17 +45,44 @@ class Deltas(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
-    def test_the_newest_earlier_archives_are_taken(self):
-        for name in ("Chrome-0.6.0-9", "Chrome-0.6.1-40-arm64", "Chrome-0.6.1-39-arm64", "Chrome-0.6.1-41-arm64",
-                     "Chrome-0.6.1-42-arm64"):
-            (self.folder / f"OpenArc-{name}.zip").touch()
-        new, earlier = archives(self.folder, 41, 2)
-        self.assertEqual(new.name, "OpenArc-Chrome-0.6.1-41-arm64.zip")
-        self.assertEqual([path.name for path in earlier],
-                         ["OpenArc-Chrome-0.6.1-40-arm64.zip", "OpenArc-Chrome-0.6.1-39-arm64.zip"])
-        self.assertEqual(len(archives(self.folder, 41, 5)[1]), 3)
+    def sources(self, build, stable, beta=()):
+        (self.folder / f"OpenArc-Chrome-1.0-{build}-arm64.zip").touch()
+        new, earlier = archives(self.folder, build, {**dict.fromkeys(beta, False), **dict.fromkeys(stable, True)})
+        self.assertEqual(new, self.folder / f"OpenArc-Chrome-1.0-{build}-arm64.zip")
+        self.assertEqual({path.name for path in self.folder.glob("*.zip")}, {path.name for path in (new, *earlier)})
+        return [int(path.name.split("-")[3].removesuffix(".zip")) for path in earlier]
+
+    def test_the_build_before_and_the_newest_stable_one_are_taken(self):
+        for name in ("0.9-7", "1.0-8", "1.0-9-arm64"):
+            (self.folder / f"OpenArc-Chrome-{name}.zip").touch()
+        (self.folder / "OpenArc-Chrome-0.9-7.md").touch()
+        (self.folder / "OpenArc9-8.delta").touch()
+        self.assertEqual(self.sources(10, stable=(7, 8), beta=(9,)), [9, 8])
+        self.assertEqual({path.name for path in (self.folder / "old_updates").iterdir()},
+                         {"OpenArc-Chrome-0.9-7.zip", "OpenArc-Chrome-0.9-7.md", "OpenArc9-8.delta"})
+        # A second run of the release finds the same, though it is published by then.
+        self.assertEqual(self.sources(10, stable=(7, 8, 10), beta=(9,)), [9, 8])
+        self.assertEqual(self.sources(11, stable=(7, 8, 10), beta=(9,)), [10])
+
+    def test_a_build_nobody_got_is_passed_over(self):
+        for build in (8, 9, 10):
+            (self.folder / f"OpenArc-Chrome-1.0-{build}-arm64.zip").touch()
+        self.assertEqual(self.sources(11, stable=(8,), beta=(9,)), [9, 8])
+
+    def test_a_build_made_stable_later_comes_back(self):
+        for build in (8, 9, 10):
+            (self.folder / f"OpenArc-Chrome-1.0-{build}-arm64.zip").touch()
+        self.assertEqual(self.sources(11, stable=(8,), beta=(9, 10)), [10, 8])
+        self.assertEqual(self.sources(12, stable=(8, 9), beta=(10, 11)), [11, 9])
+
+    def test_a_missing_archive_stops(self):
         with self.assertRaises(SystemExit):
-            archives(self.folder, 43, 5)
+            archives(self.folder, 43, {41: True})
+
+    def test_published_builds_come_from_the_tags(self):
+        self.assertEqual(published_builds('[{"tagName": "v0.6.5-51", "isPrerelease": true}, '
+                                          '{"tagName": "v0.6.2-48", "isPrerelease": false}, '
+                                          '{"tagName": "engine", "isPrerelease": true}]'), {51: False, 48: True})
 
     def test_only_large_changed_files_weigh(self):
         for app, letter in (("old", b"a"), ("new", b"b")):
