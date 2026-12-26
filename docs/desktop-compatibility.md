@@ -1584,3 +1584,20 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
   device on ARM.
 - Drive the Windows check from the Mac: the vps's key may not forward ports, so notes that show for a few seconds are
   gone before their state is read.
+
+### Ladybird 2026.52.0 and pi 1.12.0, OpenArc 0.6.5 (51) · 26 December 2026
+
+| System | Mode | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64, Debug, isolated copies | `script/smoke_test.sh`, Ladybird | No failure, one warning, seven skips: extensions (three), request blocking, Cast, screen sharing and translation |
+| macOS 26.7.1 arm64, Debug, isolated copies | `script/smoke_test.sh`, Chrome | No failure, one warning |
+| macOS 26.7.1 arm64, Debug, Ladybird | live, in the background | BBC News, GitHub's sign-in page with typed text, ESPN and a muted video loaded. A session cookie outlived a restart. A `<select>` choice, a `<datalist>` field, `window.print()` and a download worked |
+| macOS 26.7.1 arm64, Debug, Chrome | chat with pi 1.12.0 and a stand-in for the model | A page, a chart, a command after Allow and the window list after Allow in This Chat |
+| Linux x86_64 under WSL2, Xvfb, Debug | the `ladybird-*` and `chat-*` steps | 53 of 53. `linux_ladybird_clear_check.sh` passed after its clicks moved to Settings ▸ Privacy |
+| Windows 11 x86_64, 150 %, Debug | the `ladybird-*` and `chat-*` steps | 60 of 60, three only when played again in one copy |
+
+- The warning on both engines: macOS already had a notification decision for the copy.
+- Accessibility: Ladybird's web view gives a link, a heading and a button frames that match the page (read with LLDB).
+  The window's own accessibility tree leaves the page out on Ladybird and on Chrome, so VoiceOver does not reach it
+  through the tree.
+- Not run: the WebKit engine, a native Intel Mac, a real call in a browser, and Windows or Linux on ARM.

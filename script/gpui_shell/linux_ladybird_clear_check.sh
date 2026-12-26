@@ -1,5 +1,5 @@
 #!/bin/bash
-# Verify Settings > Profiles > Clear Browsing Data through X11. Run on a Linux build:
+# Verify Settings > Privacy > Clear Browsing Data through X11. Run on a Linux build:
 # OPENARC_LADYBIRD_ROOT=~/ladybird-linux/dist ./linux_ladybird_clear_check.sh /path/to/openarc new-report
 set -euo pipefail
 umask 077
@@ -100,9 +100,9 @@ touch skip
 xdotool mousemove 169 507 click 1 windowfocus "$browser" key --delay 70 ctrl+comma
 settings=$(wait_window '^(Accounts|General)$')
 sleep 1
-xdotool windowraise "$settings" windowfocus "$settings" mousemove --window "$settings" 194 27 click 1 sleep .6
-xdotool mousemove --window "$settings" 387 479 click --repeat 28 --delay 50 5
-shot profiles
+xdotool windowraise "$settings" windowfocus "$settings" mousemove --window "$settings" 70 360 click 1 sleep .6
+xdotool mousemove --window "$settings" 560 479 click --repeat 28 --delay 50 5
+shot privacy
 # Ladybird persists its cookie jar every thirty seconds.
 for _ in {1..40}; do
     [[ $(counts) == "1 1" ]] && break
@@ -120,8 +120,8 @@ prompt() {
     # Bare Xvfb has no window manager to restore focus after Cancel.
     # Re-enter the row even when Return left the pointer over the button.
     xdotool windowraise "$settings" windowfocus "$settings" \
-        mousemove --window "$settings" 183 549 sleep .25 \
-        mousemove --window "$settings" 118 578 sleep .25 click 1
+        mousemove --window "$settings" 558 577 sleep .25 \
+        mousemove --window "$settings" 313 614 sleep .25 click 1
     wait_window '^Clear Browsing Data$'
 }
 dialog=$(prompt)
