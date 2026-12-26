@@ -1,19 +1,38 @@
+in-memory
+# On the Mac Chrome's own sheet asks, which no command here reads.
 openarc open {site}/violet.html
 openarc pin
 openarc open {site}/red.html
 openarc open {site}/engine-beforeunload.html
+wait button "Before unload" --state selected
+openarc click body
+wait button Armed
 openarc open {site}/blue.html
 openarc open {site}/green.html
 press Mod+W
 wait button Green --gone
-expect button Blue --state selected
+wait button Blue --state selected
 hover button Red
 click browser.sidebar.close-tab.*
 wait button Red --gone
-click button Blue
+click button Armed
+press Mod+W
+wait dialog
+expect 'dialog "Leave site?"'
+press Escape
+wait dialog --gone
+# The page that asked to stay keeps its row and its state.
+expect button Armed --state selected
+press Mod+W
+wait dialog
+click button Leave
+wait dialog --gone
+wait button Armed --gone
+wait button Blue --state selected
+openarc open {site}/orange.html
+click button Violet
 hover button Blue
 click browser.sidebar.clear-temporary
-wait button "Before unload" --gone
-expect button Blue --state selected
-click button Violet
+wait button Orange --gone
+wait button Blue --gone
 openarc pin

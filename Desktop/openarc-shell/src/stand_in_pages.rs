@@ -42,6 +42,7 @@ enum Answered {
     /// The page says it in its title.
     Says,
     Goes(String),
+    Closes,
 }
 
 #[derive(Default)]
@@ -490,6 +491,13 @@ impl PageEngine for Pages {
     fn set_focus(&self, _page: PageId, _focus: bool) {}
     fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
 
+    fn close_asking(&self, page: PageId) -> bool {
+        if !self.holds_back(page, Answered::Closes) {
+            self.close(page);
+        }
+        true
+    }
+
     fn close(&self, page: PageId) {
         if self.state.borrow_mut().pages.remove(&page).is_some() {
             self.send(PageEvent::Closed(page));
@@ -552,6 +560,8 @@ impl PageEngine for Pages {
                 let here = self.state.borrow().pages.get(&page).is_some_and(|page| page.url() == url);
                 if here { self.show(page) } else { self.visit(page, &url) }
             }
+            Answered::Closes if accepted => self.close(page),
+            Answered::Closes => self.send(PageEvent::CloseKept(page)),
             Answered::Goes(_) => {}
         }
     }

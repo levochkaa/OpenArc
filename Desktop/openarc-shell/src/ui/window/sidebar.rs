@@ -2177,7 +2177,7 @@ impl BrowserWindow {
                 if remove_pin && this.session.sidebar_removes_pin(&close_id) {
                     this.remove_tab_with_undo(&close_id, window, cx);
                 } else {
-                    this.close_tab_id(&close_id, window, cx);
+                    this.close_tab_asking(&close_id, window, cx);
                 }
             }))
         });
@@ -3815,7 +3815,7 @@ impl BrowserWindow {
                 self.request_row_move(tab_id, &space, window, cx);
                 return;
             }
-            TabMenuAction::Archive => return self.close_tab_id(tab_id, window, cx),
+            TabMenuAction::Archive => return self.close_tab_asking(tab_id, window, cx),
             TabMenuAction::ArchiveOthers => {
                 let (mut above, below) = self.session.temporary_neighbors(tab_id);
                 above.extend(below);
@@ -4966,7 +4966,7 @@ impl BrowserWindow {
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
                     this.closed_under_pointer = Some(crate::clock::Instant::now());
-                    this.close_tab_id(&closed, window, cx);
+                    this.close_tab_asking(&closed, window, cx);
                 }))
             });
             let title_right = if close.is_some() { CHIP_CLOSE_SIZE + px(6.) } else { px(7.) };

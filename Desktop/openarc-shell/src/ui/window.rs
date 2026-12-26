@@ -546,6 +546,7 @@ pub use page_extras::{
 };
 pub(crate) mod page_tools;
 use page_tools::PageToolsHost as _;
+mod asked_close;
 mod peek;
 mod row_title;
 mod sad_tab;
@@ -739,6 +740,8 @@ pub struct BrowserWindow {
     tabs_by_page: HashMap<PageId, TabId>,
     /// Surfaces of closed tabs, kept until their pages finish closing.
     closing: HashMap<PageId, PageSurface>,
+    /// Pages the person closes, while they may still ask to stay (`asked_close.rs`).
+    asked_closes: HashMap<PageId, asked_close::Asked>,
     /// Pages made under a note or an Easel, by the address each goes to once that empty page has loaded, so Back
     /// comes to the note or the Easel again, as the Mac app's empty page under them gives it; and whether the page
     /// is at the note's or the Easel's address yet (a new page reports its first empty document before it).
@@ -1133,6 +1136,7 @@ impl BrowserWindow {
             pages: HashMap::new(),
             tabs_by_page: HashMap::new(),
             closing: HashMap::new(),
+            asked_closes: HashMap::new(),
             editor_exits: HashMap::new(),
             command_bar_field: String::new(),
             extensions: Vec::new(),
@@ -2665,6 +2669,7 @@ impl BrowserWindow {
             }
             PageEvent::DownloadUpdated(download) => self.download_updated(download, cx),
             PageEvent::Closed(page) => {
+                self.finish_asked_close(page, window, cx);
                 self.side_panel_page_closed(page);
                 if self.password_prompt.as_ref().is_some_and(|open| open.page == page) {
                     self.close_password_prompt(cx);
@@ -2830,7 +2835,11 @@ impl BrowserWindow {
             // The page's context menu on Windows and Linux.
             PageEvent::ContextMenu(page, params) => self.show_page_context_menu(page, params, window, cx),
             // The shared window listener handles these before dispatching the page's other events.
-            PageEvent::DialogRequested { .. } | PageEvent::DialogClosed { .. } => {}
+            PageEvent::DialogRequested { page, .. } => self.page_asks_before_closing(page),
+            PageEvent::CloseKept(page) => {
+                self.asked_closes.remove(&page);
+            }
+            PageEvent::DialogClosed { .. } => {}
             // window.focus(), a notification's click handler: the tab shows and the window comes forward, unless the
             // app started in the background (`--no-activate`).
             PageEvent::ActivateRequested(page) => {
@@ -3318,7 +3327,7 @@ impl BrowserWindow {
             return;
         }
         if let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) {
-            self.close_tab_id(&tab, window, cx);
+            self.close_tab_asking(&tab, window, cx);
         }
     }
 

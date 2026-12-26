@@ -1126,7 +1126,7 @@ impl BrowserWindow {
                 .absolute()
                 .right(px(4.))
                 .top(y)
-                .on_click(cx.listener(move |this, _, window, cx| this.close_tab_id(&close_tab, window, cx))),
+                .on_click(cx.listener(move |this, _, window, cx| this.close_tab_asking(&close_tab, window, cx))),
         );
         // The site in the middle, between the buttons on either side.
         let leading = if show_navigation { navigation_end + px(4.) } else { x };

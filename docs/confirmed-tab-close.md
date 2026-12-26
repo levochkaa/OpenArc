@@ -1,5 +1,7 @@
 # Confirmed desktop tab close and Archive
 
+In the GPUI shell, `close_tab_asking` (`Desktop/openarc-shell/src/ui/window/asked_close.rs`) starts such a close: the tab keeps its row until the engine reports the page closed, and stays when the engine reports `CloseKept`. The rest of this document describes the rules as the earlier Mac interface had them, by its type names.
+
 Manual Close for a Today tab waits for the engine outcome. `BrowserChromeModel` installs a request nonce before `requestCloseTab`, including when an engine-less tab can finish immediately. Admission leaves the logical tab intact. Repeated requests for the same pending tab are ignored.
 
 Manually closing a Chrome engine page runs `beforeunload` (showing Chrome's own dialog over the page), pagehide, and unload before closing (`runsUnloadHandlersOnClose`). Stay on Page keeps the tab and reports `.cancelled` (`chromePageDidCancelClose:`). Browser identity and a request nonce reject stale replies. Leaving the page does not count as completion; only the page's close (`webKitPageDidRequestClose:`) reports `.closed`. Pages without unload handlers close immediately.

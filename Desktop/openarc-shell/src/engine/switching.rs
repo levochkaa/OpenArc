@@ -1174,6 +1174,11 @@ impl PageEngine for PageEngines {
         engine.devtools(page, method, params, done);
     }
 
+    fn close_asking(&self, page: PageId) -> bool {
+        let (engine, page) = self.route(page);
+        engine.close_asking(page)
+    }
+
     fn content_setting(&self, page: PageId, url: &str, kind: &str) -> Option<i32> {
         let (engine, page) = self.route(page);
         engine.content_setting(page, url, kind)

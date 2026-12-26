@@ -119,8 +119,10 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     the window shows or the profile's latest one, and is closed only when the profile has no page left; a popup
     or new window a page opens
     (`window.open` with features, a shift-click, Open Link in New Window) is such a tab too, never a Chrome window;
-  - closing a tab runs the page's beforeunload (Chrome's dialog shows over the page), pagehide and unload, as
-    Chrome's own tab close does; a page that keeps itself keeps its tab. `window.focus()` from another page or a
+  - closing one tab by hand (Close Tab, a row's ×, Archive Tab) runs the page's beforeunload, pagehide and unload, as
+    Chrome's own tab close does; Chrome's dialog asks on the Mac, the shell's on Windows and Linux. A page that keeps
+    itself keeps its tab. Closing many tabs at once, automatic closing and agents' `openarc close` do not ask
+    (`ui/window/asked_close.rs`). `window.focus()` from another page or a
     click on its notification shows the page's tab;
   - a private profile lives while one of its pages does: when the last goes, its hidden window closes and Chrome
     destroys the profile with its cookies, storage and cache, as when Chrome's last incognito window closes;

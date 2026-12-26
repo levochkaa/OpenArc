@@ -243,6 +243,8 @@ pub enum PageEvent {
     /// The page asks to be shown (`window.focus()`, a notification's click handler focusing its page): its tab shows
     /// and its window comes forward (Windows and Linux).
     ActivateRequested(PageId),
+    /// The person stayed on a page that was closing (`mac::close_asking`).
+    CloseKept(PageId),
     /// A site's notification for the shell to post as the system's own (Windows and Linux).
     NotificationShown(Notification),
     /// The site or Chrome took the notification away.

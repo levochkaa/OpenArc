@@ -241,6 +241,8 @@ pub enum PageEvent {
     /// The page asks to be shown (`window.focus()`, a notification's click handler): its tab shows and its window
     /// comes forward.
     ActivateRequested(PageId),
+    /// The person stayed on a page that [`PageEngine::close_asking`] was closing.
+    CloseKept(PageId),
     /// A site's notification the Chrome engine hands the shell to post as the system's own
     /// (`ui::site_notifications`).
     NotificationShown(Notification),
@@ -464,6 +466,7 @@ impl PageEvent {
             }
             Self::DialogClosed { page, dialog } => Self::DialogClosed { page: map(page), dialog },
             Self::ActivateRequested(page) => Self::ActivateRequested(map(page)),
+            Self::CloseKept(page) => Self::CloseKept(map(page)),
             Self::NotificationShown(mut notification) => {
                 if notification.page != 0 {
                     notification.page = map(notification.page);
@@ -798,6 +801,13 @@ pub trait PageEngine {
         let _ = (page, method, params);
         done(None);
     }
+    /// Closes the page after its own question, if it has one (`beforeunload`): [`PageEvent::Closed`] follows, or
+    /// [`PageEvent::CloseKept`] when the person stays. The engine itself gives up on a page that does not answer.
+    /// `false` for a page with nothing to ask and an engine that cannot; the page is then as it was.
+    fn close_asking(&self, page: PageId) -> bool {
+        let _ = page;
+        false
+    }
     /// The page profile's content setting `kind` (`location`, `sound`, …) for the site of `url`, or the profile's
     /// default for an empty `url`, numbered as Chromium's `ContentSetting`; `None` where the engine can't say.
     fn content_setting(&self, page: PageId, url: &str, kind: &str) -> Option<i32> {
@@ -1079,6 +1089,7 @@ impl ChromeEngine {
             }
             Chrome::DialogClosed { page, dialog } => PageEvent::DialogClosed { page, dialog },
             Chrome::ActivateRequested(page) => PageEvent::ActivateRequested(page),
+            Chrome::CloseKept(page) => PageEvent::CloseKept(page),
             Chrome::NotificationShown(notification) => PageEvent::NotificationShown(notification),
             Chrome::NotificationClosed(id) => PageEvent::NotificationClosed(id),
             Chrome::DisplayMediaRequested { page, request, origin, sources_json } => {
@@ -1273,6 +1284,10 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::devtools(page, method, params, done);
     }
 
+    fn close_asking(&self, page: PageId) -> bool {
+        openarc_chrome::close_asking(page)
+    }
+
     fn content_setting(&self, page: PageId, url: &str, kind: &str) -> Option<i32> {
         openarc_chrome::content_setting(page, url, kind)
     }
@@ -1399,6 +1414,7 @@ impl EmbeddedChromeEngine {
             }
             Chrome::DialogClosed { page, dialog } => PageEvent::DialogClosed { page, dialog },
             Chrome::ActivateRequested(page) => PageEvent::ActivateRequested(page),
+            Chrome::CloseKept(page) => PageEvent::CloseKept(page),
             Chrome::NotificationShown(notification) => PageEvent::NotificationShown(notification),
             Chrome::NotificationClosed(id) => PageEvent::NotificationClosed(id),
             Chrome::DisplayMediaRequested { page, request, origin, sources_json } => {
@@ -1611,6 +1627,17 @@ impl PageEngine for EmbeddedChromeEngine {
 
     fn close(&self, page: PageId) {
         openarc_chrome::embed::close(page);
+    }
+
+    fn close_asking(&self, page: PageId) -> bool {
+        // An engine whose DevTools do not answer closes the page unasked; one already gone is ignored.
+        let closed = move |answer: Option<String>| {
+            if answer.is_none() {
+                openarc_chrome::embed::close(page);
+            }
+        };
+        openarc_chrome::embed::devtools(page, "Page.close", "{}", Box::new(closed));
+        true
     }
 
     unsafe fn attach_page(&self, page: PageId, parent: *mut c_void) -> bool {

@@ -1288,6 +1288,9 @@ pub(crate) fn listen<T: 'static>(
                     if dismiss_stale(&event, &*events.engine, |page| owns(owner, page)) {
                         return;
                     }
+                    if matches!(event, PageEvent::DialogRequested { .. }) {
+                        handle(owner, event.clone(), window, cx);
+                    }
                     match event {
                         PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin } => {
                             let engine = events.engine.clone();
@@ -1399,6 +1402,7 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
         | PageEvent::FaviconChanged(page, _)
         | PageEvent::Focused(page)
         | PageEvent::ActivateRequested(page)
+        | PageEvent::CloseKept(page)
         | PageEvent::Closed(page)
         | PageEvent::ReservedKey(page, _) => Some(*page),
         PageEvent::LoadingChanged { page, .. }

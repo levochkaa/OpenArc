@@ -97,7 +97,7 @@ impl BrowserWindow {
             Tool::Inspect => window.dispatch_action(Box::new(menu_commands::InspectElements), cx),
             Tool::Extensions => self.open_extensions(&super::OpenExtensions, window, cx),
             Tool::Split => self.show_toolbar_split_menu(position, window, cx),
-            Tool::Close => self.close_tab_id(tab, window, cx),
+            Tool::Close => self.close_tab_asking(tab, window, cx),
         }
     }
 

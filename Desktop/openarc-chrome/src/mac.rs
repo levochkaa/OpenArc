@@ -38,6 +38,7 @@ struct Callbacks {
     security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, i32),
     action_popup: extern "C" fn(*mut c_void, PageId, *const c_char, u64),
     extension_panel: extern "C" fn(*mut c_void, PageId, *const c_char, bool, bool) -> bool,
+    close_kept: extern "C" fn(*mut c_void, PageId),
 }
 
 type DocumentScripts = extern "C" fn(
@@ -218,6 +219,7 @@ unsafe extern "C" {
     fn oa_chrome_set_request_filter(filter: RequestFilterFunction, context: *mut c_void);
     fn oa_chrome_page_set_focus(page: PageId, focus: bool);
     fn oa_chrome_page_close(page: PageId);
+    fn oa_chrome_page_close_asking(page: PageId) -> bool;
     fn oa_chrome_page_find(page: PageId, text: *const c_char, forward: bool, match_case: bool, find_next: bool);
     fn oa_chrome_page_stop_finding(page: PageId, clear_selection: bool);
     fn oa_chrome_follow_battery(enabled: bool, changed: extern "C" fn(bool)) -> bool;
@@ -360,6 +362,9 @@ extern "C" fn key_offered(
 }
 extern "C" fn security_changed(context: *mut c_void, page: PageId, url: *const c_char, level: i32) {
     sink(context)(PageEvent::SecurityChanged { page, url: text(url), level: (level >= 0).then_some(level) });
+}
+extern "C" fn close_kept(context: *mut c_void, page: PageId) {
+    sink(context)(PageEvent::CloseKept(page));
 }
 extern "C" fn picture_in_picture_changed(context: *mut c_void, page: PageId, active: bool) {
     sink(context)(PageEvent::PictureInPictureChanged { page, active });
@@ -505,6 +510,7 @@ fn callbacks(sink: impl Fn(PageEvent) + 'static) -> Callbacks {
         security_changed,
         action_popup,
         extension_panel,
+        close_kept,
     }
 }
 
@@ -939,6 +945,14 @@ pub fn set_focus(page: PageId, focus: bool) {
 pub fn close(page: PageId) {
     // SAFETY: an unknown page is ignored.
     unsafe { oa_chrome_page_close(page) }
+}
+
+/// Closes the page as Chrome closes a tab: its `beforeunload` may ask, then its `pagehide` and `unload` run, and
+/// [`PageEvent::Closed`] follows, or [`PageEvent::CloseKept`] when the person stays. False, and nothing happened, for a
+/// page with none of them.
+pub fn close_asking(page: PageId) -> bool {
+    // SAFETY: an unknown page is ignored.
+    unsafe { oa_chrome_page_close_asking(page) }
 }
 
 /// Closes every page and asks Chrome to quit; [`run`] returns once it has.

@@ -79,6 +79,8 @@ typedef struct oa_chrome_callbacks {
   void (*security_changed)(void* context, oa_page_id page, const char* url, int level);
   void (*action_popup)(void* context, oa_page_id page, const char* url, uint64_t request);
   bool (*extension_panel)(void* context, oa_page_id page, const char* url, bool open, bool contextual);
+  /// The person stayed on a page that `oa_chrome_page_close_asking` was closing.
+  void (*close_kept)(void* context, oa_page_id page);
 } oa_chrome_callbacks;
 
 // Keep the callback signatures in the same slots as mac.rs.
@@ -533,6 +535,12 @@ static BOOL OpenArcSiteHandlesScheme(NSString* scheme) {
 - (void)webKitPage:(id)page openURLStringInNewTab:(NSString*)urlString inBackground:(BOOL)inBackground {
   if (g_callbacks.open_requested) {
     g_callbacks.open_requested(g_callbacks.context, self.pageID, Text(urlString), !inBackground);
+  }
+}
+
+- (void)chromePageDidCancelClose:(id)page {
+  if (g_callbacks.close_kept) {
+    g_callbacks.close_kept(g_callbacks.context, self.pageID);
   }
 }
 
@@ -1707,6 +1715,12 @@ void oa_chrome_page_close(oa_page_id page) {
   if (g_callbacks.page_closed) {
     g_callbacks.page_closed(g_callbacks.context, page);
   }
+}
+
+bool oa_chrome_page_close_asking(oa_page_id page) {
+  id<BrowserChromePage> chrome_page = Page(page);
+  return [(id)chrome_page respondsToSelector:@selector(closeRunningUnloadHandlers)] &&
+         [chrome_page closeRunningUnloadHandlers];
 }
 
 /// Ladybird's pages close without telling the shell every page closed, and Ladybird pauses its downloads; the
