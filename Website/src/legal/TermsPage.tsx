@@ -5,7 +5,7 @@ export function TermsPage() {
   const { t } = useSite();
   const marks = useMarks();
   return (
-    <TextPage title={t("Terms of Use")} effective="2026-12-25">
+    <TextPage title={t("Terms of Use")} effective="2026-12-26">
       <p>
         {rich(t(`These terms cover the OpenArc apps for Mac, Windows, Linux, iPhone, iPad and Android, the sync, sharing
             and update service at api.openarcbrowser.app, and this website. OpenArc is an open-source project created

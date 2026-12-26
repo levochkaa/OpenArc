@@ -5,7 +5,7 @@ export function PrivacyPage() {
   const { t } = useSite();
   const marks = useMarks();
   return (
-    <TextPage title={t("Privacy Policy")} effective="2026-12-24">
+    <TextPage title={t("Privacy Policy")} effective="2026-12-26">
       <p>
         {rich(t(`OpenArc is an open-source browser created by Lev Poznyakov. This policy covers the OpenArc apps for Mac,
             Windows, Linux, iPhone, iPad and Android, the sync and update service at api.openarcbrowser.app, and this
