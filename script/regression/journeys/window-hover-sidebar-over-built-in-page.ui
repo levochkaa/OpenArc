@@ -1,0 +1,17 @@
+openarc open {site}/red.html
+openarc command newNote
+wait browser.note.title
+press Mod+S
+wait browser.sidebar.url --gone
+wait --settled
+mark browser.note.title
+hover window --at 0.003,0.5
+wait browser.sidebar.floating
+wait --settled
+expect browser.sidebar.new-tab --inside browser.sidebar.floating
+expect browser.note.title --moved 0,0
+hover window --at 0.7,0.5
+wait browser.sidebar.floating --gone
+expect browser.note.title --moved 0,0
+press Mod+S
+wait browser.sidebar.url

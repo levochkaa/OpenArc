@@ -1,0 +1,16 @@
+openarc open {site}/red.html
+wait --settled
+expect browser.sidebar.resize --value 228
+mark page
+drag browser.sidebar.resize -100,0
+wait --settled
+expect browser.sidebar.resize --value 228
+expect page --moved 0,0 --grew 0,0
+drag browser.sidebar.resize 1000,0
+wait browser.sidebar.resize --value 500
+expect page --moved 272,0 --grew -272,0
+# Let go close to the usual width, the edge takes it.
+drag browser.sidebar.resize -262,0
+wait browser.sidebar.resize --value 228
+expect page --moved 0,0 --grew 0,0
+expect button Red

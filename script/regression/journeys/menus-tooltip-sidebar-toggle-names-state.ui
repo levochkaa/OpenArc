@@ -1,0 +1,20 @@
+openarc open {site}/red.html
+press Mod+S
+wait browser.sidebar.url --gone
+hover window --at 0.003,0.5
+wait browser.sidebar.floating
+hover browser.sidebar.toggle
+wait 'tooltip "Show sidebar"'
+click browser.sidebar.toggle
+wait browser.sidebar.floating --gone
+hover page
+wait tooltip --gone
+hover browser.sidebar.toggle
+wait 'tooltip "Hide sidebar"'
+press Mod+S
+press Mod+S
+hover page
+wait --settled
+hover browser.sidebar.toggle
+wait 'tooltip "Hide sidebar"'
+hover page

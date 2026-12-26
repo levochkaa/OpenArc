@@ -1,0 +1,21 @@
+openarc open {site}/article.html
+hover page
+wait browser.site.copy-url --gone
+expect browser.site.controls --gone
+hover browser.sidebar.url
+wait browser.site.copy-url --inside browser.sidebar.url
+expect browser.site.controls --inside browser.sidebar.url
+expect browser.site.copy-url --left-of browser.site.controls
+expect browser.site.split-view --gone
+expect browser.site.copy-url --width 28 --height 28
+expect browser.site.controls --width 28 --height 28
+click browser.site.copy-url
+expect browser.page-note
+expect browser.command.query --gone
+click browser.site.controls
+wait browser.site-control.share
+press Escape
+wait browser.site-control.share --gone
+hover page
+wait browser.site.copy-url --gone
+expect browser.site.controls --gone

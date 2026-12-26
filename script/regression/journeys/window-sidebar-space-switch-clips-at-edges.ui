@@ -1,0 +1,20 @@
+openarc open {site}/red.html
+openarc space new "Swipe Work"
+openarc open {site}/green.html
+wait --settled
+scroll browser.sidebar.new-tab -300,0
+wait 'browser.sidebar.tab.* "Red"' --state selected
+wait --settled
+expect 'browser.sidebar.tab.* "Green"' --gone
+expect 'browser.sidebar.tab.* "Red"' --left-of page
+mark browser.sidebar.new-tab
+scroll browser.sidebar.new-tab 300,0
+wait 'browser.sidebar.tab.* "Green"' --state selected
+wait --settled
+expect 'browser.sidebar.tab.* "Red"' --gone
+expect browser.sidebar.new-tab --moved 0,0
+expect 'browser.sidebar.tab.* "Green"' --left-of page
+rclick 'browser.sidebar.select-space.* "Swipe Work"'
+click menuitem "Delete Space"
+click button Delete
+wait 'browser.sidebar.select-space.* "Swipe Work"' --gone

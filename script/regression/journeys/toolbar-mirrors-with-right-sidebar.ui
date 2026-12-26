@@ -1,0 +1,19 @@
+openarc open {site}/red.html
+press Mod+Shift+D
+wait browser.site-toolbar.url
+openarc command toggleSidebarPosition
+wait --settled
+expect browser.site.split-view --left-of browser.site.controls
+expect browser.site.controls --left-of browser.site.copy-url
+expect browser.site.copy-url --left-of browser.site-toolbar.url
+expect browser.site-toolbar.url --left-of browser.site.back
+expect browser.site.back --left-of browser.site.forward
+openarc command toggleSidebarPosition
+wait --settled
+expect browser.site.back --left-of browser.site.forward
+expect browser.site.reload --left-of browser.site.copy-url
+expect browser.site.copy-url --left-of browser.site-toolbar.url
+expect browser.site-toolbar.url --left-of browser.site.controls
+expect browser.site.controls --left-of browser.site.split-view
+press Mod+Shift+D
+wait browser.site-toolbar.url --gone

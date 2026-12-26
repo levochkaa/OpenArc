@@ -1,0 +1,28 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+hover page
+hover browser.sidebar.toggle
+! wait tooltip --ms 300
+wait 'tooltip "Hide sidebar"' --ms 400
+# Another button waits its own delay.
+hover browser.site.reload
+expect 'tooltip "Hide sidebar"' --gone
+wait 'tooltip "Reload this page"' --ms 600
+hover page
+wait tooltip --gone
+wait --settled
+# A row waits longer.
+hover button Red
+! wait tooltip --ms 1000
+wait 'tooltip "Red"' --ms 800
+# The next row shows none until the pointer has been away.
+hover button Green
+wait tooltip --gone
+! wait tooltip --ms 1900
+hover page
+! wait no.such --ms 500
+hover button Green
+wait 'tooltip "Green"' --ms 1900
+hover page
+wait tooltip --gone

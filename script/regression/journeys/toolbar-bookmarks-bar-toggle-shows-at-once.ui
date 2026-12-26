@@ -1,0 +1,17 @@
+openarc open {site}/red.html
+wait --settled
+expect browser.bookmarks.toggle-current --gone
+mark page
+openarc settings set bookmarks-bar true
+wait browser.bookmarks.toggle-current --above page
+wait --settled
+openarc settings set bookmarks-bar false
+wait browser.bookmarks.toggle-current --gone
+wait --settled
+expect page --moved 0,0 --grew 0,0
+press Mod+Shift+B
+wait browser.bookmarks.toggle-current
+relaunch
+wait browser.bookmarks.toggle-current
+press Mod+Shift+B
+wait browser.bookmarks.toggle-current --gone

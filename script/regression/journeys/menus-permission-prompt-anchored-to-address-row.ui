@@ -1,0 +1,20 @@
+as-person
+openarc open {site}/engine-location.html
+openarc click body
+wait browser.site-permission.allow
+expect browser.site-permission.block --level-with browser.site-permission.allow
+! wait no.such --ms 700
+click browser.site-permission.allow
+wait browser.site-permission.allow --gone
+wait button "Location granted"
+openarc open {site}/engine-notifications.html
+press Mod+Shift+D
+wait browser.site-toolbar.url
+openarc click body
+wait browser.site-permission.block
+! wait no.such --ms 700
+click browser.site-permission.block
+wait browser.site-permission.block --gone
+wait button "Notifications denied"
+press Mod+Shift+D
+wait browser.sidebar.url

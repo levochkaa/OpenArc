@@ -1,0 +1,14 @@
+openarc open {site}/long-title.html
+openarc open {site}/red.html
+press Mod+T
+wait browser.command.query --state focused
+expect browser.command.query --inside page
+press Escape
+wait browser.command.query --gone
+press Mod+F
+wait browser.find.query --state focused
+expect browser.find.query --inside page
+press Escape
+wait browser.find.query --gone
+hover button "Shopping Cart - Certificate of Authenticity and Warranty"
+wait tooltip --ms 3000

@@ -1,0 +1,30 @@
+openarc open {site}/red.html
+wait --settled
+expect browser.window.control.0 --left-of browser.window.control.1 --level-with browser.sidebar.toggle
+expect browser.window.control.1 --left-of browser.window.control.2
+expect browser.window.control.2 --left-of browser.sidebar.toggle
+mark browser.window.control.0
+mark browser.window.control.2
+press Mod+S
+wait browser.sidebar.url --gone
+expect browser.window.control.0 --gone
+press Mod+S
+wait browser.sidebar.url
+wait --settled
+expect browser.window.control.0 --moved 0,0
+expect browser.window.control.2 --moved 0,0
+resize 1160x860
+wait --settled
+expect browser.window.control.0 --moved 0,0
+drag browser.sidebar.resize 60,0
+wait --settled
+expect browser.window.control.2 --moved 0,0
+dblclick browser.sidebar.resize
+click browser.sidebar.library
+wait browser.library.back
+expect browser.window.control.0
+click browser.library.back
+wait browser.library.back --gone
+wait --settled
+expect browser.window.control.0 --moved 0,0
+resize back

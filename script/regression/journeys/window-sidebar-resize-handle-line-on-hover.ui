@@ -1,0 +1,16 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+hover browser.sidebar.resize
+expect browser.sidebar.clear-temporary --gone
+# The first move of the pointer already takes the edge along.
+drag browser.sidebar.resize 60,0 --hold
+expect browser.sidebar.resize --value 288
+expect browser.sidebar.clear-temporary --gone
+expect tooltip --gone
+move -60,0
+expect browser.sidebar.resize --value 228
+expect browser.sidebar.clear-temporary --gone
+drop
+wait --settled
+expect browser.sidebar.resize --value 228

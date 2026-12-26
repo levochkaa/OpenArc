@@ -1,0 +1,14 @@
+as-person
+openarc open {site}/red.html
+openarc open {site}/green.html
+press Mod+Shift+N
+wait browser.command.query --state focused
+fill browser.command.query {host}/blue.html
+press Enter
+wait button Blue
+press Mod+W
+wait button Blue --gone
+expect browser.window.control.0
+press Mod+W
+wait button Green --state selected
+expect button Red

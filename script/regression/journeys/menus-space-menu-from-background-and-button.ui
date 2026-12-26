@@ -1,0 +1,13 @@
+openarc open {site}/red.html
+rclick sidebar
+expect menuitem "Rename Space…"
+expect menuitem "New Folder"
+expect menuitem "Delete Space"
+press Escape
+wait menu --gone
+rclick browser.sidebar.space-header.*
+expect menuitem "Rename Space…"
+expect menuitem "New Folder"
+expect menuitem "Delete Space"
+press Escape
+wait menu --gone

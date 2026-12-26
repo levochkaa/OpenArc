@@ -1,0 +1,25 @@
+openarc open {site}/red.html
+press Mod+S
+wait browser.sidebar.url --gone
+wait --settled
+mark page
+hover window --at 0.003,0.5
+wait browser.sidebar.floating
+wait --settled
+expect browser.sidebar.floating --inside window --width 228
+expect page --moved 0,0 --grew 0,0
+expect browser.sidebar.url --inside browser.sidebar.floating
+mark browser.sidebar.floating
+# The sidebar keeps the pointer a little past its edge, and is resized from there.
+drag browser.sidebar.resize 80,0
+wait --settled
+expect browser.sidebar.floating --grew 80,0 --moved 0,0
+expect page --moved 0,0 --grew 0,0
+dblclick browser.sidebar.resize
+hover window --at 0.003,0.5
+wait browser.sidebar.floating --grew 0,0
+hover page --at 0.6,0.5
+wait browser.sidebar.floating --gone
+expect page --moved 0,0 --grew 0,0
+press Mod+S
+wait browser.sidebar.url

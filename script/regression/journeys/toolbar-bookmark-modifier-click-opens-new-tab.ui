@@ -1,0 +1,24 @@
+openarc open {site}/red.html
+press Mod+Shift+B
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Red"'
+press Mod+W
+openarc open {site}/green.html
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Green"'
+press Mod+W
+openarc open {site}/blue.html
+click 'browser.bookmarks.item.* "Red"' --with Mod
+wait 'browser.sidebar.tab.* "Red"' --state not-selected
+expect 'browser.sidebar.tab.* "Blue"' --state selected
+click 'browser.bookmarks.item.* "Green"' --with Shift+Mod
+wait 'browser.sidebar.tab.* "Green"' --state selected
+expect 'browser.sidebar.tab.* "Blue"'
+click 'browser.bookmarks.item.* "Red"'
+wait 'browser.sidebar.tab.* "Green"' --gone
+rclick 'browser.bookmarks.item.* "Red"'
+click menuitem Delete
+rclick 'browser.bookmarks.item.* "Green"'
+click menuitem Delete
+wait browser.bookmarks.item.* --gone
+press Mod+Shift+B

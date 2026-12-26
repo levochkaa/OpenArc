@@ -1,0 +1,30 @@
+openarc open {site}/violet.html
+openarc pin
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/orange.html
+openarc open {site}/blue.html
+click button Violet
+hover button Red
+click browser.sidebar.clear-temporary
+wait button Red --gone
+wait browser.page-note
+expect browser.page-note.action --inside browser.page-note
+expect browser.page-note --inside page
+wait --settled
+mark browser.page-note
+click browser.page-note.action
+wait button Red --above 'button Green'
+expect button Green --above 'button Orange'
+expect button Orange --above 'button Blue'
+wait browser.page-note --gone --ms 8000
+press Shift+Mod+C
+wait browser.page-note
+expect browser.page-note --inside page
+press Mod+=
+wait browser.page-note
+expect browser.page-note --inside page
+press Mod+0
+wait browser.page-note --gone --ms 8000
+click button Violet
+openarc pin

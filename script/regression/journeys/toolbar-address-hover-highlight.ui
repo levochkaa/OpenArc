@@ -1,0 +1,20 @@
+openarc open {site}/white.html
+hover page
+wait --settled
+mark browser.sidebar.url
+hover browser.sidebar.url
+wait --settled
+expect browser.sidebar.url --moved 0,0 --grew 0,0
+hover page
+press Mod+Shift+D
+wait browser.site-toolbar.url
+wait --settled
+mark browser.site-toolbar.url
+hover browser.site-toolbar.url
+wait --settled
+expect browser.site-toolbar.url --moved 0,0 --grew 0,0
+hover page
+wait --settled
+expect browser.site-toolbar.url --moved 0,0 --grew 0,0
+press Mod+Shift+D
+wait browser.site-toolbar.url --gone

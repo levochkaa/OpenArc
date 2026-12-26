@@ -1,0 +1,28 @@
+openarc open {site}/engine-input.html
+openarc open {site}/red.html
+openarc open {site}/green.html
+wait --settled
+press Mod+W
+wait button Green --gone
+expect browser.page-note --gone
+openarc pin
+wait button Red --above browser.sidebar.new-tab
+expect browser.page-note --gone
+openarc pin
+wait browser.sidebar.new-tab --above 'button Red'
+expect browser.page-note --gone
+press Mod+=
+wait browser.page-note
+press Mod+0
+press Shift+Mod+C
+wait browser.page-note
+wait browser.page-note --gone --ms 8000
+press Mod+S
+wait browser.sidebar.url --gone
+press Mod+=
+wait browser.page-note
+press Mod+0
+wait browser.page-note --gone --ms 8000
+press Shift+Mod+C
+wait browser.page-note
+press Mod+S

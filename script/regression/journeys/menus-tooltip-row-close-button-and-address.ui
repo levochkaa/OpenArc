@@ -1,0 +1,28 @@
+openarc open {site}/orange.html
+openarc open {site}/teal.html
+openarc open {site}/article.html?q=test
+rclick button Teal
+click menuitem "Rename…"
+fill browser.sidebar.rename-tab.* Notes
+press Enter
+hover button Orange
+wait 'tooltip "Orange"' --ms 3000
+hover browser.sidebar.close-tab.*
+wait 'tooltip "Archive this tab"'
+expect 'tooltip "Orange"' --gone
+hover page
+wait tooltip --gone
+! wait no.such --ms 500
+hover button Notes
+wait 'tooltip "Notes"' --ms 3000
+expect tooltip --height 28
+hover page
+wait tooltip --gone
+! wait no.such --ms 500
+hover button "A Long Article Title That Does Not Fit in the Sidebar Row"
+wait tooltip --value "Double-click to rename" --ms 3000
+hover page
+wait tooltip --gone
+hover browser.sidebar.url
+wait 'tooltip "{site}/article.html?q=test"' --ms 3000
+hover page

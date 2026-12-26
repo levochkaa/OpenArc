@@ -1,0 +1,10 @@
+as-person
+openarc open {site}/red.html
+press Mod+Shift+N
+wait browser.command.query --state focused
+press Escape
+wait browser.command.query --gone
+expect browser.sidebar.incognito-heading
+click browser.window.control.0
+wait browser.sidebar.incognito-heading --gone
+wait button Red --state selected

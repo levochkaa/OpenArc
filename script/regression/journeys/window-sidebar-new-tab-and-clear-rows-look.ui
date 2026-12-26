@@ -1,0 +1,17 @@
+openarc open {site}/violet.html
+openarc pin
+openarc open {site}/red.html
+openarc open {site}/green.html
+hover browser.sidebar.new-tab
+wait browser.sidebar.clear-temporary
+wait --settled
+mark browser.sidebar.clear-temporary
+drag browser.sidebar.resize 272,0
+wait browser.sidebar.resize --value 500
+hover browser.sidebar.new-tab
+wait browser.sidebar.clear-temporary
+wait --settled
+expect browser.sidebar.clear-temporary --grew 0,0 --moved 272,0
+dblclick browser.sidebar.resize
+click button Violet
+openarc pin

@@ -1,0 +1,30 @@
+openarc open {site}/red.html
+press Mod+Shift+B
+openarc command toggleBookmark
+wait browser.bookmarks.item.*
+wait --settled
+mark page
+mark browser.bookmarks.item.*
+press Mod+Shift+B
+wait browser.bookmarks.item.* --gone
+press Mod+Shift+B
+wait browser.bookmarks.item.*
+wait --settled
+expect page --moved 0,0 --grew 0,0
+rclick browser.bookmarks.item.*
+click menuitem "Hide Bookmarks Bar"
+wait browser.bookmarks.item.* --gone
+press Mod+Shift+B
+wait browser.bookmarks.item.*
+press Mod+S
+wait browser.sidebar.url --gone
+wait --settled
+expect browser.bookmarks.item.* --above page
+press Mod+S
+wait browser.sidebar.url
+wait --settled
+expect browser.bookmarks.item.* --moved 0,0
+expect page --moved 0,0 --grew 0,0
+rclick browser.bookmarks.item.*
+click menuitem Delete
+press Mod+Shift+B

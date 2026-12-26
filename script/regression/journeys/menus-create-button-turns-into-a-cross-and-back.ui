@@ -1,0 +1,13 @@
+openarc open {site}/red.html
+wait --settled
+mark browser.sidebar.create-space
+click browser.sidebar.create-space
+wait browser.sidebar.create-menu.space
+expect browser.sidebar.create-space --moved 0,0
+click browser.sidebar.create-space
+wait browser.sidebar.create-menu.space --gone
+click browser.sidebar.create-space
+wait browser.sidebar.create-menu.space
+click browser.sidebar.create-space
+wait browser.sidebar.create-menu.space --gone
+expect browser.sidebar.create-space --moved 0,0 --grew 0,0

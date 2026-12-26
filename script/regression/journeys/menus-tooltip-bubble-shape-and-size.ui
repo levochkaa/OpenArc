@@ -1,0 +1,12 @@
+openarc open {site}/long-title.html
+openarc open {site}/red.html
+hover browser.sidebar.toggle
+wait 'tooltip "Hide sidebar"'
+expect tooltip --height 28
+mark tooltip
+hover page
+wait tooltip --gone
+hover button "Shopping Cart - Certificate of Authenticity and Warranty"
+wait 'tooltip "Shopping Cart - Certificate of Authenticity and Warranty"' --ms 3000
+hover page
+wait tooltip --gone

@@ -1,0 +1,22 @@
+openarc open {site}/article.html
+hover browser.sidebar.url
+click browser.site.controls
+hover browser.site-control.dark-mode
+wait 'tooltip "Dark Mode for This Site"'
+hover browser.site-control.boost
+wait 'tooltip "New Boost"'
+hover browser.site-control.share
+wait tooltip "Share"
+hover browser.site-control.capture
+wait 'tooltip "Capture"'
+hover browser.site-control.capture-full-page
+wait 'tooltip "Capture Full Page"'
+hover browser.site-control.reader
+wait 'tooltip "Show Reader"'
+hover browser.site-control.summarize
+wait 'tooltip "Summarize Page"'
+hover browser.site-control.notify-me
+wait 'tooltip "Notify Me…"'
+expect browser.site-control.share
+press Escape
+wait browser.site-control.share --gone

@@ -1,0 +1,49 @@
+openarc open {site}/red.html
+press Mod+Shift+B
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Red"'
+openarc open {site}/green.html
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Green"'
+openarc open {site}/gray.html
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Gray"'
+rclick 'browser.bookmarks.item.* "Red"'
+click 'menuitem "Add Folder..."'
+wait browser.dialog.field --state focused
+fill browser.dialog.field Pages
+press Enter
+wait 'browser.bookmarks.item.* "Pages"'
+wait --settled
+drag 'browser.bookmarks.item.* "Red"' 'browser.bookmarks.item.* "Gray"' --at 0.95,0.5
+wait 'browser.bookmarks.item.* "Gray"' --left-of 'browser.bookmarks.item.* "Red"'
+expect 'browser.bookmarks.item.* "Green"' --left-of 'browser.bookmarks.item.* "Gray"'
+rclick 'browser.bookmarks.item.* "Green"'
+click menuitem Edit…
+wait browser.dialog.second-field --value {site}/green.html
+fill browser.dialog.field Lime
+fill browser.dialog.second-field {site}/blue.html
+click button Save
+wait 'browser.bookmarks.item.* "Lime"'
+expect 'browser.bookmarks.item.* "Green"' --gone
+click 'browser.bookmarks.item.* "Lime"'
+wait 'browser.sidebar.tab.* "Blue"' --state selected
+drag 'browser.bookmarks.item.* "Gray"' 'browser.bookmarks.item.* "Pages"'
+wait 'browser.bookmarks.item.* "Gray"' --gone
+rclick 'browser.bookmarks.item.* "Red"'
+click menuitem Delete
+wait 'browser.bookmarks.item.* "Red"' --gone
+relaunch
+wait 'browser.bookmarks.item.* "Lime"'
+wait 'browser.bookmarks.item.* "Pages"'
+expect 'browser.bookmarks.item.* "Red"' --gone
+click 'browser.bookmarks.item.* "Pages"'
+wait 'browser.bookmarks.item.* "Gray"'
+press Escape
+wait 'browser.bookmarks.item.* "Gray"' --gone
+rclick 'browser.bookmarks.item.* "Pages"'
+click menuitem Delete
+rclick 'browser.bookmarks.item.* "Lime"'
+click menuitem Delete
+wait browser.bookmarks.item.* --gone
+press Mod+Shift+B

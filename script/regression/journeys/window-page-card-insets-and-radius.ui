@@ -1,0 +1,18 @@
+openarc open {site}/red.html
+resize 1360x860
+wait --settled
+# The card is 10 pt inside the window and 8 pt from the sidebar's rows.
+expect page --width 1122 --height 840
+mark page
+resize 1100x700
+wait --settled
+expect page --moved 0,0 --grew -260,-160
+resize 1360x860
+wait --settled
+expect page --moved 0,0 --grew 0,0
+drag browser.sidebar.resize 60,0
+wait --settled
+expect page --moved 60,0 --grew -60,0
+expect page --inside window
+dblclick browser.sidebar.resize
+resize back

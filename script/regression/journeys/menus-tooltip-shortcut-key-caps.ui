@@ -1,0 +1,30 @@
+openarc open {site}/red.html
+openarc navigate {site}/green.html
+openarc navigate {site}/blue.html
+openarc back
+wait button Green
+hover browser.site.back
+wait 'tooltip "Go back"'
+hover browser.site.forward
+wait 'tooltip "Go forward"'
+hover browser.site.reload
+wait 'tooltip "Reload this page"'
+hover browser.sidebar.library
+wait 'tooltip "View Library"'
+hover page
+hover browser.sidebar.url
+hover browser.site.copy-url
+wait 'tooltip "Copy Link"'
+hover page
+press Mod+Shift+D
+wait browser.site-toolbar.url
+wait --settled
+hover browser.site.back
+wait 'tooltip "Go back"'
+hover browser.site.forward
+wait 'tooltip "Go forward"'
+hover browser.site.reload
+wait 'tooltip "Reload this page"'
+hover page
+press Mod+Shift+D
+wait browser.site-toolbar.url --gone

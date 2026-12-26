@@ -1,0 +1,18 @@
+openarc space new "Measure Work"
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/green.html
+wait --settled
+expect browser.sidebar.toggle --level-with browser.site.back
+expect browser.sidebar.toggle --level-with browser.site.reload
+mark browser.site.back
+expect browser.sidebar.new-tab --height 36
+expect button Red --height 36
+expect browser.sidebar.space-header.* --above 'button Red'
+expect button Red --above browser.sidebar.new-tab
+expect browser.sidebar.new-tab --above 'button Green'
+expect browser.sidebar.library --level-with browser.sidebar.create-space
+rclick 'browser.sidebar.select-space.* "Measure Work"'
+click menuitem "Delete Space"
+click button Delete
+wait 'browser.sidebar.select-space.* "Measure Work"' --gone

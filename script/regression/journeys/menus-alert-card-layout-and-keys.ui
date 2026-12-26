@@ -1,0 +1,38 @@
+openarc open {site}/gray.html
+openarc pin
+rclick button Gray
+click menuitem "New Folder"
+fill browser.sidebar.rename-folder.* "Alert Docs"
+press Enter
+wait button "Alert Docs"
+rclick button "Alert Docs"
+click menuitem Delete
+wait browser.dialog
+expect button Delete --inside browser.dialog
+expect button Cancel --inside browser.dialog
+expect button Cancel --left-of 'button Delete'
+expect button Cancel --level-with 'button Delete'
+press Escape
+wait browser.dialog --gone
+expect button "Alert Docs"
+openarc space new "Alert Work"
+openarc open {site}/teal.html
+rclick browser.sidebar.space-header.*
+click menuitem "Delete Space"
+wait browser.dialog
+expect button Cancel --left-of 'button Delete'
+# A click beside the card reaches nothing under it.
+! click browser.sidebar.new-tab
+press Escape
+wait browser.dialog --gone
+expect 'browser.sidebar.select-space.* "Alert Work"' --state selected
+rclick browser.sidebar.space-header.*
+click menuitem "Delete Space"
+wait browser.dialog
+press Enter
+wait browser.dialog --gone
+wait 'browser.sidebar.select-space.* "Alert Work"' --gone
+rclick button "Alert Docs"
+click menuitem Delete
+press Enter
+wait button "Alert Docs" --gone

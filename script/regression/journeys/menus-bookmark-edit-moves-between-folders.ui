@@ -1,0 +1,41 @@
+openarc open {site}/gray.html
+press Mod+Shift+B
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Gray"'
+rclick 'browser.bookmarks.item.* "Gray"'
+click 'menuitem "Add Folder..."'
+fill browser.dialog.field Pages
+click button Save
+wait 'browser.bookmarks.item.* "Pages"'
+rclick 'browser.bookmarks.item.* "Gray"'
+click 'menuitem "Add Folder..."'
+fill browser.dialog.field Work
+click button Save
+wait 'browser.bookmarks.item.* "Work"'
+rclick 'browser.bookmarks.item.* "Gray"'
+expect menuitem "Move to" --gone
+click menuitem Edit…
+wait option "Bookmarks Bar" --state selected
+expect option Work
+click option Pages
+expect option Pages --state selected
+click button Save
+wait 'browser.bookmarks.item.* "Gray"' --gone
+click 'browser.bookmarks.item.* "Pages"'
+wait 'browser.bookmarks.item.* "Gray"'
+rclick 'browser.bookmarks.item.* "Gray"'
+click menuitem Edit…
+wait option Pages --state selected
+click button Save
+wait browser.dialog --gone
+# The folder's panel stays open.
+wait --settled
+expect 'browser.bookmarks.item.* "Gray"'
+press Escape
+wait 'browser.bookmarks.item.* "Gray"' --gone
+rclick 'browser.bookmarks.item.* "Pages"'
+click menuitem Delete
+rclick 'browser.bookmarks.item.* "Work"'
+click menuitem Delete
+wait browser.bookmarks.item.* --gone
+press Mod+Shift+B

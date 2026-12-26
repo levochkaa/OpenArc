@@ -1,0 +1,10 @@
+openarc open {site}/red.html
+wait --settled
+expect browser.sidebar.toggle --level-with browser.site.back
+expect browser.site.back --level-with browser.site.forward
+expect browser.site.forward --level-with browser.site.reload
+expect browser.sidebar.toggle --left-of browser.site.back
+expect browser.site.back --left-of browser.site.forward
+expect browser.site.forward --left-of browser.site.reload
+expect browser.site.reload --left-of page
+expect browser.sidebar.toggle --above browser.sidebar.url

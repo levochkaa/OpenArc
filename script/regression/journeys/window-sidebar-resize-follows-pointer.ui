@@ -1,0 +1,27 @@
+openarc space new "Resize Work"
+openarc open {site}/red.html
+press Mod+Shift+B
+drag browser.sidebar.resize 100,0
+wait browser.sidebar.resize --value 328
+wait --settled
+mark page
+mark browser.sidebar.url
+drag browser.sidebar.resize 80,0 --hold
+wait browser.sidebar.resize --value 408
+expect page --moved 80,0 --grew -80,0
+expect browser.sidebar.url --grew 80,0
+move -120,0
+wait browser.sidebar.resize --value 288
+expect page --moved -40,0 --grew 40,0
+expect browser.sidebar.url --grew -40,0
+drop
+wait --settled
+expect browser.sidebar.resize --value 288
+expect page --moved -40,0 --grew 40,0
+dblclick browser.sidebar.resize
+wait browser.sidebar.resize --value 228
+press Mod+Shift+B
+rclick 'browser.sidebar.select-space.* "Resize Work"'
+click menuitem "Delete Space"
+click button Delete
+wait 'browser.sidebar.select-space.* "Resize Work"' --gone

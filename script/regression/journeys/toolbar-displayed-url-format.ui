@@ -1,0 +1,13 @@
+openarc open {site}/red.html
+expect 'browser.sidebar.url "openarc-check.localhost:8000"'
+openarc open openarc://history/
+wait 'browser.sidebar.url "openarc://history/"'
+press Mod+W
+press Mod+Shift+D
+wait 'browser.site-toolbar.url "openarc-check.localhost:8000"'
+openarc settings set toolbar-full-url true
+wait 'browser.site-toolbar.url "http://openarc-check.localhost:8000/red.html"'
+openarc settings set toolbar-full-url false
+wait 'browser.site-toolbar.url "openarc-check.localhost:8000"'
+press Mod+Shift+D
+wait browser.sidebar.url

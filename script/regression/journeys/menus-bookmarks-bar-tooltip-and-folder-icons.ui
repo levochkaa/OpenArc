@@ -1,0 +1,34 @@
+openarc open {site}/red.html
+press Mod+Shift+B
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Red"'
+hover 'browser.bookmarks.item.* "Red"'
+wait 'tooltip "Red"' --value openarc-check.localhost
+hover page
+wait tooltip --gone
+rclick 'browser.bookmarks.item.* "Red"'
+click 'menuitem "Add Folder..."'
+fill browser.dialog.field Pages
+click button Save
+rclick 'browser.bookmarks.item.* "Pages"'
+click 'menuitem "Add Page…"'
+fill browser.dialog.field First
+click button Save
+rclick 'browser.bookmarks.item.* "Pages"'
+click 'menuitem "Add Page…"'
+fill browser.dialog.field Second
+click button Save
+wait --settled
+press Escape
+click 'browser.bookmarks.item.* "Pages"'
+wait 'browser.bookmarks.item.* "First"' --above 'browser.bookmarks.item.* "Second"'
+expect 'browser.bookmarks.item.* "First"' --height 28
+expect 'browser.bookmarks.item.* "Second"' --height 28
+press Escape
+wait 'browser.bookmarks.item.* "First"' --gone
+rclick 'browser.bookmarks.item.* "Pages"'
+click menuitem Delete
+rclick 'browser.bookmarks.item.* "Red"'
+click menuitem Delete
+wait browser.bookmarks.item.* --gone
+press Mod+Shift+B

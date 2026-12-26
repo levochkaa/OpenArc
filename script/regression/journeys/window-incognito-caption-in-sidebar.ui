@@ -1,0 +1,16 @@
+as-person
+openarc open {site}/red.html
+wait --settled
+expect browser.sidebar.incognito-heading --gone
+press Mod+Shift+N
+wait browser.command.query --state focused
+fill browser.command.query {host}/blue.html
+press Enter
+wait button Blue
+wait --settled
+expect 'browser.sidebar.incognito-heading "Incognito Tabs"' --above browser.sidebar.new-tab
+expect browser.sidebar.incognito-heading --left-of page
+press Mod+W
+wait button Blue --gone
+press Mod+W
+wait button Red --state selected

@@ -1,0 +1,19 @@
+openarc open {site}/red.html
+resize 1400x860
+wait --settled
+mark page
+press Mod+Shift+B
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Red"'
+wait --settled
+expect 'browser.bookmarks.item.* "Red"' --above page
+expect 'browser.bookmarks.item.* "Red"' --height 28 --level-with browser.sidebar.toggle
+expect browser.bookmarks.toggle-current --level-with browser.sidebar.toggle
+expect 'browser.bookmarks.item.* "Red"' --left-of browser.bookmarks.toggle-current
+rclick 'browser.bookmarks.item.* "Red"'
+click menuitem Delete
+press Mod+Shift+B
+wait browser.bookmarks.toggle-current --gone
+wait --settled
+expect page --moved 0,0 --grew 0,0
+resize back
