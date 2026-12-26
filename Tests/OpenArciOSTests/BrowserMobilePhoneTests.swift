@@ -615,6 +615,32 @@ private func barHidden(
     return view.subviews.lazy.compactMap { descendant(of: $0, identifier, as: V.self) }.first
 }
 
+@MainActor @Test(arguments: [
+    ("a-very-long-name-of-a-site.accounts.example.com", true),
+    ("file:///private/var/mobile/Containers/Data/a.html", false),
+]) func aLongAddressKeepsThePartThatNamesIt(address: String, isWebHost: Bool) throws {
+    let bar = BrowserMobilePhoneBarView(frame: CGRect(x: 0, y: 0, width: 402, height: 80))
+    let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 500))
+    panel.takeCapsule(from: bar)
+    panel.setAddressExpanded(true)
+    panel.update(
+        host: address, isWebHost: isWebHost, canGoBack: false, canGoForward: false, isLoading: false,
+        canCopy: true, canReload: true, tiles: [], display: nil, siteSettings: nil,
+    )
+    func label(in view: UIView) -> UILabel? {
+        if let label = view as? UILabel, label.text == address { return label }
+        return view.subviews.lazy.compactMap(label(in:)).first
+    }
+    let label = try #require(label(in: panel))
+    let clip = try #require(label.superview)
+    try #require(label.frame.width > clip.bounds.width, "The address is too long for the row")
+    if isWebHost {
+        #expect(label.frame.maxX == clip.bounds.maxX, "A site's end names its owner")
+    } else {
+        #expect(label.frame.minX == 0, "An address without a site shows its start")
+    }
+}
+
 @MainActor @Test func pageMenuCardsOpenInPlaceOneAtATime() throws {
     let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 500))
     var turned = [Bool]()

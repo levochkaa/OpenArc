@@ -1800,6 +1800,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let port = components?.host == nil ? nil : components?.port
         pagePanel.update(
             host: Self.displayAddress(tab?.urlString) + (port.map { ":\($0)" } ?? ""),
+            isWebHost: ["http", "https"].contains(components?.scheme?.lowercased()),
             isInsecure: components?.scheme?.lowercased() == "http",
             canGoBack: tab?.state.canGoBack == true, canGoForward: tab?.state.canGoForward == true,
             isLoading: tab?.state.isLoading == true, canCopy: isWebPage,

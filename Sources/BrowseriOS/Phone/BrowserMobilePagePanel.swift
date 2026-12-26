@@ -104,12 +104,14 @@ final class BrowserMobilePagePanel: UIView {
     private var forwardButton = UIButton()
     private let hostButton = UIButton(type: .system)
     /// The address as the row shows it: an http page's gray "Not Secure -"
-    /// and the host, which loses its start under a fade when it is too long.
+    /// and the host, which loses its start under a fade when it is too long,
+    /// as its end names who owns the site. An address without a host loses its end.
     private let addressText = UIView()
     private let insecureLabel = UILabel()
     private let hostClip = UIView()
     private let hostLabel = UILabel()
     private let hostFade = CAGradientLayer()
+    private var addressKeepsEnd = true
     private var copyButton = UIButton()
     private var reloadButton = UIButton()
     private var tiles = [UIButton]()
@@ -190,7 +192,6 @@ final class BrowserMobilePagePanel: UIView {
         hostClip.clipsToBounds = true
         hostFade.startPoint = CGPoint(x: 0, y: 0.5)
         hostFade.endPoint = CGPoint(x: 1, y: 0.5)
-        hostFade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
         hostClip.addSubview(hostLabel)
         addressText.isUserInteractionEnabled = false
         addressText.addSubview(insecureLabel)
@@ -373,7 +374,7 @@ final class BrowserMobilePagePanel: UIView {
     }
 
     func update(
-        host: String, isInsecure: Bool = false,
+        host: String, isWebHost: Bool = true, isInsecure: Bool = false,
         canGoBack: Bool, canGoForward: Bool, isLoading: Bool, canCopy: Bool, canReload: Bool,
         tiles newTiles: [Tile], display: DisplayOptions?, siteSettings: [Switch]?, extensions: [ExtensionAction] = [],
     ) {
@@ -381,7 +382,7 @@ final class BrowserMobilePagePanel: UIView {
         let border = BrowserMobileBackdrop.buttonBorder.resolvedColor(with: traitCollection).cgColor
         let glyph = BrowserMobileBackdrop.glyph
         // The button keeps only the placeholder; a host is drawn by the
-        // labels over it, so a long one can fade out at its start.
+        // labels over it, so a long one can fade out.
         hostButton.setTitle(
             host.isEmpty ? String(mobile: "Search or enter address") : nil,
             for: .normal,
@@ -393,6 +394,7 @@ final class BrowserMobilePagePanel: UIView {
         addressText.isHidden = host.isEmpty
         insecureLabel.isHidden = !isInsecure
         hostLabel.text = host
+        addressKeepsEnd = isWebHost
         hostLabel.textColor = glyph
         layoutAddressText()
         backButton.isEnabled = canGoBack
@@ -562,7 +564,8 @@ final class BrowserMobilePagePanel: UIView {
 
     /// Centers "Not Secure -" and the host in the button's place while they
     /// fit; otherwise the prefix starts at its left edge and the host keeps
-    /// its end, its start fading out over 16 points.
+    /// its end, its start fading out over 16 points. Another address keeps
+    /// its start and fades at its end.
     private func layoutAddressText() {
         addressText.frame = hostButton.frame
         let width = addressText.bounds.width
@@ -574,15 +577,18 @@ final class BrowserMobilePagePanel: UIView {
         insecureLabel.frame = CGRect(x: x, y: 0, width: prefix, height: height)
         let clipWidth = max(fits ? hostWidth : width - prefix, 0)
         hostClip.frame = CGRect(x: x + prefix, y: 0, width: clipWidth, height: height)
-        hostLabel.frame = CGRect(x: clipWidth - hostWidth, y: 0, width: hostWidth, height: height)
+        hostLabel.frame = CGRect(x: addressKeepsEnd ? clipWidth - hostWidth : 0, y: 0, width: hostWidth, height: height)
         if fits {
             hostClip.layer.mask = nil
         } else {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             hostFade.frame = hostClip.bounds
-            let fade = NSNumber(value: Double(min(16 / max(clipWidth, 1), 1)))
-            hostFade.locations = [0, fade]
+            let fade = Double(min(16 / max(clipWidth, 1), 1))
+            let clear = UIColor.clear.cgColor
+            let solid = UIColor.black.cgColor
+            hostFade.colors = addressKeepsEnd ? [clear, solid] : [solid, clear]
+            hostFade.locations = (addressKeepsEnd ? [0, fade] : [1 - fade, 1]).map(NSNumber.init(value:))
             CATransaction.commit()
             hostClip.layer.mask = hostFade
         }

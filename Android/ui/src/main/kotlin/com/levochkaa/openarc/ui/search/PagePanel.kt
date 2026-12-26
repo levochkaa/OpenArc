@@ -859,13 +859,17 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         }
     }
 
-    /** The site in the middle of the row. One too long for it keeps its end, which names the site, and fades at its start. */
+    /**
+     * The address in the middle of the row. A site too long for it keeps its end, which names who owns it, and fades at its
+     * start; an address without a site keeps its start.
+     */
     private inner class HostText(context: Context) : View(context) {
         private val site = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 500, false) }
         private val note = Paint(Paint.ANTI_ALIAS_FLAG)
         private val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         private val fadeMatrix = Matrix()
         private var text = ""
+        private var keepsEnd = false
         private var isInsecure = false
 
         init {
@@ -876,6 +880,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         /** [isScripted]: an empty page a site wrote into. It must not pass for the home. */
         fun show(url: String?, isScripted: Boolean) {
             text = if (isScripted) Tab.BLANK_URL else url?.let(PageCommands::displayAddress).orEmpty()
+            keepsEnd = url != null && PageCommands.isWeb(url)
             isInsecure = url?.toUri()?.scheme.equals("http", ignoreCase = true)
             contentDescription = when {
                 text.isEmpty() -> context.getString(R.string.oa_search_or_enter_address_2)
@@ -922,8 +927,13 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             }
             canvas.drawText(prefix, 0f, baseline, note)
             val layer = canvas.saveLayer(prefixWidth, 0f, width.toFloat(), height.toFloat(), null)
-            canvas.drawText(text, width - siteWidth, baseline, site)
-            fadeMatrix.setTranslate(prefixWidth, 0f)
+            canvas.drawText(text, if (keepsEnd) width - siteWidth else prefixWidth, baseline, site)
+            if (keepsEnd) {
+                fadeMatrix.setTranslate(prefixWidth, 0f)
+            } else {
+                fadeMatrix.setScale(-1f, 1f)
+                fadeMatrix.postTranslate(width.toFloat(), 0f)
+            }
             fade.shader.setLocalMatrix(fadeMatrix)
             canvas.drawRect(prefixWidth, 0f, width.toFloat(), height.toFloat(), fade)
             canvas.restoreToCount(layer)
