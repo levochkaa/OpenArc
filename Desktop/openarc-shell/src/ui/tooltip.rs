@@ -6,8 +6,8 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
 use gpui::{
-    AppContext as _, Bounds, Context, Font, FontWeight, IntoElement, Pixels, Point, Render, SharedString, Task,
-    Role, TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, canvas, div, point,
+    AppContext as _, Bounds, Context, Font, FontWeight, IntoElement, Pixels, Point, Render, Role, SharedString, Task,
+    TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, canvas, div, point,
     prelude::*, px, size,
 };
 
@@ -149,7 +149,15 @@ pub fn hover<V: HasTooltips>(
         && view.tooltips().anchors.borrow().get(&button).is_some_and(|bounds| bounds.contains(&window.mouse_position()))
     {
         let waiting = view.tooltips().activation.is_some();
-        if (button == id && (!hovered || waiting)) || (button != id && hovered && target == TooltipTarget::Row) {
+        // A pointer that jumps onto a button inside another one, as the address row's, tells the inner one first.
+        let around = {
+            let anchors = view.tooltips().anchors.borrow();
+            matches!((anchors.get(&id), anchors.get(&button)), (Some(outer), Some(inner))
+                if outer.contains(&inner.origin) && outer.contains(&inner.bottom_right()))
+        };
+        if (button == id && (!hovered || waiting))
+            || (button != id && hovered && (target == TooltipTarget::Row || around))
+        {
             return;
         }
     }

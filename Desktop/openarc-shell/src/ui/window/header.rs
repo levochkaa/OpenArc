@@ -415,8 +415,11 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.site.reload".into()))
         .role(Role::Button)
         .accessibility_id("browser.site.reload")
-        // The Mac app's button keeps its title while it shows Stop.
-        .aria_label(crate::ui::settings::strings::t("browser.navigation.refresh"))
+        .aria_label(crate::ui::settings::strings::t(if shows_stop {
+            "browser.navigation.stop_loading"
+        } else {
+            "browser.navigation.refresh"
+        }))
         .absolute()
         .map(|button| if mirrored { button.left(nav_edge + step * 2.) } else { button.right(reload_right) })
         .top(button_y)
