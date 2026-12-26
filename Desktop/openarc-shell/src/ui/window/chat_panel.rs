@@ -229,7 +229,10 @@ impl BrowserWindow {
 
     fn dismiss_chat(&mut self, cx: &mut Context<Self>) {
         if let Some(view) = &self.chat_panel.view {
-            view.update(cx, |view, cx| view.cancel_dictation(cx));
+            view.update(cx, |view, cx| {
+                view.cancel_dictation(cx);
+                view.close_models(cx);
+            });
         }
         self.chat_panel.dismiss();
         crate::ui::app_menu::refresh(cx);

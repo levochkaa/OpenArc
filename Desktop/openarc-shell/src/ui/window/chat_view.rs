@@ -290,6 +290,8 @@ pub(crate) struct ChatView {
     /// What the conversation showed last, to keep it at its end as it grows.
     shown: (usize, usize),
     models_open: bool,
+    /// Takes Escape while the list of models shows, wherever in the window the keyboard is.
+    models_escape: Option<gpui::Subscription>,
     /// The text selected in the conversation, and the keyboard focus Copy answers with.
     selected: Rc<RefCell<Option<Selected>>>,
     transcript_focus: FocusHandle,
@@ -347,6 +349,7 @@ impl ChatView {
             started: None,
             shown: (0, 0),
             models_open: false,
+            models_escape: None,
             selected: Rc::default(),
             transcript_focus: cx.focus_handle(),
             dictation: Dictation::Idle,
@@ -482,10 +485,35 @@ impl ChatView {
             self.close_html_pages();
             self.chat = Some(chat.to_owned());
             self.shown = (0, 0);
-            self.models_open = false;
+            self.close_models(cx);
             self.scroll.scroll_to_bottom();
         }
         crate::chat::refresh_account(cx);
+        cx.notify();
+    }
+
+    fn open_models(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.models_open = true;
+        if let Some(chat) = &self.chat {
+            crate::chat::refresh_models(chat.clone(), cx);
+        }
+        let view = cx.entity().downgrade();
+        let owner = window.window_handle();
+        self.models_escape = Some(cx.intercept_keystrokes(move |event, window, cx| {
+            if window.window_handle() == owner
+                && event.keystroke.key == "escape"
+                && !event.keystroke.modifiers.modified()
+            {
+                view.update(cx, |this, cx| this.close_models(cx)).ok();
+                cx.stop_propagation();
+            }
+        }));
+        cx.notify();
+    }
+
+    pub(super) fn close_models(&mut self, cx: &mut Context<Self>) {
+        self.models_open = false;
+        self.models_escape = None;
         cx.notify();
     }
 
@@ -1073,15 +1101,11 @@ impl ChatView {
                     this.show_history(position, window, cx)
                 }));
         let models = button("browser.chat-panel.models", "slider.horizontal.3", t("browser.chat.models"), window, cx)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.models_open = !this.models_open;
-                if this.models_open
-                    && let Some(chat) = &this.chat
-                {
-                    crate::chat::refresh_models(chat.clone(), cx);
-                }
-                cx.notify();
-            }));
+            .on_click(cx.listener(
+                |this, _, window, cx| {
+                    if this.models_open { this.close_models(cx) } else { this.open_models(window, cx) }
+                },
+            ));
         let new = button("browser.chat-panel.new", "square.and.pencil", t("browser.menu.new_chat"), window, cx)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatViewEvent::NewChat)));
         let label = t(if self.floating { "browser.menu.show_chat" } else { "browser.menu.hide_chat" });
@@ -1927,13 +1951,13 @@ impl Render for ChatView {
             .child(header)
             .child(body)
             .when(models_open, |panel| {
-                panel.child(div().id("browser.chat-panel.models-backdrop").absolute().inset_0().on_mouse_down(
-                    gpui::MouseButton::Left,
-                    cx.listener(|this, _, _, cx| {
-                        this.models_open = false;
-                        cx.notify();
-                    }),
-                ))
+                panel.child(
+                    div()
+                        .id("browser.chat-panel.models-backdrop")
+                        .absolute()
+                        .inset_0()
+                        .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| this.close_models(cx))),
+                )
             })
             .children(models)
             .into_any_element()
