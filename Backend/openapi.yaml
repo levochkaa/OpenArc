@@ -583,7 +583,7 @@ paths:
     get:
       operationId: getAppcast
       description: >-
-        The Sparkle appcast the Mac app reads, proxied from GitHub Releases; also at `/updates/appcast.xml`, and for
+        The Sparkle appcast the Mac app reads, from the release's files; also at `/updates/appcast.xml`, and for
         the Beta channel at `/appcast-beta.xml`. Stable serves the newest release that is not a pre-release, beta the
         newest release of either kind. An edition reads the newest release in the channel that carries
         `appcast-<edition>.xml`, so each edition keeps updating within itself; `chrome` is the default edition. A
@@ -627,7 +627,7 @@ paths:
       operationId: getDesktopFeed
       description: >-
         The feed the Windows and Linux apps update from (`Desktop/openarc-update`): the `desktop-<platform>.json` of
-        the newest release in the channel that carries one, proxied from GitHub Releases. Stable reads releases that
+        the newest release in the channel that carries one. Stable reads releases that
         are not pre-releases, beta the newest release of either kind. `null` when no release has the platform's feed
         yet. Each file it lists is signed with the release key, as the Mac's archives are.
       tags: [Updates]

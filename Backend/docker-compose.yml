@@ -37,6 +37,8 @@ services:
       OPENARC_SHARES_S3_REGION:
       OPENARC_SHARES_S3_KEY_ID:
       OPENARC_SHARES_S3_SECRET:
+      OPENARC_RELEASES_URL:
+      OPENARC_RELEASES_CDN_URL:
     depends_on:
       postgres:
         condition: service_healthy

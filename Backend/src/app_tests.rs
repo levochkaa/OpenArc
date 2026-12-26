@@ -894,3 +894,86 @@ async fn tells_the_version_in_the_app_store() {
     let (status, _, _) = send(app_with_github(&format!("{base}/none")), request()).await;
     assert_eq!(status, StatusCode::BAD_GATEWAY);
 }
+
+/// A local bucket whose listing has these files, one a page; any other address answers with its own path.
+async fn fake_bucket(files: &'static [&'static str]) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().fallback(get(move |request: Request<Body>| async move {
+        if request.uri().path() != "/" {
+            return request.uri().path().trim_start_matches('/').to_string();
+        }
+        let query = request.uri().query().unwrap_or_default().to_string();
+        let page = query.split_once("continuation-token=").map_or(0, |(_, token)| token.parse::<usize>().unwrap());
+        let next = page + 1;
+        format!(
+            "<ListBucketResult><IsTruncated>{}</IsTruncated><NextContinuationToken>{next}</NextContinuationToken>\
+             <Contents><Key>{}</Key><Size>7</Size></Contents></ListBucketResult>",
+            next < files.len(),
+            files[page],
+        )
+    }));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    base
+}
+
+#[tokio::test]
+async fn release_files_come_from_the_bucket_and_githubs_stay_the_reserve() {
+    let github = fake_github_with_releases(json!([
+        release_json(1, false, "2026-12-01T00:00:00Z", &["OpenArc-Chrome-1-1-arm64.dmg", "appcast.xml"]),
+        release_json(2, true, "2026-12-02T00:00:00Z", &[]),
+    ]))
+    .await;
+    let bucket = fake_bucket(&[
+        "v1/OpenArc-Chrome-1-1-arm64.dmg",
+        "v1/OpenArc-Full-1-1-arm64.dmg",
+        "v1/OpenArc-Full-arm64-1-0.delta",
+        "v1/appcast-full.xml",
+        // Not a release on GitHub, or a draft: nobody gets its files.
+        "v3/OpenArc-Full-3-3-arm64.dmg",
+    ])
+    .await;
+    let settings =
+        [("OPENARC_RELEASES_URL", bucket.as_str()), ("OPENARC_RELEASES_CDN_URL", "https://cdn.example/files/")];
+    let app = app_with(&github, &settings);
+    let get = |path: &str, relayed: bool| {
+        let request = Request::get(path);
+        let request = if relayed { request.header("x-openarc-relay", "1") } else { request };
+        send(app.clone(), request.body(Body::empty()).unwrap())
+    };
+
+    let (status, headers, _) = get("/downloads/OpenArc-Full-1-1-arm64.dmg", false).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers["location"], "https://cdn.example/files/v1/OpenArc-Full-1-1-arm64.dmg");
+    let (_, headers, _) = get("/downloads/OpenArc-Full-arm64-1-0.delta", true).await;
+    assert_eq!(headers["location"], "/files/v1/OpenArc-Full-arm64-1-0.delta");
+    let (_, headers, _) = get("/downloads/OpenArc-Chrome-1-1-arm64.dmg", false).await;
+    assert_eq!(headers["location"], "https://cdn.example/files/v1/OpenArc-Chrome-1-1-arm64.dmg");
+    assert_eq!(get("/downloads/OpenArc-Full-3-3-arm64.dmg", false).await.0, StatusCode::NOT_FOUND);
+
+    // Feeds come from the bucket itself, and one GitHub alone has from there.
+    assert_eq!(get("/appcast.xml?edition=full", false).await.2, "v1/appcast-full.xml");
+    assert_eq!(get("/appcast.xml", false).await.2, "1/appcast.xml");
+
+    let (_, _, body) = get("/v1/releases", false).await;
+    let index: Value = serde_json::from_str(&body).unwrap();
+    let assets = index["releases"][1]["assets"].as_array().unwrap();
+    let names: Vec<&str> = assets.iter().map(|asset| asset["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["OpenArc-Chrome-1-1-arm64.dmg", "OpenArc-Full-1-1-arm64.dmg"]);
+    assert_eq!(assets[1]["edition"], "full");
+    assert_eq!(assets[1]["size"], 7);
+    let path = url::Url::parse(assets[1]["downloadURL"].as_str().unwrap()).unwrap().path().to_string();
+    let (status, headers, _) = get(&path, false).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers["location"], "https://cdn.example/files/v1/OpenArc-Full-1-1-arm64.dmg");
+}
+
+#[tokio::test]
+async fn downloads_go_to_github_while_the_bucket_does_not_answer() {
+    let (github, _) = fake_github().await;
+    let app = app_with(&github, &[("OPENARC_RELEASES_URL", "http://127.0.0.1:1")]);
+    let (status, headers, _) =
+        send(app, Request::get("/downloads/OpenArc-1.0.0.dmg").body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers["location"], "https://objects.github.test/12345?signature=x");
+}

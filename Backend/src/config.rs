@@ -33,6 +33,7 @@ pub struct Config {
     pub sign_in: SignInConfig,
     /// The bucket a shared Easel's pictures go to; without it Easels share without pictures.
     pub shares_storage: Option<SharesStorageConfig>,
+    pub release_storage: Option<ReleaseStorageConfig>,
 }
 
 /// An S3-compatible bucket, addressed path-style: `OPENARC_SHARES_S3_ENDPOINT` (such as
@@ -101,6 +102,36 @@ fn shares_storage_config(
         return None;
     }
     Some(SharesStorageConfig { endpoint, bucket, region, key_id, secret })
+}
+
+/// The public bucket with the releases' files (`release_files.rs`): `OPENARC_RELEASES_URL`, the bucket itself, which
+/// lists them, and `OPENARC_RELEASES_CDN_URL`, where people download them from, by default the bucket too.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReleaseStorageConfig {
+    pub bucket_url: String,
+    pub cdn_url: String,
+}
+
+fn release_storage_config(
+    value: &dyn Fn(&str) -> Option<String>,
+    issues: &mut Vec<String>,
+) -> Option<ReleaseStorageConfig> {
+    let mut address = |key: &str| {
+        let text = value(key).filter(|text| !text.trim().is_empty())?;
+        let valid = url::Url::parse(&text).is_ok_and(|url| {
+            matches!(url.scheme(), "http" | "https")
+                && url.has_host()
+                && url.query().is_none()
+                && url.fragment().is_none()
+        });
+        if !valid {
+            issues.push(format!("{key}: Invalid URL"));
+        }
+        Some(text.trim_end_matches('/').to_owned())
+    };
+    let bucket_url = address("OPENARC_RELEASES_URL")?;
+    let cdn_url = address("OPENARC_RELEASES_CDN_URL").unwrap_or_else(|| bucket_url.clone());
+    Some(ReleaseStorageConfig { bucket_url, cdn_url })
 }
 
 /// Sign-in methods besides native Sign in with Apple. A method is offered
@@ -261,6 +292,7 @@ impl Config {
 
         let sign_in = sign_in_config(&value, public_base_url.is_some(), &mut issues);
         let shares_storage = shares_storage_config(&value, &mut issues);
+        let release_storage = release_storage_config(&value, &mut issues);
         let share_publish_version = ShareVersion::parse(
             value("OPENARC_SHARE_PUBLISH_VERSION").as_deref().unwrap_or("2"),
         )
@@ -290,6 +322,7 @@ impl Config {
             update_appcast_asset,
             sign_in,
             shares_storage,
+            release_storage,
         })
     }
 }

@@ -121,7 +121,11 @@ Configuration, each method enabled only when set: `OPENARC_PUBLIC_BASE_URL` (the
 
 Every request from one client takes a token from a bucket of 200 that refills at 10 a second; sign-in requests also take one from a bucket of 30 that refills at one every two seconds, and `POST /v1/auth/email/start` from one of 5 that refills over an hour. An empty bucket answers 429 with `Retry-After`. The client is the last address in `X-Forwarded-For`, which Caddy sets; IPv6 clients count by their /64. Requests without the header come from the host itself, since the port listens only on loopback, and are not limited.
 
-Update checks and downloads read the GitHub release list at most once a minute and appcasts likewise; while GitHub fails, a list up to an hour old still answers. `/v1/releases/ios` has the version in the App Store, read from Apple's public lookup and cached the same way. `/downloads/{name}` and `/v1/releases/assets/{id}/{name}` answer 302 with GitHub's short-lived signed URL, so release files never pass through the server; only assets of the listed published releases download.
+Update checks and downloads read the GitHub release list at most once a minute and appcasts likewise; while GitHub fails, a list up to an hour old still answers. `/v1/releases/ios` has the version in the App Store, read from Apple's public lookup and cached the same way. `/downloads/{name}` and `/v1/releases/assets/{id}/{name}` answer 302, so release files never pass through the server; only files of the listed published releases download.
+
+`OPENARC_RELEASES_URL` names a public S3-compatible bucket with the releases' files as `<tag>/<file>`, and `OPENARC_RELEASES_CDN_URL` the CDN in front of it (by default the bucket itself). The server lists the bucket with the releases, adds its files to the release of the same tag, reads the feeds from it and sends downloads to the CDN; no GitHub request is spent on them. A file only GitHub has answers with GitHub's short-lived signed URL, and without the setting all do. While the bucket does not answer, files GitHub has too come from there.
+
+A proxy that serves clients who cannot reach the CDN sets `X-OpenArc-Relay` on their requests. The server then answers with `/files/<tag>/<file>` on the same host, which the proxy must stream from the bucket. The proxy has to remove the header from everyone else's requests.
 
 ## Shared links
 

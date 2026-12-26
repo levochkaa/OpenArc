@@ -13,6 +13,7 @@ mod error;
 mod identities;
 mod js_json;
 mod limits;
+mod release_files;
 mod requests;
 mod schema;
 mod shares;

@@ -1,8 +1,11 @@
-//! Sparkle appcasts, release downloads and the public release index, proxied
-//! from GitHub Releases.
+//! Sparkle appcasts, release downloads and the public release index. GitHub
+//! Releases say which releases there are; their files come from the bucket
+//! `script/release_files.py` fills (`crate::release_files`), or from GitHub,
+//! which keeps a copy of the default edition's installers.
 
 use crate::config::{Config, js_number};
 use crate::error::{ApiError, ApiResult};
+use crate::release_files::{self, StoredFile};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -36,6 +39,9 @@ pub struct ReleaseAsset {
     pub size: Option<i64>,
     #[serde(default)]
     pub download_count: Option<i64>,
+    /// The file's key in the bucket, when it comes from there.
+    #[serde(skip)]
+    pub stored: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -250,8 +256,8 @@ fn title_edition(title: &str) -> Option<&'static str> {
 }
 
 pub enum Download {
-    /// A signed storage URL the client downloads from directly, so the file
-    /// never passes through this server.
+    /// Where the client downloads the file from, so it never passes through
+    /// this server.
     Redirect(String),
     /// The asset body, when GitHub serves it without a redirect.
     Stream { asset: Box<ReleaseAsset>, response: Box<reqwest::Response> },
@@ -271,9 +277,11 @@ impl<T> Cached<T> {
 #[derive(Default)]
 struct Cache {
     releases: Mutex<Option<Cached<Arc<Vec<Release>>>>>,
+    /// The bucket's last answer, which stands in while the bucket gives none.
+    stored_files: Mutex<HashMap<String, Vec<StoredFile>>>,
     app_store: Mutex<Option<Cached<Value>>>,
-    /// Appcast texts by asset id.
-    appcasts: Mutex<HashMap<i64, Cached<String>>>,
+    /// Appcast texts by address.
+    appcasts: Mutex<HashMap<String, Cached<String>>>,
 }
 
 #[derive(Clone)]
@@ -356,19 +364,21 @@ impl UpdatesService {
             .map(|asset| asset.name.clone()))
     }
 
-    pub async fn sparkle_download(&self, asset_name: &str) -> ApiResult<Download> {
+    /// `relayed` is a client whose requests come over the Moscow relay, where
+    /// the bucket's own address does not open.
+    pub async fn sparkle_download(&self, asset_name: &str, relayed: bool) -> ApiResult<Download> {
         let releases = public_releases(self.fetch_releases().await?);
         let asset = releases
             .iter()
             .find_map(|release| release.assets.iter().find(|asset| asset.name == asset_name))
             .cloned()
             .ok_or_else(|| ApiError::status(404, format!("Release asset '{asset_name}' was not found")))?;
-        self.download(asset).await
+        self.download(asset, relayed).await
     }
 
     /// Only assets of published releases in the list download, so a request
     /// for any other id costs no GitHub request.
-    pub async fn release_asset_download(&self, asset_id: &str, asset_name: &str) -> ApiResult<Download> {
+    pub async fn release_asset_download(&self, asset_id: &str, asset_name: &str, relayed: bool) -> ApiResult<Download> {
         let Some(asset_id) =
             asset_id.parse::<i64>().ok().filter(|_| asset_id.bytes().all(|byte| byte.is_ascii_digit()))
         else {
@@ -382,7 +392,7 @@ impl UpdatesService {
             .filter(|asset| asset.name == asset_name)
             .cloned()
             .ok_or_else(|| ApiError::status(404, format!("Release asset '{asset_name}' was not found")))?;
-        self.download(asset).await
+        self.download(asset, relayed).await
     }
 
     pub async fn release_index(
@@ -423,7 +433,8 @@ impl UpdatesService {
             return Ok(entry.value.as_ref().clone());
         }
         match self.fetch_releases_from_github().await {
-            Ok(releases) => {
+            Ok(mut releases) => {
+                self.add_stored_files(&mut releases).await;
                 let releases = Arc::new(releases);
                 *cached = Some(Cached { fetched: Instant::now(), value: releases.clone() });
                 Ok(releases.as_ref().clone())
@@ -435,6 +446,40 @@ impl UpdatesService {
                 }
                 None => Err(error),
             },
+        }
+    }
+
+    /// Adds the bucket's files to their releases. While the bucket does not
+    /// answer, files GitHub has too come from there.
+    async fn add_stored_files(&self, releases: &mut [Release]) {
+        let Some(storage) = &self.config.release_storage else { return };
+        let mut known = self.cache.stored_files.lock().await;
+        let reachable = match release_files::list(&self.http, &storage.bucket_url).await {
+            Ok(files) => {
+                *known = files;
+                true
+            }
+            Err(error) => {
+                tracing::warn!(error = ?error, "Release bucket listing failed; downloads fall back to GitHub");
+                false
+            }
+        };
+        for release in releases {
+            for file in known.get(&release.tag_name).into_iter().flatten() {
+                match release.assets.iter_mut().find(|asset| asset.name == file.name()) {
+                    Some(asset) if reachable => asset.stored = Some(file.key.clone()),
+                    Some(_) => {}
+                    None => release.assets.push(ReleaseAsset {
+                        id: file.id(),
+                        name: file.name().to_owned(),
+                        url: String::new(),
+                        content_type: Some(release_files::content_type(file.name()).to_owned()),
+                        size: Some(file.size),
+                        download_count: None,
+                        stored: Some(file.key.clone()),
+                    }),
+                }
+            }
         }
     }
 
@@ -511,19 +556,25 @@ impl UpdatesService {
 
     async fn appcast_text(&self, asset: &ReleaseAsset) -> ApiResult<String> {
         let mut cached = self.cache.appcasts.lock().await;
-        if let Some(entry) = cached.get(&asset.id).filter(|entry| entry.fresh()) {
+        let address = asset.stored.as_ref().unwrap_or(&asset.url).clone();
+        if let Some(entry) = cached.get(&address).filter(|entry| entry.fresh()) {
             return Ok(entry.value.clone());
         }
         let text = self.fetch_asset(asset).await?.text().await?;
         let text = canonical_feed_urls(text);
         cached.retain(|_, entry| entry.fresh());
-        cached.insert(asset.id, Cached { fetched: Instant::now(), value: text.clone() });
+        cached.insert(address, Cached { fetched: Instant::now(), value: text.clone() });
         Ok(text)
     }
 
-    /// GitHub answers an asset request with a redirect to a short-lived
-    /// signed URL, which the client follows itself.
-    async fn download(&self, asset: ReleaseAsset) -> ApiResult<Download> {
+    /// A stored file is the CDN's to send, or the reverse proxy's under
+    /// `/files/` to a relayed client. GitHub answers an asset request with a
+    /// redirect to a short-lived signed URL, which the client follows itself.
+    async fn download(&self, asset: ReleaseAsset, relayed: bool) -> ApiResult<Download> {
+        if let (Some(key), Some(storage)) = (&asset.stored, &self.config.release_storage) {
+            let base = if relayed { "/files" } else { &storage.cdn_url };
+            return Ok(Download::Redirect(release_files::file_url(base, key)));
+        }
         let response = self.github_with(&self.redirects, &asset.url, "application/octet-stream").send().await?;
         if response.status().is_redirection() {
             let location = response
@@ -542,10 +593,14 @@ impl UpdatesService {
     }
 
     async fn fetch_asset(&self, asset: &ReleaseAsset) -> ApiResult<reqwest::Response> {
-        let response = self.github(&asset.url, "application/octet-stream").timeout(GITHUB_TIMEOUT).send().await?;
+        let request = match (&asset.stored, &self.config.release_storage) {
+            (Some(key), Some(storage)) => self.http.get(release_files::file_url(&storage.bucket_url, key)),
+            _ => self.github(&asset.url, "application/octet-stream"),
+        };
+        let response = request.timeout(GITHUB_TIMEOUT).send().await?;
         if !response.status().is_success() {
             let status = response.status().as_u16();
-            return Err(ApiError::status(status, format!("GitHub asset download failed with {status}")));
+            return Err(ApiError::status(status, format!("Release asset download failed with {status}")));
         }
         Ok(response)
     }

@@ -620,20 +620,28 @@ fn path_value<T>(path: Result<Path<T>, PathRejection>) -> ApiResult<T> {
     path.map(|Path(value)| value).map_err(|rejection| ApiError::BadRequest(rejection.body_text()))
 }
 
+/// The header the reverse proxy sets on requests that came over the Moscow
+/// relay, and removes from any other.
+const RELAY_HEADER: &str = "x-openarc-relay";
+
 async fn sparkle_download(
     State(state): State<AppState>,
     asset_name: Result<Path<String>, PathRejection>,
+    headers: HeaderMap,
 ) -> ApiResult<Response> {
     let asset_name = path_value(asset_name)?;
-    Ok(download_response(state.updates.sparkle_download(&asset_name).await?))
+    let relayed = headers.contains_key(RELAY_HEADER);
+    Ok(download_response(state.updates.sparkle_download(&asset_name, relayed).await?))
 }
 
 async fn release_asset_download(
     State(state): State<AppState>,
     path: Result<Path<(String, String)>, PathRejection>,
+    headers: HeaderMap,
 ) -> ApiResult<Response> {
     let (asset_id, asset_name) = path_value(path)?;
-    Ok(download_response(state.updates.release_asset_download(&asset_id, &asset_name).await?))
+    let relayed = headers.contains_key(RELAY_HEADER);
+    Ok(download_response(state.updates.release_asset_download(&asset_id, &asset_name, relayed).await?))
 }
 
 fn download_response(download: Download) -> Response {
@@ -643,7 +651,7 @@ fn download_response(download: Download) -> Response {
             if let Ok(value) = HeaderValue::from_str(&location) {
                 response.headers_mut().insert(header::LOCATION, value);
             }
-            // The signed URL expires within minutes.
+            // GitHub's signed URL expires within minutes, and the address depends on the client's route.
             response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             return response;
         }
