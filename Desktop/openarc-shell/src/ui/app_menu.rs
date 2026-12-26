@@ -698,6 +698,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action(t("browser.menu.keyboard_shortcuts"), commands::KeyboardShortcuts),
             MenuItem::action(t("browser.menu.contact_team"), commands::ContactTeam),
             MenuItem::action(t("browser.menu.report_issue"), commands::ReportIssue),
+            MenuItem::action(t("browser.menu.support_openarc"), commands::SupportOpenArc),
             MenuItem::action(t("browser.menu.restore_data"), commands::RestoreData).disabled(!extra.can_restore_data),
             MenuItem::separator(),
             MenuItem::action(t("browser.menu.privacy_policy"), commands::PrivacyPolicy),

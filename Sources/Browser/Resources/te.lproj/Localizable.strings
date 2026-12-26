@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "సహాయం";
 "browser.menu.keyboard_shortcuts" = "ముఖ్యమైన కీబోర్డ్ షార్ట్‌కట్‌లు";
 "browser.menu.contact_team" = "బృందాన్ని సంప్రదించండి";
+"browser.menu.support_openarc" = "OpenArcకు మద్దతు ఇవ్వండి";
 "browser.menu.privacy_policy" = "గోప్యతా విధానం";
 "browser.menu.terms_of_use" = "ఉపయోగ నిబంధనలు";
 "browser.menu.whats_new" = "OpenArcలో కొత్తగా ఏముంది";

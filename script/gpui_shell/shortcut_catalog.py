@@ -18,6 +18,7 @@ OUT = ROOT / "Desktop" / "openarc-shell" / "src" / "ui" / "settings" / "shortcut
 SHELL_COMMANDS = [
     ("toggleStayOnTop", "browser.menu.stay_on_top", ["stay on top", "always on top", "float window"], "pin"),
     ("restoreData", "browser.menu.restore_data", ["restore data", "restore session", "backup", "snapshots"], "clock.arrow.circlepath"),
+    ("supportOpenArc", "browser.menu.support_openarc", ["support", "donate", "donation", "tip", "sponsor", "ko-fi"], "heart"),
 ]
 MODIFIERS = {"command": 1 << 20, "shift": 1 << 17, "option": 1 << 19, "control": 1 << 18}
 ARROWS = {"upArrow": "\\u{f700}", "downArrow": "\\u{f701}", "leftArrow": "\\u{f702}", "rightArrow": "\\u{f703}"}

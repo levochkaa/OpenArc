@@ -62,6 +62,7 @@ actions!(
         KeyboardShortcuts,
         ContactTeam,
         ReportIssue,
+        SupportOpenArc,
         RestoreData,
         PrivacyPolicy,
         TermsOfUse,
@@ -87,6 +88,8 @@ const HISTORY_URL: &str = "openarc://history/";
 const EXTENSIONS_URL: &str = "openarc://extensions/";
 const WEB_STORE_URL: &str = "https://chromewebstore.google.com/";
 const CONTACT_URL: &str = "mailto:support@openarcbrowser.app";
+/// Takes one-time and monthly tips.
+const TIPS_URL: &str = "https://ko-fi.com/levochka";
 const PRIVACY_URL: &str = "https://openarcbrowser.app/privacy/";
 const TERMS_URL: &str = "https://openarcbrowser.app/terms/";
 /// How long Use Selection to Find waits for the page to write its selection to the find pasteboard, which Chromium
@@ -907,6 +910,7 @@ impl BrowserWindow {
             .on_action(cx.listener(Self::toggle_stay_on_top))
             .on_action(cx.listener(Self::getting_started))
             .on_action(cx.listener(Self::whats_new))
+            .on_action(cx.listener(|this, _: &SupportOpenArc, window, cx| this.open_in_new_tab(TIPS_URL, window, cx)))
             .on_action(cx.listener(|this, _: &PrivacyPolicy, window, cx| this.open_in_new_tab(PRIVACY_URL, window, cx)))
             .on_action(cx.listener(|this, _: &TermsOfUse, window, cx| this.open_in_new_tab(TERMS_URL, window, cx)))
             .on_action(cx.listener(|this, _: &text_services::Bold, _, _| this.format_page("bold")))

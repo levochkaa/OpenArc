@@ -82,7 +82,8 @@ Settings ▸ Support OpenArc sells one-time tips through Google Play. `PlayTipJa
 be given again. It unlocks nothing.
 
 - Google Play allows no other way to pay in its copies, and Play Billing works in no other copy. An APK from a file never
-  asks, and its Settings have no such row; neither has a copy from Google Play until the store returns a product.
+  asks: there the row opens the Ko-fi page (`Support.TIPS`), which takes monthly tips too. A copy from Google Play never
+  leads to it and has no row until the store returns a product.
 - The products are made in Play Console ▸ Monetize ▸ One-time products, with their prices; the page names them
   itself, in the language chosen for the app. That needs a merchant
   account, which Google does not open for every country that may publish apps; Georgia is one of those without.

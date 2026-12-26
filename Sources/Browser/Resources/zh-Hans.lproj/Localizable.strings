@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "帮助";
 "browser.menu.keyboard_shortcuts" = "基本键盘快捷键";
 "browser.menu.contact_team" = "联系团队";
+"browser.menu.support_openarc" = "支持 OpenArc";
 "browser.menu.privacy_policy" = "隐私政策";
 "browser.menu.terms_of_use" = "使用条款";
 "browser.menu.whats_new" = "OpenArc 的新功能";

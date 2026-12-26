@@ -385,6 +385,10 @@ On the Mac the page is a native view of its own beside GPUI's, and AccessKit ans
 
 A control that approves something for the person, signs in or shows a secret takes `.person_only()`; a question goes through `dialogs::for_person` or `choose_for_person`. A window that opens over another and takes the keyboard belongs in `window::is_popover` (or the settings' own), so `openarc ui press` reaches it first.
 
+## Tips
+
+Help ▸ Support OpenArc and the command bar (try `support`) open the Ko-fi page (`TIPS_URL`) in a new tab.
+
 ## Reporting a problem
 
 Help ▸ Report an Issue and the command bar (try `bug report` or `отправить баг`) open the same form. Each

@@ -36,6 +36,8 @@ ios: click browser.settings.tips
 ios: expect heading "Support OpenArc"
 ios: phone: swipe from-left-edge
 ios: tablet: click browser.sheet.back
+android: reveal browser.settings.tips
+android: expect row "Support OpenArc"
 reveal browser.settings.licenses
 click browser.settings.licenses
 expect heading "Open Source Licenses"

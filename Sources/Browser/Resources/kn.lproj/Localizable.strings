@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "ಸಹಾಯ";
 "browser.menu.keyboard_shortcuts" = "ಪ್ರಮುಖ ಕೀಬೋರ್ಡ್ ಶಾರ್ಟ್‌ಕಟ್‌ಗಳು";
 "browser.menu.contact_team" = "ತಂಡವನ್ನು ಸಂಪರ್ಕಿಸಿ";
+"browser.menu.support_openarc" = "OpenArc ಅನ್ನು ಬೆಂಬಲಿಸಿ";
 "browser.menu.privacy_policy" = "ಗೌಪ್ಯತೆ ನೀತಿ";
 "browser.menu.terms_of_use" = "ಬಳಕೆಯ ನಿಯಮಗಳು";
 "browser.menu.whats_new" = "OpenArc ನಲ್ಲಿ ಹೊಸದೇನಿದೆ";

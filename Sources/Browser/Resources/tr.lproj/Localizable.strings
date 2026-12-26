@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "Yardım";
 "browser.menu.keyboard_shortcuts" = "Temel Klavye Kısayolları";
 "browser.menu.contact_team" = "Ekiple İletişime Geç";
+"browser.menu.support_openarc" = "OpenArc’ı Destekle";
 "browser.menu.privacy_policy" = "Gizlilik Politikası";
 "browser.menu.terms_of_use" = "Kullanım Koşulları";
 "browser.menu.whats_new" = "OpenArc'taki Yenilikler";

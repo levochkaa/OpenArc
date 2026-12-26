@@ -21,6 +21,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
     }
     Some(match command {
         "reportIssue" => Box::new(menu_commands::ReportIssue),
+        "supportOpenArc" => Box::new(menu_commands::SupportOpenArc),
         "toggleStayOnTop" => Box::new(menu_commands::ToggleStayOnTop),
         "restoreData" => Box::new(menu_commands::RestoreData),
         "openSettings" => Box::new(settings::OpenSettings),

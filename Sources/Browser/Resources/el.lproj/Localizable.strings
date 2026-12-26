@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "Βοήθεια";
 "browser.menu.keyboard_shortcuts" = "Βασικές συντομεύσεις πληκτρολογίου";
 "browser.menu.contact_team" = "Επικοινωνία με την ομάδα";
+"browser.menu.support_openarc" = "Υποστήριξη του OpenArc";
 "browser.menu.privacy_policy" = "Πολιτική απορρήτου";
 "browser.menu.terms_of_use" = "Όροι χρήσης";
 "browser.menu.whats_new" = "Τι νέο υπάρχει στο OpenArc";

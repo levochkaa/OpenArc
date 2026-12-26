@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "도움말";
 "browser.menu.keyboard_shortcuts" = "필수 키보드 단축키";
 "browser.menu.contact_team" = "팀에 문의";
+"browser.menu.support_openarc" = "OpenArc 후원하기";
 "browser.menu.privacy_policy" = "개인 정보 보호 정책";
 "browser.menu.terms_of_use" = "이용약관";
 "browser.menu.whats_new" = "OpenArc의 새로운 기능";

@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "說明";
 "browser.menu.keyboard_shortcuts" = "基本鍵盤快速鍵";
 "browser.menu.contact_team" = "聯絡團隊";
+"browser.menu.support_openarc" = "支持 OpenArc";
 "browser.menu.privacy_policy" = "隱私權政策";
 "browser.menu.terms_of_use" = "使用條款";
 "browser.menu.whats_new" = "OpenArc 的新功能";

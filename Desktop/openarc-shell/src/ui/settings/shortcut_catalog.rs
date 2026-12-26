@@ -134,6 +134,7 @@ pub const COMMANDS: &[(&str, &str, &str, &str, u64)] = &[
     ("whatsNew", "browser.menu.whats_new", "", "", 0),
     ("toggleStayOnTop", "browser.menu.stay_on_top", "", "", 0),
     ("restoreData", "browser.menu.restore_data", "", "", 0),
+    ("supportOpenArc", "browser.menu.support_openarc", "", "", 0),
 ];
 
 /// What the command bar finds each command by and shows it with, in `COMMANDS`' order: its help title's string
@@ -269,4 +270,5 @@ pub const COMMAND_BAR: &[(&str, &str, &str, &[&str], &str)] = &[
     ("whatsNew", "browser.menu.whats_new", "", &["what's new", "whats new", "release notes", "changelog", "changes", "update", "new version"], "newspaper"),
     ("toggleStayOnTop", "browser.menu.stay_on_top", "", &["stay on top", "always on top", "float window"], "pin"),
     ("restoreData", "browser.menu.restore_data", "", &["restore data", "restore session", "backup", "snapshots"], "clock.arrow.circlepath"),
+    ("supportOpenArc", "browser.menu.support_openarc", "", &["support", "donate", "donation", "tip", "sponsor", "ko-fi"], "heart"),
 ];

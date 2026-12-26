@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "मदत";
 "browser.menu.keyboard_shortcuts" = "आवश्यक कीबोर्ड शॉर्टकट";
 "browser.menu.contact_team" = "टीमशी संपर्क साधा";
+"browser.menu.support_openarc" = "OpenArc ला पाठिंबा द्या";
 "browser.menu.privacy_policy" = "गोपनीयता धोरण";
 "browser.menu.terms_of_use" = "वापराच्या अटी";
 "browser.menu.whats_new" = "OpenArc मध्ये नवीन काय आहे";

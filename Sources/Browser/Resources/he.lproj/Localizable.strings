@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "עזרה";
 "browser.menu.keyboard_shortcuts" = "קיצורי מקלדת חיוניים";
 "browser.menu.contact_team" = "צור קשר עם הצוות";
+"browser.menu.support_openarc" = "תמיכה ב-OpenArc";
 "browser.menu.privacy_policy" = "מדיניות פרטיות";
 "browser.menu.terms_of_use" = "תנאי שימוש";
 "browser.menu.whats_new" = "מה חדש ב-OpenArc";

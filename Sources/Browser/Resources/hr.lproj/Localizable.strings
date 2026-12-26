@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "Pomoć";
 "browser.menu.keyboard_shortcuts" = "Osnovni tipkovnički prečaci";
 "browser.menu.contact_team" = "Kontaktiraj tim";
+"browser.menu.support_openarc" = "Podrži OpenArc";
 "browser.menu.privacy_policy" = "Politika privatnosti";
 "browser.menu.terms_of_use" = "Uvjeti korištenja";
 "browser.menu.whats_new" = "Što je novo u OpenArcu";

@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "Aiuto";
 "browser.menu.keyboard_shortcuts" = "Scorciatoie da tastiera essenziali";
 "browser.menu.contact_team" = "Contatta il team";
+"browser.menu.support_openarc" = "Sostieni OpenArc";
 "browser.menu.privacy_policy" = "Informativa sulla privacy";
 "browser.menu.terms_of_use" = "Condizioni d'uso";
 "browser.menu.whats_new" = "Novità in OpenArc";

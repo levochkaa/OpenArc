@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "Hjälp";
 "browser.menu.keyboard_shortcuts" = "Viktiga kortkommandon";
 "browser.menu.contact_team" = "Kontakta teamet";
+"browser.menu.support_openarc" = "Stöd OpenArc";
 "browser.menu.privacy_policy" = "Integritetspolicy";
 "browser.menu.terms_of_use" = "Användarvillkor";
 "browser.menu.whats_new" = "Nyheter i OpenArc";

@@ -30,6 +30,9 @@ object Support {
     const val RELEASES = "https://openarcbrowser.app/releases/"
     const val PRIVACY_POLICY = "https://openarcbrowser.app/privacy/"
     const val TERMS = "https://openarcbrowser.app/terms/"
+
+    /** Takes one-time and monthly tips. Google Play forbids leading its copies to it. */
+    const val TIPS = "https://ko-fi.com/levochka"
     private const val ADDRESS = "support@openarcbrowser.app"
 
     /** "1.0 (12)" */

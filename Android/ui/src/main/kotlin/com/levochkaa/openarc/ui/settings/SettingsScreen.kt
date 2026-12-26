@@ -11,6 +11,7 @@ import com.levochkaa.openarc.data.ai.AiProviderKind
 import com.levochkaa.openarc.data.downloads.DownloadApps
 import com.levochkaa.openarc.data.search.AiSearch
 import com.levochkaa.openarc.data.search.SearchEngine
+import com.levochkaa.openarc.data.system.isFromGooglePlay
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.ShellScreen
@@ -272,6 +273,8 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
     private fun MutableList<ListRow>.about() {
         if (tips.tips.value.isNotEmpty()) {
             page("tips", R.string.oa_support_openarc, "heart.fill", palette.red) { push(TipJarScreen(context, shell)) }
+        } else if (!context.isFromGooglePlay) {
+            act("tips", R.string.oa_support_openarc, "heart.fill", palette.red) { shell.open(Support.TIPS) }
         }
         act("releaseNotes", R.string.oa_release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
         act("rate", R.string.oa_rate_openarc, "star.fill", palette.gray) {

@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "സഹായം";
 "browser.menu.keyboard_shortcuts" = "അവശ്യ കീബോർഡ് കുറുക്കുവഴികൾ";
 "browser.menu.contact_team" = "ടീമിനെ ബന്ധപ്പെടുക";
+"browser.menu.support_openarc" = "OpenArc-നെ പിന്തുണയ്ക്കുക";
 "browser.menu.privacy_policy" = "സ്വകാര്യതാ നയം";
 "browser.menu.terms_of_use" = "ഉപയോഗ നിബന്ധനകൾ";
 "browser.menu.whats_new" = "OpenArc-ൽ എന്താണ് പുതിയത്";

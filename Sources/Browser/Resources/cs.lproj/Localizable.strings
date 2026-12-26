@@ -1049,6 +1049,7 @@
 "browser.menu.help" = "Nápověda";
 "browser.menu.keyboard_shortcuts" = "Základní klávesové zkratky";
 "browser.menu.contact_team" = "Kontaktovat tým";
+"browser.menu.support_openarc" = "Podpořit OpenArc";
 "browser.menu.privacy_policy" = "Zásady ochrany osobních údajů";
 "browser.menu.terms_of_use" = "Podmínky použití";
 "browser.menu.whats_new" = "Co je nového v OpenArc";
