@@ -63,6 +63,10 @@ struct Page {
     waits: bool,
     /// It asks before it goes.
     armed: bool,
+    /// Its server has not answered in full.
+    loading: bool,
+    /// How often it loaded, for the fixture that counts.
+    loads: u32,
     zoom: f64,
 }
 
@@ -207,11 +211,16 @@ impl Pages {
             (page.clicks, page.find, page.armed) = (0, None, false);
             page.media = page::media(page::file_name(&url));
             page.nodes.clear();
-            (url, title)
+            page.loads += 1;
+            page.loading = page::never_ends(page::file_name(&url));
+            (url, page::counted(title, page.loads))
         };
         self.send(PageEvent::LoadingChanged { page: id, loading: true, can_go_back, can_go_forward });
         self.send(PageEvent::AddressChanged(id, url.clone()));
         self.send(PageEvent::TitleChanged(id, title));
+        if self.state.borrow().pages.get(&id).is_some_and(|page| page.loading) {
+            return;
+        }
         self.send(PageEvent::LoadingChanged { page: id, loading: false, can_go_back, can_go_forward });
         self.start(id);
         if let Some(selector) = page::clicked_on_load(page::file_name(&url)) {
@@ -414,6 +423,26 @@ impl PageEngine for Pages {
         Some(self.create(url, hidden, false))
     }
 
+    /// Every page keeps nothing here, and no profile's pages see another's.
+    unsafe fn create_page_in_profile(
+        &self,
+        _parent: *mut c_void,
+        _size: (i32, i32),
+        url: &str,
+        hidden: bool,
+        _profile_path: Option<&str>,
+    ) -> Option<PageId> {
+        Some(self.create(url, hidden, false))
+    }
+
+    unsafe fn create_private_page(&self, _parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
+        Some(self.create(url, hidden, false))
+    }
+
+    fn has_private_pages(&self) -> bool {
+        true
+    }
+
     unsafe fn attach_page(&self, page: PageId, _parent: *mut c_void) -> bool {
         self.state.borrow().pages.contains_key(&page)
     }
@@ -432,7 +461,15 @@ impl PageEngine for Pages {
                     self.show(page);
                 }
             }
-            PageCommand::Stop => {}
+            PageCommand::Stop => {
+                let mut state = self.state.borrow_mut();
+                let stopped = state.pages.get_mut(&page).is_some_and(|page| std::mem::take(&mut page.loading));
+                drop(state);
+                if stopped {
+                    let (can_go_back, can_go_forward) = self.reach(page);
+                    self.send(PageEvent::LoadingChanged { page, loading: false, can_go_back, can_go_forward });
+                }
+            }
         }
     }
 
@@ -719,6 +756,21 @@ mod tests {
             check.pages.answer_dialog(dialog.unwrap(), accepted, None);
             assert_eq!(check.title().as_deref(), title);
         }
+    }
+
+    #[test]
+    fn a_slow_page_loads_until_it_is_stopped_and_a_counting_one_counts() {
+        let check = Check::new();
+        let page = check.open("slow.html");
+        let ends =
+            || check.events().iter().any(|event| matches!(event, PageEvent::LoadingChanged { loading: false, .. }));
+        assert!(!ends());
+        check.pages.command(page, PageCommand::Stop);
+        assert!(ends());
+        let page = check.open("loads.html");
+        assert_eq!(check.title().as_deref(), Some("Loads: 1"));
+        check.pages.command(page, PageCommand::Reload);
+        assert_eq!(check.title().as_deref(), Some("Loads: 2"));
     }
 
     #[test]

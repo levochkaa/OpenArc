@@ -68,9 +68,41 @@ class PointerSteps(unittest.TestCase):
         self.assertEqual(inside, ["hover row", "click close"])
         self.assertEqual(pointer.sent, [("other", "left", 1)])
 
+    def test_what_the_pointer_cannot_do_stays_inside(self):
+        pointer = Pointer()
+        lines = ["click a --with Mod", "drag a 5,5 --hold", "move b", "drop", "rclick sidebar", "click a --at 0.5,0.9"]
+        self.assertEqual(self.play("\n".join(lines), pointer)[1], lines)
+        self.assertEqual(pointer.sent, [])
+
     def test_a_window_in_motion_is_looked_at_again(self):
         self.assertIsNone(self.play("click a", Pointer(moves=2))[0])
         self.assertIn("moved", self.play("click a", Pointer(moves=9))[0])
+
+
+class Launches(unittest.TestCase):
+    def play(self, text, problems=()):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "a.ui"
+        path.write_text(text)
+        log = []
+        problems = iter(problems)
+        self.enterContext(unittest.mock.patch.object(
+            ui_journeys, "problem_of", lambda copy, lines: log.append(lines.split()) or next(problems, None)))
+        return ui_journeys.play(None, path, "http://site", lambda: log.append("again")), log, path
+
+    def test_a_relaunch_starts_the_copy_again_between_the_parts(self):
+        problem, log, path = self.play("press A\nrelaunch\npress B\n")
+        self.assertIsNone(problem)
+        self.assertEqual(log, [["press", "A"], "again", ["press", "B", "coverage"]])
+        self.assertFalse(ui_journeys.shares_a_copy(path))
+
+    def test_a_failure_ends_the_journey_before_the_relaunch(self):
+        self.assertEqual(self.play("press A\nrelaunch\npress B\n", ["gone"])[:2], ("gone", [["press", "A"]]))
+
+    def test_the_line_that_asks_for_a_persons_copy_is_no_command(self):
+        _, log, path = self.play("as-person\npress A\n")
+        self.assertEqual(log, [["press", "A", "coverage"]])
+        self.assertTrue(ui_journeys.as_person(path))
+        self.assertFalse(ui_journeys.shares_a_copy(path))
 
 
 class Windowless(unittest.TestCase):

@@ -9,7 +9,10 @@
 
 `script/regression/journeys/<journey id>.ui` plays that journey of `script/regression/journeys.json`. In a file
 `{site}` is where the fixture pages are served and `{host}` the same without the scheme; a `coverage` line fails when
-something in sight takes a click and has no role or name, and every file ends with one.
+something in sight takes a click and has no role or name, and every file ends with one. A `relaunch` line quits
+OpenArc and starts it again on the same data. A first line `as-person` lets the journey press what is kept for the
+person ([person only]: a site's permission, a sign-in) and see private windows. In a copy, a file with one of these
+gets a copy of its own, and the scenario runs of `gpui_shell` leave it out.
 
 The clicks and keys are sent inside the app: no screen access, no pointer, nothing comes to the front, and
 the copy's windows open on a virtual display of its own (own_display.py), never on the person's. With --pointer
@@ -48,6 +51,12 @@ DEBUG_APP = ROOT / ".build/xcode/Build/Products/Debug/OpenArc.app"
 HOST = "openarc-check.localhost"
 # One journey takes seconds; past this the app hangs.
 JOURNEY_LIMIT = 60
+# What a file needs of the copy it is played in.
+AS_PERSON = re.compile(r"\A\s*as-person\s*$\n?", re.MULTILINE)
+RELAUNCH = re.compile(r"^\s*relaunch\s*$\n?", re.MULTILINE)
+PERSON_FLAG = "--ui-press-protected"
+# How long a copy may take to write its session and preferences before it is quit.
+SAVE_SECONDS = 3
 # Sessions the calls must not be taken for: their own names would show in the copy.
 AGENT_VARIABLES = ("CLAUDE_CODE_SESSION_ID", "T3CODE_THREAD_ID", "CODEX_THREAD_ID")
 
@@ -87,13 +96,23 @@ class Copy:
 
 
 def commands(path: Path, site: str) -> str:
-    text = path.read_text(encoding="utf-8")
+    text = AS_PERSON.sub("", path.read_text(encoding="utf-8"))
     return text.replace("{site}", site).replace("{host}", site.partition("://")[2]) + "\ncoverage\n"
 
 
 def launches(lines: str) -> list[str]:
-    """The commands of each start of OpenArc: a `relaunch` line quits it and starts it again on the same data."""
-    return re.split(r"^\s*relaunch\s*$\n?", lines, flags=re.MULTILINE)
+    """The commands of each start of OpenArc."""
+    return RELAUNCH.split(lines)
+
+
+def as_person(path: Path) -> bool:
+    return bool(AS_PERSON.match(path.read_text(encoding="utf-8")))
+
+
+def shares_a_copy(path: Path) -> bool:
+    """Whether a file can be played in a copy that others use before and after it."""
+    text = path.read_text(encoding="utf-8")
+    return not AS_PERSON.match(text) and not RELAUNCH.search(text)
 
 
 class WindowMoved(RuntimeError):
@@ -163,6 +182,8 @@ PRESSES = {"click": ("left", 1), "dblclick": ("left", 2), "rclick": ("right", 1)
 def pointer_step(copy: Copy, pointer, line: str) -> bool:
     """Plays a line that presses or drags with `pointer`; False when the line does neither."""
     command, *words = shlex.split(line)
+    if "sidebar" in words or any(word in ("--hold", "--with", "--at") for word in words):
+        return False
     where = lambda *target: copy.json("ui", "click", *target, "--where")  # noqa: E731
     if command in PRESSES:
         act = lambda: pointer.click(where(*words), *PRESSES[command])  # noqa: E731
@@ -190,12 +211,15 @@ def pointer_step(copy: Copy, pointer, line: str) -> bool:
     return True
 
 
-def play_with_pointer(copy: Copy, path: Path, site: str, pointer) -> str | None:
+def play_with_pointer(copy: Copy, path: Path, site: str, pointer, again=None) -> str | None:
     """As `play`, its presses and drags the system's: `pointer.click(place, button, count)` and
     `pointer.drag(start, end)`, a place being what `ui click --where` answers."""
     hovers = False
     for line in map(str.strip, commands(path, site).splitlines()):
         if not line or line.startswith("#"):
+            continue
+        if line == "relaunch":
+            pointer = again()
             continue
         try:
             inside = hovers or not pointer_step(copy, pointer, line)
@@ -207,9 +231,16 @@ def play_with_pointer(copy: Copy, path: Path, site: str, pointer) -> str | None:
     return None
 
 
-def play(copy: Copy, path: Path, site: str) -> str | None:
-    """Plays one file; what went wrong, or None."""
-    return problem_of(copy, commands(path, site))
+def play(copy: Copy, path: Path, site: str, again=None) -> str | None:
+    """Plays one file; what went wrong, or None. `again` quits the copy and starts it on the same data."""
+    first, *others = launches(commands(path, site))
+    problem = problem_of(copy, first)
+    for part in others:
+        if problem:
+            break
+        again()
+        problem = problem_of(copy, part)
+    return problem
 
 
 def problem_of(copy: Copy, lines: str) -> str | None:
@@ -226,7 +257,7 @@ def problem_of(copy: Copy, lines: str) -> str | None:
     return None
 
 
-def start_copy(app: Path, out: Path):
+def start_copy(app: Path, out: Path, arguments: list[str]):
     """A background copy with its own bundle id, data and socket, as the smoke test starts one."""
     import smoke_test
 
@@ -235,6 +266,7 @@ def start_copy(app: Path, out: Path):
     smoke_test.COPY_NAME = "OpenArc Journeys"
     instance = smoke_test.Instance(app, out, smoke_test.find_identity(),
                                    ROOT / "script/smoke_test/fixtures/extension", "chrome")
+    instance.more_arguments = arguments
     instance.prepare({})
     # The files name controls by their English titles.
     instance._write_default("AppleLanguages", "-array", "en")
@@ -253,6 +285,8 @@ def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tup
         if pictures:
             (out / path.stem).mkdir(parents=True, exist_ok=True)
             command += ["--pictures", str(out / path.stem)]
+        if as_person(path):
+            command.append(PERSON_FLAG)
         # The files name controls by their English titles.
         if sys.platform == "darwin":
             command += ["-AppleLanguages", "(en)"]
@@ -272,7 +306,7 @@ def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tup
                 return f"no end in {JOURNEY_LIMIT} s", time.monotonic() - began
             if done.returncode:
                 break
-            steps += int(done.stdout.split()[0])
+            steps += int(done.stdout.partition(" ")[0] or 0)
     problem = None
     if done.returncode:
         problem = done.stdout.strip() or done.stderr.strip()[-2000:] or f"exit status {done.returncode}"
@@ -341,33 +375,50 @@ def main() -> int:
 
     pointer = None
 
-    def fresh() -> Copy:
+    def fresh(person: bool = False) -> Copy:
         nonlocal instance, pointer
         if options.socket:
             return Copy(options.socket, options.cli)
         if instance:
             instance.stop()
             instance.clean()
-        instance = start_copy(options.app.resolve(), out)
+        instance = start_copy(options.app.resolve(), out, [PERSON_FLAG] if person else [])
         pointer = BackgroundPointer(instance.pid) if options.pointer else None
         return Copy(instance.socket, str(instance.cli_path))
 
+    def again():
+        """Quits the copy and starts it on the same data; the pointer for it."""
+        nonlocal pointer
+        time.sleep(SAVE_SECONDS)
+        instance.stop()
+        instance.launch()
+        instance.wait_ready()
+        pointer = BackgroundPointer(instance.pid) if options.pointer else None
+        return pointer
+
+    if options.socket:
+        # Nobody here may start that copy again.
+        files = [path for path in files if shares_a_copy(path)]
+    # Those a person's copy is for come last, together.
+    files.sort(key=as_person)
     failures = []
     started = time.monotonic()
     try:
         try:
-            copy = fresh()
+            copy = fresh(bool(files) and as_person(files[0]))
         except (RuntimeError, OSError, subprocess.SubprocessError) as error:
             print(f"The copy did not start: {error}", file=sys.stderr)
             return 2
         for index, path in enumerate(files):
             began = time.monotonic()
             try:
+                if index and as_person(path) and not as_person(files[index - 1]):
+                    copy = fresh(person=True)
                 copy.clear()
                 if options.pointer:
-                    problem = play_with_pointer(copy, path, site, pointer)
+                    problem = play_with_pointer(copy, path, site, pointer, again)
                 else:
-                    problem = play(copy, path, site)
+                    problem = play(copy, path, site, again)
             except (RuntimeError, subprocess.TimeoutExpired) as error:
                 problem = str(error)
             print(f"{'FAIL' if problem else 'ok  '} {path.stem}  {time.monotonic() - began:.1f} s", flush=True)
@@ -380,7 +431,7 @@ def main() -> int:
                     print(f"     {picture}", flush=True)
                     # What a failed journey left behind must not fail the next.
                     if index + 1 < len(files):
-                        copy = fresh()
+                        copy = fresh(as_person(path))
                 except (RuntimeError, OSError, subprocess.SubprocessError) as error:
                     print(f"The copy did not start again: {error}", file=sys.stderr)
                     return 2

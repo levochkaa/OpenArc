@@ -137,10 +137,9 @@ pub(super) fn check(reads: &[Read], target: &str, params: &Params, cx: &mut App)
         None
     };
     let number = |key: &str| params.get(key).and_then(Value::as_f64).map(|value| value as f32);
-    for (key, wanted, now) in [
-        ("wide", number("width"), place.bounds.size.width),
-        ("high", number("height"), place.bounds.size.height),
-    ] {
+    for (key, wanted, now) in
+        [("wide", number("width"), place.bounds.size.width), ("high", number("height"), place.bounds.size.height)]
+    {
         if wanted.is_some_and(|wanted| (f32::from(now) - wanted).abs() > SLACK) {
             return Err(format!("{} is {} {key}.", place.title, f32::from(now)));
         }

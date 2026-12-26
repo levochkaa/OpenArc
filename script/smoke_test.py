@@ -501,6 +501,7 @@ class Instance:
         self.socket = f"/tmp/oa-smoke-{random_token(8)}.sock"
         self._pid: int | None = None
         self.display: OwnDisplay | None = None
+        self.more_arguments: list[str] = []
         self.cli_path = self.app / "Contents" / "Resources" / "bin" / "openarc"
         self.started_at = time.time()
 
@@ -589,6 +590,7 @@ class Instance:
             f"--load-extension={self.extension}",
             # Older builds do not disable the bundle clone for test copies themselves.
             "--disable-features=MacAppCodeSignClone",
+            *self.more_arguments,
         ]
         log(f"Starting the copy: {' '.join(arguments)}")
         self.started_at = time.time()

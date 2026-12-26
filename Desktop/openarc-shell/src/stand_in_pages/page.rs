@@ -41,9 +41,7 @@ pub(super) struct Media {
 
 pub(super) fn media(name: &str) -> Option<Media> {
     match name {
-        "video.html" => {
-            Some(Media { video: true, audible: false, playing: "Video playing", paused: "Video paused" })
-        }
+        "video.html" => Some(Media { video: true, audible: false, playing: "Video playing", paused: "Video paused" }),
         "audio.html" => {
             Some(Media { video: false, audible: true, playing: "Audio running", paused: "Audio suspended" })
         }
@@ -84,6 +82,16 @@ pub(super) fn document(url: &str, fixtures: &Path, opened_by_a_page: bool) -> Do
         _ => &read.title,
     };
     Document::Page { title: title.to_owned(), text: read.text, html }
+}
+
+/// Whether the checks' server takes its time with the page: here it answers when the person stops waiting.
+pub(super) fn never_ends(name: &str) -> bool {
+    name == "slow.html"
+}
+
+/// The title of a page loaded for the `count`th time.
+pub(super) fn counted(title: String, count: u32) -> String {
+    if title == "Loads" { format!("Loads: {count}") } else { title }
 }
 
 /// The selector of the link the page's script clicks once it has loaded.

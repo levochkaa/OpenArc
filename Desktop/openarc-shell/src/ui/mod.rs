@@ -243,7 +243,7 @@ pub fn install(cx: &mut App) {
     openarc_native::follow_appearance_preference();
     bind_keys(cx);
     easel_editor::load_fonts(cx);
-    cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(small_window::launch));
+    install_window_actions(cx);
     // The same from any app, on the Mac, while Settings ▸ Links' switch is on: the launcher takes the typing over
     // the app in front.
     #[cfg(target_os = "macos")]
@@ -259,8 +259,6 @@ pub fn install(cx: &mut App) {
         })
         .detach();
     }
-    cx.on_action(|_: &small_window::ShowSmallWindows, cx| cx.defer(small_window::show_all));
-    cx.on_action(|_: &small_window::CloseSmallWindows, cx| cx.defer(small_window::close_all));
     cx.on_action(|_: &app_menu::DockNewTab, cx| cx.defer(window::windows::new_tab_from_elsewhere));
     cx.on_action(|_: &app_menu::DockNewWindow, cx| cx.defer(window::windows::new_window));
     app_menu::set_dock_menu(cx);
@@ -283,12 +281,6 @@ pub fn install(cx: &mut App) {
     window::menu_commands::note_launch();
     task_manager::install(cx);
     window::install_max(cx);
-    cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
-    cx.on_action(|_: &window::windows::NewBlankWindow, cx| cx.defer(window::windows::new_blank_window));
-    cx.on_action(|action: &app_menu::OpenMobileTab, cx| {
-        let url = action.0.clone();
-        cx.defer(move |cx| window::windows::open_mobile_tab(&url, cx));
-    });
     cx.on_action(|_: &Quit, cx| {
         // A Settings or small window may have the keyboard while a browser window downloads a file.
         cx.defer(|cx| {
@@ -307,13 +299,6 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &window::HideOtherApps, cx| cx.hide_other_apps());
     cx.on_action(|_: &window::ShowAllApps, cx| cx.unhide_other_apps());
     cx.on_action(|_: &window::BringAllToFront, cx| cx.activate(true));
-    cx.on_action(|_: &app_menu::ToggleSidebarPosition, cx| {
-        settings::prefs::set_sidebar_on_right(!settings::prefs::sidebar_on_right());
-        window::windows::redraw_all(cx);
-        settings::refresh(cx);
-    });
-    // After the window the action came through is done with it.
-    cx.on_action(|_: &window::windows::NewWindow, cx| cx.defer(window::windows::new_window));
     // The link that starts the app comes before the first window: it waits for it.
     openarc_native::page_tools::capture_links();
     cx.set_global(theme::ThemeFonts::default());
@@ -339,6 +324,26 @@ pub fn install(cx: &mut App) {
         settings::prefs::choice(settings::prefs::key::APPEARANCE, &["system", "light", "dark"], "system"),
         cx,
     );
+}
+
+/// What the app does with its windows wherever the keyboard is.
+pub(crate) fn install_window_actions(cx: &mut App) {
+    cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(small_window::launch));
+    cx.on_action(|_: &small_window::ShowSmallWindows, cx| cx.defer(small_window::show_all));
+    cx.on_action(|_: &small_window::CloseSmallWindows, cx| cx.defer(small_window::close_all));
+    cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
+    cx.on_action(|_: &window::windows::NewBlankWindow, cx| cx.defer(window::windows::new_blank_window));
+    cx.on_action(|action: &app_menu::OpenMobileTab, cx| {
+        let url = action.0.clone();
+        cx.defer(move |cx| window::windows::open_mobile_tab(&url, cx));
+    });
+    cx.on_action(|_: &app_menu::ToggleSidebarPosition, cx| {
+        settings::prefs::set_sidebar_on_right(!settings::prefs::sidebar_on_right());
+        window::windows::redraw_all(cx);
+        settings::refresh(cx);
+    });
+    // After the window the action came through is done with it.
+    cx.on_action(|_: &window::windows::NewWindow, cx| cx.defer(window::windows::new_window));
 }
 
 /// The shell's keys, then the shortcuts the person recorded over them (Settings ▸ Shortcuts).

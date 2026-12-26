@@ -33,7 +33,8 @@ const TICK: Duration = Duration::from_millis(5);
 const SAVE_TIME: Duration = Duration::from_secs(3);
 const COMMAND_LIMIT: Duration = Duration::from_secs(60);
 
-const USAGE: &str = "ui_check --pages FOLDER [--pictures FOLDER] [--failure PICTURE] [--again STEPS] FILE";
+const USAGE: &str = "ui_check --pages FOLDER [--pictures FOLDER] [--failure PICTURE] [--again STEPS] \
+    [--ui-press-protected] FILE";
 
 struct Options {
     /// The files the check's site serves.
@@ -56,6 +57,8 @@ impl Options {
                 "--pictures" => pictures = Some(arguments.next()?.into()),
                 "--failure" => failure = Some(arguments.next()?.into()),
                 "--again" => again = Some(arguments.next()?.parse().ok()?),
+                // Read where it counts, `agent::service::ui::tests_protected`.
+                "--ui-press-protected" => {}
                 // AppKit's own arguments, such as `-AppleLanguages (en)`.
                 _ if argument.starts_with('-') => _ = arguments.next()?,
                 _ => file = Some(argument),
@@ -216,9 +219,12 @@ impl Check {
 fn install(cx: &mut App) {
     ui::theme::choose_ui_font(cx);
     ui::bind_keys(cx);
+    ui::install_window_actions(cx);
     ui::window::favorite_numbers::install(cx);
     ui::settings::install(cx);
     ui::dialogs::install(cx);
+    ui::about::install(cx);
+    ui::task_manager::install(cx);
     cx.set_global(agent::Agents::default());
     ui::window::menu_commands::install(cx);
 }

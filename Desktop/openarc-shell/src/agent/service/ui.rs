@@ -191,7 +191,7 @@ struct Read {
 }
 
 /// The windows an agent may read, front to back. A private window's or another profile's stay out, and with one in
-/// front so do the panels over it, which may show its tabs.
+/// front so do the panels over it, which may show its tabs. A check that acts as the person sees them all.
 fn handles(cx: &mut App) -> (Vec<AnyWindowHandle>, usize) {
     let allowed: Vec<WindowId> =
         windows::agent_windows(cx).into_iter().map(|handle| gpui::AnyWindowHandle::from(handle).window_id()).collect();
@@ -215,11 +215,12 @@ fn handles(cx: &mut App) -> (Vec<AnyWindowHandle>, usize) {
     let is_private = |handle: &AnyWindowHandle| {
         handle.downcast::<BrowserWindow>().is_some() && !allowed.contains(&handle.window_id())
     };
-    let front_is_private = windows::front_is_private(cx);
+    let all_allowed = tests_protected();
+    let front_is_private = windows::front_is_private(cx) && !all_allowed;
     let count = all.len();
     let kept: Vec<AnyWindowHandle> = all
         .into_iter()
-        .filter(|handle| !is_private(handle))
+        .filter(|handle| all_allowed || !is_private(handle))
         .filter(|handle| !front_is_private || allowed.contains(&handle.window_id()))
         .collect();
     let left_out = count - kept.len();
@@ -593,7 +594,7 @@ async fn settle(cx: &AsyncApp, limit: Duration, before: Option<&[UiWindow]>, mov
 /// `tests_protected` lets a check press what is kept for the person: only a copy started for checks, with a data
 /// folder and a socket of its own, takes the flag.
 pub(super) fn tests_protected() -> bool {
-    crate::launch::args().iter().any(|argument| argument == PROTECTED_FLAG) && is_check_copy()
+    crate::launch::args().iter().any(|argument| argument == PROTECTED_FLAG) && (crate::WINDOWLESS || is_check_copy())
 }
 
 /// Whether this copy was started apart from the person's, with a data folder and a socket of its own.
@@ -607,7 +608,10 @@ fn is_check_copy() -> bool {
 async fn wait_for_person(cx: &AsyncApp) -> Result<(), String> {
     let start = Instant::now();
     // What an agent holds is not the person's drag.
-    while cx.update(|cx| cx.has_active_drag() && HELD.get().is_none() || cx.active_window().is_some() && crate::platform::person_is_typing()) {
+    while cx.update(|cx| {
+        cx.has_active_drag() && HELD.get().is_none()
+            || cx.active_window().is_some() && crate::platform::person_is_typing()
+    }) {
         if start.elapsed() > PERSON_LIMIT {
             return Err("The person is typing or dragging in OpenArc. Try again when they stop.".into());
         }
@@ -681,7 +685,12 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
                     let (window, _) = located(&reads, target, cx)?;
                     reads[window].handle
                 }
-                None => chosen(read(cx), params)?.first().map(|read| read.handle).ok_or("OpenArc has no window.")?,
+                // A tooltip never has the keys, though it is the window in front while it shows or fades.
+                None => chosen(read(cx), params)?
+                    .iter()
+                    .find(|read| !crate::ui::tooltip::is_tooltip(read.handle))
+                    .map(|read| read.handle)
+                    .ok_or("OpenArc has no window.")?,
             };
             let key = keystroke(key)?;
             press(handle, &key, cx)?;
@@ -1115,13 +1124,7 @@ fn end_of_drag(
 }
 
 /// Presses at the target and moves to `end`; lets go there unless `hold`.
-async fn drag(
-    cx: &AsyncApp,
-    aim: &Aim,
-    end: Point<Pixels>,
-    modifiers: Modifiers,
-    hold: bool,
-) -> Result<(), String> {
+async fn drag(cx: &AsyncApp, aim: &Aim, end: Point<Pixels>, modifiers: Modifiers, hold: bool) -> Result<(), String> {
     let start = aim.point;
     cx.update(|cx| send(aim.handle, moved(start, None), cx))?;
     let down =
@@ -1150,9 +1153,8 @@ async fn drag_on(cx: &AsyncApp, held: Held, end: Point<Pixels>) -> Result<(), St
         sleep(cx, 8).await;
         let position = held.point + (end - held.point) * (step as f32 / STEPS as f32);
         let event = MouseMoveEvent { position, pressed_button: Some(MouseButton::Left), modifiers: held.modifiers };
-        let moved = cx.update(|cx| {
-            draw(held.handle, cx).and_then(|()| send(held.handle, PlatformInput::MouseMove(event), cx))
-        });
+        let moved =
+            cx.update(|cx| draw(held.handle, cx).and_then(|()| send(held.handle, PlatformInput::MouseMove(event), cx)));
         if moved.is_err() {
             HELD.set(None);
         }

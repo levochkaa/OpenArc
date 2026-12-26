@@ -5161,6 +5161,8 @@ impl BrowserWindow {
             .child(
                 div()
                     .id("browser.sidebar.floating")
+                    .role(gpui::Role::Group)
+                    .accessibility_id("browser.sidebar.floating")
                     .occlude()
                     .absolute()
                     .left(left)

@@ -172,6 +172,7 @@ impl Permissions {
                         };
                         #[cfg(target_os = "macos")]
                         if answer == Some(true)
+                            && !crate::WINDOWLESS
                             && let Some((kinds, site)) = system
                         {
                             use crate::ui::settings::{t, tf};

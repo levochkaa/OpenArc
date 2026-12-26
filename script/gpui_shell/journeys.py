@@ -18,7 +18,7 @@ from ui_journeys import Copy  # noqa: E402
 STEP = "j-"
 POINTER_STEP = "person-j-"
 ROW_LOOKS = 5
-FILES = {path.stem: path for path in sorted(ui_journeys.JOURNEYS.glob("*.ui"))}
+FILES = {path.stem: path for path in sorted(ui_journeys.JOURNEYS.glob("*.ui")) if ui_journeys.shares_a_copy(path)}
 
 
 def names(prefix: str = STEP) -> list[str]:
