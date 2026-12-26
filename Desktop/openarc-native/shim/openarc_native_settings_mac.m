@@ -681,15 +681,19 @@ static NSColor* OpenArcCream(void) {
   return [NSColor colorWithSRGBRed:0xFF / 255.0 green:0xFA / 255.0 blue:0xDD / 255.0 alpha:1];
 }
 
-/// Fine white grain at up to 7 % for the brand's blue fields, as the Mac app draws it.
+/// Fine white grain at up to 7 % for the brand's blue fields, the same every time (`max_pictures.rs`'s sequence).
 static NSColor* OpenArcGrain(void) {
   static NSColor* grain;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     const int side = 128;
     uint8_t* pixels = calloc(side * side * 4, 1);
+    uint32_t state = 0x9e3779b9;
     for (int index = 0; index < side * side * 4; index += 4) {
-      uint8_t alpha = (uint8_t)arc4random_uniform(19);
+      state ^= state << 13;
+      state ^= state >> 17;
+      state ^= state << 5;
+      uint8_t alpha = (uint8_t)(state % 19);
       pixels[index] = pixels[index + 1] = pixels[index + 2] = pixels[index + 3] = alpha;
     }
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
