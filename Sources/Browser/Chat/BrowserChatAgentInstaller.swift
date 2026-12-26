@@ -11,18 +11,18 @@ import Foundation
 struct BrowserChatAgentRelease: Equatable {
     /// The build for the slice that runs: the app is universal, and an Intel Mac cannot run the arm64 build.
     static let current: BrowserChatAgentRelease = {
-        let version = "1.11.0"
+        let version = "1.12.0"
         #if arch(arm64)
         let (asset, sha256, size) = (
             "pi-darwin-arm64.tar.gz",
-            "44628583b354ea6ed3652befc8fbedffdea637086cd845d2e10e8347f2436621",
-            Int64(48_239_450),
+            "fbf4a8baf545d3f020c75f69bc4a4222ccad5c30a526c17d54716d7c7069f208",
+            Int64(48_242_670),
         )
         #else
         let (asset, sha256, size) = (
             "pi-darwin-x64.tar.gz",
-            "7a3dd4a2cc6ff92cca33553004b7137ed085c014eb6df0e902f9d0fe046f72ef",
-            Int64(50_744_902),
+            "9f80ba641a765dbc97279397f41b635e0a2888094fca70031c132852756e6bcb",
+            Int64(50_749_610),
         )
         #endif
         return BrowserChatAgentRelease(
@@ -103,8 +103,10 @@ struct BrowserChatAgentRelease: Equatable {
         self.root = root
         self.release = release
         self.state = FileManager.default
-            .isExecutableFile(atPath: root.appendingPathComponent("pi-\(release.version)/pi/pi")
-                .path) ? .installed : .notInstalled
+            .isExecutableFile(
+                atPath: root.appendingPathComponent("pi-\(release.version)/pi/pi")
+                    .path,
+            ) ? .installed : .notInstalled
     }
 
     /// The SHA-256 of a file, read in pieces.
@@ -192,9 +194,11 @@ struct BrowserChatAgentRelease: Equatable {
             try await withCheckedThrowingContinuation { continuation in
                 let task = URLSession.shared.downloadTask(with: release.url) { file, response, error in
                     if let error {
-                        continuation.resume(throwing: (error as? URLError)?.code == .cancelled
-                            ? CancellationError()
-                            : error)
+                        continuation.resume(
+                            throwing: (error as? URLError)?.code == .cancelled
+                                ? CancellationError()
+                                : error,
+                        )
                         return
                     }
                     // A local file, as tests use, has no HTTP status.
