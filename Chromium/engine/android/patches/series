@@ -9,6 +9,7 @@ page-dialogs.patch
 extension-installed.patch
 extension-windows.patch
 extension-private-tabs.patch
+manifest-v2-extensions.patch
 intent-at-start.patch
 downloads.patch
 pdf-in-tab.patch

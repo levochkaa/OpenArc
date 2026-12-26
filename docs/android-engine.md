@@ -104,6 +104,9 @@ Things to know when changing it:
   frozen tab from its saved history, which loads when it shows. Forty of them take about 14 MB.
 - The tab groups API takes it that every tab is in one of the browser's windows. A private one is not for an extension that
   may not see it, and the browser crashed; `extension-private-tabs.patch` answers with no window.
+- Manifest V2 extensions work as on the desktop: `manifest-v2-extensions.patch` is the desktop's patch
+  ([chrome-engine.md](chrome-engine.md)) and also gives Android the schemas of `browserAction` and `pageAction`, which
+  Chromium leaves out there. Without them the extension's process stopped at its start.
 - Chromium keeps a page left through a link as it was, reader and translation included. `PageScripts` puts it back when
   the person returns, as the page's menu starts over.
 - Chromium's own questions name the browser: `product-name.patch` has GRIT write OpenArc for Chromium in every language,
