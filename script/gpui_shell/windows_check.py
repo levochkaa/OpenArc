@@ -268,7 +268,7 @@ class Windows(Driver):
     # The laptop has one pointer, one window in front, one keyboard layout and one system dialog for the screen to share:
     # what uses them plays with no other copy around, and `windows` refuses them in the lanes.
     alone_steps = frozenset({
-        "page-shortcut", "floating-dark-page", "floating-light-page", "floating-theme-space", "person-page",
+        "page-shortcut", "floating-dark-page", "floating-light-page", "floating-theme-space", "split-ring", "person-page",
         "extension-button", "keys-ctrl-h", "download-viewer-closed", "display-share-page", "link-status", "ime-page",
         "pip-manual-playing-enter", "pip-controls-shown",
     })
@@ -918,7 +918,7 @@ def portrait_steps(driver: Windows):
     def card():
         dpi, *regions = driver.command("over-pages").split("; ")
         for region in regions:
-            x, y, width, height, radius = map(float, region.split())
+            x, y, width, height, radius = map(float, region.split()[:5])
             # The marker covers the area inside the border. At 150% the 260×250 card reports
             # 258.67×248.67 because GPUI aligns the border to device pixels.
             if 257 <= width <= 260 and 247 <= height <= 250 and radius == 20:

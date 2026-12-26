@@ -809,7 +809,8 @@ impl BrowserWindow {
             "devtools-frame" => self.docked_devtools_frame(window),
             "over-pages" => {
                 let mut answer = window.scale_factor().to_string();
-                for (bounds, radius) in crate::platform::over_pages::parts(window) {
+                for part in crate::platform::over_pages::parts(window) {
+                    let bounds = part.bounds;
                     let _ = write!(
                         answer,
                         "; {} {} {} {} {}",
@@ -817,8 +818,11 @@ impl BrowserWindow {
                         f32::from(bounds.origin.y),
                         f32::from(bounds.size.width),
                         f32::from(bounds.size.height),
-                        f32::from(radius)
+                        f32::from(part.radius)
                     );
+                    if part.border > gpui::Pixels::ZERO {
+                        let _ = write!(answer, " {}", f32::from(part.border));
+                    }
                 }
                 answer
             }

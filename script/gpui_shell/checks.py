@@ -615,6 +615,7 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-left", press("action openarc::ViewLibrary"), dict(library=None, sidebar=True)),
         *gesture_steps(driver),
         *floating_panel_steps(driver, open_location),
+        *split_ring_steps(driver),
         *person_steps(driver, open_location),
         *unsaved_close_steps(driver),
         *small_gaps_steps(driver, open_location),
@@ -1364,6 +1365,68 @@ def floating_panel_steps(driver: Driver, open_location) -> list[Step]:
         ("floating-panels-theme", float_out, floating("floating-panels-theme")),
         ("floating-theme-put-back", lambda: (put_back(), driver.command("action openarc::PreviousSpace")),
          dict(sidebar=True, chat_shown=False, space=lambda title: title != "Work")),
+    ]
+
+
+def split_ring_problems(picture, origin: tuple[int, int], scale: float, part: tuple[float, ...],
+                        color: tuple[int, int, int] = (0, 0, 0)) -> list[str]:
+    """Where the focused Split View pane's ring is missing in a picture of the window (`picture`, RGB, the window's
+    content from `origin`): `part` is its `x y width height radius border` in points, `scale` pixels a point. The ring
+    must show at the middle of each side, and the pane's page, not the ring, a few points inside the lower three."""
+    x, y, width, height, _, border = part
+    left, top = origin[0] + round(x * scale), origin[1] + round(y * scale)
+    right, bottom = origin[0] + round((x + width) * scale) - 1, origin[1] + round((y + height) * scale) - 1
+    across, down = (left + right) // 2, (top + bottom) // 2
+    # The middle of the ring's own width, and a place past it.
+    ring, inside = int(border * scale / 2), round(border * scale) + 3
+    sides = {
+        "top": ((across, top + ring), None),
+        "left": ((left + ring, down), (left + inside, down)),
+        "right": ((right - ring, down), (right - inside, down)),
+        "bottom": ((across, bottom - ring), (across, bottom - inside)),
+    }
+
+    def shows_ring(place: tuple[int, int]) -> bool:
+        return all(abs(a - b) <= SAME_BACKGROUND for a, b in zip(picture.getpixel(place), color))
+
+    problems = []
+    for name, (on, within) in sides.items():
+        if not shows_ring(on):
+            problems.append(f"no ring on the pane's {name} side: {picture.getpixel(on)}")
+        if within and shows_ring(within):
+            problems.append(f"the ring covers the page inside the pane's {name} side")
+    return problems
+
+
+def split_ring_steps(driver: Driver) -> list[Step]:
+    """The focused pane's ring in Split View goes round the whole pane, over its page too, which is a window of its own
+    on Windows and X11 and covers what the shell draws."""
+    def split():
+        if driver.command("press-tab Green") != "ok" or not wait(lambda: driver.state().get("shown") == "Green", 8):
+            raise RuntimeError("could not select Green")
+        answer = driver.command("open-in-split Blue")
+        if answer != "ok":
+            raise RuntimeError(answer)
+        driver.rest(1.5)
+
+    def ring(state: dict) -> list[str]:
+        from PIL import Image
+
+        scale, *parts = driver.command("over-pages").split("; ")
+        rows = [row for row in (tuple(float(value) for value in part.split()) for part in parts) if len(row) == 6]
+        if len(rows) != 1:
+            return [f"{len(rows)} rings over the pages, not one: {rows}"]
+        picture = driver.screen_picture("split-ring-screen")
+        if picture is None:
+            return ["no picture of the screen"]
+        with Image.open(picture) as image:
+            return split_ring_problems(image.convert("RGB"), driver.picture_origin(), float(scale), rows[0])
+
+    return [
+        ("split-ring", split, ring),
+        ("split-ring-separated", lambda: driver.command("action openarc::SeparateSplit"),
+         lambda state: [] if all(len(part.split()) != 6 for part in driver.command("over-pages").split("; ")[1:])
+         else ["the ring stayed after the split"]),
     ]
 
 

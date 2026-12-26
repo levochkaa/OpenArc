@@ -53,6 +53,11 @@ const MINIMUM_PANE: f32 = 220.;
 const EQUAL_SNAP: f32 = 14.;
 const FOCUS_RING: f32 = 2.;
 
+/// Keeps a pane's ring over its page on Windows and Linux, where the page's own window covers what the shell draws.
+fn ring_over_page() -> impl IntoElement {
+    crate::platform::over_pages::marker_border(theme::CONTENT_RADIUS, px(FOCUS_RING))
+}
+
 /// A page's edges take a tab dropped there this far in, at most (`pageDropMaximumWidth`, `pageDropMaximumHeight`).
 const PAGE_DROP_WIDTH: f32 = 80.;
 const PAGE_DROP_HEIGHT: f32 = 50.;
@@ -437,7 +442,16 @@ impl BrowserWindow {
             if drop.aside.is_some() {
                 zone.border(px(1.5)).border_color(gpui::hsla(0., 0., 1., 0.45))
             } else {
-                zone.bg(gpui::Rgba { a: 0.12, ..accent }).border(px(FOCUS_RING)).border_color(accent)
+                zone.bg(gpui::Rgba { a: 0.12, ..accent })
+                    .child(
+                        div()
+                            .absolute()
+                            .size_full()
+                            .rounded(theme::CONTENT_RADIUS)
+                            .border(px(FOCUS_RING))
+                            .border_color(accent),
+                    )
+                    .child(ring_over_page())
             }
             .into_any_element(),
         )
@@ -804,6 +818,7 @@ impl BrowserWindow {
                                 .border(px(FOCUS_RING))
                                 .border_color(theme.split_focused_pane_border),
                         )
+                        .child(ring_over_page())
                     })
                     // The grip remains available when the focus ring is off.
                     .when(
@@ -860,6 +875,7 @@ impl BrowserWindow {
                                 .border(px(FOCUS_RING))
                                 .border_color(accent),
                         )
+                        .child(ring_over_page())
                     })
                     .on_mouse_down(
                         MouseButton::Left,

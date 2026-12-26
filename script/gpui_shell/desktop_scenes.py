@@ -31,6 +31,7 @@ gestures gesture-ready
 sidebar floating-dark-page
 sidebar floating-light-page
 sidebar floating-theme-space
+sidebar split-ring
 person person-page
 session unsaved-refused
 tabs paste-url-new-tab

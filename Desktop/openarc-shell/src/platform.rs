@@ -1041,8 +1041,18 @@ pub mod over_pages {
     use gpui::{Bounds, IntoElement, Pixels, Styled as _, Window, WindowId, point};
 
     thread_local! {
-        /// Each window's parts over its pages, with the radius of their corners.
-        static DRAWN: RefCell<HashMap<WindowId, Vec<(Bounds<Pixels>, Pixels)>>> = RefCell::default();
+        /// Each window's parts over its pages.
+        static DRAWN: RefCell<HashMap<WindowId, Vec<Part>>> = RefCell::default();
+    }
+
+    /// A part of the window drawn over its pages.
+    #[derive(Clone, Copy, PartialEq)]
+    pub struct Part {
+        pub bounds: Bounds<Pixels>,
+        /// The radius of its corners.
+        pub radius: Pixels,
+        /// The width of its border when only that is over the page, zero for all of the part.
+        pub border: Pixels,
     }
 
     /// Starts a frame of the window: what was over its pages in the last one no longer counts. The first child of
@@ -1067,6 +1077,17 @@ pub mod over_pages {
     /// children to rectangles only. A panel that shows the window's background instead of a fill takes its layers
     /// from `BrowserWindow::floating_panel`, which also places this mark.
     pub fn marker_rounded(radius: Pixels) -> impl IntoElement {
+        marker(radius, Pixels::ZERO)
+    }
+
+    /// Marks only the border of its parent, `width` wide inside its edge, as drawn over the pages: the page shows and
+    /// takes the pointer inside it. Put it beside the element with the border, in the same parent: GPUI lays children
+    /// out inside the border.
+    pub fn marker_border(radius: Pixels, width: Pixels) -> impl IntoElement {
+        marker(radius, width)
+    }
+
+    fn marker(radius: Pixels, border: Pixels) -> impl IntoElement {
         gpui::canvas(
             move |bounds, window, _| {
                 // On the Mac too, where no page needs a hole: a check reads the parts ([`parts`]).
@@ -1075,8 +1096,9 @@ pub mod over_pages {
                     DRAWN.with(|drawn| {
                         let mut drawn = drawn.borrow_mut();
                         let parts = drawn.entry(id).or_default();
-                        if !parts.contains(&(bounds, radius)) {
-                            parts.push((bounds, radius));
+                        let part = Part { bounds, radius, border };
+                        if !parts.contains(&part) {
+                            parts.push(part);
                         }
                     });
                 }
@@ -1089,10 +1111,19 @@ pub mod over_pages {
         .size_full()
     }
 
-    /// The window's parts over its pages in its last frame, each with the radius of its corners, for a check.
-    pub fn parts(window: &Window) -> Vec<(Bounds<Pixels>, Pixels)> {
+    /// The window's parts over its pages in its last frame, for a check.
+    pub fn parts(window: &Window) -> Vec<Part> {
         let id = window.window_handle().window_id();
         DRAWN.with(|drawn| drawn.borrow().get(&id).cloned().unwrap_or_default())
+    }
+
+    /// How far a corner's arc of `radius` device pixels stands in from the side at the middle of `row`, counted from the
+    /// corner's end.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    fn arc_inset(radius: i32, row: i32) -> f32 {
+        let r = radius as f32;
+        let above = r - (row as f32 + 0.5);
+        r - (r * r - above * above).sqrt()
     }
 
     /// A hole with corners rounded by `radius` device pixels, as rows of pixels: `rect` (left, top, right, bottom) is
@@ -1110,15 +1141,44 @@ pub mod over_pages {
                 rows.push((x0, y0, x1 - x0, y1 - y0));
             }
         };
-        let r = radius as f32;
         for row in 0..radius {
-            // How far the arc stands in from the part's side at the row's middle.
-            let above = r - (row as f32 + 0.5);
-            let inset = (r - (r * r - above * above).sqrt()).ceil() as i32;
+            let inset = arc_inset(radius, row).ceil() as i32;
             push(left + inset, top + row, right - inset, top + row + 1);
             push(left + inset, bottom - row - 1, right - inset, bottom - row);
         }
         push(left, top + radius, right, bottom - radius);
+        rows
+    }
+
+    /// The hole for a border `width` device pixels wide inside `rect`'s edge, as rows of pixels like [`rounded_hole`]'s:
+    /// what lies in `rect` outside the border's inner edge. The page's own rounding cuts the outer corners. A pixel the
+    /// inner arc crosses belongs to whichever covers more of it: the border blends its share with the pane's color
+    /// behind the page, which would show as a light dot between a dark border and a dark page.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    fn border_hole(
+        rect: (i32, i32, i32, i32),
+        radius: i32,
+        width: i32,
+        clip: (i32, i32, i32, i32),
+    ) -> Vec<(i32, i32, i32, i32)> {
+        let (left, top, right, bottom) = rect;
+        let inner = (left + width, top + width, right - width, bottom - width);
+        if inner.2 <= inner.0 || inner.3 <= inner.1 {
+            return rounded_hole(rect, 0, clip);
+        }
+        let mut rows = rounded_hole((left, top, right, inner.1), 0, clip);
+        rows.extend(rounded_hole((left, inner.3, right, bottom), 0, clip));
+        let inner_radius = (radius - width).min((inner.2 - inner.0) / 2).min((inner.3 - inner.1) / 2).max(0);
+        for row in 0..inner_radius {
+            let inset = arc_inset(inner_radius, row).round() as i32;
+            for y in [inner.1 + row, inner.3 - 1 - row] {
+                rows.extend(rounded_hole((left, y, inner.0 + inset, y + 1), 0, clip));
+                rows.extend(rounded_hole((inner.2 - inset, y, right, y + 1), 0, clip));
+            }
+        }
+        let (straight_top, straight_bottom) = (inner.1 + inner_radius, inner.3 - inner_radius);
+        rows.extend(rounded_hole((left, straight_top, inner.0, straight_bottom), 0, clip));
+        rows.extend(rounded_hole((inner.2, straight_top, right, straight_bottom), 0, clip));
         rows
     }
 
@@ -1154,11 +1214,13 @@ pub mod over_pages {
             let drawn = drawn.borrow();
             let Some(parts) = drawn.get(&id) else { return Vec::new() };
             let mut holes = Vec::new();
-            for (part, radius) in parts.iter().filter(|(part, _)| !(cover.in_panel && part.intersect(&shown) == shown))
+            for &Part { bounds: part, radius, border } in
+                parts.iter().filter(|part| !(cover.in_panel && part.bounds.intersect(&shown) == shown))
             {
-                let Some(over) = hole(*part) else { continue };
-                let radius = (f32::from(*radius) * scale).round() as i32;
-                if radius > 0 {
+                let Some(over) = hole(part) else { continue };
+                let radius = (f32::from(radius) * scale).round() as i32;
+                let border = (f32::from(border) * scale).ceil() as i32;
+                if radius > 0 || border > 0 {
                     let edge = |at: Pixels, from: Pixels| f32::from(at - from) * scale;
                     let whole = (
                         edge(part.left(), page.left()).floor() as i32,
@@ -1166,7 +1228,11 @@ pub mod over_pages {
                         edge(part.right(), page.left()).ceil() as i32,
                         edge(part.bottom(), page.top()).ceil() as i32,
                     );
-                    holes.extend(rounded_hole(whole, radius, over));
+                    if border > 0 {
+                        holes.extend(border_hole(whole, radius, border, over));
+                    } else {
+                        holes.extend(rounded_hole(whole, radius, over));
+                    }
                 } else {
                     holes.push(over);
                 }
@@ -1209,6 +1275,27 @@ pub mod over_pages {
         // Square corners leave the part as it is; what lies outside the page is left out.
         assert_eq!(rounded_hole(whole, 0, (10, 20, 100, 36)), vec![(10, 20, 100, 36)]);
         assert_eq!(rounded_hole((-5, 0, 20, 10), 2, (0, 0, 20, 10)).iter().map(|row| row.0).min(), Some(0));
+    }
+
+    #[test]
+    fn a_border_leaves_the_page_inside_it() {
+        // A focused pane 100 by 80 pixels whose page starts 20 pixels under its top, as its bar leaves it.
+        let page = (0, 0, 100, 60);
+        let rows = border_hole((0, -20, 100, 60), 10, 2, page);
+        let cut = |x: i32, y: i32| {
+            rows.iter().any(|row| (row.0..row.0 + row.2).contains(&x) && (row.1..row.1 + row.3).contains(&y))
+        };
+        // Both sides and the bottom, 2 pixels wide, and no line across the page's top.
+        for y in 0..48 {
+            assert!(cut(0, y) && cut(1, y) && !cut(2, y) && !cut(97, y) && cut(98, y) && cut(99, y), "row {y}");
+        }
+        assert!((0..100).all(|x| cut(x, 58) && cut(x, 59)));
+        assert!(!cut(50, 0) && !cut(50, 57));
+        // The inner corner is an arc of 8 pixels: its outermost pixels are the border's, its middle the page's.
+        assert!(cut(2, 57) && cut(97, 57) && !cut(5, 54) && !cut(94, 54));
+        assert!(rows.iter().all(|&(x, y, w, h)| x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 100 && y + h <= 60));
+        // Nothing is left inside a border wider than its part.
+        assert_eq!(border_hole((0, 0, 3, 40), 0, 2, page), vec![(0, 0, 3, 40)]);
     }
 }
 
