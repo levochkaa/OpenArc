@@ -1089,7 +1089,7 @@ impl BrowserWindow {
         if swipe.sideways != Some(true) {
             return false;
         }
-        swipe.started.get_or_insert_with(std::time::Instant::now);
+        swipe.started.get_or_insert_with(crate::clock::Instant::now);
         swipe.raw += dx * 0.5;
         let raw = swipe.raw;
         let pulls_library = index == 0 && raw > 0.;
@@ -1631,7 +1631,7 @@ impl BrowserWindow {
         let files_scroll = scroll.clone();
         let links_scroll = scroll.clone();
         // Past its top or bottom the list follows the fingers held back, and springs back (`scroll_gestures`).
-        let now = std::time::Instant::now();
+        let now = crate::clock::Instant::now();
         let elastic = self.sidebar_elastic.entry(space.id.clone()).or_default();
         let stretch = elastic.stretch(now);
         if elastic.is_moving(now) {
@@ -1785,7 +1785,7 @@ impl BrowserWindow {
                             }
                             let elastic = this.sidebar_elastic.entry(space_id.clone()).or_default();
                             let offset = scroll.offset();
-                            let now = std::time::Instant::now();
+                            let now = crate::clock::Instant::now();
                             let to = elastic.scroll(
                                 event.touch_phase,
                                 f32::from(delta.x),
@@ -1859,7 +1859,7 @@ impl BrowserWindow {
             *at = position;
             let _ = when;
         } else {
-            self.pointer_moved = Some((position, std::time::Instant::now() - std::time::Duration::from_secs(1)));
+            self.pointer_moved = Some((position, crate::clock::Instant::now() - std::time::Duration::from_secs(1)));
         }
     }
 
@@ -1878,7 +1878,7 @@ impl BrowserWindow {
                         .update(cx, |this, _| {
                             if this.pointer_moved.is_none_or(|(at, _)| at != event.position) {
                                 this.pointer_moving = !std::mem::take(&mut this.pointer_after_activation);
-                                this.pointer_moved = Some((event.position, std::time::Instant::now()));
+                                this.pointer_moved = Some((event.position, crate::clock::Instant::now()));
                             }
                         })
                         .ok();
@@ -1903,7 +1903,7 @@ impl BrowserWindow {
                         return;
                     }
                     let _ = event;
-                    scrolled.update(cx, |this, _| this.pointer_scrolled = Some(std::time::Instant::now())).ok();
+                    scrolled.update(cx, |this, _| this.pointer_scrolled = Some(crate::clock::Instant::now())).ok();
                 });
             },
         )
@@ -2096,7 +2096,7 @@ impl BrowserWindow {
             .top((theme::row_height() - theme::CLOSE_BUTTON_SIZE) / 2.)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
-                this.closed_under_pointer = Some(std::time::Instant::now());
+                this.closed_under_pointer = Some(crate::clock::Instant::now());
                 // A selection change between painting and clicking must never turn a minus into a removal.
                 if remove_pin && this.session.sidebar_removes_pin(&close_id) {
                     this.remove_tab_with_undo(&close_id, window, cx);
@@ -4440,7 +4440,7 @@ impl BrowserWindow {
             self.session.toggle_folder(folder);
         }
         let curve = if expanded { Curve::FOLDER_COLLAPSE } else { Curve::STANDARD };
-        self.row_curve = Some((curve, std::time::Instant::now()));
+        self.row_curve = Some((curve, crate::clock::Instant::now()));
         self.schedule_save(cx);
         cx.notify();
     }
@@ -4666,7 +4666,7 @@ impl BrowserWindow {
     /// For 0.3 s after a drop the rows, the Favorites' tiles and their grid move on the drop's curve (0.12 s, easing
     /// out), as AppKit's `onWillCommitDrop` sets it.
     pub(super) fn rows_follow_drop(&mut self) {
-        self.row_curve = Some((Curve::ROW_MOVE, std::time::Instant::now()));
+        self.row_curve = Some((Curve::ROW_MOVE, crate::clock::Instant::now()));
     }
 
     /// The curve rows move on now: a folder's for 0.3 s after it closed or opened, the drop's after a drop, else the
@@ -4822,7 +4822,7 @@ impl BrowserWindow {
                 .top((px(28.) - CHIP_CLOSE_SIZE) / 2.)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.closed_under_pointer = Some(std::time::Instant::now());
+                    this.closed_under_pointer = Some(crate::clock::Instant::now());
                     this.close_tab_id(&closed, window, cx);
                 }))
             });
@@ -4914,7 +4914,7 @@ pub(super) struct PagerSwipe {
     /// The fingers' distance at the pager's gain, and how far the pages show moved.
     raw: f32,
     shown: f32,
-    started: Option<std::time::Instant>,
+    started: Option<crate::clock::Instant>,
     /// Past the last Space: how far the swipe has pulled a new one in, 0 to 1 (ready).
     pull: Option<f32>,
     /// On the first Space the swipe pulled the Library in: how far in the Library stood when the pull began.

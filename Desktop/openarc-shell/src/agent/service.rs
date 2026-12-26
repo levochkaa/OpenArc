@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
     pin::Pin,
     sync::OnceLock,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use gpui::{App, AsyncApp, WindowHandle};
@@ -24,6 +24,7 @@ use super::{
     Agents, Caller,
     server::{self, Incoming, Server},
 };
+use crate::clock::Instant;
 use crate::{
     engine::PageId,
     ui::{
@@ -45,9 +46,9 @@ pub(super) use repl::Repl;
 pub(crate) use ui::{Known, press_known};
 pub(super) use ui::{acting as ui_acting, points_in as ui_points_in};
 
-type Params = Map<String, Value>;
-type Answer = Result<Value, String>;
-type Pending<'a> = Pin<Box<dyn Future<Output = Answer> + 'a>>;
+pub(crate) type Params = Map<String, Value>;
+pub(crate) type Answer = Result<Value, String>;
+pub(crate) type Pending<'a> = Pin<Box<dyn Future<Output = Answer> + 'a>>;
 
 /// How long to wait for a DevTools answer: a script may take a while, a stalled page never answers.
 const DEVTOOLS_TIMEOUT: Duration = Duration::from_secs(60);
@@ -614,7 +615,7 @@ async fn account(cx: &AsyncApp, method: &str, params: &Params) -> Answer {
 
 // MARK: - Dispatch
 
-fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<Caller>) -> Pending<'a> {
+pub(crate) fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<Caller>) -> Pending<'a> {
     Box::pin(async move {
         // Check even requests naming a tab directly: they need not go through front().
         require_default_profile(&params)?;

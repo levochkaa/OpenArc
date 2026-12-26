@@ -1,12 +1,13 @@
 //! `openarc settings` and `openarc chat`: OpenArc's own settings and chats, without its interface.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::{App, AsyncApp, WindowHandle};
 use openarc_core::chat::transcript::{Item, Text};
 use serde_json::{Value, json};
 
 use super::{Answer, Caller, Params, flag, required, sleep, text, ui};
+use crate::clock::Instant;
 use crate::{
     chat::{self, Chats, SessionState},
     ui::{

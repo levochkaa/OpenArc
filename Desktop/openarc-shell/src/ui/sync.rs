@@ -8,7 +8,7 @@
 use std::{
     rc::Rc,
     sync::Arc,
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, SystemTime},
 };
 
 use gpui::{App, AsyncApp, Global};
@@ -21,6 +21,7 @@ use openarc_core::{
     },
 };
 
+use crate::clock::Instant;
 use crate::{
     account::{self, AccountError, AuthSession, CoreSyncBinding, SyncBinding},
     session::SessionStorage,

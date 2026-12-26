@@ -5,7 +5,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use gpui::{Context, Task};
@@ -13,6 +13,7 @@ use openarc_core::tab_sleep::{CoreMemoryPressure, CoreSleepSettings, CoreSleepTa
 use openarc_native::processes::{self, Usage};
 
 use super::{BrowserWindow, PageId};
+use crate::clock::Instant;
 use crate::{session::TabId, ui::settings::prefs};
 
 const UNLOAD: &str = "browser.settings.tabSleepUnloadEnabled";

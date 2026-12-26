@@ -1,10 +1,7 @@
 //! A page's permission request, as the AppKit interface's `BrowserSitePermissionPromptView` shows it over the top of
 //! the asking page: "<site> wants to", a row for each thing it asks for, and Block or Allow.
 
-use std::{
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{rc::Rc, time::Duration};
 
 use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FontWeight, Pixels, Point, Role, SharedString, Subscription, Window,
@@ -12,6 +9,7 @@ use gpui::{
     size, svg,
 };
 
+use crate::clock::Instant;
 use crate::engine::{PageEngine, PageEvent, PageId};
 use crate::ui::settings::{prefs, ts};
 use crate::ui::{

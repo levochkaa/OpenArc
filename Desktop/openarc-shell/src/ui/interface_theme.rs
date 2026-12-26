@@ -7,10 +7,12 @@
 use std::{
     cell::RefCell,
     rc::Rc,
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, SystemTime},
 };
 
 use openarc_core::chrome_theme::{CoreChromeTheme, config_theme_name, parse};
+
+use crate::clock::Instant;
 
 const RECHECK: Duration = Duration::from_secs(1);
 

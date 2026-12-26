@@ -4,11 +4,7 @@
 //! Join Meeting (⌃⌘J) opens the call of the meeting on or about to start. The feed is read with a plain request, no
 //! cookies; the meetings stay in memory (`openarc_core::calendar` reads them).
 
-use std::{
-    cell::RefCell,
-    collections::HashSet,
-    time::{Duration, Instant},
-};
+use std::{cell::RefCell, collections::HashSet, time::Duration};
 
 use gpui::{Context, Window};
 use openarc_core::{
@@ -21,6 +17,7 @@ use openarc_core::{
 };
 
 use super::{BrowserWindow, folder_preview::PreviewItem, folder_preview::PreviewOpen};
+use crate::clock::Instant;
 use crate::{
     session::{Session, Tab},
     ui::settings::{prefs, t},

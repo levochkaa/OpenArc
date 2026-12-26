@@ -725,7 +725,7 @@ pub struct BrowserWindow {
     pinned_extensions: Vec<crate::extensions::Extension>,
     /// Open Extensions held: when the last ⌘E came, the pinned extension it opened (none: the control center), and
     /// whether Command was let go since.
-    extension_cycle: Option<(std::time::Instant, Option<String>)>,
+    extension_cycle: Option<(crate::clock::Instant, Option<String>)>,
     extension_cycle_released: bool,
     /// The open extension action's panel.
     extension_popup: Option<(String, gpui::AnyWindowHandle)>,
@@ -741,7 +741,7 @@ pub struct BrowserWindow {
     mail_reads: mail::MailReads,
     /// Live folders: the round under way, and when the last one began.
     live_fetch: Option<live::LiveFetch>,
-    live_refreshed: Option<std::time::Instant>,
+    live_refreshed: Option<crate::clock::Instant>,
     shown_page: Option<PageId>,
     #[cfg(target_os = "macos")]
     chrome_tab: chrome_tab::ChromeTab,
@@ -944,7 +944,7 @@ pub struct BrowserWindow {
     /// The sidebar stands at the window's right edge (Settings ▸ Appearance ▸ Sidebar Position), as of the last render.
     sidebar_on_right: bool,
     /// When each loading tab started loading: Stop replaces Reload after a moment.
-    loading_since: HashMap<TabId, std::time::Instant>,
+    loading_since: HashMap<TabId, crate::clock::Instant>,
     loading_indicator: loading_indicator::LoadingIndicator,
     /// Find in page, while it shows.
     /// The find bar, its subscription, and the pop-up window it shows in where pages cover the window.
@@ -964,7 +964,7 @@ pub struct BrowserWindow {
     /// Where the pointer took the sidebar's resize handle, and the width then.
     resize_grab: Option<(Pixels, Pixels)>,
     /// The curve rows move on after a folder closed or opened, and since when.
-    row_curve: Option<(Curve, std::time::Instant)>,
+    row_curve: Option<(Curve, crate::clock::Instant)>,
     /// Command held alone: the wait before the Favorites show their numbers, and whether they show.
     command_hold: Option<gpui::Task<()>>,
     favorite_numbers: bool,
@@ -1007,15 +1007,15 @@ pub struct BrowserWindow {
     /// Where the pointer was at its last move, and when; and when the list last scrolled under it: a row that comes
     /// under a resting pointer takes no hover until it moves, as AppKit's tracking areas report only movement, and
     /// AppKit's rows follow a still pointer as the list scrolls (`window/sidebar.rs`).
-    pointer_moved: Option<(gpui::Point<Pixels>, std::time::Instant)>,
+    pointer_moved: Option<(gpui::Point<Pixels>, crate::clock::Instant)>,
     /// Whether that move was movement over the rows: the first move event after the window's activation changed (a
     /// sheet closed over it, the window came forward) only reports where the pointer is.
     pointer_moving: bool,
     pointer_after_activation: bool,
-    pointer_scrolled: Option<std::time::Instant>,
+    pointer_scrolled: Option<crate::clock::Instant>,
     /// When a row's close button closed its tab: the rows sliding up under the still pointer take its hover, as
     /// AppKit's rows moving under it do.
-    closed_under_pointer: Option<std::time::Instant>,
+    closed_under_pointer: Option<crate::clock::Instant>,
     /// A drag was under way at the last render.
     was_dragging: bool,
     /// The link preview a row's hover asked for while the hover rested, asked for again once the pointer moves.
@@ -1035,7 +1035,7 @@ pub struct BrowserWindow {
     /// Windows and Linux: the page the shell gave the keyboard last, and when. Chrome says around then that the page
     /// left has it too.
     #[cfg(not(target_os = "macos"))]
-    page_taking_keyboard: Option<(PageId, std::time::Instant)>,
+    page_taking_keyboard: Option<(PageId, crate::clock::Instant)>,
     save_task: Option<Task<()>>,
     /// This window’s events for the shared session log. Private windows record nothing.
     journal: issue::Journal,
@@ -2320,7 +2320,7 @@ impl BrowserWindow {
         #[cfg(not(target_os = "macos"))]
         {
             let page = self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| live.page);
-            self.page_taking_keyboard = page.map(|page| (page, std::time::Instant::now()));
+            self.page_taking_keyboard = page.map(|page| (page, crate::clock::Instant::now()));
         }
         // A crashed page's view has no renderer to take keys: the window keeps them.
         let focus = self
@@ -5040,7 +5040,8 @@ impl BrowserWindow {
     /// Whether the window shows Settings' blurred background (on by default as in the Mac app): an incognito window
     /// keeps its slate, and Linux the solid background unless its compositor blurs (Windows shows Mica).
     fn blurred_background(&self, window: &Window, dark: bool) -> bool {
-        crate::platform::window_blur(window, dark)
+        !crate::WINDOWLESS
+            && crate::platform::window_blur(window, dark)
             && !self.windows.incognito
             && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::BLURRED_BACKGROUND, true)
     }

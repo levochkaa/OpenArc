@@ -3,13 +3,13 @@
 //! Exit. The window's own text fields keep theirs. Elsewhere Exit runs at once (`core_escape_runs_exit`).
 
 use std::cell::Cell;
-#[cfg(target_os = "macos")]
-use std::time::Instant;
 
 use gpui::{Context, KeyDownEvent, Window};
 use openarc_core::shortcuts::{CoreEscapeTarget, escape_runs_exit};
 
 use super::BrowserWindow;
+#[cfg(target_os = "macos")]
+use crate::clock::Instant;
 
 /// Exit, as an action a shortcut other than plain Escape is bound to.
 #[derive(Clone, Debug, Default, PartialEq, gpui::Action)]

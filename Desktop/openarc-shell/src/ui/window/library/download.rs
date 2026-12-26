@@ -1,6 +1,6 @@
 //! The Library's next section, download-only tabs, and the badge that lands on the Library button.
 
-use std::time::Instant;
+use crate::clock::Instant;
 
 use super::{BrowserWindow, Download, DownloadState, LibrarySection, LibraryState, Theme, Weight, symbol};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px, svg};

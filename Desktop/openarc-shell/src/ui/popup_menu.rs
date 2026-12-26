@@ -10,7 +10,7 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use gpui::prelude::FluentBuilder as _;
@@ -23,6 +23,7 @@ use gpui::{
 use openarc_native::MenuItem;
 
 use super::{symbols::Weight, theme};
+use crate::clock::Instant;
 
 /// One row of a menu, with the items nested under it (its submenu).
 #[derive(Clone)]

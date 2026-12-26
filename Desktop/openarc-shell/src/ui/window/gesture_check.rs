@@ -67,7 +67,7 @@ pub(super) struct PageLayout {
 #[derive(Default)]
 pub(super) struct GestureRecord {
     position: Option<gpui::Point<Pixels>>,
-    last: Option<std::time::Instant>,
+    last: Option<crate::clock::Instant>,
     steps: Vec<String>,
 }
 
@@ -89,7 +89,7 @@ fn step_text(event: &gpui::ScrollEvent) -> String {
 
 /// The frames drawn while a check records them.
 pub(super) struct MotionTrace {
-    started: std::time::Instant,
+    started: crate::clock::Instant,
     /// The frame drawn last and when, until the next frame tells where the page's window stood after it.
     drawn: Option<(f32, PageLayout)>,
     samples: Vec<String>,
@@ -149,7 +149,7 @@ impl BrowserWindow {
     /// Keeps a scroll event that reached the window, while a check records them.
     pub(super) fn record_scroll(&mut self, event: &gpui::ScrollEvent) {
         let Some(record) = &mut self.gesture_record else { return };
-        let now = std::time::Instant::now();
+        let now = crate::clock::Instant::now();
         let gap = record.last.map_or(0, |last| now.saturating_duration_since(last).as_millis());
         // Played back, each step waits a frame by itself.
         if gap > 24 {
@@ -166,7 +166,7 @@ impl BrowserWindow {
     pub(super) fn trace_command(&mut self, argument: &str, cx: &mut Context<Self>) -> String {
         if argument == "start" {
             self.motion_trace =
-                Some(MotionTrace { started: std::time::Instant::now(), drawn: None, samples: Vec::new() });
+                Some(MotionTrace { started: crate::clock::Instant::now(), drawn: None, samples: Vec::new() });
             cx.notify();
             return "ok".to_owned();
         }
@@ -222,7 +222,8 @@ impl BrowserWindow {
         let layout = self.page_layout;
         let space = &self.session.selected_space().id;
         let list = self.sidebar_scroll.get(space).map_or(0., |scroll| f32::from(scroll.offset().y));
-        let stretch = self.sidebar_elastic.get(space).map_or(0., |elastic| elastic.stretch(std::time::Instant::now()));
+        let stretch =
+            self.sidebar_elastic.get(space).map_or(0., |elastic| elastic.stretch(crate::clock::Instant::now()));
         format!(
             ",\"library_shown\":{},\"library_moving\":{},\"library_swipe\":{},\"pager_swipe\":{},\"library_pull\":{},\
              \"pager\":{},\"pager_moving\":{},\"gesture_playing\":{},\"page_frame\":{},\"page_left\":{},\

@@ -8,7 +8,6 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    time::Instant,
 };
 
 use gpui::{
@@ -18,6 +17,7 @@ use gpui::{
 };
 use openarc_native::{MenuItem, page_tools::WatchSheetAnswer};
 
+use crate::clock::Instant;
 use crate::ui::{
     dialogs::{self, Style},
     settings::strings::t,

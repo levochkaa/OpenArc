@@ -913,12 +913,12 @@ struct OpenPanel {
 /// When a click outside last dismissed a popover or a panel: a click on its own button dismisses it first, on the
 /// press, and must not show it again on the release, as a transient popover's button closes it.
 #[derive(Default)]
-pub(crate) struct PressDismissal(Option<std::time::Instant>);
+pub(crate) struct PressDismissal(Option<crate::clock::Instant>);
 
 impl PressDismissal {
     /// A click outside dismissed it now.
     pub(crate) fn note(&mut self) {
-        self.0 = Some(std::time::Instant::now());
+        self.0 = Some(crate::clock::Instant::now());
     }
 
     /// Whether the click now ending is the one that dismissed it. Asking clears it.
@@ -1522,7 +1522,7 @@ impl BrowserWindow {
     /// opens the next pinned extension, wrapping around (`core_extension_cycle_next`).
     pub(super) fn open_extensions_held(&mut self, _: &OpenExtensions, window: &mut Window, cx: &mut Context<Self>) {
         use openarc_core::shortcuts::{extension_cycle_continues, extension_cycle_next};
-        let now = std::time::Instant::now();
+        let now = crate::clock::Instant::now();
         let since = self.extension_cycle.as_ref().map(|(at, _)| (now - *at).as_secs_f64());
         let held = window.modifiers().secondary(cx);
         let cycling = held && extension_cycle_continues(since, self.extension_cycle_released);
@@ -1887,9 +1887,10 @@ impl SiteControlsHost for BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::{PressDismissal, SiteControlsState, change_media_answer, media_answer};
+    use crate::clock::Instant;
     use openarc_core::site_controls::SiteSettingValue::{Allow, Ask, Block};
     use openarc_core::site_permissions::CoreSitePermissionKind::{Camera, Microphone};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     #[test]
     fn changing_one_media_answer_keeps_the_other_profile_and_permission() {

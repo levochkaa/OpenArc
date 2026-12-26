@@ -1088,6 +1088,20 @@ fn notify_observers() {
     }
 }
 
+/// macOS: for the rest of this process the app's defaults live in memory and the general pasteboard is one of its own:
+/// the windowless check (`openarc-shell`'s `ui_check`) leaves the person's alone, and runs beside its likes.
+#[cfg(feature = "ui-check")]
+pub fn keep_apart_from_the_person() {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn oa_ui_check_keep_apart();
+        }
+        // SAFETY: called on the main thread before anything reads the defaults.
+        unsafe { oa_ui_check_keep_apart() };
+    }
+}
+
 /// Windows and Linux: the file the preferences live in, which the shell names once at launch. Until then (and on
 /// macOS) nothing is stored.
 pub fn set_preferences_file(path: std::path::PathBuf) {

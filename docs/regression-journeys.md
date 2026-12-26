@@ -50,7 +50,8 @@ platform:
 ```sh
 ./build.sh build && ./build.sh test                          # Swift unit tests of what the shell calls on the Mac
 script/gpui_shell.sh test                                    # the shell's Rust tests (logic; no view is drawn)
-script/ui_journeys.py                                        # the journeys written as `openarc ui` commands, 1 min
+script/ui_journeys.py --windowless                           # the journeys written as `openarc ui` commands, in memory, 10 s
+script/ui_journeys.py                                        # the same in a copy of the app, 1 min
 script/ui_journeys.py --pointer                              # their presses as system events, in the background, 3 min
 script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app            # engines, through pages and AX
 script/gpui_shell/parity.py prepare .build/xcode/Build/Products/Debug/OpenArc.app
@@ -60,6 +61,19 @@ script/gpui_shell/parity.py run tab-row-press close-button-press         # named
 script/gpui_shell/parity.py run --area tabs,settings         # the steps of what a change touched
 script/gpui_shell/parity.py run --area journeys              # the `openarc ui` journeys, in the scenario's copy
 ```
+
+`--windowless` is for every edit of the shell, on the Mac and on Linux, with no app built: the shell's real browser
+window, in memory, over pages that only stand for an engine's. Each journey has a process and a home of its own and
+the clock moves only as the commands need it, so none waits and every run is the same. `--pictures` keeps a picture of
+each step, equal byte for byte from run to run on one machine; a failure keeps one with the outline of the window.
+What it leaves to the other runs:
+
+- the page: it stays blank, and its script does nothing but what `stand_in_pages/page.rs` knows of a fixture;
+- the engine: focus between the page and the shell, a page's window over a control, real loads and errors;
+- the system: windows, their blur and shadows, native menus, real keys and pointer, the clipboard and other apps.
+
+A fixture whose script opens a page or asks for a permission needs its reaction in `stand_in_pages/page.rs`. A command
+the pages do not know fails and says so.
 
 The journeys and the smoke test run in the background, on a virtual display of their own
 ([smoke-test.md](smoke-test.md)). The scenario run writes a report with each

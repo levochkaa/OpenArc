@@ -307,7 +307,7 @@ pub struct PageSurface {
 impl PageSurface {
     pub fn new(window: &mut Window, cx: &mut App, reserve: impl FnOnce(&NativeView)) -> Result<Self> {
         let _ = reserve;
-        let holder = if is_wayland() {
+        let holder = if is_wayland() || crate::WINDOWLESS {
             None
         } else {
             let parent = native_window(window);
@@ -719,7 +719,11 @@ pub struct MenuAnchor {
 impl MenuAnchor {
     pub fn of(window: &Window) -> Option<Self> {
         #[cfg(target_os = "macos")]
-        return ns_view(window).map(|view| Self { view, window: window.window_handle(), person_only: false });
+        return ns_view(window).or(crate::WINDOWLESS.then_some(std::ptr::null_mut())).map(|view| Self {
+            view,
+            window: window.window_handle(),
+            person_only: false,
+        });
         #[cfg(not(target_os = "macos"))]
         Some(Self { window: window.window_handle(), person_only: false })
     }
@@ -792,7 +796,7 @@ impl MenuAnchor {
 /// not tell; the shell then goes by its own drags.
 pub fn person_is_typing() -> bool {
     #[cfg(target_os = "macos")]
-    return openarc_native::person_is_typing();
+    return !crate::WINDOWLESS && openarc_native::person_is_typing();
     #[cfg(not(target_os = "macos"))]
     false
 }

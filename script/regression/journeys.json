@@ -10195,7 +10195,7 @@
         "linux": ["checks.py:download", "checks.py:ladybird-direct-download"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:direct-typed", "parity.py:direct-library"]
+        "macos-gpui": ["parity.py:direct-typed", "parity.py:direct-library", "script/regression/journeys/downloads-saved-to-folder-from-settings.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "covered", "linux": "covered"}
     },

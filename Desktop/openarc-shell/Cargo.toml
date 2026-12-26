@@ -6,6 +6,14 @@ license.workspace = true
 publish.workspace = true
 description = "OpenArc's GPUI desktop shell: views and view models over the Rust core."
 
+[features]
+# The windowless check of the interface (src/ui_check.rs), never in the app.
+ui-check = ["gpui/test-support", "gpui_platform/test-support", "openarc-native/ui-check"]
+
+[[example]]
+name = "ui_check"
+required-features = ["ui-check"]
+
 [dependencies]
 anyhow.workspace = true
 async-channel.workspace = true

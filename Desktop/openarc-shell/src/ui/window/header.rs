@@ -2,7 +2,7 @@
 //! under it. The AppKit interface's `BrowserNativeSidebarHeaderNSView` and `BrowserSiteControlsNSView`, point for
 //! point.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::{AnyElement, Context, InteractiveElement as _, Role, Window, WindowControlArea, div, prelude::*, px, svg};
 
@@ -10,6 +10,7 @@ use super::{
     BrowserWindow, CommandBarAnchor, GoBack, GoForward, Reload, ToggleSidebar,
     window_drag::{self, BarPress},
 };
+use crate::clock::Instant;
 use crate::ui::settings::ts;
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},

@@ -18,7 +18,7 @@ use crate::ui::{
 
 pub mod client;
 mod server;
-mod service;
+pub(crate) mod service;
 
 /// How long the pill stays after an agent's last action.
 const PRESENCE_LINGERING: Duration = Duration::from_secs(4);
@@ -156,7 +156,7 @@ pub(crate) use service::{Known, press_known};
 
 /// Whether an `openarc ui` action is under way: a menu or question that opens now is its doing.
 pub(crate) fn ui_acting() -> bool {
-    service::ui_acting()
+    crate::WINDOWLESS || service::ui_acting()
 }
 
 /// Whether a window shows what the pointer is over: the active one, and one `openarc ui hover` points in, which may be

@@ -683,7 +683,7 @@ mod tests {
     fn a_late_parent_frame_uses_the_card_clock() {
         let mut card = CardState::new(1, None, "https://example.org/card".into());
         card.back.jump(1.);
-        let start = std::time::Instant::now();
+        let start = crate::clock::Instant::now();
         card.close(peek::ClosePhase::Animating(Some(start)));
         let later = start + std::time::Duration::from_secs_f64(peek::CARD_OPENS.duration());
         assert_eq!(card.back.value_at(later), 0.);

@@ -5,10 +5,8 @@
 //! them; on Windows and Linux the shell draws them (`ui::page_sheets`).
 
 use super::boosts::BoostsHost as _;
-use std::{
-    cell::RefCell,
-    time::{Duration, Instant},
-};
+use crate::clock::Instant;
+use std::{cell::RefCell, time::Duration};
 
 use gpui::{Context, Entity, Task, Window, actions};
 

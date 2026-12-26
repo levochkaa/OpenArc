@@ -70,7 +70,7 @@ enum Dictation {
         recorder: openarc_native::chat::Recorder,
         #[cfg(not(target_os = "macos"))]
         recorder: openarc_native::microphone::Recorder,
-        started: std::time::Instant,
+        started: crate::clock::Instant,
         levels: Vec<f32>,
         _tick: gpui::Task<()>,
     },
@@ -582,7 +582,12 @@ impl ChatView {
                         }
                     }
                 });
-                Dictation::Recording { recorder, started: std::time::Instant::now(), levels: Vec::new(), _tick: tick }
+                Dictation::Recording {
+                    recorder,
+                    started: crate::clock::Instant::now(),
+                    levels: Vec::new(),
+                    _tick: tick,
+                }
             }
             Err(_) => Dictation::Failed(t("browser.chat.dictation_no_input")),
         };

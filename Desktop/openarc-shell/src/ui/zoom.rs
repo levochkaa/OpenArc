@@ -2,9 +2,11 @@
 //! window, the small window and a Peek card, and the note that shows the new zoom at the page's top trailing corner
 //! for five seconds (`BrowserCaptureToastView.showZoom`).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::{Div, Rgba, SharedString, div, prelude::*, px};
+
+use crate::clock::Instant;
 
 gpui::actions!(openarc, [ZoomIn, ZoomOut, ZoomToActualSize]);
 

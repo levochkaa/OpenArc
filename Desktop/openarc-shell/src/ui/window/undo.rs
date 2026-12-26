@@ -3,11 +3,12 @@
 //! (`session/undo.rs` keeps them), naming them in the menu ("Undo Archive Tab"). The shell's editors with the
 //! keyboard undo their own first.
 
-use std::{cell::Cell, collections::HashMap, time::Instant};
+use std::{cell::Cell, collections::HashMap};
 
 use gpui::{Context, Focusable as _, InteractiveElement as _, Window};
 
 use super::BrowserWindow;
+use crate::clock::Instant;
 use crate::{
     session::{Session, UndoStep},
     ui::{settings::strings::t, small_window::PanelRestore, text_services},

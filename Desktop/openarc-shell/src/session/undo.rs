@@ -166,7 +166,7 @@ pub struct UndoStack {
     /// A tab the window closed while a step ran, with its Archive entry, for the step's inverse.
     closed_while_applying: Option<ClosedTab>,
     /// When a step was last recorded or performed: typing in a page after it undoes the page's typing first.
-    changed_at: Option<std::time::Instant>,
+    changed_at: Option<crate::clock::Instant>,
     /// Identifies the precise stack revision offered by the window's Undo button.
     revision: u64,
 }
@@ -187,7 +187,7 @@ impl UndoStack {
         static NEXT_REVISION: AtomicU64 = AtomicU64::new(1);
         // Replacing the window's session on a profile switch must invalidate old buttons too.
         self.revision = NEXT_REVISION.fetch_add(1, Ordering::Relaxed);
-        self.changed_at = Some(std::time::Instant::now());
+        self.changed_at = Some(crate::clock::Instant::now());
     }
 
     fn records(&self) -> bool {
@@ -369,7 +369,7 @@ impl Session {
     }
 
     /// When a step was last recorded or performed.
-    pub fn undo_changed_at(&self) -> Option<std::time::Instant> {
+    pub fn undo_changed_at(&self) -> Option<crate::clock::Instant> {
         self.undo.changed_at
     }
 

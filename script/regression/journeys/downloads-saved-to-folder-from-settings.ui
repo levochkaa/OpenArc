@@ -1,0 +1,16 @@
+openarc open {site}/red.html
+press Mod+T
+fill browser.command.query {site}/archive.zip
+press Enter
+wait browser.command.query --gone
+click browser.sidebar.library
+click browser.library.section.downloads
+wait button archive.zip
+coverage
+rclick button archive.zip
+click menuitem "Remove from List"
+wait button archive.zip --gone
+click browser.library.back
+# The tab the address was typed into has closed.
+expect button Red --state selected
+coverage

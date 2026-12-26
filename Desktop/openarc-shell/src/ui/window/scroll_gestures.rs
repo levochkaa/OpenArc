@@ -4,10 +4,12 @@
 //! on past it a little and comes back. A list whose rows fit moves only that way, as a native scroll view with
 //! elasticity does.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::TouchPhase;
 use openarc_core::overscroll;
+
+use crate::clock::Instant;
 
 /// Moves that follow a gesture's end are its inertia while they keep coming: a pause longer than this ends it, and
 /// what moves after that belongs to no gesture. A frame that takes long to draw stays well within it.

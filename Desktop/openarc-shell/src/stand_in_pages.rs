@@ -1,0 +1,566 @@
+//! The engine of a windowless check ([`crate::ui_check`]): pages that load the fixture files at once and draw nothing.
+//! They keep a history, find words, ask for permissions, open pages and download files, and tell the shell so in the
+//! events a real engine sends. An agent's commands reach them through the few DevTools methods those use; page scripts
+//! do not run.
+
+mod page;
+
+use std::{cell::RefCell, collections::HashMap, ffi::c_void, path::PathBuf};
+
+use serde_json::{Value, json};
+
+use crate::engine::{Download, DownloadState, PageCommand, PageEngine, PageEvent, PageId};
+use page::{Document, Reaction};
+
+pub(crate) struct Pages {
+    fixtures: PathBuf,
+    /// Where downloads go now.
+    downloads: Box<dyn Fn() -> PathBuf>,
+    events: async_channel::Sender<PageEvent>,
+    state: RefCell<State>,
+}
+
+#[derive(Default)]
+struct State {
+    /// The last number given to a page, a document, a prompt or a download.
+    last: u32,
+    pages: HashMap<PageId, Page>,
+    /// The page each permission prompt is of, and what its answers make the title.
+    prompts: HashMap<u64, (PageId, &'static str, &'static str)>,
+    /// The downloads that have not finished.
+    downloads: HashMap<u32, Download>,
+}
+
+#[derive(Default)]
+struct Page {
+    /// The addresses it has been to, and which of them it shows.
+    entries: Vec<String>,
+    at: usize,
+    opened_by_a_page: bool,
+    hidden: bool,
+    /// Tells its documents apart, as `performance.timeOrigin` does.
+    document: u32,
+    text: String,
+    html: String,
+    /// The selectors DevTools was asked for; a node's id is its place here, from 1.
+    nodes: Vec<String>,
+    clicks: u32,
+    find: Option<(String, i64)>,
+}
+
+impl State {
+    fn number(&mut self) -> u32 {
+        self.last += 1;
+        self.last
+    }
+}
+
+impl Page {
+    fn url(&self) -> &str {
+        self.entries.get(self.at).map_or("", String::as_str)
+    }
+}
+
+/// The side of the square each node stands in, one under another, so that a click's place tells its node.
+const NODE_SIDE: f64 = 10.;
+
+impl Pages {
+    pub(crate) fn new(
+        fixtures: PathBuf,
+        downloads: impl Fn() -> PathBuf + 'static,
+        events: async_channel::Sender<PageEvent>,
+    ) -> Self {
+        Self { fixtures, downloads: Box::new(downloads), events, state: RefCell::default() }
+    }
+
+    fn send(&self, event: PageEvent) {
+        self.events.try_send(event).ok();
+    }
+
+    fn create(&self, url: &str, hidden: bool, opened_by_a_page: bool) -> PageId {
+        let id = {
+            let mut state = self.state.borrow_mut();
+            let id = PageId::from(state.number());
+            state.pages.insert(id, Page { hidden, opened_by_a_page, ..Page::default() });
+            id
+        };
+        self.send(PageEvent::Created(id));
+        self.visit(id, url);
+        id
+    }
+
+    /// Goes to a new address, which drops the ones ahead.
+    fn visit(&self, id: PageId, url: &str) {
+        let opened_by_a_page = self.state.borrow().pages.get(&id).is_some_and(|page| page.opened_by_a_page);
+        if let Document::File = page::document(url, &self.fixtures, opened_by_a_page) {
+            self.download(id, url);
+            // The page stays where it was, which on a new one is nowhere.
+            let (can_go_back, can_go_forward) = self.reach(id);
+            return self.send(PageEvent::LoadingChanged { page: id, loading: false, can_go_back, can_go_forward });
+        }
+        if let Some(page) = self.state.borrow_mut().pages.get_mut(&id) {
+            page.entries.truncate(page.at + 1);
+            page.entries.push(url.to_owned());
+            page.at = page.entries.len() - 1;
+        }
+        self.show(id);
+    }
+
+    /// Whether the page has somewhere to go back and forward to.
+    fn reach(&self, id: PageId) -> (bool, bool) {
+        let state = self.state.borrow();
+        state.pages.get(&id).map_or((false, false), |page| (page.at > 0, page.at + 1 < page.entries.len()))
+    }
+
+    fn step(&self, id: PageId, forward: bool) {
+        {
+            let mut state = self.state.borrow_mut();
+            let Some(page) = state.pages.get_mut(&id) else { return };
+            let to = if forward { page.at + 1 } else { page.at.wrapping_sub(1) };
+            if to >= page.entries.len() {
+                return;
+            }
+            page.at = to;
+        }
+        self.show(id);
+    }
+
+    /// Loads the document of the address the page is at.
+    fn show(&self, id: PageId) {
+        let (can_go_back, can_go_forward) = self.reach(id);
+        let (url, title) = {
+            let mut state = self.state.borrow_mut();
+            let document = state.number();
+            let Some(page) = state.pages.get_mut(&id) else { return };
+            let url = page.url().to_owned();
+            let Document::Page { title, text, html } = page::document(&url, &self.fixtures, page.opened_by_a_page)
+            else {
+                return;
+            };
+            (page.document, page.text, page.html) = (document, text, html);
+            (page.clicks, page.find) = (0, None);
+            page.nodes.clear();
+            (url, title)
+        };
+        self.send(PageEvent::LoadingChanged { page: id, loading: true, can_go_back, can_go_forward });
+        self.send(PageEvent::AddressChanged(id, url.clone()));
+        self.send(PageEvent::TitleChanged(id, title));
+        self.send(PageEvent::LoadingChanged { page: id, loading: false, can_go_back, can_go_forward });
+        if let Some(selector) = page::clicked_on_load(page::file_name(&url)) {
+            self.click(id, selector);
+        }
+    }
+
+    /// A click on the element `selector` names: its link, then what the page's script does with it.
+    fn click(&self, id: PageId, selector: &str) {
+        let (url, link, reaction) = {
+            let mut state = self.state.borrow_mut();
+            let Some(page) = state.pages.get_mut(&id) else { return };
+            page.clicks += 1;
+            let url = page.url().to_owned();
+            let reaction = page::reaction(page::file_name(&url), page.clicks);
+            (url, page::element(&page.html, selector), reaction)
+        };
+        let link = link.unwrap_or_default();
+        if let Some(href) = page::value(&link, "href") {
+            let to = page::resolved(&url, href);
+            if page::value(&link, "download").is_some() {
+                self.download(id, &to);
+            } else if page::value(&link, "target") == Some("_blank") {
+                self.open_from(id, &to, page::value(&link, "rel") == Some("opener"));
+            } else {
+                self.visit(id, &to);
+            }
+        }
+        match reaction {
+            Some(Reaction::Opens { file, answered }) => {
+                self.open_from(id, &page::resolved(&url, file), true);
+                self.send(PageEvent::TitleChanged(id, answered.into()));
+            }
+            Some(Reaction::Asks { kind, asked, allowed, blocked }) => {
+                self.send(PageEvent::TitleChanged(id, asked.into()));
+                let prompt = {
+                    let mut state = self.state.borrow_mut();
+                    let prompt = u64::from(state.number());
+                    state.prompts.insert(prompt, (id, allowed, blocked));
+                    prompt
+                };
+                let origin = url.split('/').take(3).collect::<Vec<_>>().join("/");
+                self.send(PageEvent::PermissionRequested { page: id, prompt, origin, kinds: vec![kind.to_owned()] });
+            }
+            None => {}
+        }
+    }
+
+    fn open_from(&self, opener: PageId, url: &str, keeps_opener: bool) {
+        let id = {
+            let mut state = self.state.borrow_mut();
+            let id = PageId::from(state.number());
+            state.pages.insert(id, Page { opened_by_a_page: keeps_opener, ..Page::default() });
+            id
+        };
+        // The shell knows the page once it gave it a tab, and only then takes its title.
+        self.send(PageEvent::Opened { opener, page: id, url: url.to_owned(), foreground: true });
+        self.visit(id, url);
+    }
+
+    /// Copies the fixture into the person's folder. A file the fixtures lack stays under way, as from a slow server,
+    /// until it is cancelled.
+    fn download(&self, id: PageId, url: &str) {
+        let name = page::file_name(url).to_owned();
+        let folder = (self.downloads)();
+        let path = folder.join(&name);
+        let source = self.fixtures.join(&name);
+        let size = std::fs::metadata(&source).map_or(0, |file| i64::try_from(file.len()).unwrap_or(i64::MAX));
+        let mut download = Download {
+            page: id,
+            profile_path: None,
+            id: self.state.borrow_mut().number(),
+            file_name: name,
+            url: url.to_owned(),
+            path: path.to_string_lossy().into_owned(),
+            received_bytes: 0,
+            total_bytes: size,
+            bytes_per_second: 0,
+            state: DownloadState::InProgress,
+        };
+        self.send(PageEvent::DownloadUpdated(download.clone()));
+        if !source.is_file() {
+            self.state.borrow_mut().downloads.insert(download.id, download);
+            return;
+        }
+        let saved = std::fs::create_dir_all(&folder).and_then(|()| std::fs::copy(&source, &path));
+        download.received_bytes = saved.as_ref().map_or(0, |_| size);
+        download.state = if saved.is_ok() { DownloadState::Complete } else { DownloadState::Interrupted };
+        self.send(PageEvent::DownloadUpdated(download));
+    }
+
+    /// The value of the few scripts an agent's command asks a page; an error for any other.
+    fn script(&self, id: PageId, script: &str) -> Value {
+        let value = {
+            let state = self.state.borrow();
+            let Some(page) = state.pages.get(&id) else { return Value::Null };
+            match script {
+                "performance.timeOrigin" => json!(page.document),
+                "document.visibilityState" => json!(if page.hidden { "hidden" } else { "visible" }),
+                "history.back()" | "history.forward()" => Value::Null,
+                _ if script.starts_with("[document.readyState, performance.timeOrigin") => {
+                    json!(["complete", page.document, page.url()])
+                }
+                _ => return json!({"exceptionDetails": {"text": "The pages of a windowless check run no scripts."}}),
+            }
+        };
+        if script.starts_with("history.") {
+            self.step(id, script == "history.forward()");
+        }
+        json!({"result": {"value": value}})
+    }
+
+    fn answer(&self, id: PageId, method: &str, params: &Value) -> Option<Value> {
+        // A node is named by its id or, once resolved, by the same number as an object.
+        let node = || {
+            params["nodeId"].as_u64().or_else(|| params["objectId"].as_str()?.parse().ok()).and_then(|node| {
+                let index = usize::try_from(node).ok()?.checked_sub(1)?;
+                self.state.borrow().pages.get(&id)?.nodes.get(index).cloned().map(|selector| (node, selector))
+            })
+        };
+        Some(match method {
+            "Runtime.evaluate" => self.script(id, params["expression"].as_str()?),
+            "Page.reload" => {
+                self.show(id);
+                json!({})
+            }
+            "Page.getNavigationHistory" => {
+                let state = self.state.borrow();
+                let page = state.pages.get(&id)?;
+                let entries: Vec<Value> = page.entries.iter().map(|url| json!({"url": url})).collect();
+                json!({"currentIndex": page.at, "entries": entries})
+            }
+            "DOM.enable" | "DOM.scrollIntoViewIfNeeded" | "Emulation.setFocusEmulationEnabled" => json!({}),
+            "DOM.getDocument" => json!({"root": {"nodeId": 0}}),
+            "DOM.querySelector" => {
+                let selector = params["selector"].as_str()?;
+                let mut state = self.state.borrow_mut();
+                let page = state.pages.get_mut(&id)?;
+                if page::element(&page.html, selector).is_none() {
+                    return Some(json!({"nodeId": 0}));
+                }
+                page.nodes.push(selector.to_owned());
+                json!({"nodeId": page.nodes.len()})
+            }
+            "DOM.getContentQuads" => {
+                let (node, _) = node()?;
+                let (top, bottom) = (node as f64 * NODE_SIDE, (node + 1) as f64 * NODE_SIDE);
+                json!({"quads": [[0., top, NODE_SIDE, top, NODE_SIDE, bottom, 0., bottom]]})
+            }
+            "DOM.resolveNode" => json!({"object": {"objectId": node()?.0.to_string()}}),
+            "Runtime.callFunctionOn" => {
+                let (_, selector) = node()?;
+                // A page behind the shown one takes its click from a script. The other call asks whether something
+                // covers or disables the element, and nothing does.
+                if params["functionDeclaration"].as_str() == Some(&openarc_core::agent::click_script()) {
+                    self.click(id, &selector);
+                }
+                json!({"result": {"value": {}}})
+            }
+            "Input.dispatchMouseEvent" => {
+                match params["type"].as_str()? {
+                    "mousePressed" => self.send(PageEvent::Focused(id)),
+                    "mouseReleased" => {
+                        let index = (params["y"].as_f64()? / NODE_SIDE) as usize;
+                        let selector = self.state.borrow().pages.get(&id)?.nodes.get(index.checked_sub(1)?).cloned()?;
+                        self.click(id, &selector);
+                    }
+                    _ => {}
+                }
+                json!({})
+            }
+            _ => return None,
+        })
+    }
+}
+
+impl PageEngine for Pages {
+    fn name(&self) -> &'static str {
+        "none"
+    }
+
+    unsafe fn create_page(&self, _parent: *mut c_void, _size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
+        Some(self.create(url, hidden, false))
+    }
+
+    unsafe fn attach_page(&self, page: PageId, _parent: *mut c_void) -> bool {
+        self.state.borrow().pages.contains_key(&page)
+    }
+
+    fn load(&self, page: PageId, url: &str) {
+        self.visit(page, url);
+    }
+
+    fn command(&self, page: PageId, command: PageCommand) {
+        match command {
+            PageCommand::Back => self.step(page, false),
+            PageCommand::Forward => self.step(page, true),
+            PageCommand::Reload => self.show(page),
+            PageCommand::Stop => {}
+        }
+    }
+
+    fn set_hidden(&self, page: PageId, hidden: bool) {
+        if let Some(page) = self.state.borrow_mut().pages.get_mut(&page) {
+            page.hidden = hidden;
+        }
+    }
+
+    fn set_focus(&self, _page: PageId, _focus: bool) {}
+    fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
+
+    fn close(&self, page: PageId) {
+        if self.state.borrow_mut().pages.remove(&page).is_some() {
+            self.send(PageEvent::Closed(page));
+        }
+    }
+
+    fn find(&self, id: PageId, text: &str, forward: bool, find_next: bool) {
+        let (matches, active) = {
+            let mut state = self.state.borrow_mut();
+            let Some(page) = state.pages.get_mut(&id) else { return };
+            let words = text.to_lowercase();
+            let matches = if words.is_empty() { 0 } else { page.text.to_lowercase().matches(&words).count() as i64 };
+            let active = match &page.find {
+                _ if matches == 0 => 0,
+                // From the last match to the first and back.
+                Some((before, active)) if find_next && *before == words => {
+                    (active - 1 + if forward { 1 } else { -1 }).rem_euclid(matches) + 1
+                }
+                _ => 1,
+            };
+            page.find = Some((words, active));
+            (matches, active)
+        };
+        self.send(PageEvent::FindResult { page: id, matches, active, final_update: true });
+    }
+
+    fn stop_finding(&self, page: PageId) {
+        if let Some(page) = self.state.borrow_mut().pages.get_mut(&page) {
+            page.find = None;
+        }
+    }
+
+    fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
+        let answered = self.state.borrow_mut().prompts.remove(&prompt);
+        if let (Some((page, granted, denied)), Some(allowed)) = (answered, allowed) {
+            self.send(PageEvent::TitleChanged(page, if allowed { granted } else { denied }.into()));
+        }
+    }
+
+    fn cancel_download(&self, id: u32) {
+        let running = self.state.borrow_mut().downloads.remove(&id);
+        if let Some(download) = running {
+            self.send(PageEvent::DownloadUpdated(Download { state: DownloadState::Canceled, ..download }));
+        }
+    }
+
+    fn devtools(&self, page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        let params = serde_json::from_str(params).unwrap_or_default();
+        done(self.answer(page, method, &params).map(|answer| answer.to_string()));
+    }
+
+    fn quit(&self) {
+        self.state.borrow_mut().pages.clear();
+        self.send(PageEvent::AllClosed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Check {
+        pages: Pages,
+        events: async_channel::Receiver<PageEvent>,
+        folder: PathBuf,
+    }
+
+    impl Drop for Check {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.folder).ok();
+        }
+    }
+
+    const SITE: &str = "http://check.localhost";
+
+    impl Check {
+        fn new() -> Self {
+            let fixtures = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../script/gpui_shell/parity/pages"));
+            let folder =
+                std::env::temp_dir().join(format!("openarc-stand-in-pages-{}", openarc_core::sync::uuid::random()));
+            let (sender, events) = async_channel::unbounded();
+            let downloads = folder.clone();
+            Self { pages: Pages::new(fixtures, move || downloads.clone(), sender), events, folder }
+        }
+
+        fn open(&self, file: &str) -> PageId {
+            self.pages.create(&format!("{SITE}/{file}"), false, false)
+        }
+
+        fn events(&self) -> Vec<PageEvent> {
+            std::iter::from_fn(|| self.events.try_recv().ok()).collect()
+        }
+
+        /// The last title the page took since the events were last read.
+        fn title(&self) -> Option<String> {
+            self.events().into_iter().rev().find_map(|event| match event {
+                PageEvent::TitleChanged(_, title) => Some(title),
+                _ => None,
+            })
+        }
+
+        fn found(&self) -> Option<(i64, i64)> {
+            self.events().into_iter().find_map(|event| match event {
+                PageEvent::FindResult { matches, active, .. } => Some((active, matches)),
+                _ => None,
+            })
+        }
+
+        fn downloaded(&self) -> Vec<Download> {
+            self.events()
+                .into_iter()
+                .filter_map(|event| match event {
+                    PageEvent::DownloadUpdated(download) => Some(download),
+                    _ => None,
+                })
+                .collect()
+        }
+    }
+
+    #[test]
+    fn a_page_goes_back_and_forward_and_a_new_address_drops_the_ones_ahead() {
+        let check = Check::new();
+        let page = check.open("red.html");
+        assert_eq!(check.title().as_deref(), Some("Red"));
+        check.pages.load(page, &format!("{SITE}/green.html"));
+        assert_eq!(check.pages.reach(page), (true, false));
+        check.events();
+        check.pages.command(page, PageCommand::Back);
+        assert_eq!(check.title().as_deref(), Some("Red"));
+        assert_eq!(check.pages.reach(page), (false, true));
+        // Nothing lies further back.
+        check.pages.command(page, PageCommand::Back);
+        assert!(check.events().is_empty());
+        check.pages.load(page, &format!("{SITE}/blue.html"));
+        assert_eq!(check.pages.reach(page), (true, false));
+    }
+
+    #[test]
+    fn find_counts_the_words_and_goes_around() {
+        let check = Check::new();
+        let page = check.open("engine-permission.html");
+        let words = check.pages.state.borrow().pages[&page].text.to_lowercase().matches('a').count() as i64;
+        assert!(words > 1);
+        check.events();
+        check.pages.find(page, "A", true, false);
+        assert_eq!(check.found(), Some((1, words)));
+        check.pages.find(page, "a", true, true);
+        assert_eq!(check.found(), Some((2, words)));
+        check.pages.find(page, "a", false, true);
+        check.events();
+        check.pages.find(page, "a", false, true);
+        assert_eq!(check.found(), Some((words, words)));
+        check.pages.find(page, "no such words", true, false);
+        assert_eq!(check.found(), Some((0, 0)));
+    }
+
+    #[test]
+    fn a_page_learns_the_answer_to_its_question_once() {
+        let check = Check::new();
+        for (allowed, title) in [(true, "Location granted"), (false, "Location error 1")] {
+            let page = check.open("engine-location.html");
+            check.events();
+            check.pages.click(page, "body");
+            let asked = check.events().into_iter().find_map(|event| match event {
+                PageEvent::PermissionRequested { prompt, origin, kinds, .. } => Some((prompt, origin, kinds)),
+                _ => None,
+            });
+            let (prompt, origin, kinds) = asked.expect("the page asks");
+            assert_eq!((origin.as_str(), kinds), (SITE, vec!["location".to_owned()]));
+            check.pages.answer_permission(prompt, Some(allowed));
+            assert_eq!(check.title().as_deref(), Some(title));
+            check.pages.answer_permission(prompt, Some(!allowed));
+            assert_eq!(check.title(), None);
+        }
+    }
+
+    #[test]
+    fn a_download_arrives_in_the_folder_and_its_new_page_goes_nowhere() {
+        let check = Check::new();
+        let page = check.open("archive.zip");
+        let states: Vec<_> = check.downloaded().into_iter().map(|download| download.state).collect();
+        assert_eq!(states, [DownloadState::InProgress, DownloadState::Complete]);
+        let original = std::fs::read(check.pages.fixtures.join("archive.zip")).unwrap();
+        assert_eq!(std::fs::read(check.folder.join("archive.zip")).unwrap(), original);
+        let history = check.pages.answer(page, "Page.getNavigationHistory", &json!({})).unwrap();
+        assert_eq!(history, json!({"currentIndex": 0, "entries": []}));
+    }
+
+    #[test]
+    fn a_download_without_an_end_stops_when_cancelled() {
+        let check = Check::new();
+        check.open("download-slow.html");
+        let started = check.downloaded();
+        assert_eq!(started.len(), 1);
+        assert_eq!(started[0].state, DownloadState::InProgress);
+        check.pages.cancel_download(started[0].id);
+        assert_eq!(check.downloaded()[0].state, DownloadState::Canceled);
+        check.pages.cancel_download(started[0].id);
+        assert!(check.downloaded().is_empty());
+    }
+
+    #[test]
+    fn a_script_the_pages_do_not_know_is_an_error() {
+        let check = Check::new();
+        let page = check.open("red.html");
+        assert!(check.pages.script(page, "document.title").get("exceptionDetails").is_some());
+        assert_eq!(check.pages.answer(page, "Network.enable", &json!({})), None);
+    }
+}

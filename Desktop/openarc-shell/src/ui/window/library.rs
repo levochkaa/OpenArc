@@ -161,7 +161,7 @@ impl LibrarySection {
 struct CloseSwipe {
     /// The fingers' distance at half their speed, never to the right of where the Library stands all the way in.
     translation: f32,
-    started: std::time::Instant,
+    started: crate::clock::Instant,
     /// The swipe stopped sending events and counted as let go, with the fingers still down as far as their events
     /// told: the Library went on its way, and what the gesture still moves is swallowed.
     released: bool,
@@ -217,7 +217,7 @@ pub struct LibraryState {
     swipe_over: bool,
     /// The section whose icon plays its motion, from the first frame that draws it (`None` until then), as a layer's
     /// animation starts when the change that adds it is drawn.
-    icon_motion: Option<(LibrarySection, Option<std::time::Instant>)>,
+    icon_motion: Option<(LibrarySection, Option<crate::clock::Instant>)>,
     /// System icons by extension, point size and display scale. A pending or missing icon uses the document symbol.
     file_icons: HashMap<(String, u32, u32), Option<std::sync::Arc<gpui::RenderImage>>>,
 }
@@ -622,7 +622,7 @@ impl BrowserWindow {
         let from = -(1. - self.library.shown.value()) * WIDTH;
         let translation = (from + dx * 0.5).min(0.);
         self.library.close_swipe =
-            Some(CloseSwipe { translation, started: std::time::Instant::now(), released: false, fallback: None });
+            Some(CloseSwipe { translation, started: crate::clock::Instant::now(), released: false, fallback: None });
         self.library.shown.jump(close_swipe_progress(translation));
         self.schedule_library_swipe_end(cx);
         cx.notify();
@@ -1399,7 +1399,7 @@ impl BrowserWindow {
             && let Some((playing, start @ None)) = &mut self.library.icon_motion
             && *playing == section
         {
-            *start = Some(std::time::Instant::now());
+            *start = Some(crate::clock::Instant::now());
         }
         let picture = self
             .library

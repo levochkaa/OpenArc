@@ -583,7 +583,7 @@ pub struct SmallWindow {
     link_status: crate::ui::window::link_status::LinkStatus,
     zoom_note_task: Option<Task<()>>,
     /// When the window was last in front: an unused one closes after the person's chosen time.
-    last_used: std::time::Instant,
+    last_used: crate::clock::Instant,
     /// Open In gave the page to a tab, so closing the window archives nothing.
     handed_over: bool,
     source: SmallWindowSource,
@@ -628,7 +628,7 @@ impl SmallWindow {
                 let swept = this.update_in(cx, |this, window, cx| {
                     let lifetime = prefs::defaults_double(LIFETIME_KEY, DEFAULT_LIFETIME.as_secs_f64());
                     if window.is_window_active() {
-                        this.last_used = std::time::Instant::now();
+                        this.last_used = crate::clock::Instant::now();
                     } else if !this.source.is_sign_in() && unused_too_long(this.last_used.elapsed(), lifetime) {
                         this.request_close(window, cx);
                     }
@@ -659,7 +659,7 @@ impl SmallWindow {
             zoom_note: None,
             link_status: Default::default(),
             zoom_note_task: None,
-            last_used: std::time::Instant::now(),
+            last_used: crate::clock::Instant::now(),
             handed_over: false,
             source,
             focus_handle: cx.focus_handle(),

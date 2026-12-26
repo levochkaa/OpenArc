@@ -5,12 +5,14 @@
 //!
 //! Each frame is drawn with tiny-skia into an image GPUI shows over the button.
 
-use std::{f32::consts::PI, sync::Arc, time::Instant};
+use std::{f32::consts::PI, sync::Arc};
 
 use gpui::{RenderImage, Rgba, Window};
 use resvg::tiny_skia::{
     Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform,
 };
+
+use crate::clock::Instant;
 
 /// The picture's square in points, centered on the button.
 pub const SIDE: f32 = 32.;

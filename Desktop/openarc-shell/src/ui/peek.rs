@@ -73,14 +73,14 @@ pub fn card_frame(area: Bounds<Pixels>) -> Bounds<Pixels> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClosePhase {
     Requested,
-    Animating(Option<std::time::Instant>),
+    Animating(Option<crate::clock::Instant>),
 }
 
 /// What the card asks of its window.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeekEvent {
     /// The card started springing out: the page behind steps back.
-    Opening(Option<std::time::Instant>),
+    Opening(Option<crate::clock::Instant>),
     /// Capture the address when the user closes the card, before a late redirect or the closing animation.
     CloseByUser(String),
     Closing(ClosePhase),
@@ -145,7 +145,7 @@ pub struct PeekPanel {
     #[cfg(target_os = "macos")]
     compositor_opening: bool,
     /// The owner's page starts stepping back when the host is ready, before creating the card's page.
-    panel_ready: std::time::Instant,
+    panel_ready: crate::clock::Instant,
     /// The panel's current display cadence, including changes after moving to another screen.
     refresh_interval: Option<std::time::Duration>,
     /// The window's Spaces, for Open In.
@@ -224,7 +224,7 @@ impl PeekPanel {
             common_layer: false,
             #[cfg(target_os = "macos")]
             compositor_opening: false,
-            panel_ready: std::time::Instant::now(),
+            panel_ready: crate::clock::Instant::now(),
             refresh_interval: None,
             spaces,
             navigation: Default::default(),
@@ -279,7 +279,7 @@ impl PeekPanel {
             // The page behind us is drawn on the owner's next frame. Core Animation starts
             // immediately, so backdating it through page creation would skip the opening strip.
             let frames = opening_frames(self.card, self.placement);
-            let now = std::time::Instant::now();
+            let now = crate::clock::Instant::now();
             // SAFETY: present_live prepared this panel on the main thread.
             self.compositor_opening = unsafe { openarc_native::pip::open_peek(view, &frames, CARD_OPENS.duration()) };
             if self.compositor_opening { Some(now) } else { start }
@@ -662,7 +662,7 @@ impl PeekPanel {
 
     fn start_closing(&mut self, cx: &mut Context<Self>) {
         self.progress.set(0., CARD_CLOSES);
-        let start = self.common_layer.then(|| live_close_start(std::time::Instant::now(), self.refresh_interval));
+        let start = self.common_layer.then(|| live_close_start(crate::clock::Instant::now(), self.refresh_interval));
         if let Some(start) = start {
             self.progress.value_at(start);
         }
@@ -779,7 +779,7 @@ fn picture(png: &[u8]) -> Option<Arc<RenderImage>> {
 
 /// A live panel counts time since its animation started. A panel waiting for its document starts with
 /// the first frame after that wait. Focus follows the end of the same spring.
-fn open_card(progress: &mut Animated, start: Option<std::time::Instant>) -> std::time::Duration {
+fn open_card(progress: &mut Animated, start: Option<crate::clock::Instant>) -> std::time::Duration {
     let duration = std::time::Duration::from_secs_f64(CARD_OPENS.duration());
     progress.set(1., CARD_OPENS);
     if let Some(start) = start {
@@ -867,7 +867,7 @@ impl Focusable for PeekPanel {
 
 /// The owner submits the live card and the dimmed page together for the next display refresh.
 /// Advance both springs from one origin, with at most one 60 Hz frame of lead on slow screens.
-fn live_close_start(now: std::time::Instant, interval: Option<std::time::Duration>) -> std::time::Instant {
+fn live_close_start(now: crate::clock::Instant, interval: Option<std::time::Duration>) -> crate::clock::Instant {
     let lead = interval.unwrap_or_default().min(std::time::Duration::from_secs_f64(1. / 60.));
     now.checked_sub(lead).unwrap_or(now)
 }
@@ -1142,7 +1142,8 @@ mod tests {
 
     #[test]
     fn live_close_uses_the_refresh_interval_and_bounds_the_first_step() {
-        use std::time::{Duration, Instant};
+        use crate::clock::Instant;
+        use std::time::Duration;
         let now = Instant::now();
         let frame = Duration::from_secs_f64(1. / 60.);
         assert_eq!(live_close_start(now, None), now);
@@ -1154,7 +1155,7 @@ mod tests {
     #[test]
     fn a_live_card_counts_page_creation_once_but_a_waiting_card_keeps_its_full_spring() {
         let duration = std::time::Duration::from_secs_f64(CARD_OPENS.duration());
-        let ready = std::time::Instant::now() - duration;
+        let ready = crate::clock::Instant::now() - duration;
         let mut card = Animated::new(0.);
         assert_eq!(open_card(&mut card, Some(ready)), std::time::Duration::ZERO);
         assert_eq!(card.value(), 1.);

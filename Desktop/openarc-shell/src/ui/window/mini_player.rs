@@ -5,10 +5,7 @@
 //! volume row under the controls. Players come and go at once, newest nearest the dock, and the list above keeps room
 //! for their collapsed rows: a player growing on hover covers the list's bottom instead of moving it.
 
-use std::{
-    collections::HashMap,
-    time::{Duration, Instant},
-};
+use std::{collections::HashMap, time::Duration};
 
 use gpui::{
     AnyElement, Bounds, Context, MouseButton, Pixels, Role, SharedString, Task, Window, canvas, div, prelude::*, px,
@@ -16,6 +13,7 @@ use gpui::{
 };
 
 use super::BrowserWindow;
+use crate::clock::Instant;
 use crate::ui::settings::ts;
 use crate::{
     engine::MediaAction,

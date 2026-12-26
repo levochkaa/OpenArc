@@ -7,7 +7,7 @@
 //! `BrowserBookmarkInteractions` (open, edit in the bookmark editor, cut, copy, paste, delete, add a page or a
 //! folder, manage, hide the bar), the bar and a panel's empty places theirs.
 
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use gpui::{
     AnyElement, Bounds, Context, InteractiveElement as _, Pixels, Point, Render, Role, Task, Window, WindowControlArea,
@@ -20,6 +20,7 @@ use super::{
     site_toolbar::BAR_HEIGHT,
     window_drag::{self, BarPress},
 };
+use crate::clock::Instant;
 use crate::{
     bookmarks::{self, display_title},
     ui::{

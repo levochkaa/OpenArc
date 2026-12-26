@@ -2,7 +2,7 @@
 //! it: it breathes at first; a load that takes longer opens it into a track with a highlight passing over it, and
 //! the end of the load closes it.
 
-use std::time::Instant;
+use crate::clock::Instant;
 
 use gpui::{AnyElement, Rgba, Window, div, prelude::*, px};
 

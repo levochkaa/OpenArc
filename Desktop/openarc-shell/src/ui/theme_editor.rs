@@ -4,7 +4,7 @@
 //! dark) and for adding and removing a color; five pages of preset swatches; the intensity slider, a wave; and the
 //! texture dial. Every change applies to the window at once; the theme math is the Rust core's (`space_theme`).
 
-use std::{sync::Arc, time::Instant};
+use std::sync::Arc;
 
 use gpui::{
     App, Bounds, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, LineCap, LineJoin, MouseButton,
@@ -19,6 +19,7 @@ use openarc_core::{
     },
 };
 
+use crate::clock::Instant;
 use crate::ui::settings::ts;
 use crate::ui::{
     motion::{Animated, Curve, reduce_motion},

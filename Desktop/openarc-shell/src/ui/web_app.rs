@@ -280,7 +280,7 @@ struct Page {
     title: String,
     can_go_back: bool,
     security_level: Option<i32>,
-    loading_since: Option<std::time::Instant>,
+    loading_since: Option<crate::clock::Instant>,
 }
 
 pub struct WebApp {
@@ -429,7 +429,7 @@ impl WebApp {
             PageEvent::LoadingChanged { page, loading, can_go_back, .. } => {
                 if let Some(page) = self.page_mut(page) {
                     page.can_go_back = can_go_back;
-                    page.loading_since = loading.then(|| page.loading_since.unwrap_or_else(std::time::Instant::now));
+                    page.loading_since = loading.then(|| page.loading_since.unwrap_or_else(crate::clock::Instant::now));
                 }
                 if loading {
                     self.stop_timer = Some(cx.spawn(async move |this, cx| {

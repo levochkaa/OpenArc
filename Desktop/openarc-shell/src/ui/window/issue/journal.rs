@@ -1,5 +1,6 @@
 //! One bounded file per browser launch. Only allowlisted events can enter the
 //! log. The writer snapshots its open file after processing all queued events.
+use crate::clock::Instant;
 use crate::engine::EngineKind;
 use std::{
     fs::{self, File, OpenOptions},
@@ -10,7 +11,7 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         mpsc::{self, SyncSender},
     },
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 const MAX_BYTES: usize = 10 * 1024 * 1024;

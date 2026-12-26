@@ -518,7 +518,7 @@ pub fn chrome_button_with_icon(
                 return button.child(div().absolute().inset_0().flex().items_center().justify_center().child(icon));
             }
             if bar_angles(symbol_name).is_some() {
-                let now = std::time::Instant::now();
+                let now = crate::clock::Instant::now();
                 let [first, second] = motion.read(cx).bars.each_ref().map(|bar| bar.value_at(now));
                 // Square to each other the bars are drawn as one shape, so a translucent tint does not add up where
                 // they cross.

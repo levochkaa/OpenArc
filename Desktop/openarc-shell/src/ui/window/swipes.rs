@@ -40,7 +40,7 @@ impl BrowserWindow {
         self.record_scroll(event);
         let gpui::ScrollDelta::Pixels(delta) = event.delta else { return false };
         let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
-        match self.touch.part(event.touch_phase, std::time::Instant::now()) {
+        match self.touch.part(event.touch_phase, crate::clock::Instant::now()) {
             Part::Start => {
                 // A gesture whose end never came (the system took it without telling) ends where it stands.
                 self.end_pager_swipe(false, window, cx);

@@ -89,7 +89,7 @@ struct TaskManager {
     rows: Vec<Row>,
     selected: Option<i32>,
     previous: HashMap<i32, Usage>,
-    previous_at: std::time::Instant,
+    previous_at: crate::clock::Instant,
     _refresh: Task<()>,
     _subscriptions: Vec<gpui::Subscription>,
 }
@@ -108,7 +108,7 @@ impl TaskManager {
             rows: Vec::new(),
             selected: None,
             previous: HashMap::new(),
-            previous_at: std::time::Instant::now(),
+            previous_at: crate::clock::Instant::now(),
             _refresh: refresh,
             _subscriptions: vec![
                 cx.observe_window_activation(window, |_, _, cx| cx.notify()),
@@ -123,7 +123,7 @@ impl TaskManager {
     /// name, most memory first.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let own = processes::own_id();
-        let now = std::time::Instant::now();
+        let now = crate::clock::Instant::now();
         let elapsed = now.duration_since(self.previous_at).as_secs_f64();
         let mut next = HashMap::new();
         let mut rows = Vec::new();

@@ -1,7 +1,10 @@
 //! The process: the engine owns it and runs the UI message loop; GPUI is attached to that loop and draws
 //! the whole interface, the way an engine's own UI would.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use crate::{
     engine::{EngineKind, PageEngine, PageEngines, PageEvent, switching::EngineSetup},
@@ -121,6 +124,21 @@ struct Startup {
     ladybird_clear_failed: bool,
 }
 
+/// Names the folders the shell keeps its data in, before anything reads them.
+pub(crate) fn set_folders(user_data: &Path, session: Option<&Path>) {
+    ui::favicons::set_profile(user_data.join("Default"));
+    crate::profiles::set_root(user_data.to_owned(), session.map(Path::to_owned));
+    if let Some(session) = session {
+        // Windows and Linux keep the preferences beside the session; macOS keeps them in the app's defaults.
+        if let Some(data) = session.parent() {
+            openarc_native::settings::set_preferences_file(data.join("Preferences"));
+        }
+        ui::window::media::set_captures(session.join("Captures"));
+        crate::easels::set_directory(session.join("Easels"));
+        ui::window::windows::set_records_file(session.join("windows.json"));
+    }
+}
+
 impl Startup {
     fn new(options: &LaunchOptions) -> Self {
         // The Chromium engine's profile: the Mac app's folder for it, or the Chrome engine's own elsewhere.
@@ -129,17 +147,7 @@ impl Startup {
         } else {
             PathBuf::from(&options.profile.root_cache)
         };
-        ui::favicons::set_profile(user_data.join("Default"));
-        crate::profiles::set_root(user_data.clone(), options.session_directory.clone());
-        if let Some(session) = &options.session_directory {
-            // Windows and Linux keep the preferences beside the session; macOS keeps them in the app's defaults.
-            if let Some(data) = session.parent() {
-                openarc_native::settings::set_preferences_file(data.join("Preferences"));
-            }
-            ui::window::media::set_captures(session.join("Captures"));
-            crate::easels::set_directory(session.join("Easels"));
-            ui::window::windows::set_records_file(session.join("windows.json"));
-        }
+        set_folders(&user_data, options.session_directory.as_deref());
         ui::settings::prefs::publish_download_directory();
         let web_app = openarc_core::web_apps::web_app_bundle_configuration(&options.args);
         let storage: Option<Rc<dyn SessionStorage>> =

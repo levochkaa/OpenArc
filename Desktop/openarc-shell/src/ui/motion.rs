@@ -5,10 +5,9 @@
 //! the value at a moment and keeps going from where it is shown when its target changes, as AppKit's owners do.
 //! A view whose values run asks for the next frame (`window.request_animation_frame()`).
 
-use std::{
-    cell::Cell,
-    time::{Duration, Instant},
-};
+use std::{cell::Cell, time::Duration};
+
+use crate::clock::Instant;
 
 /// A timing curve: how far a change has gone, 0 to 1 (a spring overshoots), at a time after its start.
 #[derive(Clone, Copy, Debug, PartialEq)]

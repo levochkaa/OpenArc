@@ -8,10 +8,7 @@
 //! The engine's window and the GPUI window are tied together by `openarc_native::pip` on macOS, and on Windows and
 //! Linux by the Chrome engine's embedding table and `openarc_native::overlay` (`pip_native.rs`).
 
-use std::{
-    collections::HashMap,
-    time::{Duration, Instant},
-};
+use std::{collections::HashMap, time::Duration};
 
 use gpui::{
     AnyElement, App, Bounds, Context, CursorStyle, FontWeight, Global, MouseButton, Pixels, Point, Role, SharedString,
@@ -22,6 +19,7 @@ use openarc_native::pip::{self as native, Frame, State};
 #[cfg(not(target_os = "macos"))]
 #[path = "pip_native.rs"]
 mod native;
+use crate::clock::Instant;
 use crate::ui::settings::ts;
 #[cfg(not(target_os = "macos"))]
 use native::{Frame, State};

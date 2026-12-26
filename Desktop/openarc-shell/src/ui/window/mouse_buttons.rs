@@ -3,11 +3,12 @@
 //! wheel, or Shift with the wheel) goes through the Spaces as a trackpad's sideways swipe does; and a Space's icon
 //! dragged sideways in the dock moves the Space, as the Mac app's `BrowserSpaceDockNSView` does.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::{Bounds, Context, Pixels, ScrollDelta, ScrollEvent, Window, px};
 
 use super::BrowserWindow;
+use crate::clock::Instant;
 use crate::engine::PageCommand;
 
 /// How far a held icon moves sideways before it is dragged rather than pressed.

@@ -34,6 +34,12 @@ fn main() {
             .file("shim/openarc_native_settings_mac.m")
             .flag("-fobjc-arc")
             .compile("openarc_native_settings");
+        if std::env::var_os("CARGO_FEATURE_UI_CHECK").is_some() {
+            cc::Build::new()
+                .file("shim/openarc_native_ui_check_mac.m")
+                .flag("-fobjc-arc")
+                .compile("openarc_native_ui_check");
+        }
         println!("cargo:rustc-link-lib=framework=Cocoa");
         println!("cargo:rustc-link-lib=framework=CoreServices");
         println!("cargo:rustc-link-lib=framework=ImageIO");

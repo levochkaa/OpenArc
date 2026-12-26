@@ -1,14 +1,12 @@
 //! One transient note in the top trailing corner. New actions replace the previous note.
 //! Undo belongs to the specific edit that created the note.
 
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Duration};
 
 use gpui::{AnyElement, Context, Pixels, Rgba, SharedString, Task, Window, div, prelude::*, px, svg};
 
 use super::BrowserWindow;
+use crate::clock::Instant;
 use crate::ui::{
     settings::strings::t,
     symbols::{Weight, display_symbol},

@@ -427,6 +427,7 @@ include trace files or the panic log.
 ```sh
 ./build.sh build                                  # the app with the shell's library in Contents/Frameworks
 script/gpui_shell.sh test                         # the shell's Rust tests
+script/ui_journeys.py --windowless                # the real window in memory, no app built: after every edit
 script/gpui_shell.sh run .build/xcode/Build/Products/Debug/OpenArc.app
 ```
 

@@ -42,6 +42,8 @@ Actions:
                its close button) and windows-stop (ends the process) follow.
   test         Run the shell's Rust tests.
   check        Build with warnings as errors and run the tests.
+  ui-check     Build the windowless check of the interface (Desktop/openarc-shell/src/ui_check.rs) and print its
+               program's path; script/ui_journeys.py --windowless builds and runs it.
   library      Print the path of the library the last macOS `build` made.
 
 On a Mac, a dev build compiles here, at a low priority: an edit costs seconds, and a new checkout takes GPUI and the
@@ -328,6 +330,21 @@ for line in sys.stdin:
   fi
   # shellcheck disable=SC2086
   run_cargo test --workspace ${cargo_profile[@]+"${cargo_profile[@]}"} ${OPENARC_GPUI_TEST_ARGS:+-- $OPENARC_GPUI_TEST_ARGS}
+}
+
+# The windowless check of the interface (Desktop/openarc-shell/src/ui_check.rs): the path of its program on standard
+# output. It has features of its own, which no other build here gets.
+build_ui_check() {
+  local arguments=(-p openarc-shell --example ui_check --features ui-check)
+  if remote_mac_build; then
+    remote_mac_cargo build "${arguments[@]}" ${cargo_profile[@]+"${cargo_profile[@]}"} >&2
+    mkdir -p "$REMOTE_LIBRARY_DIR/$profile"
+    rsync -a "$MAC_BUILD_HOST:$DESKTOP_DIR/target/$MAC_TARGET/$profile/examples/ui_check" "$REMOTE_LIBRARY_DIR/$profile/"
+    echo "$REMOTE_LIBRARY_DIR/$profile/ui_check"
+  else
+    run_cargo build "${arguments[@]}" ${cargo_profile[@]+"${cargo_profile[@]}"} >&2
+    echo "$DESKTOP_DIR/target/$profile/examples/ui_check"
+  fi
 }
 
 signing_identity() {
@@ -729,6 +746,7 @@ $(linux_guard smoke shot "$display")
   stop) stop_copy ;;
   credits) python3 "$ROOT_DIR/script/rust_core_credits.py" --gpui-shell ;;
   test) run_tests ;;
+  ui-check) build_ui_check ;;
   library) library_path ;;
   check)
     if remote_mac_build; then

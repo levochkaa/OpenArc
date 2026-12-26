@@ -7,6 +7,7 @@ pub mod app_links;
 pub mod bookmarks;
 pub mod boosts;
 pub mod chat;
+pub mod clock;
 pub mod content_blocking;
 mod credentials;
 pub mod easels;
@@ -30,11 +31,19 @@ mod sandbox;
 pub mod saved_logins;
 pub mod session;
 pub mod share;
+#[cfg(any(test, feature = "ui-check"))]
+mod stand_in_pages;
 pub mod sync;
 #[cfg(test)]
 mod sync_http_tests;
 pub mod ui;
+#[cfg(feature = "ui-check")]
+pub mod ui_check;
 pub mod userscripts;
+
+/// Whether this is the windowless check ([`ui_check`]): no window of the system's is behind the shell's, so the shell
+/// draws every menu and question itself, and nobody types into it.
+pub(crate) const WINDOWLESS: bool = cfg!(feature = "ui-check");
 
 #[cfg(not(target_os = "macos"))]
 pub use launch::attach_to_chrome;

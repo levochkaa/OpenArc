@@ -2,11 +2,12 @@
 //! GitHub's page in a hidden page of the window's profile, as the Mac app's `BrowserGitHubLiveFolderFetcher` and
 //! `refreshGitHubLiveFolders` do. The folders are the Mac app's setting (`gitHubLiveFolderIDs`).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::{Context, Window};
 
 use super::{BrowserWindow, reserve_shortcuts};
+use crate::clock::Instant;
 use crate::{
     platform::PageSurface,
     session::{GITHUB_LOGIN_URL, GITHUB_PULLS_EXPRESSION, GITHUB_PULLS_URL, LiveOutcome, live_outcome},

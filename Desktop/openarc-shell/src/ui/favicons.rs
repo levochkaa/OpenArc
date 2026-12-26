@@ -73,7 +73,7 @@ thread_local! {
     /// By page address: the page's icon, or its site's for a page without one.
     static SITE_ICONS: RefCell<HashMap<String, Option<Arc<RenderImage>>>> = RefCell::default();
     /// By page address: when the profile last had no icon for it.
-    static SITE_MISSES: RefCell<HashMap<String, std::time::Instant>> = RefCell::default();
+    static SITE_MISSES: RefCell<HashMap<String, crate::clock::Instant>> = RefCell::default();
     /// By page address: how many times the profile had no icon for it.
     static MISS_COUNTS: RefCell<HashMap<String, u32>> = RefCell::default();
     /// By site (scheme and host): the first icon one of its pages showed in this run, standing in for the site's
@@ -253,7 +253,7 @@ pub fn page_or_site_icon(page_url: &str) -> Option<Arc<RenderImage>> {
     match &image {
         Some(_) => SITE_ICONS.with(|icons| icons.borrow_mut().insert(page_url.to_owned(), image.clone())),
         None => {
-            SITE_MISSES.with(|misses| misses.borrow_mut().insert(page_url.to_owned(), std::time::Instant::now()));
+            SITE_MISSES.with(|misses| misses.borrow_mut().insert(page_url.to_owned(), crate::clock::Instant::now()));
             // The rows ask again once the retry is due, a few times: nothing else may draw them by then.
             let asked = MISS_COUNTS.with(|counts| {
                 let mut counts = counts.borrow_mut();

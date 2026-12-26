@@ -1,8 +1,9 @@
-"""The lines `ui_journeys.py --pointer` sends as the system's own clicks."""
+"""The lines `ui_journeys.py --pointer` sends as the system's own clicks, and what `--windowless` makes of its program."""
 
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -70,6 +71,29 @@ class PointerSteps(unittest.TestCase):
     def test_a_window_in_motion_is_looked_at_again(self):
         self.assertIsNone(self.play("click a", Pointer(moves=2))[0])
         self.assertIn("moved", self.play("click a", Pointer(moves=9))[0])
+
+
+class Windowless(unittest.TestCase):
+    def play(self, script):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        program, journey = folder / "program", folder / "a-journey.ui"
+        program.write_text(f"#!/bin/sh\n{script}\n")
+        program.chmod(0o755)
+        journey.write_text("openarc open {site}/red.html\n")
+        return ui_journeys.play_windowless(journey, program, folder, False)[0]
+
+    def test_a_program_that_ends_well_passed_the_journey(self):
+        # It gets the site's address, and a home of its own that it runs in.
+        self.assertIsNone(self.play(f'for file; do :; done; grep -q "http://{ui_journeys.HOST}" "$file" && '
+                                    '[ "$HOME" -ef . ]'))
+
+    def test_a_failure_says_what_went_wrong_and_where_its_picture_is(self):
+        problem = self.play('while [ "$1" != --failure ]; do shift; done; touch "$2"; echo "step 1: gone"; exit 1')
+        self.assertTrue(problem.startswith("step 1: gone\n"))
+        self.assertTrue(problem.endswith("a-journey.png"))
+
+    def test_a_crash_shows_its_last_words(self):
+        self.assertEqual(self.play("echo panicked >&2; exit 101"), "panicked")
 
 
 if __name__ == "__main__":

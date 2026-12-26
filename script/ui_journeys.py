@@ -4,6 +4,7 @@
     script/ui_journeys.py                                  # the Debug build, in a background copy of its own
     script/ui_journeys.py --app PATH/OpenArc.app           # another build
     script/ui_journeys.py --only tabs-close-button-closes-tab
+    script/ui_journeys.py --windowless                     # seconds, without an app, a display or an engine
     script/ui_journeys.py --socket S --cli PATH/openarc    # a copy that already runs for checks, on any system
 
 `script/regression/journeys/<journey id>.ui` plays that journey of `script/regression/journeys.json`. In a file
@@ -16,6 +17,10 @@ the copy's windows open on a virtual display of its own (own_display.py), never 
 through what the system puts between the pointer and a control: a page's window over it, a title bar that moves the
 window. The keys and the hover stay the app's own, and so does a press right after a `hover`: a window behind others
 shows no hover for the system's pointer, and what the hover uncovered would be gone.
+
+With --windowless the shell's own window plays them in memory over pages that only stand for the engine's
+(Desktop/openarc-shell/src/ui_check.rs): for every edit of the shell. It builds what it needs, plays the journeys side
+by side and draws the same picture every time (--pictures). It sees nothing of a real page, the engine or the system.
 
 Exit status: 0 when every journey passed, 1 when one failed, 2 when the copy did not start. Standard library only.
 """
@@ -31,6 +36,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -232,6 +238,57 @@ def start_copy(app: Path, out: Path):
     return instance
 
 
+def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tuple[str | None, float]:
+    """Plays one file in a process and a home of its own: what went wrong, or None, and the seconds it took."""
+    began = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="openarc-ui-check-") as home:
+        script = Path(home) / path.name
+        script.write_text(commands(path, f"http://{HOST}:8000"), encoding="utf-8")
+        failure = out / f"{path.stem}.png"
+        failure.unlink(missing_ok=True)
+        command = [str(program), "--pages", str(PAGES), "--failure", str(failure)]
+        if pictures:
+            (out / path.stem).mkdir(parents=True, exist_ok=True)
+            command += ["--pictures", str(out / path.stem)]
+        # The files name controls by their English titles.
+        if sys.platform == "darwin":
+            command += ["-AppleLanguages", "(en)"]
+        kept = ("PATH", "SYSTEMROOT", "RUST_LOG", "RUST_BACKTRACE")
+        env = {name: os.environ[name] for name in kept if name in os.environ}
+        env |= {"HOME": home, "CFFIXED_USER_HOME": home, "TMPDIR": home, "TEMP": home, "TMP": home,
+                "OPENARC_DATA_DIR": str(Path(home) / "data"), "LANGUAGE": "en", "LC_ALL": "en_US.UTF-8"}
+        try:
+            done = subprocess.run([*command, str(script)], capture_output=True, text=True, encoding="utf-8",
+                                  timeout=JOURNEY_LIMIT, env=env, cwd=home)
+        except subprocess.TimeoutExpired:
+            return f"no end in {JOURNEY_LIMIT} s", time.monotonic() - began
+    problem = None
+    if done.returncode:
+        problem = done.stdout.strip() or done.stderr.strip()[-2000:] or f"exit status {done.returncode}"
+        if failure.exists():
+            problem += f"\n     {failure}"
+    return problem, time.monotonic() - began
+
+
+def run_windowless(files: list[Path], out: Path, pictures: bool) -> int:
+    built = subprocess.run([str(ROOT / "script/gpui_shell.sh"), "ui-check"], stdout=subprocess.PIPE, text=True)
+    if built.returncode:
+        return 2
+    program = Path(built.stdout.strip().splitlines()[-1])
+    began = time.monotonic()
+    failed = 0
+    # Half the cores: the person works on the others.
+    with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) // 2)) as pool:
+        played = pool.map(lambda path: play_windowless(path, program, out, pictures), files)
+        for path, (problem, seconds) in zip(files, played):
+            print(f"{'FAIL' if problem else 'ok  '} {path.stem}  {seconds:.1f} s", flush=True)
+            if problem:
+                failed += 1
+                print(f"     {problem}", flush=True)
+    print(f"{len(files) - failed} of {len(files)} journeys passed in {time.monotonic() - began:.1f} s")
+    return 1 if failed else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--app", type=Path, default=DEBUG_APP, help="the OpenArc.app to copy (Mac)")
@@ -239,6 +296,8 @@ def main() -> int:
     parser.add_argument("--cli", help="its command line tool, with --socket")
     parser.add_argument("--only", action="append", metavar="JOURNEY", help="play only this journey; repeat for more")
     parser.add_argument("--pointer", action="store_true", help="click and drag with the system's events (Mac)")
+    parser.add_argument("--windowless", action="store_true", help="play in memory, without an app or an engine")
+    parser.add_argument("--pictures", action="store_true", help="keep a picture of every step, with --windowless")
     parser.add_argument("--out", type=Path, help="where logs and pictures of failures go")
     parser.add_argument("--keep", action="store_true", help="leave the copy running")
     options = parser.parse_args()
@@ -246,6 +305,11 @@ def main() -> int:
         parser.error("--socket and --cli go together")
     if options.pointer and options.socket:
         parser.error("--pointer needs a copy of its own")
+
+    if options.windowless and (options.pointer or options.socket):
+        parser.error("--windowless plays without a copy")
+    if options.pictures and not options.windowless:
+        parser.error("--pictures goes with --windowless")
 
     files = sorted(JOURNEYS.glob("*.ui"))
     if options.only:
@@ -256,6 +320,8 @@ def main() -> int:
 
     out = (options.out or Path(tempfile.mkdtemp(prefix="openarc-journeys-"))).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    if options.windowless:
+        return run_windowless(files, out, options.pictures)
     from smoke_test import FixtureServer
 
     server = FixtureServer(PAGES)

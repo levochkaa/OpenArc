@@ -4,11 +4,7 @@
 //! really reach, and answers with what changed. What approves, signs in or changes what agents may do takes only the
 //! person's own input: the components say so (`person_only`) and `openarc_core::agent::ui` keeps a second list.
 
-use std::{
-    cell::Cell,
-    collections::HashMap,
-    time::{Duration, Instant},
-};
+use std::{cell::Cell, collections::HashMap, time::Duration};
 
 use gpui::{
     A11yNodePlace, AnyWindowHandle, App, AsyncApp, Bounds, Keystroke, Modifiers, MouseButton, MouseDownEvent,
@@ -23,6 +19,7 @@ use openarc_core::agent::{
 use serde_json::{Map, Value, json};
 
 use super::{Agents, Answer, Caller, Params, flag, output_path, required, sleep, text};
+use crate::clock::Instant;
 use crate::ui::{
     dialogs,
     password_prompt::PasswordPrompt,

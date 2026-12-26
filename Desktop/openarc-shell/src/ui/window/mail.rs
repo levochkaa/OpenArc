@@ -5,7 +5,7 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use gpui::{Context, Window};
@@ -18,6 +18,7 @@ use openarc_core::{
 };
 
 use super::{BrowserWindow, folder_preview::PreviewItem, reserve_shortcuts};
+use crate::clock::Instant;
 use crate::{
     platform::PageSurface,
     ui::settings::{prefs, t},

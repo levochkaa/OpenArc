@@ -279,6 +279,18 @@ pub(crate) enum FirstWindow {
     Incognito,
 }
 
+/// The one window of a windowless check ([`crate::ui_check`]), which runs none of the services [`open_first`] starts.
+#[cfg(feature = "ui-check")]
+pub(crate) fn open_for_check(
+    session: Session,
+    engine: Rc<dyn PageEngine>,
+    events: async_channel::Receiver<PageEvent>,
+    cx: &mut App,
+) -> anyhow::Result<WindowHandle<BrowserWindow>> {
+    start(engine, None, events, true, cx);
+    open_profile_first(session, cx)
+}
+
 /// The app's first window, and the windows besides it that the last run left open. The app quits when its last
 /// window closes. With `activate` false the app stays in the background and the windows open behind other apps'.
 pub(crate) fn open_first(

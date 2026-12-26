@@ -135,13 +135,14 @@ pub(crate) use desktop::{chosen_edition, edition_changed, mark_relaunch};
 
 #[cfg(not(target_os = "macos"))]
 mod desktop {
+    use crate::clock::Instant;
     use std::{
         path::Path,
         sync::{
             Arc,
             atomic::{AtomicBool, Ordering},
         },
-        time::{Duration, Instant},
+        time::Duration,
     };
 
     use anyhow::{Context as _, Result, bail};

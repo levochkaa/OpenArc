@@ -936,7 +936,7 @@ thread_local! {
     /// Each window's newest closed tab of this run, by the Archive revision it was read at.
     static LAST_CLOSED: RefCell<HashMap<EntityId, (u64, Option<String>)>> = RefCell::new(HashMap::new());
     /// Whether the app is the default browser, and when that was asked.
-    static DEFAULT_BROWSER: std::cell::Cell<Option<(std::time::Instant, bool)>> = const { std::cell::Cell::new(None) };
+    static DEFAULT_BROWSER: std::cell::Cell<Option<(crate::clock::Instant, bool)>> = const { std::cell::Cell::new(None) };
 }
 
 pub(super) fn note_closed_panel(id: &str) {
@@ -971,7 +971,7 @@ fn is_default_browser() -> bool {
             return answer;
         }
         let answer = openarc_native::settings::is_default_browser();
-        cached.set(Some((std::time::Instant::now(), answer)));
+        cached.set(Some((crate::clock::Instant::now(), answer)));
         answer
     })
 }

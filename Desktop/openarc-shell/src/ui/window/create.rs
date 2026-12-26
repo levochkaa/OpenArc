@@ -4,10 +4,8 @@
 //! profile, the theme, Create Space and Cancel.
 
 use super::boosts::BoostsHost as _;
-use std::{
-    sync::{Arc, OnceLock},
-    time::Instant,
-};
+use crate::clock::Instant;
+use std::sync::{Arc, OnceLock};
 
 use gpui::{
     AnyElement, Context, Entity, Focusable, FontWeight, LineCap, PathBuilder, PathStyle, Pixels, RenderImage, Rgba,

@@ -8,7 +8,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet, VecDeque},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use gpui::{
@@ -18,6 +18,7 @@ use gpui::{
 use openarc_core::sync::model::CoreTabPlacement;
 
 use super::BrowserWindow;
+use crate::clock::Instant;
 use crate::{
     engine::{Download, DownloadState, PageId},
     intelligence::{self, InputEvent, InstantLinksLayout, InstantLinksPlan, LinkSummary, StreamEvent},
