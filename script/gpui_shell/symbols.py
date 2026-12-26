@@ -173,6 +173,7 @@ exclamationmark.circle alert-circle
 exclamationmark.triangle alert-triangle
 exclamationmark.triangle.fill alert-triangle!
 externaldrive device-floppy
+eye eye
 eye.fill eye!
 eye.slash eye-off
 eye.slash.fill eye-off
