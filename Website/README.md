@@ -31,11 +31,11 @@ To add or change a text, write it in English as `t("…")` and put its translati
 
 "Install from a terminal" on that page lists the commands of `src/download/PackageManagers.tsx`. They work only once the packages are published ([Package managers](../docs/releasing.md#package-managers)), so publish before deploying the page.
 
-The clips in `public/videos` are staged: captures of OpenArc's own windows, moved in 3D on a flat color. Each one loops, its poster (`NAME-poster.webp`) is its first frame, and it plays only while in view. The clip at the top loads with the page, the others a screen before they are reached. Every clip has two files: `NAME-av1.mp4`, and `NAME-hevc.mp4` for Safari on devices without an AV1 decoder. Keep them near 0.5 MB: no grain in the picture, no sound.
+The clips in `public/videos` are staged: captures of OpenArc's own windows, moved in 3D on a flat color. Each one loops, its poster (`NAME-poster.webp`) is its first frame, and it plays only while in view. The clip at the top loads with the page, the others a screen before they are reached. Each device has clips of its own: the Mac's are in the folder itself, the rest in `windows`, `linux`, `ios` and `android`, all captured in the app on that system. The landing page shows the set of the visitor's device, as the download button does (`src/clipPlatform.ts`), and the buttons under the first clip switch to another. Phones and tablets have other clips and texts than computers. Every clip has two files: `NAME-av1.mp4`, and `NAME-hevc.mp4` for Safari on devices without an AV1 decoder. Keep them near 0.5 MB: no grain in the picture, no sound.
 
 Keep SVG filters and CSS gradients out of the page's backgrounds: the browser builds a GPU shader for each when it scrolls into view, and a first visit freezes there. `src/texture.css` has the grain and the zigzag as ready tiles. Keep colors in CSS, not in a tile, or dark modes leave them behind: the zigzag tile is only a mask.
 
-The video in the `pip` clip is NASA's "Aurora Australis as seen from ISS" (SVS 31281), in the public domain; the pages shown are from Wikipedia, Wikivoyage and MDN.
+The video in the `pip` clips is NASA's "Aurora Australis as seen from ISS" (SVS 31281), in the public domain; the pages shown on computers are from Wikipedia, Wikivoyage and MDN. The pages on phones and tablets are our own, made for the clips.
 
 `public/og-image.png` is the link preview: the 1200x630 picture X and messengers show for a link to any page, in every language. `card/index.html` is its source, with captures of OpenArc's own windows; the build leaves `card` out. To take it again on a Mac, for its rounded system font:
 

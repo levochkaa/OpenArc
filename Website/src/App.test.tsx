@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -164,6 +166,73 @@ describe("App", () => {
       ["/videos/boost-av1.mp4", "/videos/boost-hevc.mp4"],
       ["/videos/pip-av1.mp4", "/videos/pip-hevc.mp4"],
     ]);
+  });
+
+  const devices = {
+    iPhone: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X)", maxTouchPoints: 5 },
+    iPad: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", maxTouchPoints: 5 },
+    Android: { userAgent: "Mozilla/5.0 (Linux; Android 16; Pixel 10)", maxTouchPoints: 5 },
+    Windows: { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", maxTouchPoints: 0 },
+    Linux: { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", maxTouchPoints: 0 },
+    Mac: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", maxTouchPoints: 0 },
+  };
+  const clipFiles = (container: HTMLElement) =>
+    [...container.querySelectorAll("video source:first-child")].map((source) => source.getAttribute("src"));
+  const computerClips = ["hero", "sidebar", "spaces", "command", "split", "peek", "boost", "pip"];
+  const mobileClips = ["hero", "bar", "spaces", "search", "tablet", "cards", "reader"];
+
+  it.each([
+    ["iPhone", "iPhone & iPad", "/videos/ios", mobileClips],
+    ["iPad", "iPhone & iPad", "/videos/ios", mobileClips],
+    ["Android", "Android", "/videos/android", mobileClips],
+    ["Windows", "Windows", "/videos/windows", computerClips],
+    ["Linux", "Linux", "/videos/linux", computerClips],
+    ["Mac", "Mac", "/videos", computerClips],
+  ] as const)("shows a visitor on %s the clips of that device", (device, pressed, folder, names) => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    vi.stubGlobal("navigator", devices[device]);
+    const { container } = render(<App />);
+    expect(clipFiles(container)).toEqual(names.map((name) => `${folder}/${name}-av1.mp4`));
+    const choice = screen.getByRole("group", { name: "Device in the clips" });
+    expect(within(choice).getByRole("button", { pressed: true })).toHaveTextContent(pressed);
+  });
+
+  it("shows another device's clips and texts on request, and keeps the download for this one", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    vi.stubGlobal("navigator", devices.iPhone);
+    const { container } = render(<App />);
+    expect(screen.getByRole("heading", { name: "Room for every tab." })).toBeInTheDocument();
+
+    const player = container.querySelector("video");
+    fireEvent.click(screen.getByRole("button", { name: "Windows" }));
+    expect(clipFiles(container)).toEqual(computerClips.map((name) => `/videos/windows/${name}-av1.mp4`));
+    // A video element keeps playing its first file when only its sources change.
+    expect(container.querySelector("video")).not.toBe(player);
+    expect(screen.queryByRole("heading", { name: "Room for every tab." })).toBeNull();
+    expect(screen.getByRole("link", { name: "Download for iPhone" })).toBeInTheDocument();
+    expect(container).toHaveTextContent("Press Ctrl+T for tabs");
+    expect(container).toHaveTextContent("Ctrl+O keeps the tab");
+    expect(container).not.toHaveTextContent("⌘");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mac" }));
+    expect(container).toHaveTextContent("Press ⌘T for tabs");
+  });
+
+  it("names no clip in the built page, which does not know the device", () => {
+    const page = document.createElement("div");
+    page.innerHTML = renderToStaticMarkup(<App />);
+    expect(page.querySelectorAll("video")).toHaveLength(8);
+    expect(page.querySelector("source, video[poster]")).toBeNull();
+  });
+
+  it("has every file of every clip", () => {
+    const folder = join(import.meta.dirname, "../public/videos");
+    const files = [["", computerClips], ["windows/", computerClips], ["linux/", computerClips], ["ios/", mobileClips], ["android/", mobileClips]] as const;
+    const expected = files.flatMap(([device, names]) =>
+      names.flatMap((name) => ["av1.mp4", "hevc.mp4", "poster.webp"].map((end) => `${device}${name}-${end}`)),
+    );
+    const found = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((file) => /\.\w+$/.test(file));
+    expect(found.sort()).toEqual(expected.sort());
   });
 
   it("loads a clip a screen ahead and plays it only while it is in view", () => {

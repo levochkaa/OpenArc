@@ -355,6 +355,48 @@ a {
   }
 }
 
+/* The device whose clips the page shows: keycaps, raised until one is chosen. */
+.clip-platforms {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 8px;
+  margin-top: 20px;
+}
+
+.clip-platforms button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  font: 700 14px/1 var(--body);
+  color: var(--blue);
+  background: var(--cream-light);
+  box-shadow: 0 4px 0 #c9c29a;
+  cursor: pointer;
+}
+
+.clip-platforms button:hover {
+  background: #fff;
+}
+
+.clip-platforms button:active {
+  box-shadow: 0 2px 0 #c9c29a;
+  transform: translateY(2px);
+}
+
+.clip-platforms button[aria-pressed="true"] {
+  color: var(--cream-light);
+  background: #1b1d3a;
+  box-shadow: none;
+  transform: translateY(4px);
+}
+
+.clip-platforms button:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 3px;
+}
+
 /* The first clip fits the first screen beside the headline and the button, down to a readable size. */
 .clip-hero {
   max-width: clamp(720px, (100svh - 440px) * 16 / 9, 1160px);
@@ -365,23 +407,30 @@ a {
 .clip-hero,
 .clip-spaces,
 .clip-command,
+.clip-search,
 .clip-peek {
   background: #ff8b4a;
 }
 
-.clip-split {
+.clip-split,
+.clip-tablet {
   background: #ffcb3d;
 }
 
-.clip-boost {
+.clip-boost,
+.clip-reader {
   background: #fff3b8;
+}
+
+.clip-cards {
+  background: #ff9db0;
 }
 
 .clip-pip {
   background: #15173b;
 }
 
-/* Two squarish clips side by side, then a wide one across both. */
+/* Two squarish clips side by side, then a wide one across both when there is a third. */
 
 .cards {
   display: grid;
@@ -393,7 +442,7 @@ a {
   list-style: none;
 }
 
-.cards li:last-child {
+.cards li:nth-child(3) {
   grid-column: 1 / -1;
 }
 
@@ -686,6 +735,19 @@ a {
 
   .clip-hero video {
     object-position: 6% 50%;
+  }
+
+  /* Three keys, then two. */
+  .clip-platforms {
+    max-width: 340px;
+    margin-inline: auto;
+  }
+
+  /* One phone stands in the middle of these. */
+  .clip-bar,
+  .clip-search,
+  .clip-spaces.is-mobile {
+    aspect-ratio: 1;
   }
 
   .clip {

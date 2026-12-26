@@ -1,9 +1,11 @@
 import { releaseUrl } from "./releases/url";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { Clip } from "./Clip";
+import { type ClipPlatform, isMobile, visitorPlatform, withShortcuts } from "./clipPlatform";
 import { LanguageList } from "./i18n/LanguageMenu";
 import { bold, formatDate, rich, type Translate, useInBrowser, useSite } from "./i18n/site";
 import { appStoreUrl, sourceUrl, Topbar } from "./Topbar";
-import { downloadPageUrl } from "./releases/download";
+import { downloadPageUrl, isTouchFirst } from "./releases/download";
 import { latestStable, type Release, releaseAnchors } from "./releases/render";
 import { translatedLatestNotes } from "./releases/translation";
 import { useReleases } from "./releases/useReleases";
@@ -37,6 +39,29 @@ const facts = (t: Translate) => [
   [t("Every command in one bar."), "⌘T"],
 ];
 
+const clipPlatforms = (t: Translate): [ClipPlatform, string][] => [
+  ["mac", "Mac"],
+  ["windows", "Windows"],
+  ["linux", "Linux"],
+  ["ios", t("iPhone & iPad")],
+  ["android", "Android"],
+];
+
+const mobileCards = (t: Translate) => [
+  {
+    name: "cards",
+    title: t("Tab cards"),
+    text: t("Flick a card up to archive the tab. Undo brings it back."),
+    label: t("Swipes move through the tabs shown as cards, and a flick up archives one"),
+  },
+  {
+    name: "reader",
+    title: t("Reader Mode"),
+    text: t("Leaves only the text of an article."),
+    label: t("Reader Mode in the page menu leaves only the text of an article"),
+  },
+];
+
 const stayCards = (t: Translate) => [
   {
     name: "peek",
@@ -60,79 +85,6 @@ const stayCards = (t: Translate) => [
   },
 ];
 
-/** A clip staged from captures of OpenArc itself. It plays only while in view, and not at all for people who ask for less
- * motion. Its poster and film load a screen ahead, so it is ready when the page scrolls to it; `first` loads them at once. */
-function Clip({ name, label, first = false }: { name: string; label: string; first?: boolean }) {
-  const { t } = useSite();
-  const inBrowser = useInBrowser();
-  const reduced = inBrowser && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-  const video = useRef<HTMLVideoElement>(null);
-  const [stopped, setStopped] = useState(false);
-  const [seen, setSeen] = useState(first);
-  const near = seen || (inBrowser && typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    if (near || !video.current) {
-      return;
-    }
-    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setSeen(true), {
-      rootMargin: "100% 0px",
-    });
-    observer.observe(video.current);
-    return () => observer.disconnect();
-  }, [near]);
-  useEffect(() => {
-    const element = video.current;
-    if (!element || !near || reduced || stopped || typeof IntersectionObserver === "undefined") {
-      return;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          // Low Power Mode may refuse to play; the poster stays then.
-          element.play().catch(() => {});
-        } else {
-          element.pause();
-        }
-      },
-      { threshold: 0.25 },
-    );
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      element.pause();
-    };
-  }, [near, reduced, stopped]);
-
-  return (
-    <div className={`clip clip-${name}`}>
-      <video
-        aria-label={label}
-        controls={reduced}
-        loop
-        muted
-        playsInline
-        poster={near ? `/videos/${name}-poster.webp` : undefined}
-        preload={near && !reduced ? "auto" : "none"}
-        ref={video}
-      >
-        <source src={`/videos/${name}-av1.mp4`} type={'video/mp4; codecs="av01.0.09M.08"'} />
-        <source src={`/videos/${name}-hevc.mp4`} type={'video/mp4; codecs="hvc1.1.6.L123.B0"'} />
-      </video>
-      {!reduced && (
-        <button
-          aria-label={stopped ? t("Play this clip") : t("Pause this clip")}
-          type="button"
-          onClick={() => setStopped(!stopped)}
-        >
-          <svg aria-hidden="true" viewBox="0 0 16 16">
-            <path d={stopped ? "M4 2.5v11l9-5.5z" : "M4 3h3v10H4zM9 3h3v10H9z"} />
-          </svg>
-        </button>
-      )}
-    </div>
-  );
-}
-
 function App() {
   const { t, href } = useSite();
   const inBrowser = useInBrowser();
@@ -140,6 +92,10 @@ function App() {
   const latestDownloadUrl = releaseUrl(primary.url);
   const onAndroid = primary.label === "Android";
   const latestRelease = latestStable(releases);
+  const [chosen, setChosen] = useState<ClipPlatform | null>(null);
+  const platform =
+    chosen ?? (inBrowser ? visitorPlatform(navigator.userAgent, navigator.maxTouchPoints, isTouchFirst()) : "mac");
+  const mobile = isMobile(platform);
 
   return (
     <main>
@@ -177,9 +133,25 @@ function App() {
         </svg>
         <Clip
           first
-          label={t("Three OpenArc windows, one for each Space: Travel, Work and Reading take turns at the front")}
+          label={
+            mobile
+              ? t("Two phones and a tablet with OpenArc take turns at the front")
+              : t("Three OpenArc windows, one for each Space: Travel, Work and Reading take turns at the front")
+          }
           name="hero"
+          platform={platform}
         />
+        <div
+          className={inBrowser ? "clip-platforms" : "clip-platforms is-pending"}
+          role="group"
+          aria-label={t("Device in the clips")}
+        >
+          {clipPlatforms(t).map(([id, name]) => (
+            <button aria-pressed={id === platform} key={id} type="button" onClick={() => setChosen(id)}>
+              {name}
+            </button>
+          ))}
+        </div>
         <a className="more" href="#spaces">
           {t("More details")}
         </a>
@@ -193,71 +165,7 @@ function App() {
         </div>
       </div>
 
-      <section className="feature" id="spaces" aria-labelledby="calm-title">
-        <h2 id="calm-title">{t("A browser that stays out of your way.")}</h2>
-        <p className="sub">
-          {rich(t("A <b>sidebar</b> instead of a tab strip, and nothing on screen but the page you came for."), bold)}
-        </p>
-        <Clip name="sidebar" label={t("⌘S hides the sidebar so the page fills the OpenArc window, then brings it back")} />
-      </section>
-
-      <section className="feature" aria-labelledby="spaces-title">
-        <h2 id="spaces-title">{t("A Space for every side of you.")}</h2>
-        <p className="sub">
-          {rich(
-            t(`Work, study and everything else in one window, each with its own pins, color and profile, using
-              <b>Spaces</b>.`),
-            bold,
-          )}
-        </p>
-        <Clip
-          name="spaces"
-          label={t("A swipe moves from the orange Travel Space to blue Work, then to green Reading, each with its own tabs")}
-        />
-      </section>
-
-      <section className="feature" aria-labelledby="command-title">
-        <h2 id="command-title">{t("Everything is one keystroke away.")}</h2>
-        <p className="sub">
-          {rich(
-            t("Press <b>⌘T</b> for tabs in every Space, your history, bookmarks and every command, ranked as you type."),
-            bold,
-          )}
-        </p>
-        <Clip
-          name="command"
-          label={t("⌘T opens the command bar, three letters find a tab in another Space, and Return switches to it")}
-        />
-      </section>
-
-      <section className="feature" aria-labelledby="split-title">
-        <h2 id="split-title">{t("Set it up your way.")}</h2>
-        <p className="sub">
-          {rich(
-            t(`Arrange pages with <b>Split View</b>, color each Space, and drag only the buttons you want onto the
-              <b>toolbar</b>.`),
-            bold,
-          )}
-        </p>
-        <Clip
-          name="split"
-          label={t("A page about Belém Tower flies in beside a Lisbon travel guide and docks as a Split View")}
-        />
-      </section>
-
-      <section className="feature" aria-labelledby="stay-title">
-        <h2 id="stay-title">{t("Stay right where you are.")}</h2>
-        <p className="sub">{t("Preview links, restyle sites, and keep videos playing without losing your place.")}</p>
-        <ul className="cards">
-          {stayCards(t).map(({ name, title, text, label }) => (
-            <li key={name}>
-              <Clip label={label} name={name} />
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {mobile ? <MobileFeatures platform={platform} /> : <DesktopFeatures platform={platform} />}
 
       <section className="feature" aria-labelledby="import-title">
         <h2 id="import-title">{t("Bring your Arc with you.")}</h2>
@@ -319,7 +227,7 @@ function App() {
           {facts(t).map(([text, tag]) => (
             <figure key={tag}>
               <p>{text}</p>
-              <figcaption dir="auto">{tag}</figcaption>
+              <figcaption dir="auto">{withShortcuts(platform, tag)}</figcaption>
             </figure>
           ))}
         </div>
@@ -377,6 +285,144 @@ function App() {
         <LanguageList />
       </footer>
     </main>
+  );
+}
+
+/** The sections with the clips of a computer. */
+function DesktopFeatures({ platform }: { platform: ClipPlatform }) {
+  const { t: translate } = useSite();
+  const t: Translate = (english, values) => withShortcuts(platform, translate(english, values));
+  return (
+    <>
+      <section className="feature" id="spaces" aria-labelledby="calm-title">
+        <h2 id="calm-title">{t("A browser that stays out of your way.")}</h2>
+        <p className="sub">
+          {rich(t("A <b>sidebar</b> instead of a tab strip, and nothing on screen but the page you came for."), bold)}
+        </p>
+        <Clip name="sidebar" platform={platform} label={t("⌘S hides the sidebar so the page fills the OpenArc window, then brings it back")} />
+      </section>
+
+      <section className="feature" aria-labelledby="spaces-title">
+        <h2 id="spaces-title">{t("A Space for every side of you.")}</h2>
+        <p className="sub">
+          {rich(
+            t(`Work, study and everything else in one window, each with its own pins, color and profile, using
+              <b>Spaces</b>.`),
+            bold,
+          )}
+        </p>
+        <Clip
+          name="spaces"
+          platform={platform}
+          label={t("A swipe moves from the orange Travel Space to blue Work, then to green Reading, each with its own tabs")}
+        />
+      </section>
+
+      <section className="feature" aria-labelledby="command-title">
+        <h2 id="command-title">{t("Everything is one keystroke away.")}</h2>
+        <p className="sub">
+          {rich(
+            t("Press <b>⌘T</b> for tabs in every Space, your history, bookmarks and every command, ranked as you type."),
+            bold,
+          )}
+        </p>
+        <Clip
+          name="command"
+          platform={platform}
+          label={t("⌘T opens the command bar, three letters find a tab in another Space, and Return switches to it")}
+        />
+      </section>
+
+      <section className="feature" aria-labelledby="split-title">
+        <h2 id="split-title">{t("Set it up your way.")}</h2>
+        <p className="sub">
+          {rich(
+            t(`Arrange pages with <b>Split View</b>, color each Space, and drag only the buttons you want onto the
+              <b>toolbar</b>.`),
+            bold,
+          )}
+        </p>
+        <Clip
+          name="split"
+          platform={platform}
+          label={t("A page about Belém Tower flies in beside a Lisbon travel guide and docks as a Split View")}
+        />
+      </section>
+
+      <section className="feature" aria-labelledby="stay-title">
+        <h2 id="stay-title">{t("Stay right where you are.")}</h2>
+        <p className="sub">{t("Preview links, restyle sites, and keep videos playing without losing your place.")}</p>
+        <ul className="cards">
+          {stayCards(t).map(({ name, title, text, label }) => (
+            <li key={name}>
+              <Clip label={label} name={name} platform={platform} />
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+/** The sections with the clips of a phone and a tablet. */
+function MobileFeatures({ platform }: { platform: ClipPlatform }) {
+  const { t } = useSite();
+  return (
+    <>
+      <section className="feature" id="spaces" aria-labelledby="calm-title">
+        <h2 id="calm-title">{t("A browser that stays out of your way.")}</h2>
+        <p className="sub">{rich(t("The <b>bar</b> sits under your thumb. Swipe across it to change tabs."), bold)}</p>
+        <Clip name="bar" platform={platform} label={t("Swipes across the bar at the bottom change one page for the next")} />
+      </section>
+
+      <section className="feature" aria-labelledby="spaces-title">
+        <h2 id="spaces-title">{t("A Space for every side of you.")}</h2>
+        <p className="sub">
+          {rich(t("Hold the <b>tabs</b> button and swipe through your <b>Spaces</b>, each with its own tabs."), bold)}
+        </p>
+        <Clip name="spaces" platform={platform} label={t("Swipes move from one Space to the next, each with its own tabs")} />
+      </section>
+
+      <section className="feature" aria-labelledby="command-title">
+        <h2 id="command-title">{t("Everything is one tap away.")}</h2>
+        <p className="sub">
+          {rich(t("Tap <b>+</b> and type a few letters to find an open tab or start a search."), bold)}
+        </p>
+        <Clip
+          name="search"
+          platform={platform}
+          label={t("The + button opens the search, a few letters find an open tab, and a tap switches to it")}
+        />
+      </section>
+
+      <section className="feature" aria-labelledby="tablet-title">
+        <h2 id="tablet-title">{t("Room for every tab.")}</h2>
+        <p className="sub">
+          {rich(t("On a tablet your open tabs line up as a <b>grid</b>. Tap one to go back to it."), bold)}
+        </p>
+        <Clip
+          name="tablet"
+          platform={platform}
+          label={t("The open tabs of a tablet turn into a grid, and a tap opens one of them")}
+        />
+      </section>
+
+      <section className="feature" aria-labelledby="stay-title">
+        <h2 id="stay-title">{t("Keep only what you need.")}</h2>
+        <p className="sub">{t("Flick away the tabs you are done with, and read a page without the clutter.")}</p>
+        <ul className="cards">
+          {mobileCards(t).map(({ name, title, text, label }) => (
+            <li key={name}>
+              <Clip label={label} name={name} platform={platform} />
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
   );
 }
 
