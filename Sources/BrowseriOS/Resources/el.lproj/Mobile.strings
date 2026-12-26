@@ -344,6 +344,17 @@
 "Change App Icon" = "Αλλαγή εικονιδίου εφαρμογής";
 "Add to Home Screen" = "Προσθήκη στην οθόνη Αφετηρίας";
 "Rate OpenArc" = "Βαθμολόγηση του OpenArc";
+"Support OpenArc" = "Υποστήριξη του OpenArc";
+"One-Time Tip" = "Εφάπαξ φιλοδώρημα";
+"Small Tip" = "Μικρό φιλοδώρημα";
+"Medium Tip" = "Μεσαίο φιλοδώρημα";
+"Large Tip" = "Μεγάλο φιλοδώρημα";
+"Huge Tip" = "Τεράστιο φιλοδώρημα";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "Το OpenArc είναι δωρεάν και ανοιχτού κώδικα. Τα φιλοδωρήματα χρηματοδοτούν την ανάπτυξή του και δεν ξεκλειδώνουν τίποτα.";
+"Thank you for supporting OpenArc!" = "Ευχαριστούμε που υποστηρίζετε το OpenArc!";
+"Your tip is waiting for approval." = "Το φιλοδώρημά σας περιμένει έγκριση.";
+"The tip didn’t go through." = "Το φιλοδώρημα δεν ολοκληρώθηκε.";
+"Tips aren’t available right now." = "Τα φιλοδωρήματα δεν είναι διαθέσιμα αυτή τη στιγμή.";
 "Contact the Team" = "Επικοινωνία με την ομάδα";
 "Show Onboarding" = "Εμφάνιση εισαγωγικού οδηγού";
 "Privacy Policy" = "Πολιτική απορρήτου";

@@ -344,6 +344,17 @@
 "Change App Icon" = "Изменить значок приложения";
 "Add to Home Screen" = "Добавить на главный экран";
 "Rate OpenArc" = "Оценить OpenArc";
+"Support OpenArc" = "Поддержать OpenArc";
+"One-Time Tip" = "Разовая поддержка";
+"Small Tip" = "Небольшая сумма";
+"Medium Tip" = "Средняя сумма";
+"Large Tip" = "Большая сумма";
+"Huge Tip" = "Огромная сумма";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc — бесплатный браузер с открытым кодом. Эти деньги идут на разработку и не открывают новых функций.";
+"Thank you for supporting OpenArc!" = "Спасибо, что поддержали OpenArc!";
+"Your tip is waiting for approval." = "Платёж ждёт подтверждения.";
+"The tip didn’t go through." = "Платёж не прошёл.";
+"Tips aren’t available right now." = "Сейчас поддержать нельзя.";
 "Contact the Team" = "Связаться с командой";
 "Show Onboarding" = "Знакомство с OpenArc";
 "Privacy Policy" = "Политика конфиденциальности";

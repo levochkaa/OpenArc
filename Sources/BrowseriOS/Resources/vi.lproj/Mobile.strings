@@ -344,6 +344,17 @@
 "Change App Icon" = "Thay đổi biểu tượng ứng dụng";
 "Add to Home Screen" = "Thêm vào Màn hình chính";
 "Rate OpenArc" = "Đánh giá OpenArc";
+"Support OpenArc" = "Ủng hộ OpenArc";
+"One-Time Tip" = "Tiền tip một lần";
+"Small Tip" = "Tip nhỏ";
+"Medium Tip" = "Tip vừa";
+"Large Tip" = "Tip lớn";
+"Huge Tip" = "Tip siêu lớn";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc miễn phí và có mã nguồn mở. Tiền tip dùng để phát triển ứng dụng và không mở khóa gì thêm.";
+"Thank you for supporting OpenArc!" = "Cảm ơn bạn đã ủng hộ OpenArc!";
+"Your tip is waiting for approval." = "Khoản tip của bạn đang chờ phê duyệt.";
+"The tip didn’t go through." = "Không gửi được tiền tip.";
+"Tips aren’t available right now." = "Hiện không thể gửi tiền tip.";
 "Contact the Team" = "Liên hệ với nhóm";
 "Show Onboarding" = "Hiển thị phần giới thiệu";
 "Privacy Policy" = "Chính sách quyền riêng tư";

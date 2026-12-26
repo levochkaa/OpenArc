@@ -344,6 +344,17 @@
 "Change App Icon" = "Changer l'icône de l'application";
 "Add to Home Screen" = "Ajouter à l'écran d'accueil";
 "Rate OpenArc" = "Noter OpenArc";
+"Support OpenArc" = "Soutenir OpenArc";
+"One-Time Tip" = "Pourboire unique";
+"Small Tip" = "Petit pourboire";
+"Medium Tip" = "Pourboire moyen";
+"Large Tip" = "Gros pourboire";
+"Huge Tip" = "Énorme pourboire";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc est gratuit et à code source ouvert. Les pourboires financent son développement et ne débloquent rien.";
+"Thank you for supporting OpenArc!" = "Merci de soutenir OpenArc!";
+"Your tip is waiting for approval." = "Votre pourboire est en attente d’approbation.";
+"The tip didn’t go through." = "Le pourboire n’a pas pu être envoyé.";
+"Tips aren’t available right now." = "Les pourboires ne sont pas offerts pour le moment.";
 "Contact the Team" = "Contacter l'équipe";
 "Show Onboarding" = "Afficher la présentation";
 "Privacy Policy" = "Politique de confidentialité";

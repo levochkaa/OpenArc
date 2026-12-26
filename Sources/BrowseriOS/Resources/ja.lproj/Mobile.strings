@@ -344,6 +344,17 @@
 "Change App Icon" = "アプリアイコンを変更";
 "Add to Home Screen" = "ホーム画面に追加";
 "Rate OpenArc" = "OpenArc を評価";
+"Support OpenArc" = "OpenArcを支援";
+"One-Time Tip" = "1回限りのチップ";
+"Small Tip" = "小さなチップ";
+"Medium Tip" = "中くらいのチップ";
+"Large Tip" = "大きなチップ";
+"Huge Tip" = "特大のチップ";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArcは無料のオープンソースソフトウェアです。チップは開発費に充てられます。機能が追加されることはありません。";
+"Thank you for supporting OpenArc!" = "OpenArcへのご支援ありがとうございます！";
+"Your tip is waiting for approval." = "チップは承認待ちです。";
+"The tip didn’t go through." = "チップを送れませんでした。";
+"Tips aren’t available right now." = "現在チップは利用できません。";
 "Contact the Team" = "チームに問い合わせる";
 "Show Onboarding" = "初期設定ガイドを表示";
 "Privacy Policy" = "プライバシーポリシー";

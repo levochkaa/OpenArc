@@ -31,6 +31,11 @@ click browser.settings.languages
 expect browser.sheet.back
 phone: swipe from-left-edge
 tablet: click browser.sheet.back
+ios: reveal browser.settings.tips
+ios: click browser.settings.tips
+ios: expect heading "Support OpenArc"
+ios: phone: swipe from-left-edge
+ios: tablet: click browser.sheet.back
 reveal browser.settings.licenses
 click browser.settings.licenses
 expect heading "Open Source Licenses"

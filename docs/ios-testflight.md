@@ -45,6 +45,15 @@ Internal testers are App Store Connect users of the team; each one gets an email
 
 `python3 -I script/asc_api.py external-build com.levochkaa.OpenArc Public BUILD_ID --whats-new "..."` gives a build to external testers. It fills the Test Information page and copies the Beta App Review contact and notes from the App Store review details when they are empty, creates the external group with a public link if it is missing, adds the build and submits it for Beta App Review, then prints the public link. The build ID is the one `build-status` prints. Testers can install once Beta App Review approves the build.
 
+## Tips
+
+Settings ▸ Support OpenArc sells four consumables, `openarc.tip.small`, `medium`, `large` and `huge` (`BrowserMobileTipJar`). They unlock nothing. App Store Connect has their prices, their names in every language of the app and the review screenshot; the app shows the store's prices and names of its own, since the store's come in the system's language and not the one chosen for the app.
+
+- Apple reviews the first in-app purchases only together with an app version: on the version's page, add all four under In-App Purchases and Subscriptions before submitting it. Until they are approved, only TestFlight and development builds get them, and the App Store's build says that tips are not available.
+- They need the Paid Apps agreement, with a bank account and tax forms, active in App Store Connect > Business.
+- Call them tips. Guideline 3.1.1 allows tipping the developer through in-app purchase, while a donation reads as charity fundraising, which has rules of its own.
+- A simulator gets the products from the App Store without signing in; buying needs a Sandbox account. The tests buy from `Tests/OpenArciOSTests/Tips.storekit`.
+
 ## App Store listing
 
 Keep each draft localization in sync with `fastlane/metadata/<locale>`. Keywords and image files are private and ignored by git. Keep the keyword list in each locale’s `keywords.txt` and the screenshot copy and order in `script/appstore/captions.json`. Primary category Productivity, secondary Utilities. The age rating answers "unrestricted web access", which every browser must. China mainland is left out of availability, since it needs an ICP filing.

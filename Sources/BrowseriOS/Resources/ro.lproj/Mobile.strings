@@ -344,6 +344,17 @@
 "Change App Icon" = "Schimbă pictograma aplicației";
 "Add to Home Screen" = "Adaugă pe ecranul principal";
 "Rate OpenArc" = "Evaluează OpenArc";
+"Support OpenArc" = "Susține OpenArc";
+"One-Time Tip" = "Bacșiș unic";
+"Small Tip" = "Bacșiș mic";
+"Medium Tip" = "Bacșiș mediu";
+"Large Tip" = "Bacșiș mare";
+"Huge Tip" = "Bacșiș uriaș";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc este gratuit și open source. Bacșișurile îi plătesc dezvoltarea și nu deblochează nimic.";
+"Thank you for supporting OpenArc!" = "Îți mulțumim că susții OpenArc!";
+"Your tip is waiting for approval." = "Bacșișul tău așteaptă aprobarea.";
+"The tip didn’t go through." = "Bacșișul nu a putut fi trimis.";
+"Tips aren’t available right now." = "Bacșișurile nu sunt disponibile momentan.";
 "Contact the Team" = "Contactează echipa";
 "Show Onboarding" = "Afișează introducerea";
 "Privacy Policy" = "Politica de confidențialitate";

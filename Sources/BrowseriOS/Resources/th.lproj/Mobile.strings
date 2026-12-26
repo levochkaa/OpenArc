@@ -344,6 +344,17 @@
 "Change App Icon" = "เปลี่ยนไอคอนแอป";
 "Add to Home Screen" = "เพิ่มไปที่หน้าจอโฮม";
 "Rate OpenArc" = "ให้คะแนน OpenArc";
+"Support OpenArc" = "สนับสนุน OpenArc";
+"One-Time Tip" = "ทิปครั้งเดียว";
+"Small Tip" = "ทิปเล็ก";
+"Medium Tip" = "ทิปกลาง";
+"Large Tip" = "ทิปใหญ่";
+"Huge Tip" = "ทิปก้อนโต";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc ใช้ฟรีและเป็นโอเพนซอร์ส ทิปใช้เป็นค่าพัฒนาและไม่ได้ปลดล็อกสิ่งใดเพิ่ม";
+"Thank you for supporting OpenArc!" = "ขอบคุณที่สนับสนุน OpenArc!";
+"Your tip is waiting for approval." = "ทิปของคุณกำลังรอการอนุมัติ";
+"The tip didn’t go through." = "ให้ทิปไม่สำเร็จ";
+"Tips aren’t available right now." = "ยังให้ทิปไม่ได้ในขณะนี้";
 "Contact the Team" = "ติดต่อทีมงาน";
 "Show Onboarding" = "แสดงหน้าแนะนำการใช้งาน";
 "Privacy Policy" = "นโยบายความเป็นส่วนตัว";

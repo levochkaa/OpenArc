@@ -727,7 +727,19 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                 },
             ])
         }
-        rows.append([
+        var about = [Row]()
+        if BrowserMobileTipJar.isAvailable {
+            about.append(.init(
+                title: String(mobile: "Support OpenArc"),
+                symbol: "heart.fill",
+                color: .systemRed,
+                id: "browser.settings.tips",
+                isEnabled: true,
+            ) { [weak self] in
+                self?.navigationController?.pushViewController(BrowserMobileTipJarViewController(), animated: true)
+            })
+        }
+        about += [
             .init(
                 title: String(mobile: "Release Notes"), symbol: "newspaper.fill", color: .systemGray,
                 id: "browser.settings.releaseNotes",
@@ -785,7 +797,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                 isEnabled: true,
             )
                 { [weak self] in self?.showLicenses() },
-        ])
+        ]
+        rows.append(about)
         tableView.reloadData()
     }
 

@@ -344,6 +344,17 @@
 "Change App Icon" = "Promijeni ikonu aplikacije";
 "Add to Home Screen" = "Dodaj na početni zaslon";
 "Rate OpenArc" = "Ocijeni OpenArc";
+"Support OpenArc" = "Podrži OpenArc";
+"One-Time Tip" = "Jednokratna napojnica";
+"Small Tip" = "Mala napojnica";
+"Medium Tip" = "Srednja napojnica";
+"Large Tip" = "Velika napojnica";
+"Huge Tip" = "Ogromna napojnica";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc je besplatan i otvorenog koda. Napojnice plaćaju njegov razvoj i ništa ne otključavaju.";
+"Thank you for supporting OpenArc!" = "Hvala na podršci OpenArcu!";
+"Your tip is waiting for approval." = "Napojnica čeka odobrenje.";
+"The tip didn’t go through." = "Napojnica nije poslana.";
+"Tips aren’t available right now." = "Napojnice trenutačno nisu dostupne.";
 "Contact the Team" = "Kontaktiraj tim";
 "Show Onboarding" = "Prikaži vodič dobrodošlice";
 "Privacy Policy" = "Politika privatnosti";

@@ -1,0 +1,77 @@
+{
+  "identifier": "0B7C1D52",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "2.99",
+      "familyShareable": false,
+      "internalID": "6832347011",
+      "localizations": [
+        {
+          "description": "One-Time Tip",
+          "displayName": "Small Tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "openarc.tip.small",
+      "referenceName": "Small Tip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "4.99",
+      "familyShareable": false,
+      "internalID": "6832347012",
+      "localizations": [
+        {
+          "description": "One-Time Tip",
+          "displayName": "Medium Tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "openarc.tip.medium",
+      "referenceName": "Medium Tip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "9.99",
+      "familyShareable": false,
+      "internalID": "6832347013",
+      "localizations": [
+        {
+          "description": "One-Time Tip",
+          "displayName": "Large Tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "openarc.tip.large",
+      "referenceName": "Large Tip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "24.99",
+      "familyShareable": false,
+      "internalID": "6832347014",
+      "localizations": [
+        {
+          "description": "One-Time Tip",
+          "displayName": "Huge Tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "openarc.tip.huge",
+      "referenceName": "Huge Tip",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

@@ -344,6 +344,17 @@
 "Change App Icon" = "Zmień ikonę aplikacji";
 "Add to Home Screen" = "Dodaj do ekranu początkowego";
 "Rate OpenArc" = "Oceń OpenArc";
+"Support OpenArc" = "Wesprzyj OpenArc";
+"One-Time Tip" = "Jednorazowy napiwek";
+"Small Tip" = "Mały napiwek";
+"Medium Tip" = "Średni napiwek";
+"Large Tip" = "Duży napiwek";
+"Huge Tip" = "Ogromny napiwek";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc jest darmowy i ma otwarty kod źródłowy. Napiwki finansują jego rozwój i niczego nie odblokowują.";
+"Thank you for supporting OpenArc!" = "Dziękujemy za wsparcie OpenArc!";
+"Your tip is waiting for approval." = "Napiwek czeka na zatwierdzenie.";
+"The tip didn’t go through." = "Nie udało się przekazać napiwku.";
+"Tips aren’t available right now." = "Napiwki są teraz niedostępne.";
 "Contact the Team" = "Skontaktuj się z zespołem";
 "Show Onboarding" = "Pokaż wprowadzenie";
 "Privacy Policy" = "Polityka prywatności";

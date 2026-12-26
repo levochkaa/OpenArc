@@ -344,6 +344,17 @@
 "Change App Icon" = "App-Symbol ändern";
 "Add to Home Screen" = "Zum Home-Bildschirm";
 "Rate OpenArc" = "OpenArc bewerten";
+"Support OpenArc" = "OpenArc unterstützen";
+"One-Time Tip" = "Einmaliges Trinkgeld";
+"Small Tip" = "Kleines Trinkgeld";
+"Medium Tip" = "Mittleres Trinkgeld";
+"Large Tip" = "Großes Trinkgeld";
+"Huge Tip" = "Riesiges Trinkgeld";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc ist kostenlos und Open Source. Trinkgelder finanzieren die Entwicklung und schalten nichts frei.";
+"Thank you for supporting OpenArc!" = "Danke für die Unterstützung von OpenArc!";
+"Your tip is waiting for approval." = "Das Trinkgeld wartet auf Genehmigung.";
+"The tip didn’t go through." = "Das Trinkgeld konnte nicht gezahlt werden.";
+"Tips aren’t available right now." = "Trinkgelder sind gerade nicht verfügbar.";
 "Contact the Team" = "Team kontaktieren";
 "Show Onboarding" = "Einführung anzeigen";
 "Privacy Policy" = "Datenschutzrichtlinie";

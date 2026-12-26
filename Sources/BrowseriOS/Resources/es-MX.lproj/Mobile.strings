@@ -344,6 +344,17 @@
 "Change App Icon" = "Cambiar icono de la aplicación";
 "Add to Home Screen" = "Agregar a la pantalla de inicio";
 "Rate OpenArc" = "Calificar OpenArc";
+"Support OpenArc" = "Apoyar a OpenArc";
+"One-Time Tip" = "Propina única";
+"Small Tip" = "Propina chica";
+"Medium Tip" = "Propina mediana";
+"Large Tip" = "Propina grande";
+"Huge Tip" = "Propina enorme";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc es gratis y de código abierto. Las propinas pagan su desarrollo y no desbloquean nada.";
+"Thank you for supporting OpenArc!" = "¡Gracias por apoyar a OpenArc!";
+"Your tip is waiting for approval." = "Tu propina está pendiente de aprobación.";
+"The tip didn’t go through." = "No se pudo enviar la propina.";
+"Tips aren’t available right now." = "Las propinas no están disponibles en este momento.";
 "Contact the Team" = "Contactar con el equipo";
 "Show Onboarding" = "Mostrar introducción";
 "Privacy Policy" = "Política de privacidad";

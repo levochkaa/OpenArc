@@ -344,6 +344,17 @@
 "Change App Icon" = "Alterar ícone da aplicação";
 "Add to Home Screen" = "Adicionar ao ecrã principal";
 "Rate OpenArc" = "Avalie o OpenArc";
+"Support OpenArc" = "Apoiar o OpenArc";
+"One-Time Tip" = "Gorjeta única";
+"Small Tip" = "Gorjeta pequena";
+"Medium Tip" = "Gorjeta média";
+"Large Tip" = "Gorjeta grande";
+"Huge Tip" = "Gorjeta enorme";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "O OpenArc é gratuito e de código aberto. As gorjetas pagam o desenvolvimento e não desbloqueiam nada.";
+"Thank you for supporting OpenArc!" = "Agradecemos o seu apoio ao OpenArc!";
+"Your tip is waiting for approval." = "A sua gorjeta está a aguardar aprovação.";
+"The tip didn’t go through." = "Não foi possível enviar a gorjeta.";
+"Tips aren’t available right now." = "As gorjetas não estão disponíveis neste momento.";
 "Contact the Team" = "Contactar a equipa";
 "Show Onboarding" = "Mostrar introdução";
 "Privacy Policy" = "Política de privacidade";

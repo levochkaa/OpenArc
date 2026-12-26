@@ -344,6 +344,17 @@
 "Change App Icon" = "שנה את סמל האפליקציה";
 "Add to Home Screen" = "הוסף למסך הבית";
 "Rate OpenArc" = "דרג את OpenArc";
+"Support OpenArc" = "תמיכה ב-OpenArc";
+"One-Time Tip" = "טיפ חד-פעמי";
+"Small Tip" = "טיפ קטן";
+"Medium Tip" = "טיפ בינוני";
+"Large Tip" = "טיפ גדול";
+"Huge Tip" = "טיפ ענק";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc הוא חינמי ובקוד פתוח. הטיפים מממנים את הפיתוח ולא פותחים שום דבר נוסף.";
+"Thank you for supporting OpenArc!" = "תודה על התמיכה ב-OpenArc!";
+"Your tip is waiting for approval." = "הטיפ ממתין לאישור.";
+"The tip didn’t go through." = "הטיפ לא נשלח.";
+"Tips aren’t available right now." = "אי אפשר להשאיר טיפ כרגע.";
 "Contact the Team" = "צור קשר עם הצוות";
 "Show Onboarding" = "הצג את מסכי ההיכרות";
 "Privacy Policy" = "מדיניות פרטיות";

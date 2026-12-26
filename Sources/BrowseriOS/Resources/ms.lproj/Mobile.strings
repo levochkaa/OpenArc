@@ -344,6 +344,17 @@
 "Change App Icon" = "Tukar Ikon Apl";
 "Add to Home Screen" = "Tambahkan pada Skrin Utama";
 "Rate OpenArc" = "Nilaikan OpenArc";
+"Support OpenArc" = "Sokong OpenArc";
+"One-Time Tip" = "Tip Sekali Bayar";
+"Small Tip" = "Tip Kecil";
+"Medium Tip" = "Tip Sederhana";
+"Large Tip" = "Tip Besar";
+"Huge Tip" = "Tip Sangat Besar";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc percuma dan bersumber terbuka. Tip membiayai pembangunannya dan tidak membuka sebarang ciri.";
+"Thank you for supporting OpenArc!" = "Terima kasih kerana menyokong OpenArc!";
+"Your tip is waiting for approval." = "Tip anda sedang menunggu kelulusan.";
+"The tip didn’t go through." = "Tip tidak berjaya dihantar.";
+"Tips aren’t available right now." = "Tip tidak tersedia sekarang.";
 "Contact the Team" = "Hubungi Pasukan";
 "Show Onboarding" = "Tunjukkan Pengenalan";
 "Privacy Policy" = "Dasar Privasi";

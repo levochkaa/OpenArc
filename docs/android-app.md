@@ -13,6 +13,7 @@ Android 10 (API 29) and up, arm64 only.
 | `Android/engine-webview` | A debug engine on the system's WebView, to check the UI without Chromium. Never in a release. |
 | `Android/data` | The model: tabs, Spaces, sync, account, settings, downloads, AI services. No views. |
 | `Android/device-ai` | Google's on-device models (Gemini Nano, translation) behind interfaces of `data`. |
+| `Android/play-billing` | Google Play's purchases behind `data`'s `TipJar` ([Tips](#tips)). |
 | `Android/ui` | The shell and every screen. |
 | `Android/browser` | What every build of the app shares: the process, one window's session, the manifest. |
 | `Android/app` | The WebView build of the app, for checking the UI. Debug only. |
@@ -73,6 +74,19 @@ It has no table of file types, so a finished download or the Downloads page with
 [android-matrix.md](android-matrix.md) says what was checked on which. `apksim` has no hinge and no camera: every gallery
 screen takes `--es fold book|table` (`--ei foldAfter MS` folds it later) and `--es cutout top|left|right`. `--ei nodes MS`
 logs what TalkBack reads, `--ez frames true` the frame times.
+
+## Tips
+
+Settings ▸ Support OpenArc sells one-time tips through Google Play. `PlayTipJar` asks for the products
+`openarc.tip.small`, `medium`, `large` and `huge` (`Tip.Size`, the App Store's too) and consumes each purchase, so a tip can
+be given again. It unlocks nothing.
+
+- Google Play allows no other way to pay in its copies, and Play Billing works in no other copy. An APK from a file never
+  asks, and its Settings have no such row; neither has a copy from Google Play until the store returns a product.
+- The products are made in Play Console ▸ Monetize ▸ One-time products, with their prices; the page names them
+  itself, in the language chosen for the app. That needs a merchant
+  account, which Google does not open for every country that may publish apps; Georgia is one of those without.
+- The gallery has made-up tips: `--es show tips` in its `SettingsActivity`. The largest one always fails.
 
 ## Signing
 

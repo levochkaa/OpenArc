@@ -344,6 +344,17 @@
 "Change App Icon" = "Alkalmazásikon módosítása";
 "Add to Home Screen" = "Hozzáadás a Főképernyőhöz";
 "Rate OpenArc" = "OpenArc értékelése";
+"Support OpenArc" = "Az OpenArc támogatása";
+"One-Time Tip" = "Egyszeri borravaló";
+"Small Tip" = "Kis borravaló";
+"Medium Tip" = "Közepes borravaló";
+"Large Tip" = "Nagy borravaló";
+"Huge Tip" = "Hatalmas borravaló";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "Az OpenArc ingyenes és nyílt forráskódú. A borravaló a fejlesztését fedezi, és semmit sem old fel.";
+"Thank you for supporting OpenArc!" = "Köszönjük, hogy támogatod az OpenArcot!";
+"Your tip is waiting for approval." = "A borravaló jóváhagyásra vár.";
+"The tip didn’t go through." = "A borravaló fizetése nem sikerült.";
+"Tips aren’t available right now." = "A borravaló jelenleg nem érhető el.";
 "Contact the Team" = "Kapcsolatfelvétel a csapattal";
 "Show Onboarding" = "Bemutató megjelenítése";
 "Privacy Policy" = "Adatvédelmi szabályzat";

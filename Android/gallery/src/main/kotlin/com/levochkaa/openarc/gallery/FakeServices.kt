@@ -39,6 +39,9 @@ import com.levochkaa.openarc.data.downloads.PublicFolder
 import com.levochkaa.openarc.data.privacy.Privacy
 import com.levochkaa.openarc.data.privacy.SiteChoices
 import com.levochkaa.openarc.data.search.SiteSearches
+import com.levochkaa.openarc.data.tips.Tip
+import com.levochkaa.openarc.data.tips.TipJar
+import com.levochkaa.openarc.data.tips.TipOutcome
 import com.levochkaa.openarc.data.updates.AppUpdates
 import com.levochkaa.openarc.engine.AdaptiveDarkMode
 import com.levochkaa.openarc.engine.BrowserEngine
@@ -99,6 +102,7 @@ fun fakeServices(context: Context, ai: ((Settings) -> AiServices)? = null): Serv
         downloads = Downloads(application, engine.downloads, MainScope(), FakeFolder(application)),
         // Never started, so it asks nobody.
         updates = AppUpdates(application, settings, MainScope()),
+        tips = FakeTipJar(),
         favicons = fakeFavicons(application),
         thumbnails = Thumbnails(application),
     )
@@ -171,6 +175,20 @@ class FakeShell private constructor(
                 window.post { ready(FakeShell(activity, window, services, workspace)) }
             }
         }
+    }
+}
+
+/** Takes a second to sell a tip; the largest one always fails. */
+class FakeTipJar : TipJar {
+    override val tips = MutableStateFlow(
+        Tip.Size.entries.zip(listOf("$2.99", "$4.99", "$9.99", "$24.99"), ::Tip),
+    )
+
+    override fun refresh() = Unit
+
+    override suspend fun buy(activity: Activity, tip: Tip): TipOutcome {
+        delay(1000)
+        return if (tip.size == Tip.Size.HUGE) TipOutcome.FAILED else TipOutcome.PAID
     }
 }
 

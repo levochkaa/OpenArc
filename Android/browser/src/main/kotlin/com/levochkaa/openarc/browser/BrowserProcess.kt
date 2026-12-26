@@ -18,6 +18,7 @@ import com.levochkaa.openarc.deviceai.GeminiNano
 import com.levochkaa.openarc.deviceai.MlKitTranslation
 import com.levochkaa.openarc.engine.BrowserEngine
 import com.levochkaa.openarc.engine.page.PageTexts
+import com.levochkaa.openarc.playbilling.PlayTipJar
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Services
 import com.levochkaa.openarc.ui.settings.AppIcons
@@ -52,6 +53,7 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
                 suspendCancellableCoroutine { done -> engine.clearWebsiteData { done.resume(Unit) } }
             },
         )
+        val tips = PlayTipJar(app, scope)
         services = Services(
             settings = settings,
             account = account,
@@ -62,12 +64,14 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
             sites = SiteChoices(settings, engine, scope),
             downloads = Downloads(app, engine.downloads, scope),
             updates = AppUpdates(app, settings, scope),
+            tips = tips,
             favicons = favicons,
             thumbnails = thumbnails,
         )
         services.privacy.start()
         services.sites.start()
         services.updates.start()
+        tips.start()
         Appearance.start(settings, scope)
         scope.launch { settings.opensAppLinksInApps.flow.collect(engine::setAppLinksAllowed) }
         ProcessGlue(app, account).start()

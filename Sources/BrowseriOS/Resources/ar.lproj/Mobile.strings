@@ -344,6 +344,17 @@
 "Change App Icon" = "تغيير أيقونة التطبيق";
 "Add to Home Screen" = "إضافة إلى الشاشة الرئيسية";
 "Rate OpenArc" = "تقييم OpenArc";
+"Support OpenArc" = "دعم OpenArc";
+"One-Time Tip" = "إكرامية لمرة واحدة";
+"Small Tip" = "إكرامية صغيرة";
+"Medium Tip" = "إكرامية متوسطة";
+"Large Tip" = "إكرامية كبيرة";
+"Huge Tip" = "إكرامية ضخمة";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc مجاني ومفتوح المصدر. تموّل الإكراميات تطويره ولا تفتح أي ميزات.";
+"Thank you for supporting OpenArc!" = "شكرًا لدعمك OpenArc!";
+"Your tip is waiting for approval." = "إكراميتك بانتظار الموافقة.";
+"The tip didn’t go through." = "لم تكتمل عملية دفع الإكرامية.";
+"Tips aren’t available right now." = "الإكراميات غير متاحة حاليًا.";
 "Contact the Team" = "الاتصال بالفريق";
 "Show Onboarding" = "إظهار شاشات الترحيب";
 "Privacy Policy" = "سياسة الخصوصية";

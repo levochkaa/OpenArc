@@ -344,6 +344,17 @@
 "Change App Icon" = "앱 아이콘 변경";
 "Add to Home Screen" = "홈 화면에 추가";
 "Rate OpenArc" = "OpenArc 평가";
+"Support OpenArc" = "OpenArc 후원하기";
+"One-Time Tip" = "일회성 팁";
+"Small Tip" = "작은 팁";
+"Medium Tip" = "중간 팁";
+"Large Tip" = "큰 팁";
+"Huge Tip" = "아주 큰 팁";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc는 무료 오픈 소스 앱입니다. 팁은 개발 비용으로 쓰이며 추가 기능이 잠금 해제되지는 않습니다.";
+"Thank you for supporting OpenArc!" = "OpenArc를 후원해 주셔서 감사합니다!";
+"Your tip is waiting for approval." = "팁이 승인을 기다리고 있습니다.";
+"The tip didn’t go through." = "팁을 보내지 못했습니다.";
+"Tips aren’t available right now." = "지금은 팁을 보낼 수 없습니다.";
 "Contact the Team" = "팀에 문의";
 "Show Onboarding" = "시작 안내 보기";
 "Privacy Policy" = "개인 정보 보호 정책";

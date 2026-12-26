@@ -56,15 +56,19 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
     private val ai = shell.services.ai
     private val workspace = shell.workspace
     private val updates = shell.services.updates
+    private val tips = shell.services.tips
     private val palette get() = Palette.of(context)
     private var isCheckingUpdates = false
 
     override val title get() = context.getString(R.string.oa_settings)
     override val checkName get() = "browser.settings"
 
-    override val changes get() = listOf(shell.services.account.state, ai.whisper.key.hint, updates.available, updates.install.entries)
+    override val changes get() = listOf(shell.services.account.state, ai.whisper.key.hint, updates.available, updates.install.entries, tips.tips)
 
-    override fun createView(): View = super.createView().apply { onReturn { reload(animated = false) } }
+    override fun createView(): View {
+        tips.refresh()
+        return super.createView().apply { onReturn { reload(animated = false) } }
+    }
 
     override fun ListBuilder.build() {
         section("shortcuts") {
@@ -261,6 +265,9 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
     }
 
     private fun MutableList<ListRow>.about() {
+        if (tips.tips.value.isNotEmpty()) {
+            page("tips", R.string.oa_support_openarc, "heart.fill", palette.red) { push(TipJarScreen(context, shell)) }
+        }
         act("releaseNotes", R.string.oa_release_notes, "newspaper.fill", palette.gray) { shell.open(Support.RELEASES) }
         act("rate", R.string.oa_rate_openarc, "star.fill", palette.gray) {
             if (Support.rate(context)) Review(context, settings).recordRequest()

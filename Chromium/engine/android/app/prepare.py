@@ -92,6 +92,14 @@ REMOVED_PERMISSIONS = [
     PACKAGE + ".permission.READ_WRITE_BOOKMARK_FOLDERS",
 ]
 
+# Shrinker rules of a library that keep nothing: Chromium's build takes R8's warning about one for an error.
+DEAD_RULES = {
+    "com_android_billingclient_billing": [
+        "-keep class com.android.vending.billing.** { *; }",
+        "-keep class com.google.android.apps.play.billingtestcompanion.aidl.** { *; }",
+    ],
+}
+
 
 def attribute(name):
     return f"{{{ANDROID}}}{name}"
@@ -209,12 +217,31 @@ def chromium_targets(src, modules):
     return sorted(found)
 
 
+def drop_dead_rules(library, dead):
+    """Takes the shrinker rules `dead` out of the .aar."""
+    with zipfile.ZipFile(library) as archive:
+        files = [(item, archive.read(item)) for item in archive.infolist()]
+    changed = library.with_suffix(".tmp")
+    with zipfile.ZipFile(changed, "w", zipfile.ZIP_DEFLATED) as archive:
+        for item, data in files:
+            if item.filename == "proguard.txt":
+                rules = data.decode().splitlines()
+                missing = [rule for rule in dead if rule not in rules]
+                if missing:
+                    raise SystemExit(f"prepare.py: {library.stem} no longer has " + ", ".join(missing))
+                data = "".join(f"{rule}\n" for rule in rules if rule not in dead).encode()
+            archive.writestr(item, data)
+    changed.replace(library)
+
+
 def main():
     src = pathlib.Path(sys.argv[1]).resolve()
     prebuilt = src / "openarc/app/prebuilt"
     app = json.loads((prebuilt / "app.json").read_text())
     libraries = sorted(path for path in prebuilt.iterdir() if path.suffix in (".aar", ".jar"))
     for library in (path for path in libraries if path.suffix == ".aar"):
+        if library.stem in DEAD_RULES:
+            drop_dead_rules(library, DEAD_RULES[library.stem])
         info = library.with_suffix(".info")
         subprocess.run(
             [sys.executable, src / "build/android/gyp/aar.py", "list", library, "--output", info], check=True)

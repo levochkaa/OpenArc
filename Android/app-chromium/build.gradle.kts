@@ -41,7 +41,7 @@ abstract class ExportApp : DefaultTask() {
 }
 
 /** The modules the app is made of, and their whole .aar files. */
-val appModules = listOf("browser", "core", "data", "device-ai", "engine", "engine-chromium", "ui")
+val appModules = listOf("browser", "core", "data", "device-ai", "engine", "engine-chromium", "play-billing", "ui")
 val moduleFiles = configurations.dependencyScope("moduleFiles").get()
 val moduleFilesPath = configurations.resolvable("moduleFilesPath") { extendsFrom(moduleFiles) }.get()
 

@@ -14302,7 +14302,7 @@
         {"do": "tap", "target": "Archive button (`browser.settings.archive`)", "detail": "then tap Back"},
         {
           "do": "tap",
-          "target": "each row that pushes a screen: Global Site Settings, Extensions, Search Engine, Voice Search, Account, Open Source Licenses",
+          "target": "each row that pushes a screen: Global Site Settings, Extensions, Search Engine, Voice Search, Account, Support OpenArc (iOS), Open Source Licenses",
           "detail": "one at a time; go back by the edge swipe after each"
         },
         {"do": "tap", "target": "Done (`browser.settings.done`)", "detail": ""}

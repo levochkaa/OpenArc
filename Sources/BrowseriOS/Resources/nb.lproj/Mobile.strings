@@ -344,6 +344,17 @@
 "Change App Icon" = "Endre appikon";
 "Add to Home Screen" = "Legg til på Hjem-skjerm";
 "Rate OpenArc" = "Vurder OpenArc";
+"Support OpenArc" = "Støtt OpenArc";
+"One-Time Tip" = "Engangsbidrag";
+"Small Tip" = "Lite bidrag";
+"Medium Tip" = "Middels bidrag";
+"Large Tip" = "Stort bidrag";
+"Huge Tip" = "Kjempestort bidrag";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc er gratis og har åpen kildekode. Bidrag betaler for utviklingen og låser ikke opp noe.";
+"Thank you for supporting OpenArc!" = "Takk for at du støtter OpenArc!";
+"Your tip is waiting for approval." = "Bidraget ditt venter på godkjenning.";
+"The tip didn’t go through." = "Bidraget ble ikke gjennomført.";
+"Tips aren’t available right now." = "Bidrag er ikke tilgjengelig akkurat nå.";
 "Contact the Team" = "Kontakt teamet";
 "Show Onboarding" = "Vis introduksjon";
 "Privacy Policy" = "Personvernerklæring";

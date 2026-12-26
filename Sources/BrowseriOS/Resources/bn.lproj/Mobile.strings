@@ -344,6 +344,17 @@
 "Change App Icon" = "অ্যাপ আইকন পরিবর্তন করুন";
 "Add to Home Screen" = "হোম স্ক্রিনে যোগ করুন";
 "Rate OpenArc" = "OpenArc রেট করুন";
+"Support OpenArc" = "OpenArc-কে সমর্থন করুন";
+"One-Time Tip" = "এককালীন টিপ";
+"Small Tip" = "ছোট টিপ";
+"Medium Tip" = "মাঝারি টিপ";
+"Large Tip" = "বড় টিপ";
+"Huge Tip" = "বিশাল টিপ";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc বিনামূল্যের এবং ওপেন সোর্স। টিপ এর উন্নয়নের খরচ জোগায় এবং এতে কোনো ফিচার আনলক হয় না।";
+"Thank you for supporting OpenArc!" = "OpenArc-কে সমর্থন করার জন্য ধন্যবাদ!";
+"Your tip is waiting for approval." = "আপনার টিপ অনুমোদনের অপেক্ষায় আছে।";
+"The tip didn’t go through." = "টিপ দেওয়া যায়নি।";
+"Tips aren’t available right now." = "এই মুহূর্তে টিপ দেওয়া যাচ্ছে না।";
 "Contact the Team" = "টিমের সাথে যোগাযোগ করুন";
 "Show Onboarding" = "পরিচিতি দেখান";
 "Privacy Policy" = "গোপনীয়তা নীতি";

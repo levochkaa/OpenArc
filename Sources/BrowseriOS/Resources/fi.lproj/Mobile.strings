@@ -344,6 +344,17 @@
 "Change App Icon" = "Muuta sovelluskuvaketta";
 "Add to Home Screen" = "Lisää Koti-valikkoon";
 "Rate OpenArc" = "Arvioi OpenArc";
+"Support OpenArc" = "Tue OpenArcia";
+"One-Time Tip" = "Kertaluonteinen tippi";
+"Small Tip" = "Pieni tippi";
+"Medium Tip" = "Keskikokoinen tippi";
+"Large Tip" = "Suuri tippi";
+"Huge Tip" = "Valtava tippi";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc on ilmainen ja avointa lähdekoodia. Tipit rahoittavat sen kehitystä eivätkä avaa mitään lisäominaisuuksia.";
+"Thank you for supporting OpenArc!" = "Kiitos, että tuet OpenArcia!";
+"Your tip is waiting for approval." = "Tippisi odottaa hyväksyntää.";
+"The tip didn’t go through." = "Tipin maksaminen ei onnistunut.";
+"Tips aren’t available right now." = "Tipit eivät ole juuri nyt saatavilla.";
 "Contact the Team" = "Ota yhteyttä tiimiin";
 "Show Onboarding" = "Näytä esittely";
 "Privacy Policy" = "Tietosuojakäytäntö";

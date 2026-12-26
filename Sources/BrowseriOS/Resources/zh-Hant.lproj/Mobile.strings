@@ -344,6 +344,17 @@
 "Change App Icon" = "變更應用程式圖示";
 "Add to Home Screen" = "加入主畫面";
 "Rate OpenArc" = "評價 OpenArc";
+"Support OpenArc" = "支持 OpenArc";
+"One-Time Tip" = "單次小費";
+"Small Tip" = "小額小費";
+"Medium Tip" = "中額小費";
+"Large Tip" = "大額小費";
+"Huge Tip" = "鉅額小費";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc 免費且開放原始碼。小費會用於開發，不會解鎖任何內容。";
+"Thank you for supporting OpenArc!" = "感謝你支持 OpenArc！";
+"Your tip is waiting for approval." = "你的小費正在等待核准。";
+"The tip didn’t go through." = "小費未能付款。";
+"Tips aren’t available right now." = "目前無法付小費。";
 "Contact the Team" = "聯絡團隊";
 "Show Onboarding" = "顯示新手導覽";
 "Privacy Policy" = "隱私權政策";

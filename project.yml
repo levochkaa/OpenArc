@@ -499,6 +499,10 @@ targets:
       - path: Sources/Browser/BrowserStrings.swift
       - path: Sources/Browser/BrowserAppLanguage.swift
       - path: Tests/OpenArciOSTests
+        excludes:
+          - Tips.storekit
+      - path: Tests/OpenArciOSTests/Tips.storekit
+        buildPhase: resources
       - path: Tests/OpenArcTests/BrowserWebExtensionCoreTests.swift
     dependencies:
       - target: BrowserMobileTestHost

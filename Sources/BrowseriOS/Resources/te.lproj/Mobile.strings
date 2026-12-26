@@ -344,6 +344,17 @@
 "Change App Icon" = "యాప్ చిహ్నాన్ని మార్చండి";
 "Add to Home Screen" = "హోమ్ స్క్రీన్‌కు జోడించండి";
 "Rate OpenArc" = "OpenArcకు రేటింగ్ ఇవ్వండి";
+"Support OpenArc" = "OpenArcకు మద్దతు ఇవ్వండి";
+"One-Time Tip" = "ఒకసారి ఇచ్చే టిప్";
+"Small Tip" = "చిన్న టిప్";
+"Medium Tip" = "మధ్యస్థ టిప్";
+"Large Tip" = "పెద్ద టిప్";
+"Huge Tip" = "భారీ టిప్";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc ఉచితం మరియు ఓపెన్ సోర్స్. టిప్‌లు దాని అభివృద్ధి ఖర్చులకు ఉపయోగపడతాయి, దేన్నీ అన్‌లాక్ చేయవు.";
+"Thank you for supporting OpenArc!" = "OpenArcకు మద్దతు ఇచ్చినందుకు ధన్యవాదాలు!";
+"Your tip is waiting for approval." = "మీ టిప్ ఆమోదం కోసం వేచి ఉంది.";
+"The tip didn’t go through." = "టిప్ చెల్లింపు పూర్తి కాలేదు.";
+"Tips aren’t available right now." = "టిప్‌లు ప్రస్తుతం అందుబాటులో లేవు.";
 "Contact the Team" = "బృందాన్ని సంప్రదించండి";
 "Show Onboarding" = "పరిచయ గైడ్‌ను చూపించండి";
 "Privacy Policy" = "గోప్యతా విధానం";

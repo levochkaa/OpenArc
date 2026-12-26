@@ -7,6 +7,7 @@ import UIKit
         _: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil,
     ) -> Bool {
         BrowserMobileContentBlocking.start()
+        BrowserMobileTipJar.shared.start()
         if #available(iOS 18.4,*) { BrowserMobileExtensions.shared.start() }
         Task { BrowserMobileSummaries.shareRegistrationIfNeeded() }
         #if DEBUG && targetEnvironment(simulator)

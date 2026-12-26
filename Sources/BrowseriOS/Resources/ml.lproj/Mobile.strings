@@ -344,6 +344,17 @@
 "Change App Icon" = "ആപ്പ് ഐക്കൺ മാറ്റുക";
 "Add to Home Screen" = "ഹോം സ്‌ക്രീനിലേക്ക് ചേർക്കുക";
 "Rate OpenArc" = "OpenArc റേറ്റ് ചെയ്യുക";
+"Support OpenArc" = "OpenArc-നെ പിന്തുണയ്ക്കുക";
+"One-Time Tip" = "ഒറ്റത്തവണ ടിപ്പ്";
+"Small Tip" = "ചെറിയ ടിപ്പ്";
+"Medium Tip" = "ഇടത്തരം ടിപ്പ്";
+"Large Tip" = "വലിയ ടിപ്പ്";
+"Huge Tip" = "വമ്പൻ ടിപ്പ്";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc സൗജന്യവും ഓപ്പൺ സോഴ്‌സുമാണ്. ടിപ്പുകൾ അതിന്റെ വികസനച്ചെലവ് വഹിക്കുന്നു, ഒന്നും അൺലോക്ക് ചെയ്യുന്നില്ല.";
+"Thank you for supporting OpenArc!" = "OpenArc-നെ പിന്തുണച്ചതിന് നന്ദി!";
+"Your tip is waiting for approval." = "നിങ്ങളുടെ ടിപ്പ് അനുമതി കാത്തിരിക്കുന്നു.";
+"The tip didn’t go through." = "ടിപ്പ് നൽകാനായില്ല.";
+"Tips aren’t available right now." = "ടിപ്പുകൾ ഇപ്പോൾ ലഭ്യമല്ല.";
 "Contact the Team" = "ടീമിനെ ബന്ധപ്പെടുക";
 "Show Onboarding" = "ഓൺബോർഡിംഗ് കാണിക്കുക";
 "Privacy Policy" = "സ്വകാര്യതാ നയം";

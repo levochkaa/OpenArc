@@ -344,6 +344,17 @@
 "Change App Icon" = "Ändra appikon";
 "Add to Home Screen" = "Lägg till på hemskärmen";
 "Rate OpenArc" = "Betygsätt OpenArc";
+"Support OpenArc" = "Stöd OpenArc";
+"One-Time Tip" = "Engångsdricks";
+"Small Tip" = "Liten dricks";
+"Medium Tip" = "Mellanstor dricks";
+"Large Tip" = "Stor dricks";
+"Huge Tip" = "Jättestor dricks";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc är gratis och har öppen källkod. Dricks betalar utvecklingen och låser inte upp något.";
+"Thank you for supporting OpenArc!" = "Tack för att du stöder OpenArc!";
+"Your tip is waiting for approval." = "Din dricks väntar på godkännande.";
+"The tip didn’t go through." = "Dricksen gick inte igenom.";
+"Tips aren’t available right now." = "Dricks är inte tillgängligt just nu.";
 "Contact the Team" = "Kontakta teamet";
 "Show Onboarding" = "Visa introduktionen";
 "Privacy Policy" = "Integritetspolicy";

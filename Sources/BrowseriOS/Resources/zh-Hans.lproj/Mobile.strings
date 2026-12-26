@@ -344,6 +344,17 @@
 "Change App Icon" = "更改应用图标";
 "Add to Home Screen" = "添加到主屏幕";
 "Rate OpenArc" = "评价 OpenArc";
+"Support OpenArc" = "支持 OpenArc";
+"One-Time Tip" = "单次打赏";
+"Small Tip" = "小额打赏";
+"Medium Tip" = "中额打赏";
+"Large Tip" = "大额打赏";
+"Huge Tip" = "巨额打赏";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc 免费且开源。打赏将用于开发，不会解锁任何内容。";
+"Thank you for supporting OpenArc!" = "感谢你支持 OpenArc！";
+"Your tip is waiting for approval." = "你的打赏正在等待批准。";
+"The tip didn’t go through." = "打赏未成功。";
+"Tips aren’t available right now." = "目前无法打赏。";
 "Contact the Team" = "联系团队";
 "Show Onboarding" = "显示新手引导";
 "Privacy Policy" = "隐私政策";

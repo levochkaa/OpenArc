@@ -344,6 +344,17 @@
 "Change App Icon" = "Zmeniť ikonu aplikácie";
 "Add to Home Screen" = "Pridať na plochu";
 "Rate OpenArc" = "Ohodnoťte OpenArc";
+"Support OpenArc" = "Podporiť OpenArc";
+"One-Time Tip" = "Jednorazové sprepitné";
+"Small Tip" = "Malé sprepitné";
+"Medium Tip" = "Stredné sprepitné";
+"Large Tip" = "Veľké sprepitné";
+"Huge Tip" = "Obrovské sprepitné";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc je zadarmo a má otvorený zdrojový kód. Sprepitné platí jeho vývoj a nič neodomyká.";
+"Thank you for supporting OpenArc!" = "Ďakujeme za podporu OpenArc!";
+"Your tip is waiting for approval." = "Sprepitné čaká na schválenie.";
+"The tip didn’t go through." = "Sprepitné sa nepodarilo odoslať.";
+"Tips aren’t available right now." = "Sprepitné teraz nie je k dispozícii.";
 "Contact the Team" = "Kontaktovať tím";
 "Show Onboarding" = "Zobraziť úvodného sprievodcu";
 "Privacy Policy" = "Zásady ochrany osobných údajov";

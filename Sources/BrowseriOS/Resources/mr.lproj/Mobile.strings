@@ -344,6 +344,17 @@
 "Change App Icon" = "ॲप चिन्ह बदला";
 "Add to Home Screen" = "होम स्क्रीनवर जोडा";
 "Rate OpenArc" = "OpenArc रेट करा";
+"Support OpenArc" = "OpenArc ला पाठिंबा द्या";
+"One-Time Tip" = "एकदाच द्यायची टिप";
+"Small Tip" = "लहान टिप";
+"Medium Tip" = "मध्यम टिप";
+"Large Tip" = "मोठी टिप";
+"Huge Tip" = "खूप मोठी टिप";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc मोफत आणि ओपन सोर्स आहे. टिपमधून त्याच्या विकासाचा खर्च भागतो आणि त्यामुळे काहीही अनलॉक होत नाही.";
+"Thank you for supporting OpenArc!" = "OpenArc ला पाठिंबा दिल्याबद्दल धन्यवाद!";
+"Your tip is waiting for approval." = "तुमची टिप मंजुरीच्या प्रतीक्षेत आहे.";
+"The tip didn’t go through." = "टिप देता आली नाही.";
+"Tips aren’t available right now." = "टिप सध्या उपलब्ध नाही.";
 "Contact the Team" = "टीमशी संपर्क साधा";
 "Show Onboarding" = "ऑनबोर्डिंग दाखवा";
 "Privacy Policy" = "गोपनीयता धोरण";

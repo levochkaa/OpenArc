@@ -344,6 +344,17 @@
 "Change App Icon" = "Cambia icona dell'app";
 "Add to Home Screen" = "Aggiungi alla schermata Home";
 "Rate OpenArc" = "Valuta OpenArc";
+"Support OpenArc" = "Sostieni OpenArc";
+"One-Time Tip" = "Mancia una tantum";
+"Small Tip" = "Mancia piccola";
+"Medium Tip" = "Mancia media";
+"Large Tip" = "Mancia grande";
+"Huge Tip" = "Mancia enorme";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc è gratuito e open source. Le mance finanziano lo sviluppo e non sbloccano nulla.";
+"Thank you for supporting OpenArc!" = "Grazie per il sostegno a OpenArc!";
+"Your tip is waiting for approval." = "La mancia è in attesa di approvazione.";
+"The tip didn’t go through." = "La mancia non è andata a buon fine.";
+"Tips aren’t available right now." = "Le mance non sono disponibili in questo momento.";
 "Contact the Team" = "Contatta il team";
 "Show Onboarding" = "Mostra introduzione";
 "Privacy Policy" = "Informativa sulla privacy";

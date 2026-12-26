@@ -344,6 +344,17 @@
 "Change App Icon" = "ஆப்ஸ் ஐகானை மாற்று";
 "Add to Home Screen" = "முகப்புத் திரையில் சேர்";
 "Rate OpenArc" = "OpenArcஐ மதிப்பிடு";
+"Support OpenArc" = "OpenArc-ஐ ஆதரியுங்கள்";
+"One-Time Tip" = "ஒருமுறை டிப்ஸ்";
+"Small Tip" = "சிறிய டிப்ஸ்";
+"Medium Tip" = "நடுத்தர டிப்ஸ்";
+"Large Tip" = "பெரிய டிப்ஸ்";
+"Huge Tip" = "மிகப் பெரிய டிப்ஸ்";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc இலவசமானது, ஓப்பன் சோர்ஸ் ஆனது. டிப்ஸ் அதன் உருவாக்கச் செலவுக்கு உதவுகிறது; எதையும் அன்லாக் செய்யாது.";
+"Thank you for supporting OpenArc!" = "OpenArc-ஐ ஆதரித்ததற்கு நன்றி!";
+"Your tip is waiting for approval." = "உங்கள் டிப்ஸ் ஒப்புதலுக்காகக் காத்திருக்கிறது.";
+"The tip didn’t go through." = "டிப்ஸ் செலுத்த முடியவில்லை.";
+"Tips aren’t available right now." = "டிப்ஸ் தற்போது கிடைக்கவில்லை.";
 "Contact the Team" = "குழுவைத் தொடர்புகொள்";
 "Show Onboarding" = "அறிமுகத்தைக் காட்டு";
 "Privacy Policy" = "தனியுரிமைக் கொள்கை";

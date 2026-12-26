@@ -344,6 +344,17 @@
 "Change App Icon" = "App-symbool wijzigen";
 "Add to Home Screen" = "Zet op beginscherm";
 "Rate OpenArc" = "OpenArc beoordelen";
+"Support OpenArc" = "OpenArc steunen";
+"One-Time Tip" = "Eenmalige fooi";
+"Small Tip" = "Kleine fooi";
+"Medium Tip" = "Middelgrote fooi";
+"Large Tip" = "Grote fooi";
+"Huge Tip" = "Enorme fooi";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc is gratis en open source. Fooien betalen de ontwikkeling en ontgrendelen niets.";
+"Thank you for supporting OpenArc!" = "Bedankt voor je steun aan OpenArc!";
+"Your tip is waiting for approval." = "Je fooi wacht op goedkeuring.";
+"The tip didn’t go through." = "De fooi is niet betaald.";
+"Tips aren’t available right now." = "Fooien zijn nu niet beschikbaar.";
 "Contact the Team" = "Contact opnemen met het team";
 "Show Onboarding" = "Introductie tonen";
 "Privacy Policy" = "Privacybeleid";

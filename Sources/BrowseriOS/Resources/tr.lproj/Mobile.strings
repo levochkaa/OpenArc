@@ -344,6 +344,17 @@
 "Change App Icon" = "Uygulama Simgesini Değiştir";
 "Add to Home Screen" = "Ana Ekrana Ekle";
 "Rate OpenArc" = "OpenArc'ı Değerlendir";
+"Support OpenArc" = "OpenArc’ı Destekle";
+"One-Time Tip" = "Tek Seferlik Bahşiş";
+"Small Tip" = "Küçük Bahşiş";
+"Medium Tip" = "Orta Bahşiş";
+"Large Tip" = "Büyük Bahşiş";
+"Huge Tip" = "Dev Bahşiş";
+"OpenArc is free and open source. Tips pay for its development and don’t unlock anything." = "OpenArc ücretsiz ve açık kaynaklıdır. Bahşişler geliştirme masraflarını karşılar ve hiçbir şeyin kilidini açmaz.";
+"Thank you for supporting OpenArc!" = "OpenArc’ı desteklediğiniz için teşekkürler!";
+"Your tip is waiting for approval." = "Bahşişiniz onay bekliyor.";
+"The tip didn’t go through." = "Bahşiş gönderilemedi.";
+"Tips aren’t available right now." = "Bahşişler şu anda kullanılamıyor.";
 "Contact the Team" = "Ekiple İletişime Geç";
 "Show Onboarding" = "Tanıtımı Göster";
 "Privacy Policy" = "Gizlilik Politikası";
