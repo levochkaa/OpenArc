@@ -1,25 +1,22 @@
 #!/usr/bin/env bash
 # Installs the update automation: the Chromium update's Mac LaunchAgent and
-# Linux build host timer, and the Ladybird, pi and GPUI updates' Mac LaunchAgents.
-# See docs/chromium-updates.md, docs/ladybird-updates.md, docs/pi-updates.md and
-# docs/gpui-updates.md.
+# Linux build host timer, and the weekly Mac LaunchAgent of the Ladybird, pi and
+# GPUI updates. See docs/chromium-updates.md and docs/weekly-updates.md.
 set -euo pipefail
 
 usage() {
   cat >&2 <<'EOF'
 Usage: ./script/automation_install.sh install|uninstall|status [--dry-run]
          [--mac-only|--host-only]
-         [--chromium-only|--ladybird-only|--pi-only|--gpui-only]
+         [--chromium-only|--weekly-only]
 
   install    Chromium: render and load its LaunchAgent (every
              OPENARC_AUTOMATION_INTERVAL seconds, default 300), push main's tools
              to the host and enable its timer (every 30 minutes).
-             Ladybird: render and load its LaunchAgent (every
-             OPENARC_LADYBIRD_INTERVAL seconds, default 1800); Mac only.
-             pi: render and load its LaunchAgent (every OPENARC_PI_INTERVAL
-             seconds, default 1800); Mac only.
-             GPUI: render and load its LaunchAgent (every
-             OPENARC_GPUI_INTERVAL seconds, default 21600); Mac only.
+             Weekly (Ladybird, pi, GPUI): render and load its LaunchAgent; Mac
+             only. It looks every OPENARC_WEEKLY_INTERVAL seconds, default 1800,
+             whether the week's run is due. Removes the three LaunchAgents these
+             updates had before.
   uninstall  unload and remove them; state and logs stay
   status     whether they run, their last lines of log, the updates' status
 
@@ -37,36 +34,30 @@ DRY_RUN=0
 DO_MAC=1
 DO_HOST=1
 DO_CHROMIUM=1
-DO_LADYBIRD=1
-DO_PI=1
-DO_GPUI=1
+DO_WEEKLY=1
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     --mac-only) DO_HOST=0 ;;
     --host-only) DO_MAC=0 ;;
-    --chromium-only) DO_LADYBIRD=0; DO_PI=0; DO_GPUI=0 ;;
-    --ladybird-only) DO_CHROMIUM=0; DO_PI=0; DO_GPUI=0 ;;
-    --pi-only) DO_CHROMIUM=0; DO_LADYBIRD=0; DO_GPUI=0 ;;
-    --gpui-only) DO_CHROMIUM=0; DO_LADYBIRD=0; DO_PI=0 ;;
+    --chromium-only) DO_WEEKLY=0 ;;
+    --weekly-only) DO_CHROMIUM=0 ;;
     *) usage ;;
   esac
 done
-# Ladybird, pi and GPUI have no host part.
+# The weekly updates have no host part.
 [[ "$DO_CHROMIUM" == 1 ]] || DO_HOST=0
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECKOUT="$(dirname "$(git -C "$ROOT_DIR" rev-parse --path-format=absolute --git-common-dir)")"
 TEMPLATES="$ROOT_DIR/script/automation"
 LABEL="com.levochkaa.OpenArc.chromium-update"
-LADYBIRD_LABEL="com.levochkaa.OpenArc.ladybird-update"
-PI_LABEL="com.levochkaa.OpenArc.pi-update"
-GPUI_LABEL="com.levochkaa.OpenArc.gpui-update"
+WEEKLY_LABEL="com.levochkaa.OpenArc.weekly-update"
+# Ladybird, pi and GPUI each had a LaunchAgent of its own before the weekly one.
+RETIRED_LABELS=(com.levochkaa.OpenArc.ladybird-update com.levochkaa.OpenArc.pi-update com.levochkaa.OpenArc.gpui-update)
 LOG_DIR="$HOME/Library/Logs/OpenArc-Automation"
 INTERVAL="${OPENARC_AUTOMATION_INTERVAL:-300}"
-LADYBIRD_INTERVAL="${OPENARC_LADYBIRD_INTERVAL:-1800}"
-PI_INTERVAL="${OPENARC_PI_INTERVAL:-1800}"
-GPUI_INTERVAL="${OPENARC_GPUI_INTERVAL:-21600}"
+WEEKLY_INTERVAL="${OPENARC_WEEKLY_INTERVAL:-1800}"
 REMOTE_HOST="${OPENARC_BUILD_HOST:-wsl}"
 REMOTE_ROOT="${OPENARC_ENGINE_UPDATE_ROOT:-chrome-engine}"
 UNIT="openarc-chromium-watch"
@@ -155,6 +146,13 @@ load_agent() {
   act launchctl bootstrap "gui/$(id -u)" "$(plist_path "$1")"
 }
 
+# remove_agent <label>: unloads it and deletes its plist.
+remove_agent() {
+  act launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
+  act rm -f "$(plist_path "$1")"
+  say "Mac: removed $1"
+}
+
 render_unit() {
   local root content
   if [[ "$REMOTE_ROOT" == /* ]]; then root="$REMOTE_ROOT"; else root="%h/$REMOTE_ROOT"; fi
@@ -183,26 +181,16 @@ install_mac() {
     load_agent "$LABEL"
     say "Mac: $LABEL runs every ${INTERVAL}s, log $LOG_DIR/chromium-update.log"
   fi
-  if [[ "$DO_LADYBIRD" == 1 ]]; then
-    require_on_main script/ladybird_watch.py
-    render_plist "$LADYBIRD_LABEL" script/ladybird_watch.py tick "$LADYBIRD_INTERVAL" ladybird-update.log |
-      write_file "$(plist_path "$LADYBIRD_LABEL")"
-    load_agent "$LADYBIRD_LABEL"
-    say "Mac: $LADYBIRD_LABEL runs every ${LADYBIRD_INTERVAL}s, log $LOG_DIR/ladybird-update.log"
-  fi
-  if [[ "$DO_PI" == 1 ]]; then
-    require_on_main script/pi_watch.py
-    render_plist "$PI_LABEL" script/pi_watch.py tick "$PI_INTERVAL" pi-update.log |
-      write_file "$(plist_path "$PI_LABEL")"
-    load_agent "$PI_LABEL"
-    say "Mac: $PI_LABEL runs every ${PI_INTERVAL}s, log $LOG_DIR/pi-update.log"
-  fi
-  if [[ "$DO_GPUI" == 1 ]]; then
-    require_on_main script/gpui_watch.py
-    render_plist "$GPUI_LABEL" script/gpui_watch.py tick "$GPUI_INTERVAL" gpui-update.log |
-      write_file "$(plist_path "$GPUI_LABEL")"
-    load_agent "$GPUI_LABEL"
-    say "Mac: $GPUI_LABEL runs every ${GPUI_INTERVAL}s, log $LOG_DIR/gpui-update.log"
+  if [[ "$DO_WEEKLY" == 1 ]]; then
+    local label
+    require_on_main script/weekly_updates.py
+    for label in "${RETIRED_LABELS[@]}"; do
+      if [[ -e "$(plist_path "$label")" ]]; then remove_agent "$label"; fi
+    done
+    render_plist "$WEEKLY_LABEL" script/weekly_updates.py tick "$WEEKLY_INTERVAL" weekly-update.log |
+      write_file "$(plist_path "$WEEKLY_LABEL")"
+    load_agent "$WEEKLY_LABEL"
+    say "Mac: $WEEKLY_LABEL starts the week's updates in the night to Saturday, log $LOG_DIR/weekly-update.log"
   fi
 }
 
@@ -222,16 +210,8 @@ install_host() {
 }
 
 uninstall_mac() {
-  local label labels=()
-  [[ "$DO_CHROMIUM" == 1 ]] && labels+=("$LABEL")
-  [[ "$DO_LADYBIRD" == 1 ]] && labels+=("$LADYBIRD_LABEL")
-  [[ "$DO_PI" == 1 ]] && labels+=("$PI_LABEL")
-  [[ "$DO_GPUI" == 1 ]] && labels+=("$GPUI_LABEL")
-  for label in "${labels[@]}"; do
-    act launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
-    act rm -f "$(plist_path "$label")"
-    say "Mac: removed $label"
-  done
+  if [[ "$DO_CHROMIUM" == 1 ]]; then remove_agent "$LABEL"; fi
+  if [[ "$DO_WEEKLY" == 1 ]]; then remove_agent "$WEEKLY_LABEL"; fi
 }
 
 uninstall_host() {
@@ -245,26 +225,12 @@ show_status() {
     launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -E '^\s+(state|last exit code|run interval) ' || say "not loaded"
     tail -n 5 "$LOG_DIR/chromium-update.log" 2>/dev/null || true
   fi
-  if [[ "$DO_MAC" == 1 && "$DO_LADYBIRD" == 1 ]]; then
-    say "== Mac LaunchAgent $LADYBIRD_LABEL"
-    launchctl print "gui/$(id -u)/$LADYBIRD_LABEL" 2>/dev/null | grep -E '^\s+(state|last exit code|run interval) ' || say "not loaded"
-    tail -n 5 "$LOG_DIR/ladybird-update.log" 2>/dev/null || true
-    say "== Ladybird update status"
-    python3 -I "$ROOT_DIR/script/ladybird_watch.py" status || true
-  fi
-  if [[ "$DO_MAC" == 1 && "$DO_PI" == 1 ]]; then
-    say "== Mac LaunchAgent $PI_LABEL"
-    launchctl print "gui/$(id -u)/$PI_LABEL" 2>/dev/null | grep -E '^\s+(state|last exit code|run interval) ' || say "not loaded"
-    tail -n 5 "$LOG_DIR/pi-update.log" 2>/dev/null || true
-    say "== pi update status"
-    python3 -I "$ROOT_DIR/script/pi_watch.py" status || true
-  fi
-  if [[ "$DO_MAC" == 1 && "$DO_GPUI" == 1 ]]; then
-    say "== Mac LaunchAgent $GPUI_LABEL"
-    launchctl print "gui/$(id -u)/$GPUI_LABEL" 2>/dev/null | grep -E '^\s+(state|last exit code|run interval) ' || say "not loaded"
-    tail -n 5 "$LOG_DIR/gpui-update.log" 2>/dev/null || true
-    say "== GPUI update status"
-    python3 -I "$ROOT_DIR/script/gpui_watch.py" status || true
+  if [[ "$DO_MAC" == 1 && "$DO_WEEKLY" == 1 ]]; then
+    say "== Mac LaunchAgent $WEEKLY_LABEL"
+    launchctl print "gui/$(id -u)/$WEEKLY_LABEL" 2>/dev/null | grep -E '^\s+(state|last exit code|run interval) ' || say "not loaded"
+    tail -n 5 "$LOG_DIR/weekly-update.log" 2>/dev/null || true
+    say "== weekly update status"
+    python3 -I "$ROOT_DIR/script/weekly_updates.py" status || true
   fi
   if [[ "$DO_HOST" == 1 ]]; then
     say "== $REMOTE_HOST $UNIT.timer"

@@ -2,7 +2,7 @@
 
 The engine part of the `engine-update` skill ([SKILL.md](SKILL.md)) for Ladybird.
 
-The Mac's `script/ladybird_watch.py tick` (`docs/ladybird-updates.md`) saw a Ladybird release newer than `main`'s `Ladybird/engine/LADYBIRD_COMMIT` and opened this thread on `tech/ladybird-<tag>`. Nothing is built yet: you build it here, on the Mac.
+The Mac's weekly run (`docs/weekly-updates.md`, `docs/ladybird-updates.md`) saw a Ladybird release newer than `main`'s `Ladybird/engine/LADYBIRD_COMMIT` and opened this thread. Nothing is built yet: you build it here, on the Mac.
 
 Also read `docs/ladybird-engine.md` (the layer, the patches, Building).
 
@@ -100,4 +100,4 @@ This worktree then builds against the shared one again. Release the watcher's ho
 ## Roll back
 
 - Shared engine: in the main checkout, move `ThirdParty/ladybird-engine/export-<old tag>` back to `export`.
-- An update you abandon: `script/ladybird_watch.py done --result abandoned --note "<why>"`. The next release starts a new update; `script/ladybird_watch.py retry` starts this one again in a new thread.
+- An update you abandon: `script/ladybird_watch.py done --result abandoned --note "<why>"`. The next release starts a new update; `script/ladybird_watch.py retry` allows this one again.

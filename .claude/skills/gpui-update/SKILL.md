@@ -5,7 +5,7 @@ description: Move OpenArc's vendored GPUI (ThirdParty/gpui, Zed's UI framework, 
 
 # GPUI update
 
-The automation (`docs/gpui-updates.md`) saw that Zed's newest stable release builds with a GPUI newer than `main`'s `ThirdParty/gpui/GPUI_COMMIT`, and opened this thread on `tech/gpui-zed-<tag>`. The branch starts one commit past `main`: the new GPUI, vendored without OpenArc's patches, so `ThirdParty/gpui` does not build yet. The thread's first message has the patch report. You own the update until it is verified, committed and reported. Landing on `main` and releases wait for the owner's OK.
+The automation (`docs/gpui-updates.md`) saw that Zed's newest stable release builds with a GPUI newer than `main`'s `ThirdParty/gpui/GPUI_COMMIT`, and gave it to the week's thread (`docs/weekly-updates.md`). Its first message has the patch report and the command that makes this update's branch, `tech/gpui-zed-<tag>`, from a prepared commit: the new GPUI, vendored without OpenArc's patches, so `ThirdParty/gpui` does not build yet. Finish the week's Beta first and never put this branch's commits under it. You own the update until it is verified, committed and reported. Landing on `main` and releases wait for the owner's OK.
 
 By hand (no watcher): branch from `main`, pick the commit (step 1), run `GPUI_REV=<commit> script/gpui_vendor.sh --pristine` (the new GPUI without the patches, as the watcher's commit holds it), and go on from step 1.
 

@@ -1,15 +1,15 @@
 # GPUI updates
 
-The GPUI desktop shell ([gpui-shell.md](gpui-shell.md)) draws with GPUI, Zed's UI framework, vendored in `ThirdParty/gpui` at one commit with OpenArc's patches on top ([its README](../ThirdParty/gpui/README.md)). A LaunchAgent on the Mac looks every six hours for a Zed stable release that builds with a newer GPUI, at most once a week. For one, it vendors that GPUI without the patches, reports which patches still apply, and opens an agent thread. The agent ports the patches and the shell, builds and checks macOS, Windows and Linux, and reports. The update lands on `main` only after the owner's OK, and ships with the next release.
+The GPUI desktop shell ([gpui-shell.md](gpui-shell.md)) draws with GPUI, Zed's UI framework, vendored in `ThirdParty/gpui` at one commit with OpenArc's patches on top ([its README](../ThirdParty/gpui/README.md)). Once a week, in the night to Saturday, the Mac looks for a Zed stable release that builds with a newer GPUI. For one, it vendors that GPUI without the patches, reports which patches still apply, and hands it to the week's agent thread ([weekly-updates.md](weekly-updates.md)). The agent ports the patches and the shell, builds and checks macOS, Windows and Linux, and reports. The update lands on `main` only after the owner's OK, and ships with the next release.
 
 ```text
-Mac, every 6 h                                        Agent thread
-script/gpui_watch.py tick:                            gpui-update skill:
+Mac, the night to Saturday                            Agent thread
+script/weekly_updates.py tick:                        gpui-update skill:
   GPUI commit of Zed's newest stable tag                port the patches (script/gpui_port.py),
   ahead of main's GPUI_COMMIT? ── yes ──>               port the shell, Cargo.lock, credits,
   vendor it without the patches (a commit),             build and test the Mac target, compile
   check the patches against it (the report),            Windows and Linux, live checks,
-  start one thread from that commit,                    commit, `done --result ready`,
+  start the week's thread with that commit,             commit, `done --result ready`,
   "started" on Telegram, hold until `done`              Telegram, wait for the owner's OK
 ```
 
@@ -29,7 +29,7 @@ Why Zed's stable tag, not GPUI's `main` or its own tags:
 - GPUI's own version tags (`v0.3.0`) are cut from its `main` on the day, without that week, and are rarer than OpenArc wants to follow.
 - One stable release a week bounds the range: 245 commits lie between the GPUI of Zed v1.33.0 and of v1.34.0-pre. GPUI moves fast under the patches: three days of its `main` past this commit fail 18 of the 48 under `patch` (`script/gpui_vendor.sh --check`), so a longer wait costs more than a weekly port.
 
-Each GPUI commit is attempted once. While an update is open (`hold`), the watcher starts nothing newer; `done` or `retry` releases it. A newer release also waits until 7 days after the last update started (`OPENARC_GPUI_MIN_DAYS`; `check --force` starts it now). The next start moves straight to the newest release's GPUI.
+Each GPUI commit is attempted once. While an update is open (`hold`), nothing newer starts; `done` or `retry` releases it. The next start moves straight to the newest release's GPUI.
 
 ## What the watcher prepares
 
@@ -38,9 +38,9 @@ Before the thread starts, in a temporary worktree of `main` under the state dire
 1. `script/gpui_vendor.sh --check` with the new commit: the patches applied in order to the new GPUI, each `applies`, `applies with fuzz` or `FAILS` with the files that rejected it. This is the report in the thread's first message. A patch that fails is left out, so a later one that builds on it may fail for that reason alone.
 2. `script/gpui_vendor.sh --pristine`: `ThirdParty/gpui` becomes the new GPUI without the patches, committed as `tech(gpui): vendor gpui <commit> without openarc's patches`. `refs/openarc/gpui-update/<tag>` keeps the commit until `done`.
 
-The thread's worktree, on `tech/gpui-zed-<tag>`, starts from that commit. It does not build: the port is the agent's work. Vendoring takes a few minutes (it fetches GPUI and its dependencies); nothing is compiled.
+The thread switches to a branch `tech/gpui-zed-<tag>` from that commit once the week's Beta is out, and rebases it on `main`. It does not build: the port is the agent's work. Vendoring takes a few minutes (it fetches GPUI and its dependencies); nothing is compiled.
 
-The state, with the current update, its report, its thread and every attempt, is `~/Library/Application Support/OpenArc-Automation/gpui-update.json`; a lock keeps two ticks from starting two threads. The log is `~/Library/Logs/OpenArc-Automation/gpui-update.log`.
+The state, with the current update, its report, its thread and every attempt, is `~/Library/Application Support/OpenArc-Automation/gpui-update.json`; a lock guards it.
 
 ## The port
 
@@ -65,24 +65,17 @@ Telegram messages go through the same bot as the engines' updates (`KODYA_BOT_TO
 
 ## Install
 
-```bash
-./script/automation_install.sh install --gpui-only --dry-run   # prints the plist and the commands
-./script/automation_install.sh install --gpui-only             # ~/Library/LaunchAgents/com.levochkaa.OpenArc.gpui-update.plist
-./script/automation_install.sh status --gpui-only
-./script/automation_install.sh uninstall --gpui-only           # state and logs stay
-```
-
-Without `--gpui-only`, the script installs the Chromium and Ladybird updates' parts too. The LaunchAgent runs the main checkout's `script/gpui_watch.py`, so land changes to it on `main` first. `OPENARC_GPUI_INTERVAL` sets the interval at install (21600 seconds by default). The Mac needs `t3` with the T3 server running, `cargo`, and the network for GitHub; GitHub's compare call needs no token at this rate (`GH_TOKEN` is used when set).
+The weekly LaunchAgent starts it: [weekly-updates.md](weekly-updates.md#install). GitHub's compare call needs no token at this rate (`GH_TOKEN` is used when set).
 
 ## By hand
 
 ```bash
 script/gpui_watch.py status                       # the current update, its patch report, the last check
-script/gpui_watch.py check --dry-run              # what would start, with the thread's prompt; changes nothing
+script/weekly_updates.py check --only gpui        # start it now; --dry-run prints the prompt and changes nothing
 script/gpui_watch.py done --result ready --note "48 patches, 3 re-expressed"
 script/gpui_watch.py done --result landed
 script/gpui_watch.py done --result abandoned --note "why"
-script/gpui_watch.py retry                        # start the last commit again in a new thread
+script/gpui_watch.py retry                        # allow the last commit again, for the next weekly run
 script/gpui_watch.py notify --test                # a message labelled as a test
 
 GPUI_REV=<commit> script/gpui_vendor.sh --check   # which patches apply to a commit; changes nothing

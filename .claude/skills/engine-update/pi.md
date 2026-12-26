@@ -2,7 +2,7 @@
 
 The pi part of the `engine-update` skill ([SKILL.md](SKILL.md)). pi is the chat's agent ([docs/chat.md](../../../docs/chat.md)): OpenArc does not build it, it pins one release that the app downloads when the person installs the assistant.
 
-The Mac's `script/pi_watch.py tick` (`docs/pi-updates.md`) saw a pi release newer than the one `main` pins and opened this thread on `tech/pi-<version>`.
+The Mac's weekly run (`docs/weekly-updates.md`, `docs/pi-updates.md`) saw a pi release newer than the one `main` pins and opened this thread.
 
 What the chat depends on, and what to check in every release:
 

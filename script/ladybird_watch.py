@@ -3,42 +3,36 @@
 
 Runs on the Mac only, where Ladybird builds; see docs/ladybird-updates.md.
 
-  tick      what the LaunchAgent runs: look for a Ladybird release newer than
-            main's Ladybird/engine/LADYBIRD_COMMIT and start one agent thread
-            for it (the engine-update skill), then hold newer releases until
-            that update is done; at most one update starts per week
-            (OPENARC_LADYBIRD_MIN_DAYS, default 7)
-  check     the same, by hand; --dry-run prints what would start
+Every week script/weekly_updates.py asks this file for a Ladybird release newer
+than main's Ladybird/engine/LADYBIRD_COMMIT and starts one agent thread for it
+and the week's other updates (docs/weekly-updates.md). The commands here:
+
   status    the current update and the last check (JSON with --json)
   done      the agent finished the update; lets the next one start
-  retry     forget an attempt, so the next tick starts it again in a new thread
+  retry     forget an attempt, so the next weekly run starts it again
   notify    send a Telegram message (KODYA_BOT_TOKEN, KODYA_CHAT_ID)
 
-Shares notify, locks and the thread start with script/chromium_host/chromium_watch.py.
+Shares notify and locks with script/chromium_host/chromium_watch.py.
 Standard library only; run with python3 -I.
 """
 
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "chromium_host"))
-import chromium_watch as common  # noqa: E402 - shares notify, locks, state and the thread start
+import chromium_watch as common  # noqa: E402 - shares notify, locks and state
 
 LADYBIRD_GIT_URL = "https://github.com/LadybirdBrowser/ladybird.git"
 RELEASE_URL = "https://github.com/LadybirdBrowser/ladybird/releases/tag/{tag}"
 COMMIT_FILE = "Ladybird/engine/LADYBIRD_COMMIT"
 # Ladybird's releases are tagged <year>.<week>.<n>, for example 2026.48.1.
 RELEASE_TAG = re.compile(r"^\d{4}\.\d+\.\d+$")
-# Ladybird tags several releases a week; each update ends in a Beta, so one starts at most this often.
-MIN_DAYS = float(os.environ.get("OPENARC_LADYBIRD_MIN_DAYS", "7"))
 
 
 def state_file() -> Path:
@@ -101,21 +95,13 @@ def pick_target(tags: dict[str, str], base: dict) -> dict | None:
     return None if is_ancestor(target["commit"], base["commit"]) else target
 
 
-THREAD_PROMPT = """\
-OpenArc's Ladybird engine has a new release to move to.
-
-- Update: Ladybird {base} -> {tag} (commit {commit})
+BRIEF = """\
+Ladybird {base} -> {tag} (commit {commit})
 - Release notes: {release_url}
-
-You own this update from start to finish. Follow the engine-update skill
-(.claude/skills/engine-update/SKILL.md) and its Ladybird part
-(.claude/skills/engine-update/ladybird.md): move Ladybird/engine/LADYBIRD_COMMIT
-to the release, build it on this Mac with script/ladybird_engine.sh, port
-OpenArc's layer (Ladybird/engine/openarc, appkit, patches) to every API change,
-then build the app, test, smoke test on Ladybird, publish a Beta release and
-message the owner. Message the owner on Telegram only when the Beta is out or
-when you are blocked. Never promote it to the stable channel without the
-owner's OK. When done, run `script/ladybird_watch.py done --result released`.
+- Follow the engine-update skill's Ladybird part (.claude/skills/engine-update/ladybird.md): move
+  Ladybird/engine/LADYBIRD_COMMIT to the release, build it on this Mac with script/ladybird_engine.sh, and port
+  OpenArc's layer (Ladybird/engine/openarc, appkit, patches) to every API change. Smoke test on Ladybird.
+- After the Beta: `script/ladybird_watch.py done --result released --note "<release tag>"`.
 """
 
 
@@ -123,77 +109,46 @@ def describe(base: dict) -> str:
     return base["tag"] or f"commit {base['commit'][:10]}"
 
 
-def cmd_check(args) -> int:
-    with common.locked("ladybird-tick") as ok:
-        if not ok:
-            return 0
-        checkout = common.primary_checkout()
+def look(checkout: Path, *, force: bool = False, dry_run: bool = False) -> dict | None:
+    """The update to start, if any; logs why not. Raises when GitHub cannot be asked."""
+    tags = release_tags()
+    base = baseline(checkout, tags)
+    target = pick_target(tags, base)
+    with common.locked("ladybird-tick", wait=True):
         state = load_state()
-        try:
-            tags = release_tags()
-        except (RuntimeError, subprocess.TimeoutExpired) as error:
-            # Offline: try again on the next tick.
-            common.log(f"release check failed: {str(error)[:300]}")
-            return 0
-        base = baseline(checkout, tags)
-        target = pick_target(tags, base)
-        if not args.dry_run:
+        if not dry_run:
             state["last_check"] = common.now()
             state["newest"] = max(tags, key=common.version_tuple) if tags else None
             save_state(state)
-        if not target:
-            common.log(f"up to date: main ships {describe(base)}")
-            return 0
-        current = state.get("current") or {}
-        if current.get("hold") and current.get("tag") != target["tag"]:
-            common.log(f"{target['tag']} is newer, but {current.get('tag')} waits for its agent (hold)")
-            return 0
-        attempts = state.setdefault("attempts", {})
-        if target["tag"] in attempts and not args.force:
-            common.log(f"{target['tag']} was already attempted ({attempts[target['tag']].get('result')}); `retry` starts it again")
-            return 0
-        # A retry of the same release starts at once; a newer one waits a week after the last start.
-        if current.get("started_at") and current.get("tag") != target["tag"] and not args.force:
-            next_start = dt.datetime.fromisoformat(current["started_at"]) + dt.timedelta(days=MIN_DAYS)
-            if dt.datetime.now(dt.timezone.utc) < next_start:
-                common.log(f"{target['tag']} is newer; the next update starts after {next_start.isoformat(timespec='minutes')}")
-                return 0
-        prompt = THREAD_PROMPT.format(
-            base=describe(base), tag=target["tag"], commit=target["commit"],
-            release_url=RELEASE_URL.format(tag=target["tag"]),
-        )
-        try:
-            info = common.start_agent_thread(
-                checkout,
-                title=f"Ladybird {target['tag']} update",
-                branch=f"tech/ladybird-{target['tag']}",
-                prompt=prompt,
-                dry_run=args.dry_run,
-            )
-        except (RuntimeError, subprocess.TimeoutExpired) as error:
-            failures = state.get("thread_failures", 0) + 1
-            state["thread_failures"] = failures
-            save_state(state)
-            common.log(f"t3 thread start failed ({failures}): {str(error)[:500]}")
-            if failures == 3:
-                common.notify(
-                    f"OpenArc: Ladybird {target['tag']} is out, but its agent thread failed to start 3 times: "
-                    f"{str(error)[:300]}"
-                )
-            return 1
-        if args.dry_run:
-            return 0
-        link = info.get("link") or info.get("threadId") or info.get("output", "")
+    if not target:
+        common.log(f"Ladybird up to date: main ships {describe(base)}")
+        return None
+    current = state.get("current") or {}
+    if current.get("hold"):
+        common.log(f"Ladybird {target['tag']}: the update to {current.get('tag')} waits for its agent (hold)")
+        return None
+    attempt = state.get("attempts", {}).get(target["tag"])
+    if attempt and not force:
+        common.log(f"Ladybird {target['tag']} was already attempted ({attempt.get('result')}); `retry` allows it again")
+        return None
+    return {**target, "base": base, "label": f"Ladybird {target['tag']}", "from": describe(base)}
+
+
+def brief(checkout: Path, update: dict, *, dry_run: bool = False) -> str:
+    return BRIEF.format(base=update["from"], tag=update["tag"], commit=update["commit"],
+                        release_url=RELEASE_URL.format(tag=update["tag"]))
+
+
+def begin(update: dict, thread: dict) -> None:
+    """Records the update its thread now owns; it holds newer releases until `done`."""
+    with common.locked("ladybird-tick", wait=True):
+        state = load_state()
         state["current"] = {
-            "tag": target["tag"], "commit": target["commit"], "base": base,
-            "result": "open", "hold": True, "started_at": common.now(), "thread": info,
+            "tag": update["tag"], "commit": update["commit"], "base": update["base"],
+            "result": "open", "hold": True, "started_at": common.now(), "thread": thread,
         }
-        attempts[target["tag"]] = {"started_at": common.now(), "result": "open"}
-        state["thread_failures"] = 0
+        state.setdefault("attempts", {})[update["tag"]] = {"started_at": common.now(), "result": "open"}
         save_state(state)
-        common.notify(f"OpenArc: started the update to Ladybird {target['tag']} from {describe(base)}. Agent thread: {link}")
-        common.log(f"started agent thread for Ladybird {target['tag']}: {link}")
-        return 0
 
 
 def cmd_status(args) -> int:
@@ -226,7 +181,7 @@ def cmd_done(args) -> int:
             current["note"] = args.note
         state.setdefault("attempts", {}).setdefault(current["tag"], {}).update(result=args.result, finished_at=common.now())
         save_state(state)
-    print(f"Ladybird {current['tag']}: {args.result}; the next tick may start a newer update")
+    print(f"Ladybird {current['tag']}: {args.result}; the next weekly run may start a newer update")
     return 0
 
 
@@ -241,7 +196,7 @@ def cmd_retry(args) -> int:
         if current.get("tag") == tag:
             current["hold"] = False
         save_state(state)
-    print(f"forgot Ladybird {tag}; the next tick starts it again in a new thread")
+    print(f"forgot Ladybird {tag}; the next weekly run starts it again, `script/weekly_updates.py check --only ladybird` now")
     return 0
 
 
@@ -256,12 +211,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    for name in ("tick", "check"):
-        p = sub.add_parser(name, help="look for a newer Ladybird release and start its agent thread")
-        p.add_argument("--dry-run", action="store_true", help="print what would start; change nothing")
-        p.add_argument("--force", action="store_true", help="start even if this release was attempted or the week is not over")
-        p.set_defaults(func=cmd_check)
-
     p = sub.add_parser("status")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_status)
@@ -271,7 +220,7 @@ def main() -> int:
     p.add_argument("--note")
     p.set_defaults(func=cmd_done)
 
-    p = sub.add_parser("retry", help="forget an attempt so the next tick starts it again")
+    p = sub.add_parser("retry", help="forget an attempt so the next weekly run starts it again")
     p.add_argument("--tag")
     p.set_defaults(func=cmd_retry)
 

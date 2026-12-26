@@ -52,8 +52,6 @@ class Watcher(unittest.TestCase):
         })
         patched.start()
         self.addCleanup(patched.stop)
-        self.started = []
-        self.messages = []
 
     def test_newest_stable_tag_skips_previews(self):
         listing = "".join(f"{'a' * 40}\trefs/tags/{tag}\n" for tag in
@@ -89,85 +87,46 @@ class Watcher(unittest.TestCase):
         self.assertIsNone(self.pick(OLD, "identical")[0])
         self.assertIsNone(self.pick(None, "ahead")[0])
 
-    def tick(self, commit, tag="v1.34.0", *, force=False, dry_run=False, fail=False):
-        def start(checkout, **options):
-            if fail:
-                raise RuntimeError("t3 is not running")
-            self.started.append(options)
-            return None if options["dry_run"] else {"threadId": "thread-1", "link": "t3://thread-1"}
-
+    def look(self, commit, tag="v1.34.0", **options):
         target = {"tag": tag, "commit": commit, "commits": 7}
-        prepared = {"report": "applies            0001-attached-macos.patch", "commit": "c" * 40}
-        with mock.patch.object(common, "primary_checkout", return_value=self.root), \
-                mock.patch.object(gpui_watch, "baseline", return_value=OLD), \
-                mock.patch.object(gpui_watch, "pick_target", return_value=(target, "newer")), \
-                mock.patch.object(gpui_watch, "prepare", return_value=prepared), \
-                mock.patch.object(common, "start_agent_thread", side_effect=start), \
-                mock.patch.object(common, "notify", side_effect=lambda text: self.messages.append(text) or True):
-            return quiet(gpui_watch.cmd_check, argparse.Namespace(dry_run=dry_run, force=force))[0]
+        with mock.patch.object(gpui_watch, "baseline", return_value=OLD), \
+                mock.patch.object(gpui_watch, "pick_target", return_value=(target, "newer")):
+            return quiet(lambda: gpui_watch.look(self.root, **options))[0]
 
-    def test_one_update_at_a_time_and_one_a_week(self):
-        self.assertEqual(self.tick(NEW), 0)
-        self.assertEqual(len(self.started), 1)
-        thread = self.started[0]
-        self.assertEqual((thread["branch"], thread["base"]), ("tech/gpui-zed-v1.34.0", "c" * 40))
-        self.assertIn("0001-attached-macos.patch", thread["prompt"])
-        self.assertIn("gpui-update skill", thread["prompt"])
+    def begin(self, commit, tag="v1.34.0"):
+        update = self.look(commit, tag)
+        prepared = {"report": "applies            0001-attached-macos.patch", "commit": "c" * 40}
+        with mock.patch.object(gpui_watch, "prepare", return_value=prepared):
+            text = gpui_watch.brief(self.root, update)
+        gpui_watch.begin(update, {"threadId": "thread-1"})
+        return text
+
+    def test_an_open_update_holds_newer_ones_until_done(self):
+        text = self.begin(NEW)
+        self.assertIn("0001-attached-macos.patch", text)
+        self.assertIn(f"git switch -c tech/gpui-zed-v1.34.0 {'c' * 12} && git rebase main", text)
         state = gpui_watch.load_state()
         self.assertTrue(state["current"]["hold"])
         self.assertEqual(state["current"]["vendored"], "c" * 40)
-        self.assertEqual(len(self.messages), 1)
-        self.assertIn("t3://thread-1", self.messages[0])
+        self.assertIsNone(self.look(NEW))
+        self.assertIsNone(self.look(NEWER, "v1.35.0", force=True))
 
-        # The same release again, and a newer one while the update is open: nothing starts.
-        self.tick(NEW)
-        self.tick(NEWER, "v1.35.0")
-        self.assertEqual(len(self.started), 1)
+        quiet(gpui_watch.cmd_done, argparse.Namespace(result="ready", note="48 patches"))
+        self.assertEqual(gpui_watch.load_state()["attempts"][NEW]["result"], "ready")
+        self.assertIsNone(self.look(NEW))
+        self.assertEqual(self.look(NEWER, "v1.35.0")["commit"], NEWER)
 
-        code, printed = quiet(gpui_watch.cmd_done, argparse.Namespace(result="ready", note="48 patches"))
-        self.assertEqual(code, 0)
-        state = gpui_watch.load_state()
-        self.assertFalse(state["current"]["hold"])
-        self.assertEqual(state["attempts"][NEW]["result"], "ready")
-
-        # Done, but the week is not over: the newer release waits, unless forced.
-        self.tick(NEWER, "v1.35.0")
-        self.assertEqual(len(self.started), 1)
-        self.tick(NEWER, "v1.35.0", force=True)
-        self.assertEqual(len(self.started), 2)
-        self.assertEqual(gpui_watch.load_state()["current"]["commit"], NEWER)
-
-    def test_the_week_ends(self):
-        self.tick(NEW)
-        quiet(gpui_watch.cmd_done, argparse.Namespace(result="landed", note=None))
-        state = gpui_watch.load_state()
-        state["current"]["started_at"] = "2026-01-01T00:00:00+00:00"
-        gpui_watch.save_state(state)
-        self.tick(NEWER, "v1.35.0")
-        self.assertEqual([thread["branch"] for thread in self.started], ["tech/gpui-zed-v1.34.0", "tech/gpui-zed-v1.35.0"])
-
-    def test_retry_starts_the_same_commit_again(self):
-        self.tick(NEW)
+    def test_retry_allows_the_same_commit_again(self):
+        self.begin(NEW)
         quiet(gpui_watch.cmd_done, argparse.Namespace(result="abandoned", note="too large"))
-        self.tick(NEW)
-        self.assertEqual(len(self.started), 1)
+        self.assertIsNone(self.look(NEW))
+        self.assertEqual(self.look(NEW, force=True)["commit"], NEW)
         quiet(gpui_watch.cmd_retry, argparse.Namespace(commit=None))
-        self.tick(NEW)
-        self.assertEqual(len(self.started), 2)
+        self.assertEqual(self.look(NEW)["commit"], NEW)
 
-    def test_dry_run_changes_nothing(self):
-        self.assertEqual(self.tick(NEW, dry_run=True), 0)
-        self.assertTrue(self.started[0]["dry_run"])
+    def test_a_dry_look_changes_nothing(self):
+        self.assertEqual(self.look(NEW, dry_run=True)["commit"], NEW)
         self.assertFalse(gpui_watch.state_file().exists())
-        self.assertEqual(self.messages, [])
-
-    def test_a_start_that_fails_three_times_tells_the_owner_once(self):
-        for count in range(1, 5):
-            self.assertEqual(self.tick(NEW, fail=True), 1)
-            self.assertEqual(len(self.messages), 1 if count >= 3 else 0)
-        state = gpui_watch.load_state()
-        self.assertNotIn("current", state)
-        self.assertEqual(state.get("attempts"), {})
 
     def test_prepare_commits_the_new_gpui_and_reports_the_patches(self):
         checkout = self.root / "checkout"

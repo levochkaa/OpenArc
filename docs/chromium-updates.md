@@ -93,7 +93,7 @@ Land the automation on `main` first: the LaunchAgent runs the main checkout, and
 ./script/automation_install.sh uninstall --chromium-only           # state and logs stay
 ```
 
-Without `--chromium-only` the script also installs the Ladybird update's LaunchAgent. `install` pushes `main` to the
+Without `--chromium-only` the script also installs the weekly updates' LaunchAgent ([weekly-updates.md](weekly-updates.md)). `install` pushes `main` to the
 host, writes `~/.config/systemd/user/openarc-chromium-watch.{service,timer}` there and enables the timer, and loads
 `~/Library/LaunchAgents/com.levochkaa.OpenArc.chromium-update.plist`; both replace the CEF build's watcher of the
 same names. The host needs lingering (`loginctl enable-linger`) so the timer runs without a login. The Mac needs `t3`

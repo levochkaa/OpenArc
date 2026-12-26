@@ -3,38 +3,34 @@
 
 Runs on the Mac only; see docs/gpui-updates.md.
 
-  tick      what the LaunchAgent runs: read the GPUI commit Zed's newest stable
-            release builds with (the `rev` of `gpui` in its Cargo.toml); when it
-            is ahead of main's ThirdParty/gpui/GPUI_COMMIT, check which of
-            OpenArc's patches still apply, vendor it without them in a commit
-            of its own, and start one agent thread from that commit (the
-            gpui-update skill); newer releases wait until that update is done
-            and at least a week after it started (OPENARC_GPUI_MIN_DAYS)
-  check     the same, by hand; --dry-run prints what would start
+Every week script/weekly_updates.py asks this file for the GPUI commit Zed's
+newest stable release builds with (the `rev` of `gpui` in its Cargo.toml). When
+it is ahead of main's ThirdParty/gpui/GPUI_COMMIT, this file checks which of
+OpenArc's patches still apply and vendors it without them in a commit of its
+own; the week's agent thread ports them on a branch from that commit
+(docs/weekly-updates.md). The commands here:
+
   status    the current update and the last check (JSON with --json)
   done      the agent finished the update; lets the next one start
-  retry     forget an attempt, so the next tick starts it again in a new thread
+  retry     forget an attempt, so the next weekly run starts it again
   notify    send a Telegram message (KODYA_BOT_TOKEN, KODYA_CHAT_ID)
 
-Shares notify, locks and the thread start with script/chromium_host/chromium_watch.py.
+Shares notify and locks with script/chromium_host/chromium_watch.py.
 Standard library only; run with python3 -I.
 """
 
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import os
 import re
 import shutil
-import subprocess
 import sys
-import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "chromium_host"))
-import chromium_watch as common  # noqa: E402 - shares notify, locks, state and the thread start
+import chromium_watch as common  # noqa: E402 - shares notify, locks and state
 
 ZED_GIT_URL = "https://github.com/zed-industries/zed.git"
 ZED_MANIFEST_URL = "https://raw.githubusercontent.com/zed-industries/zed/{tag}/Cargo.toml"
@@ -50,8 +46,6 @@ GPUI_PIN = re.compile(
     r'^gpui\s*=\s*\{[^}\n]*git\s*=\s*"https://github\.com/zed-industries/gpui(?:\.git)?"[^}\n]*rev\s*=\s*"([0-9a-f]{40})"',
     re.MULTILINE,
 )
-# Zed ships a stable release every week; each update is a port of every patch, so one starts at most this often.
-MIN_DAYS = float(os.environ.get("OPENARC_GPUI_MIN_DAYS", "7"))
 # Vendoring fetches GPUI and its dependencies; a first fetch takes minutes.
 VENDOR_TIMEOUT = 1800
 
@@ -117,7 +111,7 @@ def pick_target(base: str) -> tuple[dict | None, str]:
 
 def prepare(checkout: Path, target: dict, dry_run: bool) -> dict:
     """What is cheap, before the thread starts: the patch report, and the new GPUI without OpenArc's patches as a
-    commit on main for the thread's branch to start from. Returns {"report": text, "commit": sha}."""
+    commit on main for the update's branch to start from. Returns {"report": text, "commit": sha}."""
     worktree = common.state_dir() / "gpui-prepare"
     git = ["git", "-C", str(checkout)]
     env = {**os.environ, "GPUI_REV": target["commit"]}
@@ -152,106 +146,71 @@ def prepare(checkout: Path, target: dict, dry_run: bool) -> dict:
     return {"report": report, "commit": commit}
 
 
-THREAD_PROMPT = """\
-OpenArc's vendored GPUI has a newer GPUI to move to: the one Zed's newest stable release builds with.
-
-- Update: GPUI {base} -> {commit} ({commits} commits), the GPUI of Zed {tag}
+BRIEF = """\
+GPUI {base} -> {commit} ({commits} commits), the GPUI of Zed {tag}
 - Zed's release: {release_url}
 - GPUI's changes: {compare_url}
-
-This branch starts from a commit that already vendors the new GPUI without OpenArc's patches
-(`script/gpui_vendor.sh --pristine`), so ThirdParty/gpui does not build yet. The patches were checked
-against it in order (`script/gpui_vendor.sh --check`):
+- It gets a branch of its own, last, from a commit that already vendors the new GPUI without OpenArc's patches
+  (`script/gpui_vendor.sh --pristine`), so ThirdParty/gpui does not build there yet:
+  `git switch -c tech/gpui-zed-{tag} {vendored} && git rebase main`
+- Follow the gpui-update skill (.claude/skills/gpui-update/SKILL.md): port the patches with script/gpui_port.py, port
+  the shell (Desktop/) to GPUI's API changes, update Desktop/Cargo.lock and the credits, build and test for the Mac,
+  check that the Windows and Linux targets compile, and run the live checks on all three systems.
+- Do not land it on main or publish it without the owner's OK. When it is ready for that OK:
+  `script/gpui_watch.py done --result ready`.
+- The patches, checked against it in order (`script/gpui_vendor.sh --check`):
 
 {report}
-
-You own this update from start to finish. Follow the gpui-update skill
-(.claude/skills/gpui-update/SKILL.md): port the patches with `script/gpui_port.py`, port the shell
-(Desktop/) to GPUI's API changes, update Desktop/Cargo.lock and the credits, build and test for the
-Mac, check that the Windows and Linux targets compile, run the live checks on all three systems, and
-report to the owner with what was ported and what to look at. Do not land it on main or publish a
-release without the owner's OK. Message the owner on Telegram only when the update is ready for that
-OK or when you are blocked. When it is ready, run `script/gpui_watch.py done --result ready`.
 """
 
 
-def cmd_check(args) -> int:
-    with common.locked("gpui-tick") as ok:
-        if not ok:
-            return 0
-        checkout = common.primary_checkout()
+def look(checkout: Path, *, force: bool = False, dry_run: bool = False) -> dict | None:
+    """The update to start, if any; logs why not. Raises when GitHub cannot be asked."""
+    base = baseline(checkout)
+    target, why = pick_target(base)
+    with common.locked("gpui-tick", wait=True):
         state = load_state()
-        try:
-            base = baseline(checkout)
-            target, why = pick_target(base)
-        except (RuntimeError, subprocess.TimeoutExpired, urllib.error.URLError, OSError, ValueError) as error:
-            # Offline, or GitHub's hourly limit for requests without a token: try again on the next tick.
-            common.log(f"release check failed: {str(error)[:300]}")
-            return 0
-        if not args.dry_run:
+        if not dry_run:
             state["last_check"] = common.now()
             state["last_result"] = why
             save_state(state)
-        common.log(why)
-        if not target:
-            return 0
-        current = state.get("current") or {}
-        if current.get("hold") and current.get("commit") != target["commit"]:
-            common.log(f"Zed {target['tag']} is newer, but the update to Zed {current.get('tag')}'s GPUI waits for its agent (hold)")
-            return 0
-        attempts = state.setdefault("attempts", {})
-        if target["commit"] in attempts and not args.force:
-            common.log(f"GPUI {target['commit'][:10]} was already attempted ({attempts[target['commit']].get('result')}); `retry` starts it again")
-            return 0
-        # A retry of the same commit starts at once; a newer one waits a week after the last start.
-        if current.get("started_at") and current.get("commit") != target["commit"] and not args.force:
-            next_start = dt.datetime.fromisoformat(current["started_at"]) + dt.timedelta(days=MIN_DAYS)
-            if dt.datetime.now(dt.timezone.utc) < next_start:
-                common.log(f"Zed {target['tag']} is newer; the next update starts after {next_start.isoformat(timespec='minutes')}")
-                return 0
-        try:
-            prepared = prepare(checkout, target, args.dry_run)
-            prompt = THREAD_PROMPT.format(
-                base=base[:10], commit=target["commit"], commits=target["commits"], tag=target["tag"],
-                release_url=ZED_RELEASE_URL.format(tag=target["tag"]),
-                compare_url=GPUI_COMPARE_URL.format(base=base[:10], head=target["commit"][:10]),
-                report=prepared["report"],
-            )
-            info = common.start_agent_thread(
-                checkout,
-                title=f"GPUI update to Zed {target['tag']}",
-                branch=f"tech/gpui-zed-{target['tag']}",
-                prompt=prompt,
-                dry_run=args.dry_run,
-                base=prepared["commit"],
-            )
-        except (RuntimeError, subprocess.TimeoutExpired) as error:
-            failures = state.get("thread_failures", 0) + 1
-            state["thread_failures"] = failures
-            save_state(state)
-            common.log(f"preparing the update or starting its thread failed ({failures}): {str(error)[:500]}")
-            if failures == 3:
-                common.notify(
-                    f"OpenArc: Zed {target['tag']} has a newer GPUI, but its update failed to start 3 times: "
-                    f"{str(error)[:300]}"
-                )
-            return 1
-        if args.dry_run:
-            return 0
-        link = info.get("link") or info.get("threadId") or info.get("output", "")
+    common.log(f"GPUI: {why}")
+    if not target:
+        return None
+    current = state.get("current") or {}
+    if current.get("hold"):
+        common.log(f"GPUI of Zed {target['tag']}: the update to Zed {current.get('tag')}'s waits for its agent (hold)")
+        return None
+    attempt = state.get("attempts", {}).get(target["commit"])
+    if attempt and not force:
+        common.log(f"GPUI {target['commit'][:10]} was already attempted ({attempt.get('result')}); `retry` allows it again")
+        return None
+    return {**target, "base": base, "label": f"GPUI of Zed {target['tag']}", "from": base[:10]}
+
+
+def brief(checkout: Path, update: dict, *, dry_run: bool = False) -> str:
+    """Vendors the new GPUI first (minutes), and notes the commit and the patch report in `update`."""
+    prepared = prepare(checkout, update, dry_run)
+    update.update(vendored=prepared["commit"], report=prepared["report"])
+    return BRIEF.format(
+        base=update["from"], commit=update["commit"], commits=update["commits"], tag=update["tag"],
+        release_url=ZED_RELEASE_URL.format(tag=update["tag"]),
+        compare_url=GPUI_COMPARE_URL.format(base=update["from"], head=update["commit"][:10]),
+        vendored=update["vendored"][:12], report=update["report"],
+    )
+
+
+def begin(update: dict, thread: dict) -> None:
+    """Records the update its thread now owns; it holds newer releases until `done`."""
+    with common.locked("gpui-tick", wait=True):
+        state = load_state()
         state["current"] = {
-            "tag": target["tag"], "commit": target["commit"], "base": base, "vendored": prepared["commit"],
-            "report": prepared["report"], "result": "open", "hold": True, "started_at": common.now(), "thread": info,
+            "tag": update["tag"], "commit": update["commit"], "base": update["base"], "vendored": update["vendored"],
+            "report": update["report"], "result": "open", "hold": True, "started_at": common.now(), "thread": thread,
         }
-        attempts[target["commit"]] = {"tag": target["tag"], "started_at": common.now(), "result": "open"}
-        state["thread_failures"] = 0
+        state.setdefault("attempts", {})[update["commit"]] = {
+            "tag": update["tag"], "started_at": common.now(), "result": "open"}
         save_state(state)
-        common.notify(
-            f"OpenArc: started the GPUI update to Zed {target['tag']}'s ({target['commit'][:10]}, "
-            f"{target['commits']} commits). Agent thread: {link}"
-        )
-        common.log(f"started agent thread for GPUI {target['commit'][:10]}: {link}")
-        return 0
 
 
 def cmd_status(args) -> int:
@@ -289,7 +248,7 @@ def cmd_done(args) -> int:
         # The thread's branch holds the vendored commit now.
         checkout = common.primary_checkout()
         common.run(["git", "-C", str(checkout), "update-ref", "-d", f"refs/openarc/gpui-update/{current['tag']}"], check=False)
-    print(f"GPUI {current['commit'][:10]} (Zed {current['tag']}): {args.result}; the next tick may start a newer update")
+    print(f"GPUI {current['commit'][:10]} (Zed {current['tag']}): {args.result}; the next weekly run may start a newer update")
     return 0
 
 
@@ -304,7 +263,7 @@ def cmd_retry(args) -> int:
         if current.get("commit") == commit:
             current["hold"] = False
         save_state(state)
-    print(f"forgot GPUI {commit[:10]}; the next tick starts it again in a new thread")
+    print(f"forgot GPUI {commit[:10]}; the next weekly run starts it again, `script/weekly_updates.py check --only gpui` now")
     return 0
 
 
@@ -319,12 +278,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    for name in ("tick", "check"):
-        p = sub.add_parser(name, help="look for a newer GPUI in Zed's stable release and start its agent thread")
-        p.add_argument("--dry-run", action="store_true", help="print what would start; change nothing")
-        p.add_argument("--force", action="store_true", help="start even if this commit was attempted or the week is not over")
-        p.set_defaults(func=cmd_check)
-
     p = sub.add_parser("status")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_status)
@@ -334,7 +287,7 @@ def main() -> int:
     p.add_argument("--note")
     p.set_defaults(func=cmd_done)
 
-    p = sub.add_parser("retry", help="forget an attempt so the next tick starts it again")
+    p = sub.add_parser("retry", help="forget an attempt so the next weekly run starts it again")
     p.add_argument("--commit")
     p.set_defaults(func=cmd_retry)
 

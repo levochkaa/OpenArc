@@ -3,21 +3,20 @@
 
 Runs on the Mac; see docs/pi-updates.md.
 
-  tick      what the LaunchAgent runs: look for a pi release newer than the one main pins
-            (Core/openarc-core/src/chat/release.rs) and start one agent thread for it (the
-            engine-update skill), then hold newer releases until that update is done; at most
-            one update starts per week (OPENARC_PI_MIN_DAYS, default 7)
-  check     the same, by hand; --dry-run prints what would start
+Every week script/weekly_updates.py asks this file for a pi release newer than the one main
+pins (Core/openarc-core/src/chat/release.rs) and starts one agent thread for it and the week's
+other updates (docs/weekly-updates.md). The commands here:
+
   status    the current update and the last check (JSON with --json)
   pin       move this checkout to a release: every platform's archive, checksum and size in
             the Rust core and the Mac installer, and the versions in Credits.html
   stage     put a release beside the installed ones, as the app installs it, for live checks
             without the app's own download; older releases stay
   done      the agent finished the update; lets the next one start
-  retry     forget an attempt, so the next tick starts it again in a new thread
+  retry     forget an attempt, so the next weekly run starts it again
   notify    send a Telegram message (KODYA_BOT_TOKEN, KODYA_CHAT_ID)
 
-Shares notify, locks and the thread start with script/chromium_host/chromium_watch.py.
+Shares notify and locks with script/chromium_host/chromium_watch.py.
 Standard library only; run with python3 -I.
 """
 
@@ -25,20 +24,17 @@ from __future__ import annotations
 
 import argparse
 import collections
-import datetime as dt
 import hashlib
 import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tarfile
-import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "chromium_host"))
-import chromium_watch as common  # noqa: E402 - shares notify, locks, state and the thread start
+import chromium_watch as common  # noqa: E402 - shares notify, locks and state
 
 REPOSITORY = "earendil-works/pi"
 API = f"https://api.github.com/repos/{REPOSITORY}/releases"
@@ -57,8 +53,6 @@ ARCHIVES = (
 )
 MAC_ARCHIVE = "pi-darwin-arm64.tar.gz" if os.uname().machine == "arm64" else "pi-darwin-x64.tar.gz"
 RELEASE_TAG = re.compile(r"^v(\d+\.\d+\.\d+)$")
-# pi releases several times a week; each update ends in a Beta, so one starts at most this often.
-MIN_DAYS = float(os.environ.get("OPENARC_PI_MIN_DAYS", "7"))
 
 
 def state_file() -> Path:
@@ -119,88 +113,57 @@ def pinned(checkout: Path, ref: str | None = "main") -> str:
     return match.group(1)
 
 
-THREAD_PROMPT = """\
-The chat's agent, pi, has a new release to move to.
-
-- Update: pi {base} -> {version}
+BRIEF = """\
+pi, the chat's agent, {base} -> {version}
 - Release notes: {release_url} and the CHANGELOG.md inside the release
-
-You own this update from start to finish. Follow the engine-update skill
-(.claude/skills/engine-update/SKILL.md) and its pi part
-(.claude/skills/engine-update/pi.md): pin the release with
-`script/pi_watch.py pin {version}`, read the changes for what the chat uses,
-port the chat (the extension, the launch, the RPC and the files it reads) to
-every change, check it with script/chat_agent_check.py and in an isolated
-copy, then build the app, test, publish a Beta release and message the owner.
-Message the owner on Telegram only when the Beta is out or when you are
-blocked. Never promote it to the stable channel without the owner's OK. When
-done, run `script/pi_watch.py done --result released`.
+- Follow the engine-update skill's pi part (.claude/skills/engine-update/pi.md): pin the release with
+  `script/pi_watch.py pin {version}`, read the changes for what the chat uses, port the chat (the extension, the
+  launch, the RPC and the files it reads) to every change, and check it with script/chat_agent_check.py and in an
+  isolated copy.
+- After the Beta: `script/pi_watch.py done --result released --note "{version}"`.
 """
 
 
-def cmd_check(args) -> int:
-    with common.locked("pi-tick") as ok:
-        if not ok:
-            return 0
-        checkout = common.primary_checkout()
+def look(checkout: Path, *, force: bool = False, dry_run: bool = False) -> dict | None:
+    """The update to start, if any; logs why not. Raises when GitHub cannot be asked or the release is still
+    uploading its archives."""
+    version = release()["version"]
+    base = pinned(checkout)
+    with common.locked("pi-tick", wait=True):
         state = load_state()
-        try:
-            target = release()
-        except (RuntimeError, OSError, urllib.error.URLError, json.JSONDecodeError) as error:
-            # Offline, or a release still uploading its archives: try again on the next tick.
-            common.log(f"pi release check failed: {str(error)[:300]}")
-            return 0
-        base = pinned(checkout)
-        if not args.dry_run:
+        if not dry_run:
             state["last_check"] = common.now()
-            state["newest"] = target["version"]
+            state["newest"] = version
             save_state(state)
-        version = target["version"]
-        if common.version_tuple(version) <= common.version_tuple(base):
-            common.log(f"pi up to date: main pins {base}")
-            return 0
-        current = state.get("current") or {}
-        if current.get("hold") and current.get("version") != version:
-            common.log(f"pi {version} is newer, but {current.get('version')} waits for its agent (hold)")
-            return 0
-        attempts = state.setdefault("attempts", {})
-        if version in attempts and not args.force:
-            common.log(f"pi {version} was already attempted ({attempts[version].get('result')}); `retry` starts it again")
-            return 0
-        # A retry of the same release starts at once; a newer one waits a week after the last start.
-        if current.get("started_at") and current.get("version") != version and not args.force:
-            next_start = dt.datetime.fromisoformat(current["started_at"]) + dt.timedelta(days=MIN_DAYS)
-            if dt.datetime.now(dt.timezone.utc) < next_start:
-                common.log(f"pi {version} is newer; the next update starts after {next_start.isoformat(timespec='minutes')}")
-                return 0
-        prompt = THREAD_PROMPT.format(base=base, version=version, release_url=RELEASE_URL.format(version=version))
-        try:
-            info = common.start_agent_thread(
-                checkout, title=f"pi {version} update", branch=f"tech/pi-{version}", prompt=prompt,
-                dry_run=args.dry_run,
-            )
-        except (RuntimeError, subprocess.TimeoutExpired) as error:
-            failures = state.get("thread_failures", 0) + 1
-            state["thread_failures"] = failures
-            save_state(state)
-            common.log(f"t3 thread start failed ({failures}): {str(error)[:500]}")
-            if failures == 3:
-                common.notify(f"OpenArc: pi {version} is out, but its agent thread failed to start 3 times: "
-                              f"{str(error)[:300]}")
-            return 1
-        if args.dry_run:
-            return 0
-        link = info.get("link") or info.get("threadId") or info.get("output", "")
+    if common.version_tuple(version) <= common.version_tuple(base):
+        common.log(f"pi up to date: main pins {base}")
+        return None
+    current = state.get("current") or {}
+    if current.get("hold"):
+        common.log(f"pi {version}: the update to {current.get('version')} waits for its agent (hold)")
+        return None
+    attempt = state.get("attempts", {}).get(version)
+    if attempt and not force:
+        common.log(f"pi {version} was already attempted ({attempt.get('result')}); `retry` allows it again")
+        return None
+    return {"version": version, "base": base, "label": f"pi {version}", "from": base}
+
+
+def brief(checkout: Path, update: dict, *, dry_run: bool = False) -> str:
+    version = update["version"]
+    return BRIEF.format(base=update["base"], version=version, release_url=RELEASE_URL.format(version=version))
+
+
+def begin(update: dict, thread: dict) -> None:
+    """Records the update its thread now owns; it holds newer releases until `done`."""
+    with common.locked("pi-tick", wait=True):
+        state = load_state()
         state["current"] = {
-            "version": version, "base": base, "result": "open", "hold": True, "started_at": common.now(),
-            "thread": info,
+            "version": update["version"], "base": update["base"], "result": "open", "hold": True,
+            "started_at": common.now(), "thread": thread,
         }
-        attempts[version] = {"started_at": common.now(), "result": "open"}
-        state["thread_failures"] = 0
+        state.setdefault("attempts", {})[update["version"]] = {"started_at": common.now(), "result": "open"}
         save_state(state)
-        common.notify(f"OpenArc: started the update to pi {version} from {base}. Agent thread: {link}")
-        common.log(f"started agent thread for pi {version}: {link}")
-        return 0
 
 
 def cmd_status(args) -> int:
@@ -354,7 +317,7 @@ def cmd_done(args) -> int:
         state.setdefault("attempts", {}).setdefault(current["version"], {}).update(
             result=args.result, finished_at=common.now())
         save_state(state)
-    print(f"pi {current['version']}: {args.result}; the next tick may start a newer update")
+    print(f"pi {current['version']}: {args.result}; the next weekly run may start a newer update")
     return 0
 
 
@@ -369,7 +332,7 @@ def cmd_retry(args) -> int:
         if current.get("version") == version:
             current["hold"] = False
         save_state(state)
-    print(f"forgot pi {version}; the next tick starts it again in a new thread")
+    print(f"forgot pi {version}; the next weekly run starts it again, `script/weekly_updates.py check --only pi` now")
     return 0
 
 
@@ -383,13 +346,6 @@ def cmd_notify(args) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-
-    for name in ("tick", "check"):
-        p = sub.add_parser(name, help="look for a newer pi release and start its agent thread")
-        p.add_argument("--dry-run", action="store_true", help="print what would start; change nothing")
-        p.add_argument("--force", action="store_true",
-                       help="start even if this release was attempted or the week is not over")
-        p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("status")
     p.add_argument("--json", action="store_true")
@@ -409,7 +365,7 @@ def main() -> int:
     p.add_argument("--note")
     p.set_defaults(func=cmd_done)
 
-    p = sub.add_parser("retry", help="forget an attempt so the next tick starts it again")
+    p = sub.add_parser("retry", help="forget an attempt so the next weekly run starts it again")
     p.add_argument("--version")
     p.set_defaults(func=cmd_retry)
 

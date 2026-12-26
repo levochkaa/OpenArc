@@ -5,13 +5,13 @@ description: Move OpenArc to a new release of an engine it depends on - Chromium
 
 # Engine update
 
-The automation found a new upstream release and opened this thread in a worktree on `tech/<engine>-<version>`, based on `main`. You own the update from there to a Beta release and a Telegram message to the owner. The stable channel waits for the owner's OK.
+The automation found a new upstream release and opened this thread in a worktree of its own, based on `main`: on `tech/chromium-<version>` for Chromium, on `tech/weekly-<date>` for the week's other updates (`docs/weekly-updates.md`). When the first message names Ladybird and pi, do step 1 for each and steps 2 to 7 once for both: one Beta, one message. You own the update from there to a Beta release and a Telegram message to the owner. The stable channel waits for the owner's OK.
 
 | Engine | Automation | Engine part |
 | --- | --- | --- |
 | Chromium | `docs/chromium-updates.md`: a watcher on the Linux build host builds the Chrome engine for a new Chrome stable; the Mac's `mac-tick` opened this thread and sends the pipeline's milestones as `[chromium-watch]` messages. | [chromium.md](chromium.md) |
-| Ladybird | `docs/ladybird-updates.md`: the Mac's `script/ladybird_watch.py tick` saw a new Ladybird release tag and opened this thread; you build it on the Mac. | [ladybird.md](ladybird.md) |
-| pi | `docs/pi-updates.md`: the Mac's `script/pi_watch.py tick` saw a new pi release and opened this thread; nothing is built, the app downloads the release it pins. | [pi.md](pi.md) |
+| Ladybird | `docs/ladybird-updates.md`: the Mac's weekly run saw a new Ladybird release tag and opened this thread; you build it on the Mac. | [ladybird.md](ladybird.md) |
+| pi | `docs/pi-updates.md`: the Mac's weekly run saw a new pi release and opened this thread; nothing is built, the app downloads the release it pins. | [pi.md](pi.md) |
 
 Read the engine part now. Its steps bring the new engine to this worktree; this file has the steps every engine shares.
 
