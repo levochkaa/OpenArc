@@ -1,0 +1,14 @@
+openarc open {site}/red.html
+press Mod+S
+wait browser.sidebar.new-tab --gone
+press Mod+S
+wait browser.sidebar.new-tab
+click sidebar
+press Mod+S
+wait browser.sidebar.new-tab --gone
+press Mod+S
+wait browser.sidebar.new-tab
+press Mod+T
+wait browser.command.query --state focused
+press Escape
+wait browser.command.query --gone

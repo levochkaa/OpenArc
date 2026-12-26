@@ -1,0 +1,11 @@
+openarc open {site}/red.html
+openarc open {site}/long-title.html
+click button Red
+mark button Red
+dblclick button Red
+wait browser.sidebar.rename-tab.* --inside 'button Red'
+expect browser.sidebar.rename-tab.* --level-with 'button Red'
+expect button Red --moved 0,0 --grew 0,0
+press Escape
+wait browser.sidebar.rename-tab.* --gone
+expect button Red --moved 0,0 --grew 0,0

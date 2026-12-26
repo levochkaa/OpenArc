@@ -1,0 +1,19 @@
+openarc open {site}/violet.html
+openarc pin
+openarc open {site}/red.html
+openarc open {site}/engine-beforeunload.html
+openarc open {site}/blue.html
+openarc open {site}/green.html
+press Mod+W
+wait button Green --gone
+expect button Blue --state selected
+hover button Red
+click browser.sidebar.close-tab.*
+wait button Red --gone
+click button Blue
+hover button Blue
+click browser.sidebar.clear-temporary
+wait button "Before unload" --gone
+expect button Blue --state selected
+click button Violet
+openarc pin

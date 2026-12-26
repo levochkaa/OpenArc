@@ -1,0 +1,24 @@
+openarc open {site}/teal.html
+press Mod+Shift+B
+wait browser.bookmarks.toggle-current
+openarc command toggleBookmark
+wait 'browser.bookmarks.item.* "Teal"'
+expect button "Remove Bookmark"
+wait browser.page-note --gone --ms 8000
+openarc command toggleBookmark
+wait browser.bookmarks.item.* --gone
+# The key pins the tab.
+press Mod+D
+wait button Teal --above browser.sidebar.new-tab
+press Mod+D
+wait browser.sidebar.new-tab --above 'button Teal'
+press Mod+Shift+B
+press Mod+,
+click browser.settings.pane.shortcuts
+fill browser.settings.shortcut-search bookmark
+wait browser.settings.shortcut.record.toggleBookmark
+expect browser.settings.shortcut.record.togglePinTab --gone
+fill browser.settings.shortcut-search default
+wait browser.settings.shortcut.record.toggleBookmark --gone
+click browser.settings.shortcuts.search-clear
+press Mod+W

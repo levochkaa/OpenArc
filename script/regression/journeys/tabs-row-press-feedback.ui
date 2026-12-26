@@ -1,0 +1,14 @@
+openarc open {site}/long-title.html
+openarc open {site}/orange.html
+# Let go off the close button: nothing closes.
+hover button Orange
+drag browser.sidebar.close-tab.* page --hold
+expect button Orange
+drop
+wait --settled
+expect button Orange --state selected
+# Let go off the New Tab row: no command bar opens.
+drag browser.sidebar.new-tab page --hold
+drop
+wait --settled
+expect browser.command.query --gone

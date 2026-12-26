@@ -1,0 +1,15 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+dblclick button Green
+fill browser.sidebar.rename-tab.* Mine
+press Enter
+click button Red
+hover button Red
+wait tooltip Red --value "Double-click to rename" --ms 4000
+hover page
+wait tooltip Red --gone
+click button Mine
+hover button Mine
+wait tooltip Mine --ms 4000
+hover page
+wait tooltip Mine --gone

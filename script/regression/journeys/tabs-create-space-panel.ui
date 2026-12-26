@@ -1,0 +1,20 @@
+click browser.sidebar.create-space
+click menuitem "New Space"
+wait browser.sidebar.create-space-name --state focused
+wait --settled
+expect browser.sidebar.create-space-profile
+fill browser.sidebar.create-space-name "Panel Later"
+click browser.sidebar.create-space-cancel
+wait browser.sidebar.create-space-name --gone
+wait --settled
+expect button "Panel Later" --gone
+click browser.sidebar.create-space
+click menuitem "New Space"
+wait browser.sidebar.create-space-name --state focused
+fill browser.sidebar.create-space-name "Panel Work"
+click browser.sidebar.create-space-confirm
+wait browser.sidebar.create-space-name --gone
+wait --settled
+rclick browser.sidebar.space-header.*
+click menuitem "Delete Space"
+wait browser.sidebar.select-space.default-space

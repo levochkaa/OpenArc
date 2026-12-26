@@ -1968,7 +1968,7 @@
         "linux": ["checks.py:person-tab-close-hover"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:close-button-press", "parity.py:pinned-close-hover"]
+        "macos-gpui": ["parity.py:close-button-press", "parity.py:pinned-close-hover", "script/regression/journeys/tabs-close-button-shows-on-row-hover.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
@@ -2049,7 +2049,7 @@
         "linux": ["checks.py:person-new-tab-button"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:clear-shown", "parity.py:command-bar"],
+        "macos-gpui": ["parity.py:clear-shown", "parity.py:command-bar", "script/regression/journeys/tabs-new-tab-row-states.ui"],
         "windows": ["checks.py:command-bar", "checks.py:command-bar-closed"],
         "linux": ["checks.py:command-bar", "checks.py:command-bar-closed"]
       },
@@ -2134,7 +2134,7 @@
       "reported_dates": 3,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:link-new-tab", "parity.py:close-tab", "parity.py:select-pinned"],
+        "macos-gpui": ["parity.py:link-new-tab", "parity.py:close-tab", "parity.py:select-pinned", "script/regression/journeys/tabs-switch-and-close-without-flash.ui"],
         "windows": ["checks.py:person-tab-row", "checks.py:select-temporary", "checks.py:close-tab", "checks.py:select-pinned"],
         "linux": ["checks.py:person-tab-row", "checks.py:select-temporary", "checks.py:close-tab", "checks.py:select-pinned"]
       },
@@ -2199,7 +2199,7 @@
       "reported_dates": 4,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:tab-row-press", "parity.py:close-button-press"]
+        "macos-gpui": ["parity.py:tab-row-press", "parity.py:close-button-press", "script/regression/journeys/tabs-row-press-feedback.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
       "note": "A press on a tab that is not shown shows it at once, before the release."
@@ -2273,10 +2273,11 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/tabs-new-tab-leaves-page-fullscreen.ui"],
         "windows": ["checks.py:fullscreen-in", "checks.py:fullscreen-escape", "checks.py:page-shortcut"],
         "linux": ["checks.py:fullscreen-in", "checks.py:fullscreen-escape", "checks.py:page-shortcut"]
       },
-      "status": {"macos-gpui": "uncovered", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "tabs-rename-starts-on-any-tab",
@@ -2321,12 +2322,7 @@
       "reported_dates": 3,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": [
-          "parity.py:rename-open",
-          "parity.py:rename-typed",
-          "parity.py:rename-done",
-          "Desktop/openarc-shell/src/session.rs"
-        ]
+        "macos-gpui": ["parity.py:rename-open", "parity.py:rename-typed", "parity.py:rename-done", "Desktop/openarc-shell/src/session.rs", "script/regression/journeys/tabs-rename-starts-on-any-tab.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
@@ -2356,8 +2352,10 @@
       "sources": ["tabs-003"],
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
-      "exercised_by": {},
-      "status": {"macos-gpui": "uncovered", "windows": "uncovered", "linux": "uncovered"}
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/tabs-rename-ends-on-outside-click.ui"]
+      },
+      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
     {
       "id": "tabs-rename-unchanged-keeps-page-title",
@@ -2385,7 +2383,7 @@
       "sources": ["tabs-039"],
       "reported_dates": 1,
       "automated_by": {
-        "macos-gpui": [],
+        "macos-gpui": ["script/regression/journeys/tabs-rename-unchanged-keeps-page-title.ui"],
         "windows": [],
         "linux": []
       },
@@ -2394,7 +2392,7 @@
         "windows": ["Desktop/openarc-shell/src/session.rs"],
         "linux": ["Desktop/openarc-shell/src/session.rs"]
       },
-      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "tabs-clear-keeps-shown-tab-first",
@@ -2440,7 +2438,7 @@
       "sources": ["tabs-051", "tabs-067"],
       "reported_dates": 2,
       "automated_by": {
-        "macos-gpui": [],
+        "macos-gpui": ["script/regression/journeys/tabs-clear-keeps-shown-tab-first.ui"],
         "windows": [],
         "linux": []
       },
@@ -2449,7 +2447,7 @@
         "windows": ["Desktop/openarc-shell/src/session/undo.rs"],
         "linux": ["Desktop/openarc-shell/src/session/undo.rs"]
       },
-      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"},
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"},
       "note": "With a single temporary tab left, the arrow shows at once. Selecting another temporary tab drops the arrow."
     },
     {
@@ -2493,7 +2491,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:drag-to-pinned", "parity.py:drag-to-pinned-dropped", "Desktop/openarc-shell/src/session.rs"]
+        "macos-gpui": ["parity.py:drag-to-pinned", "parity.py:drag-to-pinned-dropped", "Desktop/openarc-shell/src/session.rs", "script/regression/journeys/tabs-moved-tab-selection-follows.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
       "note": "A single dragged tab is shown from the start of the drag, so after the drop the moved tab is the selected one."
@@ -2501,7 +2499,7 @@
     {
       "id": "tabs-drag-preview-follows-drop-place",
       "area": "tabs",
-      "title": "A dragged tab's preview turns into a tile over the Favorites grid and back into a row over the list, with motion",
+      "title": "A dragged tab's preview keeps the shape it was picked up in, and the Favorites make room for it with motion",
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p1",
       "preconditions": [
@@ -2527,8 +2525,7 @@
         {"do": "drag", "target": "the held tab", "detail": "release over the place the row started from"}
       ],
       "expect": [
-        "Over the grid the preview (`browser.sidebar.drag-preview`) has a tile's size; over the list it has a row's width and height, on every trip",
-        "Each change of shape takes several frames: at least one frame shows a size between row and tile",
+        "The preview (`browser.sidebar.drag-preview`) keeps a row's size over the grid and over the list, on every trip",
         "The tiles move and resize to make room over several frames, with positions in between, not in one frame",
         "After the release state `favorites` still lists Red and Teal and `tabs` keeps its order"
       ],
@@ -2538,11 +2535,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": [
-          "parity.py:drag-to-favorites",
-          "parity.py:drag-favorites-leave",
-          "Desktop/openarc-shell/src/ui/window/favorites_drag.rs"
-        ],
+        "macos-gpui": ["parity.py:drag-to-favorites", "parity.py:drag-favorites-leave", "Desktop/openarc-shell/src/ui/window/favorites_drag.rs", "script/regression/journeys/tabs-drag-preview-follows-drop-place.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/window/favorites_drag.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/window/favorites_drag.rs"]
       },
@@ -2584,7 +2577,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:drag-to-pinned"]
+        "macos-gpui": ["parity.py:drag-to-pinned", "script/regression/journeys/tabs-empty-pinned-section-takes-no-height.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
@@ -2668,7 +2661,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:next-space", "parity.py:space-tooltip", "parity.py:space-dock-menu"],
+        "macos-gpui": ["parity.py:next-space", "parity.py:space-tooltip", "parity.py:space-dock-menu", "script/regression/journeys/tabs-space-dock-at-bottom.ui"],
         "windows": ["checks.py:next-space", "checks.py:previous-space"],
         "linux": ["checks.py:next-space", "checks.py:previous-space"]
       },
@@ -2718,7 +2711,7 @@
       "reported_dates": 3,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:pinned-collapse", "parity.py:pinned-expand"],
+        "macos-gpui": ["parity.py:pinned-collapse", "parity.py:pinned-expand", "script/regression/journeys/tabs-space-title-collapses-pinned-with-motion.ui"],
         "windows": ["checks.py:pinned-collapse", "checks.py:pinned-expand"],
         "linux": ["checks.py:pinned-collapse", "checks.py:pinned-expand"]
       },
@@ -2763,7 +2756,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:space-rename", "parity.py:pinned-collapse"],
+        "macos-gpui": ["parity.py:space-rename", "parity.py:pinned-collapse", "script/regression/journeys/tabs-space-title-click-renames-without-pinned.ui"],
         "windows": ["checks.py:pinned-collapse"],
         "linux": ["checks.py:pinned-collapse"]
       },
@@ -2813,7 +2806,7 @@
         "linux": []
       },
       "exercised_by": {
-        "macos-gpui": ["Desktop/openarc-shell/src/session.rs"],
+        "macos-gpui": ["Desktop/openarc-shell/src/session.rs", "script/regression/journeys/tabs-empty-space-stays-empty.ui"],
         "windows": ["Desktop/openarc-shell/src/session.rs", "checks.py:close-tab", "checks.py:next-space"],
         "linux": ["Desktop/openarc-shell/src/session.rs", "checks.py:close-tab", "checks.py:next-space"]
       },
@@ -2870,24 +2863,9 @@
         "linux": []
       },
       "exercised_by": {
-        "macos-gpui": [
-          "parity.py:create-menu",
-          "parity.py:new-space",
-          "parity.py:new-space-named",
-          "parity.py:new-space-created",
-          "Desktop/openarc-shell/src/ui/window/sidebar.rs",
-          "Desktop/openarc-shell/src/session.rs"
-        ],
-        "windows": [
-          "Desktop/openarc-shell/src/ui/window/sidebar.rs",
-          "Desktop/openarc-shell/src/session.rs",
-          "checks.py:profile-space"
-        ],
-        "linux": [
-          "Desktop/openarc-shell/src/ui/window/sidebar.rs",
-          "Desktop/openarc-shell/src/session.rs",
-          "checks.py:profile-space"
-        ]
+        "macos-gpui": ["parity.py:create-menu", "parity.py:new-space", "parity.py:new-space-named", "parity.py:new-space-created", "Desktop/openarc-shell/src/ui/window/sidebar.rs", "Desktop/openarc-shell/src/session.rs", "script/regression/journeys/tabs-create-space-panel.ui"],
+        "windows": ["Desktop/openarc-shell/src/ui/window/sidebar.rs", "Desktop/openarc-shell/src/session.rs", "checks.py:profile-space"],
+        "linux": ["Desktop/openarc-shell/src/ui/window/sidebar.rs", "Desktop/openarc-shell/src/session.rs", "checks.py:profile-space"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
@@ -2929,7 +2907,7 @@
         "linux": ["Desktop/openarc-shell/src/session.rs"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:landing-folder"],
+        "macos-gpui": ["parity.py:landing-folder", "script/regression/journeys/tabs-folder-collapsed-keeps-open-tabs.ui"],
         "windows": ["checks.py:folder-collapse", "checks.py:folder-expand"],
         "linux": ["checks.py:folder-collapse", "checks.py:folder-expand"]
       },
@@ -2965,7 +2943,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:folder-collapse", "parity.py:folder-expand"],
+        "macos-gpui": ["parity.py:folder-collapse", "parity.py:folder-expand", "script/regression/journeys/tabs-folder-clicks-only-toggle.ui"],
         "windows": ["checks.py:folder-collapse", "checks.py:folder-expand"],
         "linux": ["checks.py:folder-collapse", "checks.py:folder-expand"]
       },
@@ -3010,7 +2988,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:folder-preview", "Desktop/openarc-shell/src/ui/window/folder_preview.rs"],
+        "macos-gpui": ["parity.py:folder-preview", "Desktop/openarc-shell/src/ui/window/folder_preview.rs", "script/regression/journeys/tabs-folder-preview-stays-and-scrolls.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/window/folder_preview.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/window/folder_preview.rs"]
       },
@@ -3046,14 +3024,14 @@
       "sources": ["tabs-054"],
       "reported_dates": 1,
       "automated_by": {
-        "macos-gpui": ["Core/openarc-core/src/sidebar_selection.rs", "Desktop/openarc-shell/src/session.rs"],
+        "macos-gpui": ["Core/openarc-core/src/sidebar_selection.rs", "Desktop/openarc-shell/src/session.rs", "script/regression/journeys/tabs-new-folder-takes-selection.ui"],
         "windows": ["Core/openarc-core/src/sidebar_selection.rs", "Desktop/openarc-shell/src/session.rs"],
         "linux": ["Core/openarc-core/src/sidebar_selection.rs", "Desktop/openarc-shell/src/session.rs"]
       },
       "exercised_by": {
         "macos-gpui": ["parity.py:pick-command", "parity.py:today-folder"]
       },
-      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "tabs-favorite-menu-close-and-remove",
@@ -3085,7 +3063,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:favorite-menu", "parity.py:favorites-empty-red", "Desktop/openarc-shell/src/session.rs"],
+        "macos-gpui": ["parity.py:favorite-menu", "parity.py:favorites-empty-red", "Desktop/openarc-shell/src/session.rs", "script/regression/journeys/tabs-favorite-menu-close-and-remove.ui"],
         "windows": ["Desktop/openarc-shell/src/session.rs", "checks.py:favorite-select", "checks.py:row-menu"],
         "linux": ["Desktop/openarc-shell/src/session.rs", "checks.py:favorite-select", "checks.py:row-menu"]
       },
@@ -3145,7 +3123,7 @@
       "reported_dates": 4,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:pinned-away-loaded", "parity.py:pinned-icon-hover", "parity.py:pinned-title-hover"],
+        "macos-gpui": ["parity.py:pinned-away-loaded", "parity.py:pinned-icon-hover", "parity.py:pinned-title-hover", "script/regression/journeys/tabs-pinned-back-to-pinned-url.ui"],
         "windows": ["checks.py:pinned-away", "checks.py:pinned-away-loaded"],
         "linux": ["checks.py:pinned-away", "checks.py:pinned-away-loaded"]
       },
@@ -3185,7 +3163,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:pinned-close-hover", "Desktop/openarc-shell/src/session.rs"],
+        "macos-gpui": ["parity.py:pinned-close-hover", "Desktop/openarc-shell/src/session.rs", "script/regression/journeys/tabs-pinned-close-control.ui"],
         "windows": ["Desktop/openarc-shell/src/session.rs"],
         "linux": ["Desktop/openarc-shell/src/session.rs"]
       },
@@ -3225,8 +3203,10 @@
         "windows": [],
         "linux": []
       },
-      "exercised_by": {},
-      "status": {"macos-gpui": "uncovered", "windows": "uncovered", "linux": "uncovered"}
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/tabs-unloaded-tabs-look-normal-after-relaunch.ui"]
+      },
+      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
     {
       "id": "tabs-row-geometry",
@@ -3283,7 +3263,7 @@
         "linux": []
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:pinned-away-loaded", "parity.py:rename-open"]
+        "macos-gpui": ["parity.py:pinned-away-loaded", "parity.py:rename-open", "script/regression/journeys/tabs-row-geometry.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
@@ -3317,7 +3297,9 @@
       "sources": ["tabs-036"],
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
-      "exercised_by": {"macos-gpui": ["parity.py:row-tooltip"]},
+      "exercised_by": {
+        "macos-gpui": ["parity.py:row-tooltip", "script/regression/journeys/tabs-rename-tooltip-caption-only-for-unrenamed.ui"]
+      },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
       "note": "As of 2026-12-18 the AppKit row sets the caption on every shown tab, renamed or not."
     },
@@ -3364,7 +3346,7 @@
         "linux": []
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:rename-open", "parity.py:folder-rename"]
+        "macos-gpui": ["parity.py:rename-open", "parity.py:folder-rename", "script/regression/journeys/tabs-rename-field-stays-in-place.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
@@ -3465,7 +3447,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:close-tab", "parity.py:close-button-press", "Desktop/openarc-shell/src/session/undo.rs"],
+        "macos-gpui": ["parity.py:close-tab", "parity.py:close-button-press", "Desktop/openarc-shell/src/session/undo.rs", "script/regression/journeys/tabs-closed-rows-leave-cleanly.ui"],
         "windows": ["Desktop/openarc-shell/src/session/undo.rs", "checks.py:close-tab", "checks.py:keys-ctrl-w"],
         "linux": ["Desktop/openarc-shell/src/session/undo.rs", "checks.py:close-tab", "checks.py:keys-ctrl-w"]
       },
@@ -7838,12 +7820,7 @@
       "reported_dates": 3,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": [
-          "parity.py:text-command-delete",
-          "parity.py:text-option-delete",
-          "parity.py:text-russian-control-a",
-          "Desktop/openarc-shell/src/ui/text_edit.rs"
-        ],
+        "macos-gpui": ["parity.py:text-command-delete", "parity.py:text-option-delete", "parity.py:text-russian-control-a", "Desktop/openarc-shell/src/ui/text_edit.rs", "script/regression/journeys/shortcuts-text-field-editing-keys.ui"],
         "windows": ["checks.py:chat-field-cleared", "Desktop/openarc-shell/src/ui/text_edit.rs"],
         "linux": ["checks.py:chat-field-cleared", "Desktop/openarc-shell/src/ui/text_edit.rs"]
       },
@@ -7894,7 +7871,7 @@
         ]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:sidebar-hide", "parity.py:sidebar-show", "Desktop/openarc-shell/src/ui/standard_keys.rs"]
+        "macos-gpui": ["parity.py:sidebar-hide", "parity.py:sidebar-show", "Desktop/openarc-shell/src/ui/standard_keys.rs", "script/regression/journeys/shortcuts-sidebar-toggle-and-save-page.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"},
       "note": "Open on Windows as of 2026-12-18."
@@ -7929,13 +7906,7 @@
         "linux": ["checks.py:switcher-from-page", "checks.py:switcher-chosen"]
       },
       "exercised_by": {
-        "macos-gpui": [
-          "parity.py:tab-switcher",
-          "parity.py:tab-switcher-next",
-          "parity.py:tab-switcher-back",
-          "parity.py:tab-switcher-chosen",
-          "Desktop/openarc-shell/src/ui/tab_switcher.rs"
-        ],
+        "macos-gpui": ["parity.py:tab-switcher", "parity.py:tab-switcher-next", "parity.py:tab-switcher-back", "parity.py:tab-switcher-chosen", "Desktop/openarc-shell/src/ui/tab_switcher.rs", "script/regression/journeys/shortcuts-tab-switcher.ui"],
         "windows": ["checks.py:switcher-from-page", "checks.py:switcher-chosen"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
@@ -7943,7 +7914,7 @@
     {
       "id": "shortcuts-add-bookmark",
       "area": "shortcuts",
-      "title": "Cmd+D or Ctrl+D bookmarks the page, and Set as Default Browser shows an outline heart as its key",
+      "title": "Add Bookmark puts the page on the bookmarks bar, Cmd+D or Ctrl+D pins the tab, and Set as Default Browser shows an outline heart as its key",
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p1",
       "preconditions": ["A page that is not bookmarked", "Bookmarks bar shown"],
@@ -7959,10 +7930,10 @@
         }
       ],
       "expect": [
-        "After step 2 the page is on the bookmarks bar (`browser.bookmarks.item.` with its title)",
-        "The row Add Bookmark shows ⌘D on macOS and Ctrl+D on Windows and Linux",
+        "After step 2 the tab is pinned (state `pinned` lists it)",
+        "Add Bookmark, run from the command bar, puts the page on the bookmarks bar (`browser.bookmarks.item.` with its title), and running it again takes it off",
         "The row Set as Default Browser shows a heart as its key, ⌘♡ on macOS, drawn as an outline and not filled",
-        "No other command shows Cmd+D or Ctrl+D"
+        "Only Pin Tab shows ⌘D on macOS and Ctrl+D on Windows and Linux"
       ],
       "needs": ["real-keyboard", "screenshot"],
       "why_synthetic_input_misses_it": "A key posted to the shell's window bypasses the page that holds the keyboard, and the heart's outline is a picture fact.",
@@ -7970,7 +7941,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["Desktop/openarc-shell/src/ui/settings/shortcuts.rs", "Desktop/openarc-shell/src/ui/shortcut_text.rs"],
+        "macos-gpui": ["Desktop/openarc-shell/src/ui/settings/shortcuts.rs", "Desktop/openarc-shell/src/ui/shortcut_text.rs", "script/regression/journeys/shortcuts-add-bookmark.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/shortcut_text.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/shortcut_text.rs"]
       },
@@ -8010,7 +7981,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:close-tab"],
+        "macos-gpui": ["parity.py:close-tab", "script/regression/journeys/shortcuts-close-favorite.ui"],
         "windows": ["checks.py:keys-ctrl-w", "checks.py:close-tab"],
         "linux": ["checks.py:keys-ctrl-w", "checks.py:close-tab"]
       },
@@ -8062,7 +8033,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["Desktop/openarc-shell/src/session/undo.rs", "Core/openarc-core/src/arrangement.rs"],
+        "macos-gpui": ["Desktop/openarc-shell/src/session/undo.rs", "Core/openarc-core/src/arrangement.rs", "script/regression/journeys/shortcuts-undo-tab-actions.ui"],
         "windows": ["Desktop/openarc-shell/src/session/undo.rs", "Core/openarc-core/src/arrangement.rs"],
         "linux": ["Desktop/openarc-shell/src/session/undo.rs", "Core/openarc-core/src/arrangement.rs"]
       },
@@ -8110,15 +8081,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": [
-          "parity.py:split-open",
-          "parity.py:split-add",
-          "parity.py:split-add-typed",
-          "parity.py:split-add-closed",
-          "parity.py:command-bar-split",
-          "Desktop/openarc-shell/src/session/split.rs",
-          "Desktop/openarc-shell/src/ui/standard_keys.rs"
-        ],
+        "macos-gpui": ["parity.py:split-open", "parity.py:split-add", "parity.py:split-add-typed", "parity.py:split-add-closed", "parity.py:command-bar-split", "Desktop/openarc-shell/src/session/split.rs", "Desktop/openarc-shell/src/ui/standard_keys.rs", "script/regression/journeys/split-entry-points.ui"],
         "windows": ["Desktop/openarc-shell/src/session/split.rs", "Desktop/openarc-shell/src/ui/standard_keys.rs"],
         "linux": ["Desktop/openarc-shell/src/session/split.rs", "Desktop/openarc-shell/src/ui/standard_keys.rs"]
       },
@@ -8172,7 +8135,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["Desktop/openarc-shell/src/ui/window/split.rs", "Desktop/openarc-shell/src/session/split.rs"],
+        "macos-gpui": ["Desktop/openarc-shell/src/ui/window/split.rs", "Desktop/openarc-shell/src/session/split.rs", "script/regression/journeys/split-divider-resizes-panes.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/window/split.rs", "Desktop/openarc-shell/src/session/split.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/window/split.rs", "Desktop/openarc-shell/src/session/split.rs"]
       },
@@ -8252,7 +8215,7 @@
       "sources": ["split-005"],
       "reported_dates": 1,
       "automated_by": {
-        "macos-gpui": [],
+        "macos-gpui": ["script/regression/journeys/split-add-shows-empty-pane-with-command-bar.ui"],
         "windows": [],
         "linux": []
       },
@@ -8267,7 +8230,7 @@
         "windows": ["Desktop/openarc-shell/src/session/split.rs", "Desktop/openarc-shell/src/ui/window/split.rs"],
         "linux": ["Desktop/openarc-shell/src/session/split.rs", "Desktop/openarc-shell/src/ui/window/split.rs"]
       },
-      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "split-pane-corners-rounded",
@@ -10722,7 +10685,7 @@
       "reported_dates": 3,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:pip-open", "parity.py:pip-video-closed"],
+        "macos-gpui": ["parity.py:pip-open", "parity.py:pip-video-closed", "script/regression/journeys/media-pip-opens-on-leaving-tab.ui"],
         "windows": ["checks.py:pip-in", "checks.py:pip-out", "checks.py:pip-controls-shown"],
         "linux": ["checks.py:pip-in", "checks.py:pip-out", "checks.py:pip-controls-shown"]
       },
@@ -10778,7 +10741,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:mini-player-volume", "parity.py:mini-player-hover"]
+        "macos-gpui": ["parity.py:mini-player-volume", "parity.py:mini-player-hover", "script/regression/journeys/media-volume-sliders-in-mini-player-and-pip.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
       "note": "On WebKit the floating video is the system's own window and has no slider."
@@ -10810,8 +10773,10 @@
       "sources": ["media-009"],
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
-      "exercised_by": {},
-      "status": {"macos-gpui": "uncovered", "windows": "uncovered", "linux": "uncovered"}
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/media-restored-background-tab-does-not-start-playing.ui"]
+      },
+      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
     {
       "id": "media-pip-window-glides-to-corner",

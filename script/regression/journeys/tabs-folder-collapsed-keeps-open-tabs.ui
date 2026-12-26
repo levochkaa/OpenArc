@@ -1,0 +1,24 @@
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/orange.html
+click button Red
+rclick button Red
+click menuitem "New Folder"
+fill browser.sidebar.rename-folder.* "Kept Docs"
+press Enter
+wait button "Kept Docs" --state expanded
+click button "Kept Docs"
+wait button "Kept Docs" --state collapsed
+# The tab shown stays under the closed folder, and stays there while another shows.
+expect button Red --state selected
+click button Orange
+expect button Red --state not-selected
+click button "Kept Docs"
+wait button "Kept Docs" --state expanded
+click button "Kept Docs"
+wait button "Kept Docs" --state collapsed
+wait button Red --gone
+rclick button "Kept Docs"
+click menuitem Delete
+click button Delete
+wait button "Kept Docs" --gone

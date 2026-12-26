@@ -1,0 +1,16 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+press Control+Tab --hold
+wait 'browser.tab-switcher.card.* "Green"' --state selected
+expect 'browser.tab-switcher.card.* "Blue"' --state not-selected
+press Control+Tab --hold
+wait 'browser.tab-switcher.card.* "Red"' --state selected
+press Control+Shift+Tab --hold
+wait 'browser.tab-switcher.card.* "Green"' --state selected
+expect 'browser.sidebar.tab.* "Blue"' --state selected
+# The last press lets go of Control: Red shows.
+press Control+Tab
+wait browser.tab-switcher.card.* --gone
+wait button Red --state selected
+expect button Blue --state not-selected

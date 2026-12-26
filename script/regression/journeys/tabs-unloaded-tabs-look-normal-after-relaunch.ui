@@ -1,0 +1,12 @@
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/green.html
+openarc open {site}/blue.html
+relaunch
+wait button Blue --state selected
+expect button Red --above browser.sidebar.new-tab
+expect button Green --above 'button Blue'
+expect button Red --state not-selected
+click button Red
+wait button Red --state selected
+openarc pin

@@ -1,0 +1,23 @@
+resize 1280x800
+openarc open {site}/red.html
+wait --settled
+mark page
+press Control+Shift+=
+wait browser.command.query --state focused
+expect browser.split.divider.0 --value 50%
+fill browser.command.query {host}/blue.html
+press Enter
+wait group "Split View: Red, Blue"
+expect browser.command.query --gone
+wait --settled
+mark page "Red"
+mark page "Blue"
+press Control+Shift+=
+wait browser.command.query --state focused
+press Escape
+wait browser.command.query --gone
+wait browser.split.divider.1 --gone
+wait --settled
+expect page "Red" --moved 0,0 --grew 0,0
+expect page "Blue" --moved 0,0 --grew 0,0
+resize back

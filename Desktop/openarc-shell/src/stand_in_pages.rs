@@ -1,6 +1,6 @@
 //! The engine of a windowless check ([`crate::ui_check`]): pages that load the fixture files at once and draw nothing.
-//! They keep a history, find words, ask for permissions, open pages and download files, and tell the shell so in the
-//! events a real engine sends. An agent's commands reach them through the few DevTools methods those use; page scripts
+//! They keep a history, find words, ask questions, play media, open pages and download files, and tell the shell so in
+//! the events a real engine sends. An agent's commands reach them through the few DevTools methods those use; page scripts
 //! do not run.
 
 mod page;
@@ -9,8 +9,8 @@ use std::{cell::RefCell, collections::HashMap, ffi::c_void, path::PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::engine::{Download, DownloadState, PageCommand, PageEngine, PageEvent, PageId};
-use page::{Document, Reaction};
+use crate::engine::{Download, DownloadState, MediaAction, PageCommand, PageDialogKind, PageEngine, PageEvent, PageId};
+use page::{Document, Media, Reaction};
 
 pub(crate) struct Pages {
     fixtures: PathBuf,
@@ -27,8 +27,20 @@ struct State {
     pages: HashMap<PageId, Page>,
     /// The page each permission prompt is of, and what its answers make the title.
     prompts: HashMap<u64, (PageId, &'static str, &'static str)>,
+    /// The page each open dialog is of, and what its answer does.
+    dialogs: HashMap<u64, (PageId, Answered)>,
     /// The downloads that have not finished.
     downloads: HashMap<u32, Download>,
+}
+
+/// What a dialog's answer leads to.
+#[derive(Clone)]
+enum Answered {
+    /// The next question, with what its field holds.
+    Asks(&'static str, &'static str),
+    /// The page says it in its title.
+    Says,
+    Goes(String),
 }
 
 #[derive(Default)]
@@ -46,6 +58,12 @@ struct Page {
     nodes: Vec<String>,
     clicks: u32,
     find: Option<(String, i64)>,
+    media: Option<Media>,
+    /// Its media start when it is shown.
+    waits: bool,
+    /// It asks before it goes.
+    armed: bool,
+    zoom: f64,
 }
 
 impl State {
@@ -89,8 +107,56 @@ impl Pages {
         id
     }
 
+    /// Asks in a dialog of the page.
+    fn ask(&self, id: PageId, kind: PageDialogKind, message: &str, default_text: &str, then: Answered) {
+        let (dialog, origin) = {
+            let mut state = self.state.borrow_mut();
+            let dialog = u64::from(state.number());
+            state.dialogs.insert(dialog, (id, then));
+            (dialog, state.pages.get(&id).map(|page| origin(page.url())).unwrap_or_default())
+        };
+        let (message, default_text) = (message.to_owned(), default_text.to_owned());
+        self.send(PageEvent::DialogRequested { page: id, dialog, kind, message, default_text, origin });
+    }
+
+    /// Whether the page asks before it goes; its dialog is then open.
+    fn holds_back(&self, id: PageId, then: Answered) -> bool {
+        let armed = self.state.borrow().pages.get(&id).is_some_and(|page| page.armed);
+        if armed {
+            self.ask(id, PageDialogKind::BeforeUnload, "", "", then);
+        }
+        armed
+    }
+
+    /// Tells how the page's media are now, `paused` or playing.
+    fn play(&self, id: PageId, paused: bool) {
+        let Some(media) = self.state.borrow().pages.get(&id).and_then(|page| page.media) else { return };
+        let title = if paused { media.paused } else { media.playing }.to_owned();
+        let audible = media.audible && !paused;
+        self.send(PageEvent::TitleChanged(id, title.clone()));
+        self.send(PageEvent::AudibleChanged { page: id, audible });
+        let video = media.video;
+        self.send(PageEvent::MediaChanged { page: id, audible, playing: !paused, paused, video, title });
+    }
+
+    /// Starts the media of a page the person has seen; one opened behind another waits until it is shown.
+    fn start(&self, id: PageId) {
+        let starts = {
+            let mut state = self.state.borrow_mut();
+            let Some(page) = state.pages.get_mut(&id) else { return };
+            page.waits = page.media.is_some() && page.hidden;
+            !page.waits
+        };
+        if starts {
+            self.play(id, false);
+        }
+    }
+
     /// Goes to a new address, which drops the ones ahead.
     fn visit(&self, id: PageId, url: &str) {
+        if self.holds_back(id, Answered::Goes(url.to_owned())) {
+            return;
+        }
         let opened_by_a_page = self.state.borrow().pages.get(&id).is_some_and(|page| page.opened_by_a_page);
         if let Document::File = page::document(url, &self.fixtures, opened_by_a_page) {
             self.download(id, url);
@@ -138,7 +204,8 @@ impl Pages {
                 return;
             };
             (page.document, page.text, page.html) = (document, text, html);
-            (page.clicks, page.find) = (0, None);
+            (page.clicks, page.find, page.armed) = (0, None, false);
+            page.media = page::media(page::file_name(&url));
             page.nodes.clear();
             (url, title)
         };
@@ -146,6 +213,7 @@ impl Pages {
         self.send(PageEvent::AddressChanged(id, url.clone()));
         self.send(PageEvent::TitleChanged(id, title));
         self.send(PageEvent::LoadingChanged { page: id, loading: false, can_go_back, can_go_forward });
+        self.start(id);
         if let Some(selector) = page::clicked_on_load(page::file_name(&url)) {
             self.click(id, selector);
         }
@@ -185,8 +253,21 @@ impl Pages {
                     state.prompts.insert(prompt, (id, allowed, blocked));
                     prompt
                 };
-                let origin = url.split('/').take(3).collect::<Vec<_>>().join("/");
-                self.send(PageEvent::PermissionRequested { page: id, prompt, origin, kinds: vec![kind.to_owned()] });
+                let kinds = vec![kind.to_owned()];
+                self.send(PageEvent::PermissionRequested { page: id, prompt, origin: origin(&url), kinds });
+            }
+            Some(Reaction::TakesTheWindow { inside }) => {
+                self.send(PageEvent::FullscreenChanged { page: id, fullscreen: true });
+                self.send(PageEvent::TitleChanged(id, inside.into()));
+            }
+            Some(Reaction::Confirms { question, then, answer }) => {
+                self.ask(id, PageDialogKind::Confirm, question, "", Answered::Asks(then, answer));
+            }
+            Some(Reaction::Arms { title }) => {
+                if let Some(page) = self.state.borrow_mut().pages.get_mut(&id) {
+                    page.armed = true;
+                }
+                self.send(PageEvent::TitleChanged(id, title.into()));
             }
             None => {}
         }
@@ -320,6 +401,10 @@ impl Pages {
     }
 }
 
+fn origin(url: &str) -> String {
+    url.split('/').take(3).collect::<Vec<_>>().join("/")
+}
+
 impl PageEngine for Pages {
     fn name(&self) -> &'static str {
         "none"
@@ -341,14 +426,25 @@ impl PageEngine for Pages {
         match command {
             PageCommand::Back => self.step(page, false),
             PageCommand::Forward => self.step(page, true),
-            PageCommand::Reload => self.show(page),
+            PageCommand::Reload => {
+                let url = self.state.borrow().pages.get(&page).map(|page| page.url().to_owned()).unwrap_or_default();
+                if !self.holds_back(page, Answered::Goes(url)) {
+                    self.show(page);
+                }
+            }
             PageCommand::Stop => {}
         }
     }
 
-    fn set_hidden(&self, page: PageId, hidden: bool) {
-        if let Some(page) = self.state.borrow_mut().pages.get_mut(&page) {
+    fn set_hidden(&self, id: PageId, hidden: bool) {
+        let starts = {
+            let mut state = self.state.borrow_mut();
+            let Some(page) = state.pages.get_mut(&id) else { return };
             page.hidden = hidden;
+            page.waits && !hidden
+        };
+        if starts {
+            self.start(id);
         }
     }
 
@@ -391,6 +487,63 @@ impl PageEngine for Pages {
         let answered = self.state.borrow_mut().prompts.remove(&prompt);
         if let (Some((page, granted, denied)), Some(allowed)) = (answered, allowed) {
             self.send(PageEvent::TitleChanged(page, if allowed { granted } else { denied }.into()));
+        }
+    }
+
+    fn answer_dialog(&self, dialog: u64, accepted: bool, text: Option<String>) {
+        let answered = self.state.borrow_mut().dialogs.remove(&dialog);
+        let Some((page, then)) = answered else { return };
+        self.send(PageEvent::DialogClosed { page, dialog });
+        let disarm = || {
+            if let Some(page) = self.state.borrow_mut().pages.get_mut(&page) {
+                page.armed = false;
+            }
+        };
+        match then {
+            Answered::Asks(question, answer) if accepted => {
+                self.ask(page, PageDialogKind::Prompt, question, answer, Answered::Says);
+            }
+            Answered::Asks(..) => self.send(PageEvent::TitleChanged(page, "Declined".into())),
+            Answered::Says => {
+                let name = text.filter(|_| accepted).unwrap_or_else(|| "nothing".to_owned());
+                self.send(PageEvent::TitleChanged(page, format!("Confirmed {name}")));
+            }
+            Answered::Goes(url) if accepted => {
+                disarm();
+                let here = self.state.borrow().pages.get(&page).is_some_and(|page| page.url() == url);
+                if here { self.show(page) } else { self.visit(page, &url) }
+            }
+            Answered::Goes(_) => {}
+        }
+    }
+
+    fn exit_fullscreen(&self, page: PageId) {
+        self.send(PageEvent::FullscreenChanged { page, fullscreen: false });
+        self.send(PageEvent::TitleChanged(page, "Fullscreen out".into()));
+    }
+
+    fn control_media(&self, page: PageId, action: MediaAction) {
+        match action {
+            MediaAction::Play => self.play(page, false),
+            MediaAction::Pause => self.play(page, true),
+            _ => {}
+        }
+    }
+
+    fn set_picture_in_picture(&self, page: PageId, active: bool) {
+        let video = self.state.borrow().pages.get(&page).and_then(|page| page.media).is_some_and(|media| media.video);
+        if video {
+            self.send(PageEvent::PictureInPictureChanged { page, active });
+        }
+    }
+
+    fn zoom_level(&self, page: PageId) -> f64 {
+        self.state.borrow().pages.get(&page).map_or(0., |page| page.zoom)
+    }
+
+    fn set_zoom_level(&self, page: PageId, level: f64) {
+        if let Some(page) = self.state.borrow_mut().pages.get_mut(&page) {
+            page.zoom = level;
         }
     }
 
@@ -529,6 +682,61 @@ mod tests {
             check.pages.answer_permission(prompt, Some(!allowed));
             assert_eq!(check.title(), None);
         }
+    }
+
+    #[test]
+    fn a_page_asks_once_more_when_it_was_told_to_go_on() {
+        let check = Check::new();
+        let page = check.open("engine-dialog.html");
+        let asked = || {
+            check.events().into_iter().find_map(|event| match event {
+                PageEvent::DialogRequested { dialog, message, .. } => Some((dialog, message)),
+                _ => None,
+            })
+        };
+        check.pages.click(page, "body");
+        let (dialog, message) = asked().unwrap();
+        assert_eq!(message, "Keep going?");
+        check.pages.answer_dialog(dialog, true, None);
+        let (dialog, message) = asked().unwrap();
+        assert_eq!(message, "Your name?");
+        check.pages.answer_dialog(dialog, true, Some("Ada".into()));
+        assert_eq!(check.title().as_deref(), Some("Confirmed Ada"));
+    }
+
+    #[test]
+    fn an_armed_page_goes_only_when_told_to() {
+        let check = Check::new();
+        let page = check.open("engine-beforeunload.html");
+        check.pages.click(page, "body");
+        check.events();
+        for (accepted, title) in [(false, None), (true, Some("Before unload"))] {
+            check.pages.command(page, PageCommand::Reload);
+            let dialog = check.events().into_iter().find_map(|event| match event {
+                PageEvent::DialogRequested { dialog, kind: PageDialogKind::BeforeUnload, .. } => Some(dialog),
+                _ => None,
+            });
+            check.pages.answer_dialog(dialog.unwrap(), accepted, None);
+            assert_eq!(check.title().as_deref(), title);
+        }
+    }
+
+    #[test]
+    fn media_behind_another_page_wait_until_they_are_shown() {
+        let check = Check::new();
+        let page = check.pages.create(&format!("{SITE}/audio.html"), true, false);
+        assert_eq!(check.title().as_deref(), Some("Audio"));
+        check.pages.set_hidden(page, false);
+        assert_eq!(check.title().as_deref(), Some("Audio running"));
+    }
+
+    #[test]
+    fn a_video_plays_on_load_and_pauses_when_asked() {
+        let check = Check::new();
+        let page = check.open("video.html");
+        assert_eq!(check.title().as_deref(), Some("Video playing"));
+        check.pages.control_media(page, MediaAction::Pause);
+        assert_eq!(check.title().as_deref(), Some("Video paused"));
     }
 
     #[test]

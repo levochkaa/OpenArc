@@ -1,0 +1,17 @@
+openarc open {site}/violet.html
+openarc open {site}/orange.html
+expect button Orange --state selected
+press Mod+T
+wait browser.command.query --state focused
+expect button Orange --state not-selected
+press Escape
+wait browser.command.query --gone
+expect button Orange --state selected
+click browser.sidebar.new-tab
+wait browser.command.query --state focused
+expect button Orange --state not-selected
+hover page
+press Escape
+wait browser.command.query --gone
+expect button Orange --state selected
+expect button Violet --state not-selected

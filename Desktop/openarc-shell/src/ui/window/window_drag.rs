@@ -56,6 +56,7 @@ pub(super) fn area_except(press: BarPress, except: Option<Bounds<Pixels>>) -> im
                 match press {
                     BarPress::DragOrDoubleClick if event.click_count == 2 => bar_double_click(window),
                     BarPress::DragNotDoubleClick if event.click_count == 2 => {}
+                    _ if crate::WINDOWLESS => {}
                     _ => window.start_window_move(),
                 }
             });

@@ -1,0 +1,27 @@
+openarc space new "Empty Work"
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/green.html
+wait --settled
+# Started again, the pinned tab has no page yet.
+relaunch
+wait button Green --state selected
+press Mod+W
+wait button Green --gone
+expect button Red --state not-selected
+click browser.sidebar.select-space.default-space
+wait browser.sidebar.space-header.default-space
+wait --settled
+click 'browser.sidebar.select-space.* "Empty Work"'
+wait 'browser.sidebar.space-header.* "Empty Work"'
+expect button Red --state not-selected
+relaunch
+wait 'browser.sidebar.tab.* "Red"' --state not-selected
+wait --settled
+expect 'browser.sidebar.tab.* "Red"' --state not-selected
+press Escape
+wait browser.command.query --gone
+rclick 'browser.sidebar.select-space.* "Empty Work"'
+click menuitem "Delete Space"
+click button Delete
+wait 'browser.sidebar.select-space.* "Empty Work"' --gone

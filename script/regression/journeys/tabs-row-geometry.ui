@@ -1,0 +1,17 @@
+openarc open {site}/blue.html
+openarc pin
+openarc open {site}/orange.html
+openarc open {site}/violet.html
+expect button Orange --height 36
+expect button Blue --height 36
+expect browser.sidebar.new-tab --height 36
+hover button Violet
+expect browser.sidebar.close-tab.* --width 24 --height 24
+mark button Blue
+rclick button Blue
+click menuitem "Rename…"
+wait browser.sidebar.rename-tab.*
+expect button Blue --moved 0,0 --grew 0,0
+press Escape
+click button Blue
+openarc pin

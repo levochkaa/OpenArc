@@ -1,0 +1,22 @@
+openarc open {site}/green.html
+openarc pin
+openarc open {site}/blue.html
+openarc pin
+openarc open {site}/gray.html
+openarc pin
+openarc open {site}/orange.html
+click button Green --with Mod
+click button Blue --with Mod
+expect button Green --state selected
+expect button Blue --state selected
+expect button Orange --state selected
+expect button Gray --state not-selected
+rclick button Gray
+click menuitem "New Folder"
+wait browser.sidebar.rename-folder.*
+press Enter
+wait browser.sidebar.folder.* --state expanded
+expect button Green --above 'button Blue'
+expect button Blue --above 'button Gray'
+expect button Gray --above 'button Orange'
+expect button Orange --above browser.sidebar.new-tab

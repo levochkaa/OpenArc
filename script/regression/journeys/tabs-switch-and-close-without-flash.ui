@@ -1,0 +1,18 @@
+openarc space new "Flash Two"
+openarc open {site}/gray.html
+openarc space select "Space 1"
+openarc open {site}/red.html
+openarc open {site}/blue.html
+openarc open {site}/green.html
+click button Blue
+wait button Blue --state selected
+click button Red
+wait button Red --state selected
+click button Blue
+wait button Blue --state selected
+click button Red
+wait button Red --state selected
+press Mod+W
+wait button Red --gone
+expect button Blue --state selected
+expect button Gray --gone

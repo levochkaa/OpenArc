@@ -1,0 +1,11 @@
+openarc open {site}/audio.html
+openarc open {site}/red.html
+wait browser.mini-player.play-pause
+relaunch
+wait button Red --state selected
+wait --settled
+expect browser.mini-player.play-pause --gone
+click button "Audio"
+wait button "Audio running" --state selected
+click button Red
+wait browser.mini-player.play-pause

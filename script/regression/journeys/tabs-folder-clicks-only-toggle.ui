@@ -1,0 +1,20 @@
+openarc open {site}/red.html
+openarc pin
+rclick button Red
+click menuitem "New Folder"
+fill browser.sidebar.rename-folder.* "Twice Docs"
+press Enter
+wait button "Twice Docs" --state expanded
+dblclick button "Twice Docs"
+expect button "Twice Docs" --state expanded
+expect browser.sidebar.rename-folder.* --gone
+expect browser.command.query --gone
+wait --settled
+dblclick button "Twice Docs"
+expect button "Twice Docs" --state expanded
+expect browser.sidebar.rename-folder.* --gone
+expect browser.command.query --gone
+rclick button "Twice Docs"
+click menuitem Delete
+click button Delete
+wait button "Twice Docs" --gone

@@ -1,0 +1,12 @@
+openarc open {site}/red.html
+dblclick button Red
+wait browser.sidebar.rename-tab.* --state focused
+press Enter
+wait browser.sidebar.rename-tab.* --gone
+expect button Red
+press Mod+L
+wait textbox "Search or Enter URL..." --state focused
+fill textbox "Search or Enter URL..." {host}/blue.html
+press Enter
+wait button Blue --state selected
+expect button Red --gone

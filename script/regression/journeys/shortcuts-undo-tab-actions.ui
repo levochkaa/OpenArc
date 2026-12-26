@@ -1,0 +1,54 @@
+openarc open {site}/violet.html
+openarc pin
+openarc open {site}/red.html
+openarc open {site}/orange.html
+openarc open {site}/green.html
+openarc open {site}/teal.html
+openarc open {site}/blue.html
+hover button Green
+click browser.sidebar.close-tab.*
+wait button Green --gone
+press Mod+Z
+wait button Green --above 'button Teal'
+expect button Orange --above 'button Green'
+press Mod+Shift+Z
+wait button Green --gone
+press Mod+Z
+wait button Green --above 'button Teal'
+wait --settled
+drag button Blue button Red --at 0.5,0.1
+wait button Blue --above 'button Red'
+press Mod+Z
+wait button Teal --above 'button Blue'
+wait --settled
+rclick button Orange
+click menuitem "Rename…"
+fill browser.sidebar.rename-tab.* Renamed
+press Enter
+wait button Renamed
+press Mod+Z
+wait button Orange
+click button Red
+rclick button Orange
+click menuitem "Open in Split View"
+wait browser.sidebar.split.*
+press Mod+Z
+wait browser.sidebar.split.* --gone
+expect button Orange
+expect button Red
+wait --settled
+click button Teal
+hover button Teal
+click browser.sidebar.clear-temporary
+wait button Red --gone
+press Mod+Z
+wait button Red --above 'button Orange'
+wait button Orange --above 'button Green'
+wait button Green --above 'button Teal'
+wait button Teal --above 'button Blue'
+press Mod+Shift+Z
+wait button Red --gone
+press Mod+Z
+wait button Red
+click button Violet
+openarc pin

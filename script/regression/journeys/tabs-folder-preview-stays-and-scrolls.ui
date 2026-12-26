@@ -1,0 +1,33 @@
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/long-title.html
+openarc pin
+openarc open {site}/green.html
+click button Red --with Mod
+rclick button Red
+click menuitem "New Folder"
+fill browser.sidebar.rename-folder.* "Preview Docs"
+press Enter
+click button "Preview Docs"
+wait button "Preview Docs" --state collapsed
+wait --settled
+hover button "Preview Docs"
+wait browser.folder-preview --ms 3000
+wait --settled
+expect browser.folder-preview
+hover 'browser.folder-preview.row "Red"'
+wait --settled
+expect browser.folder-preview
+expect 'browser.folder-preview.row "Red"' --inside browser.folder-preview
+hover page --at 0.9,0.9
+wait browser.folder-preview --gone
+# A click in the preview shows the tab.
+hover button "Preview Docs"
+wait browser.folder-preview --ms 3000
+click 'browser.folder-preview.row "Red"'
+wait browser.folder-preview --gone
+wait button Red --state selected
+rclick button "Preview Docs"
+click menuitem Delete
+click button Delete
+wait button "Preview Docs" --gone

@@ -1,0 +1,23 @@
+openarc space new "Dock A"
+openarc open {site}/red.html
+wait --settled
+click browser.sidebar.space-header.*
+wait browser.sidebar.rename-space.* --state focused --value "Dock A"
+fill browser.sidebar.rename-space.* Reading
+press Enter
+wait browser.sidebar.rename-space.* --gone
+openarc spaces
+# With a pinned tab the title folds the pinned rows instead.
+openarc open {site}/green.html
+openarc pin
+click button Red
+expect browser.sidebar.space-header.* --state expanded
+click browser.sidebar.space-header.*
+wait browser.sidebar.space-header.* --state collapsed
+expect browser.sidebar.rename-space.* --gone
+expect button Green --gone
+click browser.sidebar.space-header.*
+wait button Green
+expect browser.sidebar.space-header.* --state expanded
+rclick browser.sidebar.space-header.*
+click menuitem "Delete Space"

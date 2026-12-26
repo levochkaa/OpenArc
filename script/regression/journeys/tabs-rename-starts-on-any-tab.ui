@@ -1,0 +1,24 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/orange.html
+dblclick button Red
+wait browser.sidebar.rename-tab.* --state focused --value Red
+fill browser.sidebar.rename-tab.* Mine
+press Enter
+wait button Mine
+expect browser.sidebar.rename-tab.* --gone
+click button Orange
+rclick button Mine
+click menuitem "Rename…"
+wait browser.sidebar.rename-tab.* --state focused --value Mine
+expect button Orange --state selected
+fill browser.sidebar.rename-tab.* "Mine again"
+press Enter
+wait button "Mine again"
+expect button Orange --state selected
+# The empty place under the rows opens a new tab on a double click, a row never does.
+expect browser.command.query --gone
+dblclick sidebar
+wait browser.command.query --state focused
+press Escape
+wait browser.command.query --gone

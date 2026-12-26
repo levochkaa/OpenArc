@@ -1,0 +1,30 @@
+openarc open {site}/red.html
+openarc open {site}/blue.html
+click button Red
+press Mod+Shift+D
+wait browser.site.split-view
+press Control+Shift+=
+wait browser.command.query --state focused
+fill browser.command.query {host}/violet.html
+press Enter
+wait group "Split View: Red, Violet"
+expect page "Red" --left-of 'page "Violet"'
+press Control+Shift+-
+wait browser.sidebar.split.* --gone
+expect button Red --state selected
+click browser.site.split-view
+click menuitem "Add Right Split"
+fill browser.command.query {host}/violet.html
+press Enter
+wait group "Split View: Red, Violet"
+press Control+Shift+-
+wait browser.sidebar.split.* --gone
+rclick button Blue
+click menuitem "Open in Split View"
+wait group "Split View: Red, Blue"
+expect button Blue --state selected
+expect page "Red" --left-of 'page "Blue"'
+press Control+Shift+-
+wait browser.sidebar.split.* --gone
+press Mod+Shift+D
+wait browser.site-toolbar.url --gone

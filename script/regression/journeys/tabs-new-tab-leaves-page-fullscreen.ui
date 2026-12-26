@@ -1,0 +1,10 @@
+openarc open {site}/engine-fullscreen.html
+openarc click #go
+wait browser.sidebar.new-tab --gone
+press Mod+T
+wait browser.command.query --state focused
+fill browser.command.query {host}/blue.html
+press Enter
+wait button Blue --state selected
+expect browser.sidebar.new-tab
+expect browser.sidebar.toggle

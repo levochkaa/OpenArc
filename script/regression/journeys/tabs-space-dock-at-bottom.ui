@@ -1,0 +1,21 @@
+openarc space new "Dock Work" --icon briefcase
+openarc space new "Dock Reading" --icon book
+wait --settled
+expect browser.sidebar.space-header.* --above browser.sidebar.create-space
+expect 'browser.sidebar.select-space.* "Dock Reading"' --state selected
+expect 'browser.sidebar.select-space.* "Dock Work"' --state not-selected
+expect 'browser.sidebar.select-space.* "Dock Work"' --left-of 'browser.sidebar.select-space.* "Dock Reading"'
+expect 'browser.sidebar.select-space.* "Dock Reading"' --left-of browser.sidebar.create-space
+expect 'browser.sidebar.select-space.* "Dock Reading"' --level-with browser.sidebar.create-space
+expect browser.sidebar.library --left-of browser.sidebar.select-space.default-space
+click 'browser.sidebar.select-space.* "Dock Work"'
+wait 'browser.sidebar.space-header.* "Dock Work"'
+expect 'browser.sidebar.select-space.* "Dock Work"' --state selected
+expect 'browser.sidebar.select-space.* "Dock Reading"' --state not-selected
+wait --settled
+rclick 'browser.sidebar.select-space.* "Dock Work"'
+click menuitem "Delete Space"
+wait 'browser.sidebar.select-space.* "Dock Work"' --gone
+rclick 'browser.sidebar.select-space.* "Dock Reading"'
+click menuitem "Delete Space"
+wait 'browser.sidebar.select-space.* "Dock Reading"' --gone

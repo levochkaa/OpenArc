@@ -1,0 +1,22 @@
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/blue.html
+openarc pin
+openarc open {site}/green.html
+expect browser.sidebar.space-header.default-space --state expanded
+wait --settled
+mark browser.sidebar.new-tab
+click browser.sidebar.space-header.default-space
+wait button Red --gone
+expect button Blue --gone
+expect browser.sidebar.space-header.default-space --state collapsed
+expect browser.sidebar.space-header.default-space --above browser.sidebar.new-tab
+expect button Green --state selected
+click browser.sidebar.space-header.default-space
+wait button Red
+wait browser.sidebar.new-tab --moved 0,0
+expect button Red --above 'button Blue'
+click button Red
+openarc pin
+click button Blue
+openarc pin

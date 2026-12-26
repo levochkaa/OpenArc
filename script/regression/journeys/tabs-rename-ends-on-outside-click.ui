@@ -1,0 +1,17 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+dblclick button Red
+wait browser.sidebar.rename-tab.* --state focused
+fill browser.sidebar.rename-tab.* First
+click button Green
+wait browser.sidebar.rename-tab.* --gone
+expect button First
+expect button Green --state selected
+wait --settled
+dblclick button Green
+wait browser.sidebar.rename-tab.* --state focused
+fill browser.sidebar.rename-tab.* Second
+click sidebar
+wait browser.sidebar.rename-tab.* --gone
+expect button Second
+expect browser.command.query --gone

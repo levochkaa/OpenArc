@@ -1,0 +1,13 @@
+openarc open {site}/blue.html
+openarc pin
+expect browser.sidebar.pinned-icon.* --gone
+press Mod+L
+wait textbox "Search or Enter URL..." --state focused
+fill textbox "Search or Enter URL..." {host}/violet.html
+press Enter
+wait button Violet --state selected
+hover browser.sidebar.pinned-icon.*
+click browser.sidebar.pinned-icon.*
+wait button Blue --state selected
+expect browser.sidebar.pinned-icon.* --gone
+openarc pin

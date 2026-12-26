@@ -1,0 +1,21 @@
+press Mod+T
+wait browser.command.query --state focused --value ""
+fill browser.command.query "hello world"
+press Mod+A
+press x
+expect browser.command.query --value x
+fill browser.command.query "hello world"
+press Alt+Backspace
+expect browser.command.query --value "hello "
+fill browser.command.query "hello world"
+press Mod+A
+press Mod+X
+expect browser.command.query --value ""
+press Mod+V
+expect browser.command.query --value "hello world"
+press Mod+Z
+expect browser.command.query --value ""
+press Mod+Shift+Z
+expect browser.command.query --value "hello world"
+press Escape
+press Escape

@@ -1,0 +1,9 @@
+openarc open {site}/red.html
+openarc open {site}/video.html
+wait button "Video playing" --state selected
+click button Red
+wait button Red --state selected
+expect browser.mini-player.play-pause --gone
+click button "Video playing"
+wait button "Video playing" --state selected
+expect browser.mini-player.play-pause --gone

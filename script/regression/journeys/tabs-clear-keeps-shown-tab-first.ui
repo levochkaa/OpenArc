@@ -1,0 +1,28 @@
+# Clear stands at the end of the line under the pinned rows.
+openarc open {site}/violet.html
+openarc pin
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+click button Green
+hover button Green
+click browser.sidebar.clear-temporary
+wait button Red --gone
+wait button Blue --gone
+expect button Green --state selected
+press Mod+Z
+wait button Red --above 'button Green'
+wait button Blue
+expect button Green --above 'button Blue'
+wait --settled
+hover button Green
+click browser.sidebar.clear-temporary
+wait button Red --gone
+expect button Green --state selected
+wait --settled
+hover button Green
+click browser.sidebar.clear-temporary
+wait button Green --gone
+click button Violet
+expect button Violet --above browser.sidebar.new-tab
+openarc pin

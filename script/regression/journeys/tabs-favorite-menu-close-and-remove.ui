@@ -1,0 +1,28 @@
+openarc open {site}/orange.html
+openarc open {site}/red.html
+openarc open {site}/teal.html
+drag button Red browser.sidebar.space-header.* --at 0.5,0.01
+wait button Red --inside browser.sidebar.favorites
+drag button Teal browser.sidebar.favorites --at 0.9,0.5
+wait button Teal --inside browser.sidebar.favorites
+wait --settled
+click button Red
+rclick button Teal
+expect menuitem "Copy Link"
+expect menuitem "Rename…"
+expect menuitem "Close Tab"
+expect menuitem "Remove Favorite"
+expect menuitem "Archive Tabs Below" --gone
+click menuitem "Close Tab"
+wait --settled
+expect button Teal --inside browser.sidebar.favorites
+click button Teal
+wait button Teal --state selected
+expect button Teal --inside browser.sidebar.favorites
+expect button Red --inside browser.sidebar.favorites
+rclick button Teal
+click menuitem "Remove Favorite"
+expect button Red --inside browser.sidebar.favorites
+rclick button Red
+click menuitem "Remove Favorite"
+wait browser.sidebar.favorites --gone

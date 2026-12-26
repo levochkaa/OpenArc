@@ -21,6 +21,34 @@ pub(super) enum Reaction {
     Opens { file: &'static str, answered: &'static str },
     /// The page asks for a permission of this kind and says in its title how that went.
     Asks { kind: &'static str, asked: &'static str, allowed: &'static str, blocked: &'static str },
+    /// The page takes the whole window; its title says so while it has it.
+    TakesTheWindow { inside: &'static str },
+    /// `confirm`, and `prompt` once that is accepted.
+    Confirms { question: &'static str, then: &'static str, answer: &'static str },
+    /// From now on the page asks before it goes.
+    Arms { title: &'static str },
+}
+
+/// What a page plays as soon as it has loaded.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Media {
+    pub video: bool,
+    pub audible: bool,
+    /// The title of the page while it plays and while it is paused.
+    pub playing: &'static str,
+    pub paused: &'static str,
+}
+
+pub(super) fn media(name: &str) -> Option<Media> {
+    match name {
+        "video.html" => {
+            Some(Media { video: true, audible: false, playing: "Video playing", paused: "Video paused" })
+        }
+        "audio.html" => {
+            Some(Media { video: false, audible: true, playing: "Audio running", paused: "Audio suspended" })
+        }
+        _ => None,
+    }
 }
 
 /// The fixture's name in an address: its last part, without the query and the fragment.
@@ -88,6 +116,11 @@ pub(super) fn reaction(name: &str, count: u32) -> Option<Reaction> {
             allowed: "Location granted",
             blocked: "Location error 1",
         }),
+        ("engine-fullscreen.html", _) => Some(Reaction::TakesTheWindow { inside: "Fullscreen in" }),
+        ("engine-dialog.html", _) => {
+            Some(Reaction::Confirms { question: "Keep going?", then: "Your name?", answer: "parity" })
+        }
+        ("engine-beforeunload.html", _) => Some(Reaction::Arms { title: "Armed" }),
         _ => None,
     }
 }

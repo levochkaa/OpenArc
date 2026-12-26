@@ -1,0 +1,30 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/violet.html
+# The first Favorite: a tab let go at the top of the list.
+drag button Red browser.sidebar.space-header.* --at 0.5,0.01
+wait button Red --inside browser.sidebar.favorites
+drag button Green browser.sidebar.favorites --at 0.9,0.5
+wait button Green --inside browser.sidebar.favorites
+expect button Red --left-of 'button Green'
+wait --settled
+# The carried tab keeps the shape it was picked up in, and the tiles make room for it.
+mark 'browser.sidebar.tab.* "Red"'
+drag button Violet browser.sidebar.favorites --hold
+mark browser.sidebar.drag-preview
+wait 'browser.sidebar.tab.* "Red"' --grew -36,0
+move button Blue
+expect browser.sidebar.drag-preview --grew 0,0
+move browser.sidebar.favorites
+expect browser.sidebar.drag-preview --grew 0,0
+move button Blue --at 0.5,0.9
+drop
+wait browser.sidebar.drag-preview --gone
+expect button Blue --above 'button Violet'
+expect button Red --left-of 'button Green'
+rclick button Red
+click menuitem "Remove Favorite"
+rclick button Green
+click menuitem "Remove Favorite"
+wait browser.sidebar.favorites --gone

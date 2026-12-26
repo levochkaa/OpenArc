@@ -1,0 +1,28 @@
+openarc open {site}/orange.html
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/green.html
+openarc pin
+click button Orange
+click button Red
+openarc navigate {site}/violet.html
+wait button Violet --state selected
+# A pinned tab in the background goes with its cross, and Undo brings it back.
+hover button Green
+click browser.sidebar.close-tab.*
+wait button Green --gone
+expect button Violet --state selected
+press Mod+Z
+wait button Green
+expect button Violet --state selected
+wait --settled
+# The one shown unloads with its minus and is back on its page; the tab used before it shows.
+hover button Violet
+click browser.sidebar.close-tab.*
+wait button Violet --gone
+expect button Orange --state selected
+click 'browser.sidebar.tab.* "{host}"'
+wait button Red --state selected
+openarc pin
+click button Green
+openarc pin

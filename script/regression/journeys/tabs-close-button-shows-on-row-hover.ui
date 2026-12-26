@@ -1,0 +1,21 @@
+openarc open {site}/article.html
+openarc open {site}/orange.html
+click button "A Long Article"
+hover page
+expect browser.sidebar.close-tab.* --gone
+hover button "A Long Article"
+expect browser.sidebar.close-tab.* --inside 'button "A Long Article"'
+expect browser.sidebar.close-tab.* --level-with 'button "A Long Article"'
+expect browser.sidebar.close-tab.* --width 24 --height 24
+# From the title onto the button itself: it stays.
+hover browser.sidebar.close-tab.*
+expect browser.sidebar.close-tab.* --inside 'button "A Long Article"'
+hover button Orange
+expect browser.sidebar.close-tab.* --inside 'button Orange'
+hover page
+wait browser.sidebar.close-tab.* --gone
+# A page that still loads has the button too.
+press Mod+R
+hover button "A Long Article"
+expect browser.sidebar.close-tab.* --inside 'button "A Long Article"'
+hover page

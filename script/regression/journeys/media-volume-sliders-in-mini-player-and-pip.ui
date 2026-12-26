@@ -1,0 +1,15 @@
+openarc open {site}/audio.html
+openarc open {site}/red.html
+wait group "Audio running"
+expect group "Audio running" --above browser.sidebar.create-space
+click browser.mini-player.play-pause
+wait button "Audio suspended"
+click browser.mini-player.play-pause
+wait button "Audio running"
+click browser.mini-player.mute
+hover button "Audio running"
+wait --settled
+click browser.mini-player.mute
+click browser.mini-player.tab
+wait button "Audio running" --state selected
+wait browser.mini-player.play-pause --gone

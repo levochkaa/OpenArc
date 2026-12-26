@@ -1,0 +1,16 @@
+openarc open {site}/red.html
+drag button Red browser.sidebar.space-header.* --at 0.5,0.01
+wait button Red --inside browser.sidebar.favorites
+click button Red
+press Mod+W
+wait button Red --state not-selected
+expect button Red --inside browser.sidebar.favorites
+openarc open {site}/green.html
+click button Red
+wait button Red --state selected
+press Mod+W
+wait button Green --state selected
+expect button Red --inside browser.sidebar.favorites
+rclick button Red
+click menuitem "Remove Favorite"
+wait browser.sidebar.favorites --gone
