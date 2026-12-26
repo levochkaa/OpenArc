@@ -2,11 +2,11 @@
 
 The engine part of the `engine-update` skill ([SKILL.md](SKILL.md)) for Ladybird.
 
-The Mac's weekly run (`docs/weekly-updates.md`, `docs/ladybird-updates.md`) saw a Ladybird release newer than `main`'s `Ladybird/engine/LADYBIRD_COMMIT` and opened this thread. Nothing is built yet: you build it here, on the Mac.
+The Mac's weekly run (`docs/weekly-updates.md`, `docs/ladybird-updates.md`) saw a Ladybird release newer than `main`'s `Ladybird/engine/LADYBIRD_COMMIT` and opened this thread. Nothing is built yet: you build it, for the Mac, Linux and Windows.
 
 Also read `docs/ladybird-engine.md` (the layer, the patches, Building).
 
-- Ladybird builds natively on the Mac only, at low priority (`OPENARC_LADYBIRD_JOBS`, half the cores by default). Never build it elsewhere.
+- Each system's Ladybird builds on its own machine: the Mac's here, at low priority (`OPENARC_LADYBIRD_JOBS`, half the cores by default), Linux's on the build host and Windows's on the laptop (step 4). The laptop is also the build host's machine, so run those two one after the other.
 - The build root `~/ladybird-engine` (`OPENARC_LADYBIRD_ROOT`) is shared by every checkout: `fetch` checks out the commit of the checkout that runs it. Another checkout's `fetch` moves it back; check `./script/ladybird_engine.sh status` before each build.
 - Edit the layer in this worktree (`Ladybird/engine/...`), never in `~/ladybird-engine/ladybird/UI/OpenArc`: `apply.sh` overwrites that copy on every build.
 - A build takes long (a vcpkg port change rebuilds that port; a LibWeb change rebuilds much of Ladybird). Run it in the background with a log and wait in the turn:
@@ -61,6 +61,17 @@ OPENARC_LADYBIRD_ENGINE_EXPORT="$PWD/ThirdParty/ladybird-engine/export" ./script
 
 The app build stages this worktree's `ThirdParty/ladybird-engine/export` before the main checkout's (`script/stage_engines.sh`), so other checkouts keep the old engine until the handover.
 
+## 4. Linux and Windows
+
+Their `full` and `ladybird` editions carry Ladybird too, built from the same `LADYBIRD_COMMIT` with a host of their own (`Ladybird/engine/linux`, `Ladybird/engine/windows`; `docs/ladybird-engine.md`, Linux and Windows). The release scripts pack whatever these builds left on the machines, so skipping this ships the old Ladybird under the new version.
+
+```bash
+for step in fetch build package; do ./script/ladybird_linux.sh $step; done
+for step in fetch build package; do ./script/ladybird_windows.sh $step; done
+./script/ladybird_linux.sh status        # dist and wanted: the same commit
+./script/ladybird_windows.sh status
+```
+
 Now go back to SKILL.md step 2.
 
 ## Smoke tests (SKILL.md step 3)
@@ -69,6 +80,8 @@ Now go back to SKILL.md step 2.
 script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app --engine ladybird
 script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app              # the Chrome engine still runs
 ```
+
+On Linux and Windows: `script/gpui_shell.sh linux-build` and `windows-build`, then the `ladybird-*` steps of `script/gpui_shell/linux_check.py` and `windows_check.py` (`docs/gpui-shell.md`).
 
 Then check Ladybird live in an isolated copy on `--openarc-engine=ladybird` (`docs/smoke-test.md`, driven in the background through cua-driver): a few real sites (a news page, a web app with a sign-in form, a video), typing and scrolling, a download, File › Print. Take a screenshot of each with the window in front (a covered window draws nothing). Note what looks worse than on the old release.
 
@@ -100,4 +113,5 @@ This worktree then builds against the shared one again. Release the watcher's ho
 ## Roll back
 
 - Shared engine: in the main checkout, move `ThirdParty/ladybird-engine/export-<old tag>` back to `export`.
+- Linux and Windows: with the old `LADYBIRD_COMMIT` checked out, run step 4 again; the builds are incremental.
 - An update you abandon: `script/ladybird_watch.py done --result abandoned --note "<why>"`. The next release starts a new update; `script/ladybird_watch.py retry` allows this one again.

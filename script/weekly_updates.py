@@ -32,9 +32,9 @@ import pi_watch  # noqa: E402
 
 common = pi_watch.common
 
-# In the order the thread does them. The first two ship in one Beta; GPUI waits for the owner's OK on its own branch.
+# In the order the thread does them. GPUI goes last: the tree does not build until its patches are ported.
 UPDATES = {"ladybird": ladybird_watch, "pi": pi_watch, "gpui": gpui_watch}
-BETA = ("ladybird", "pi")
+NAMES = {"ladybird": "Ladybird", "pi": "pi", "gpui": "GPUI"}
 SATURDAY = 5
 START_HOUR = 1
 # Until this hour a failed look (offline, a release still uploading) waits for the next tick; then the rest starts without it.
@@ -64,40 +64,32 @@ def due_night(now: dt.datetime) -> str | None:
     return now.date().isoformat() if now.weekday() == SATURDAY and now.hour >= START_HOUR else None
 
 
-BETA_STEPS = """\
-{names}: one Beta. Do the engine-update skill's step 1 {each}, in commits of its own on this branch. Then do
-the skill's steps 2 to 7 once: build, test, every smoke test, one version bump, one Beta with one set of release notes,
-{handover}, one message to the owner. Never promote the Beta to the stable channel without the owner's OK."""
+STEPS = """\
+{names}: one Beta. Do {each}, in commits of its own on this branch. Then do the engine-update skill's steps 2 to 7
+once: build, test, every smoke test, one version bump, one Beta for the Mac, Windows, Linux and Android with one set of
+release notes, {handover}, one message to the owner. Never promote the Beta to the stable channel without the owner's
+OK."""
 LEAVE_OUT = """\
 An update that cannot be finished does not hold up the others: take its commits out, run its `done --result abandoned
 --note "<why>"` and say so in the message."""
-GPUI_STEPS = "GPUI: {when} on its own branch, as its section says. It ends with a report, not a release."
 
 
 def make_prompt(briefs: dict[str, str]) -> str:
-    beta = [name for name in BETA if name in briefs]
-    steps = []
-    if beta:
-        several = len(beta) > 1
-        steps.append(BETA_STEPS.format(
-            names=" and ".join({"ladybird": "Ladybird", "pi": "pi"}[name] for name in beta),
-            each="for each in turn" if several else "for it",
-            handover="each one's handover and `done`" if several else "its handover and `done`",
-        ))
-    if "gpui" in briefs:
-        steps.append(GPUI_STEPS.format(when="after that Beta is out," if beta else "work"))
-    if len(briefs) > 1:
-        steps.append(LEAVE_OUT)
+    several = len(briefs) > 1
+    steps = STEPS.format(
+        names=", ".join(NAMES[name] for name in briefs),
+        each="the steps of each update's section in turn" if several else "the steps of its section",
+        handover="each one's handover and `done`" if several else "its handover and `done`",
+    )
     return "\n\n".join([
         "OpenArc's weekly update. New since the last one:",
         *(f"## {text.strip()}" for text in briefs.values()),
         "## How to do it",
-        "You own this from start to finish, in this thread, one update after the other. The skills are\n"
-        ".claude/skills/engine-update/SKILL.md (Ladybird, pi) and .claude/skills/gpui-update/SKILL.md (GPUI). Where a\n"
-        "skill speaks of a thread and a branch for one update, this thread is that of all of them.",
-        *steps,
-        "Message the owner on Telegram only when the Beta is out, when GPUI is ready for the owner's OK, or when you are\n"
-        "blocked.",
+        "You own this from start to finish, in this thread. The skills are .claude/skills/engine-update/SKILL.md, which\n"
+        "has the steps all updates share, and .claude/skills/gpui-update/SKILL.md for GPUI.",
+        steps,
+        *([LEAVE_OUT] if several else []),
+        "Message the owner on Telegram only when the Beta is out or when you are blocked.",
     ]) + "\n"
 
 

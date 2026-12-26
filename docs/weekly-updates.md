@@ -4,10 +4,10 @@ New releases of Ladybird ([ladybird-updates.md](ladybird-updates.md)), pi ([pi-u
 
 ```text
 Mac, every 30 min                         Agent thread, one a week, on tech/weekly-<date>
-script/weekly_updates.py tick:            Ladybird: move, build, port the layer  ┐ build, test, smoke,
-  Saturday, 01:00 or later,               pi: pin, port the chat                 ┘ one Beta with both
-  and this week not run yet?  ── yes ──>  GPUI: its own branch, ported and checked,
-  what is newer than main?                      then waits for the owner's OK
+script/weekly_updates.py tick:
+  Saturday, 01:00 or later,               Ladybird: move, build, port the layer  ┐ build, test, smoke,
+  and this week not run yet?  ── yes ──>  pi: pin, port the chat                 │ one Beta for the Mac,
+  what is newer than main?                GPUI: port the patches and the shell   ┘ Windows, Linux, Android
   start one thread, "started" on Telegram
 ```
 
@@ -21,7 +21,7 @@ The LaunchAgent asks every 30 minutes; the script does nothing until 01:00 on Sa
 
 ## The thread
 
-Its first message has a section for each update: the versions, the links, the part of the skill to follow and the command that closes it. Ladybird and pi go first and ship in one Beta (the `engine-update` skill), so a week costs one build number, one run of the checks and one message. GPUI follows on a branch of its own, `tech/gpui-zed-<tag>`: it lands on `main` only after the owner's OK (the `gpui-update` skill), so it must not sit under the Beta's commits. An update that cannot be finished is taken out and closed as `abandoned`; the others go on.
+Its first message has a section for each update: the versions, the links, the part of the skill to follow and the command that closes it. All of them share one branch and ship in one Beta on every platform (the `engine-update` skill), so a week costs one build number, one run of the checks and one message. GPUI goes last: `ThirdParty/gpui` does not build until its patches are ported (the `gpui-update` skill). An update that cannot be finished is taken out and closed as `abandoned`; the others go on.
 
 ## State and messages
 

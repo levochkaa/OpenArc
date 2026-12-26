@@ -104,7 +104,7 @@ class Watcher(unittest.TestCase):
     def test_an_open_update_holds_newer_ones_until_done(self):
         text = self.begin(NEW)
         self.assertIn("0001-attached-macos.patch", text)
-        self.assertIn(f"git switch -c tech/gpui-zed-v1.34.0 {'c' * 12} && git rebase main", text)
+        self.assertIn(f"git cherry-pick {'c' * 12}", text)
         state = gpui_watch.load_state()
         self.assertTrue(state["current"]["hold"])
         self.assertEqual(state["current"]["vendored"], "c" * 40)

@@ -4,7 +4,7 @@ The engine part of the `engine-update` skill ([SKILL.md](SKILL.md)) for the Chro
 
 The automation (`docs/chromium-updates.md`) saw a new Chrome stable, started its pipeline on the Linux build host and,
 as soon as it started, opened this thread. The pipeline merges OpenArc's overrides and rebases its engine patches
-onto the new tag, syncs the checkouts, then builds and packages the engine for mac, linux and win. Resolve conflicts
+onto the new tag, syncs the checkouts, then builds and packages the engine for mac, linux, win and android. Resolve conflicts
 while the host syncs and builds, and fix every pipeline or build failure.
 
 The Mac's `mac-tick` sends the pipeline's milestones to this thread as `[chromium-watch]` messages: the conflicts the
@@ -138,7 +138,8 @@ Release the watcher's hold so a newer version can start: `script/chromium_watch.
 - screen sharing from a site with a real permission decision;
 - an extension popup and extension tab APIs;
 - media and video playback on a real site, printing, translation;
-- the Windows and Linux builds open pages, menus and dialogs over pages.
+- the Windows and Linux builds open pages, menus and dialogs over pages;
+- the Android app opens pages, plays a video, runs an extension and downloads a file.
 
 ## Roll back
 

@@ -1,17 +1,18 @@
 ---
 name: engine-update
-description: Move OpenArc to a new release of an engine it depends on - Chromium (the Chrome engine; the automation builds it for mac (arm64 and x86_64), linux and win (x64 and arm64) on the Linux build host), Ladybird (built on the Mac) or pi (the chat's agent, downloaded by the app) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta and report to the owner. Use when a thread says a Chromium, Ladybird or pi update started or is ready, or when asked to update Chromium, Chrome, Ladybird or pi.
+description: Move OpenArc to a new release of an engine it depends on - Chromium (the Chrome engine; the automation builds it for mac (arm64 and x86_64), linux and win (x64 and arm64) on the Linux build host), Ladybird (built on the Mac) or pi (the chat's agent, downloaded by the app) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta on every platform (Mac, Windows, Linux, Android) and report to the owner. Use when a thread says a Chromium, Ladybird or pi update started or is ready, or when asked to update Chromium, Chrome, Ladybird or pi.
 ---
 
 # Engine update
 
-The automation found a new upstream release and opened this thread in a worktree of its own, based on `main`: on `tech/chromium-<version>` for Chromium, on `tech/weekly-<date>` for the week's other updates (`docs/weekly-updates.md`). When the first message names Ladybird and pi, do step 1 for each and steps 2 to 7 once for both: one Beta, one message. You own the update from there to a Beta release and a Telegram message to the owner. The stable channel waits for the owner's OK.
+The automation found a new upstream release and opened this thread in a worktree of its own, based on `main`: on `tech/chromium-<version>` for Chromium, on `tech/weekly-<date>` for the week's other updates (`docs/weekly-updates.md`). The week's updates, Ladybird, pi and GPUI, share the thread and the Beta: do step 1 for each and steps 2 to 7 once for all. You own the update from there to a Beta release and a Telegram message to the owner. The stable channel waits for the owner's OK.
 
 | Engine | Automation | Engine part |
 | --- | --- | --- |
 | Chromium | `docs/chromium-updates.md`: a watcher on the Linux build host builds the Chrome engine for a new Chrome stable; the Mac's `mac-tick` opened this thread and sends the pipeline's milestones as `[chromium-watch]` messages. | [chromium.md](chromium.md) |
 | Ladybird | `docs/ladybird-updates.md`: the Mac's weekly run saw a new Ladybird release tag and opened this thread; you build it on the Mac. | [ladybird.md](ladybird.md) |
 | pi | `docs/pi-updates.md`: the Mac's weekly run saw a new pi release and opened this thread; nothing is built, the app downloads the release it pins. | [pi.md](pi.md) |
+| GPUI | `docs/gpui-updates.md`: the Mac's weekly run saw a newer GPUI in Zed's stable release and prepared a commit for it; you port OpenArc's patches onto it. | the `gpui-update` skill, its steps 1 to 6 |
 
 Read the engine part now. Its steps bring the new engine to this worktree; this file has the steps every engine shares.
 
@@ -45,15 +46,17 @@ Run the engine part's smoke tests. Every FAIL is yours to fix before a release. 
 ## 4. Version, credits and docs
 
 - Version text: the engine part lists the files; `git grep` the old version strings to find them all. Refresh the engine's license text in `Sources/Browser/Resources/Credits.html` if upstream changed it.
-- Build number: Sparkle compares `CURRENT_PROJECT_VERSION`. Set it in `project.yml` to one more than the highest of `main`'s value and every published release's build (`gh release list --repo levochkaa/OpenArc --limit 20`; tags read `v<version>-<build>`). Keep `MARKETING_VERSION` unless its version already has a stable release (a GitHub release that is not a pre-release, or the iOS version released on the App Store); then raise it once, as `docs/releasing.md` describes. Another engine's update may publish in the meantime: check again right before step 5.
+- Build number: Sparkle compares `CURRENT_PROJECT_VERSION`. Set it in `project.yml` to one more than the highest of `main`'s value and every published release's build (`gh release list --repo levochkaa/OpenArc --limit 20`; tags read `v<version>-<build>`). Keep `MARKETING_VERSION` unless its version already has a stable release (a GitHub release that is not a pre-release, or the iOS version released on the App Store); then raise it once, as `docs/releasing.md` describes. Another engine's update may publish in the meantime: check again right before step 5. Set the same two numbers in `Android/gradle.properties` (`openarc.versionName`, `openarc.versionCode`).
 
-## 5. Push main, then build and publish the Beta
+## 5. Push main, then build and publish the Beta on every platform
 
-Focused commits, for example `tech(chromium): move to chromium 160.0.8195.19`, `tech(ladybird): move to ladybird 2026.48.1` or `tech(chat): move pi to 1.11.0`, and `fix(<engine>): ...` for each API fix that needs its own explanation. Follow AGENTS.md's commit rules and attribution, and check the staged diff and message against LOCAL.md's grep before each commit.
+One GitHub release carries the Mac, Windows, Linux and Android files of one commit, under one build number. Each app's updater reads the newest release with its own platform's file, so a platform left out stays on the old engine without a word. iOS is not part of it: it runs on the system's WebKit and ships through TestFlight.
+
+Focused commits, for example `tech(chromium): move to chromium 160.0.8195.19`, `tech(ladybird): move to ladybird 2026.48.1`, `tech(chat): move pi to 1.11.0` or `tech(gpui): move to the gpui of zed v1.35.0`, and `fix(<engine>): ...` for each API fix that needs its own explanation. Follow AGENTS.md's commit rules and attribution, and check the staged diff and message against LOCAL.md's grep before each commit.
 
 A Beta request from the owner or either watcher authorizes landing and pushing the release changes, including the version bump. Local verification alone stops at a local commit. Repeat this step for every release fix and rebuild.
 
-Write release notes for people who use the app. Cover the engine version, what it brings (Chromium security fixes, notable Ladybird changes, or what the chat gains from pi, such as new models) and visible changes. Set `notes` to the notes file. Run both blocks in the same Bash session.
+Write release notes for people who use the app, with what concerns one system under a heading of that system's name (`docs/releasing.md`, Release notes). Cover the engine version, what it brings (Chromium security fixes, notable Ladybird changes, or what the chat gains from pi, such as new models) and visible changes. Set `notes` to the notes file. Run both blocks in the same Bash session.
 
 From the update worktree, fetch and rebase on current `main`. Stop if the primary checkout has local edits, its `main` differs from `origin/main`, or the update includes unrelated commits. If rebasing changes the code or version, repeat the affected checks and confirm the build number is still free.
 
@@ -88,13 +91,60 @@ test "$(git rev-parse HEAD)" = "$release_sha"
 app="$PWD/.build/xcode/Build/Products/Release/OpenArc.app"
 version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
 build="$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")"
+grep -qx "openarc.versionName=$version" Android/gradle.properties
+grep -qx "openarc.versionCode=$build" Android/gradle.properties
 tag="v$version-$build"
 git push origin "$release_sha:refs/tags/$tag"
-SPARKLE_UPDATES_DIR="$MAIN/.build/releases/sparkle-updates" \
-  ./script/create_sparkle_release.sh --repo levochkaa/OpenArc --prerelease --app "$app" --tag "$tag" --notes "$notes"
+gh release create "$tag" --repo levochkaa/OpenArc --verify-tag --draft --prerelease \
+  --title "OpenArc $version ($build)" --notes-file "$notes"
 ```
 
-`SPARKLE_UPDATES_DIR` keeps the earlier archives for deltas. Never omit `--prerelease` or overwrite an existing tag.
+The release stays a draft until every platform's files are in it: the feeds read published releases only. Fill it with the four runs below, each in the background with a log. The Mac's takes one to two hours; give it the longest timeout. The Mac's runs beside the others. Windows, Linux and Android compile on the Linux build host, so run those three one after another. All of them build from this worktree: change nothing in it meanwhile.
+
+```bash
+# Mac: every edition, for Apple silicon and Intel
+SPARKLE_UPDATES_DIR="$MAIN/.build/releases/sparkle-updates" \
+  ./script/create_sparkle_release.sh --repo levochkaa/OpenArc --prerelease --app "$app" --tag "$tag" --notes "$notes"
+
+# Windows: x64 and arm64
+./script/release_windows.sh --certum --formats exe --notes "$notes" --upload "$tag" --repo levochkaa/OpenArc
+
+# Linux: the steps are named to leave out `repo`, which must wait for the release to be public
+./script/release_linux.sh build stage package feed --channel beta --notes "$notes" \
+  --key-file ~/.config/openarc-release/sparkle-ed25519.key --publish "$tag"
+
+# Android
+apk="$PWD/.build/releases/OpenArc-Android-$version-$build-arm64.apk"
+OPENARC_CHROME_ENGINE_TARGET=android ./script/chrome_engine.sh pull
+OPENARC_CHROME_ENGINE_TARGET=android ./script/chrome_engine.sh app
+script/android_sign.sh --compress Android/app-chromium/build/OpenArc.apk "$apk"
+gh release upload "$tag" "$apk" --repo levochkaa/OpenArc --clobber
+```
+
+- `SPARKLE_UPDATES_DIR` keeps the Mac's earlier archives for deltas. Never omit `--prerelease` or overwrite an existing tag. A second run of the Mac's script deletes its work folder for the tag first.
+- `--certum` needs a live SimplySign session on the laptop, and its own check passes with an expired one. When signing fails for lack of a session, run Windows again without `--certum`: a Beta may go out unsigned, and the owner's message says so.
+- Install the signed APK on an emulator of your own (`docs/android-engine.md`, In the emulator), open a page and read the engine's version before you upload it.
+- A platform whose build cannot be fixed does not hold the others for long: publish without its files, and say in the notes and in the owner's message that it stays on the build before. Never upload another build's files in their place.
+
+Check the draft, publish it, and only then point apt and dnf at its packages:
+
+```bash
+set -euo pipefail
+assets="$(gh release view "$tag" --repo levochkaa/OpenArc --json assets -q '.assets[].name')"
+for file in appcast.xml appcast-chrome.xml appcast-full.xml appcast-ladybird.xml appcast-webkit.xml \
+  "OpenArc-Chrome-$version-$build-arm64.dmg" "OpenArc-Chrome-$version-$build-x64.dmg" \
+  desktop-windows.json "OpenArc-Windows-Chrome-$version-$build-x64-setup.exe" "OpenArc-Windows-Chrome-$version-$build-arm64-setup.exe" \
+  desktop-linux.json "OpenArc-Linux-Chrome-$version-$build-x86_64.AppImage" "openarc_$version.$build-1_amd64.deb" \
+  "openarc-$version.$build-1.x86_64.rpm" "OpenArc-Android-$version-$build-arm64.apk"; do
+  grep -qxF "$file" <<<"$assets" || { echo "missing: $file"; exit 1; }
+done
+gh release edit "$tag" --repo levochkaa/OpenArc --draft=false --prerelease
+OPENARC_REPO_HOST="$SERVICES_SSH_USER@$SERVICES_SSH_HOST" OPENARC_REPO_SSH_KEY="$SERVICES_SSH_KEY" \
+  ./script/release_linux.sh repo --channel beta
+sleep 90   # the server keeps GitHub's answer for a minute
+curl -fsS "https://api.openarcbrowser.app/appcast.xml?channel=beta" | grep -c "sparkle:version=\"$build\"\|<sparkle:version>$build<"
+for os in windows linux; do curl -fsS "https://api.openarcbrowser.app/v1/desktop/$os/beta.json" | jq -r --arg os "$os" '"\($os) \(.version) \(.build)"'; done
+```
 
 ## 6. Hand over the engine
 
@@ -106,13 +156,16 @@ After the Beta is published, follow the engine part's handover instructions to s
 script/chromium_watch.sh notify "<message>"     # or script/ladybird_watch.py or script/pi_watch.py notify; all send the same way
 ```
 
-This is the "finished" message; the owner gets no other one from the update unless you are blocked. Write it in the owner's language from the thread's instructions. Include: the old and new engine versions, the release tag and that it is on Beta only, which OpenArc changes needed porting by hand and what changed in them, the API fixes, the smoke test's WARN/SKIP lines, and what to check by hand: the engine part's list plus each behavior you ported by hand, named concretely.
+This is the "finished" message; the owner gets no other one from the update unless you are blocked. Write it in the owner's language from the thread's instructions. Include: the old and new engine versions, the release tag, that it is on Beta only, and the platforms it is out on (with any left out or unsigned), which OpenArc changes needed porting by hand and what changed in them, the API fixes, the smoke test's WARN/SKIP lines, and what to check by hand: the engine part's list plus each behavior you ported by hand, named concretely.
 
 Ask the owner to reply OK to promote this Beta to stable. Stop until they approve that release.
 
 ## Promote to stable (only after the owner's OK)
 
-Promote the approved tag in place. The release commit is already on `main`.
+Promote the approved tag in place. The release commit is already on `main`. `docs/releasing.md` has the rest of a stable release: the notes rewritten to cover everything since the previous stable one, their translations, the release notes page and the package managers. Before the promotion, from the release commit:
+
+- Windows unsigned: ask the owner to sign in to SimplySign, then run its line of step 5 again with `--certum`.
+- Linux: run its line of step 5 again with `--channel stable`, since an AppImage carries its channel. After the promotion, the `repo` line with `--channel stable`, which writes both channels.
 
 ```bash
 gh release edit <tag> --repo levochkaa/OpenArc --prerelease=false --latest

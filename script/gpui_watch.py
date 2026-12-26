@@ -7,7 +7,7 @@ Every week script/weekly_updates.py asks this file for the GPUI commit Zed's
 newest stable release builds with (the `rev` of `gpui` in its Cargo.toml). When
 it is ahead of main's ThirdParty/gpui/GPUI_COMMIT, this file checks which of
 OpenArc's patches still apply and vendors it without them in a commit of its
-own; the week's agent thread ports them on a branch from that commit
+own; the week's agent thread takes that commit and ports them
 (docs/weekly-updates.md). The commands here:
 
   status    the current update and the last check (JSON with --json)
@@ -111,7 +111,7 @@ def pick_target(base: str) -> tuple[dict | None, str]:
 
 def prepare(checkout: Path, target: dict, dry_run: bool) -> dict:
     """What is cheap, before the thread starts: the patch report, and the new GPUI without OpenArc's patches as a
-    commit on main for the update's branch to start from. Returns {"report": text, "commit": sha}."""
+    commit on main for the week's branch to cherry-pick. Returns {"report": text, "commit": sha}."""
     worktree = common.state_dir() / "gpui-prepare"
     git = ["git", "-C", str(checkout)]
     env = {**os.environ, "GPUI_REV": target["commit"]}
@@ -150,14 +150,12 @@ BRIEF = """\
 GPUI {base} -> {commit} ({commits} commits), the GPUI of Zed {tag}
 - Zed's release: {release_url}
 - GPUI's changes: {compare_url}
-- It gets a branch of its own, last, from a commit that already vendors the new GPUI without OpenArc's patches
-  (`script/gpui_vendor.sh --pristine`), so ThirdParty/gpui does not build there yet:
-  `git switch -c tech/gpui-zed-{tag} {vendored} && git rebase main`
+- Do it last, on this branch. The new GPUI without OpenArc's patches is a prepared commit (`script/gpui_vendor.sh
+  --pristine`); ThirdParty/gpui does not build until they are ported: `git cherry-pick {vendored}`
 - Follow the gpui-update skill (.claude/skills/gpui-update/SKILL.md): port the patches with script/gpui_port.py, port
   the shell (Desktop/) to GPUI's API changes, update Desktop/Cargo.lock and the credits, build and test for the Mac,
   check that the Windows and Linux targets compile, and run the live checks on all three systems.
-- Do not land it on main or publish it without the owner's OK. When it is ready for that OK:
-  `script/gpui_watch.py done --result ready`.
+- After the Beta: `script/gpui_watch.py done --result landed --note "<release tag>"`.
 - The patches, checked against it in order (`script/gpui_vendor.sh --check`):
 
 {report}

@@ -5,7 +5,7 @@ description: Move OpenArc's vendored GPUI (ThirdParty/gpui, Zed's UI framework, 
 
 # GPUI update
 
-The automation (`docs/gpui-updates.md`) saw that Zed's newest stable release builds with a GPUI newer than `main`'s `ThirdParty/gpui/GPUI_COMMIT`, and gave it to the week's thread (`docs/weekly-updates.md`). Its first message has the patch report and the command that makes this update's branch, `tech/gpui-zed-<tag>`, from a prepared commit: the new GPUI, vendored without OpenArc's patches, so `ThirdParty/gpui` does not build yet. Finish the week's Beta first and never put this branch's commits under it. You own the update until it is verified, committed and reported. Landing on `main` and releases wait for the owner's OK.
+The automation (`docs/gpui-updates.md`) saw that Zed's newest stable release builds with a GPUI newer than `main`'s `ThirdParty/gpui/GPUI_COMMIT`, and gave it to the week's thread (`docs/weekly-updates.md`). Its first message has the patch report and a prepared commit to cherry-pick: the new GPUI, vendored without OpenArc's patches, so `ThirdParty/gpui` does not build until you have ported them. Do it after the week's other updates, on the same branch. It ships in the same Beta: after step 6 here, go on with the `engine-update` skill from its step 2.
 
 By hand (no watcher): branch from `main`, pick the commit (step 1), run `GPUI_REV=<commit> script/gpui_vendor.sh --pristine` (the new GPUI without the patches, as the watcher's commit holds it), and go on from step 1.
 
@@ -17,7 +17,7 @@ Rules:
 - Compile on the Linux build host under `nice` (the scripts do); one build at a time. Wait for builds inside the turn.
 - The Windows layout (`C:\Users\lev\OpenArcGPUI`, the laptop's desktop session) and the Linux layout (`~/openarc-desktop` on the build host, Xvfb `:91`) are shared by every thread. Before `windows-build`, `linux-build` or a check script, see that nobody uses them (`script/gpui_shell.sh` refuses a running copy; `ssh wsl 'ls ~/openarc-desktop/.linux-check'`); if another thread does, compile-check only (step 5) and say so in the report.
 - Never launch or touch the owner's running OpenArc. Mac checks use the isolated copy, in the background.
-- Telegram: once when the update is ready for the owner's OK, otherwise only when blocked on something only the owner can do.
+- Telegram: the week's one message, once its Beta is out, otherwise only when blocked on something only the owner can do.
 
 ## 1. Read what changed
 
@@ -120,9 +120,11 @@ Focused commits (`tech(gpui): ...`, `fix(...)` for a base bug found on the way),
 2. the shell's port, `Desktop/Cargo.lock`, the credits;
 3. tools and docs that changed (`python3 script/test_gpui_update.py` after a change to `script/gpui_vendor.sh`, `gpui_port.py` or `gpui_watch.py`).
 
-Then `script/gpui_watch.py done --result ready --note "<short>"` and `script/gpui_watch.py notify "<message>"`, in the owner's language: old and new GPUI commit and Zed's tag, patches kept / re-expressed (what changed in each) / dropped (the upstream PR) / added, the shell's API ports, each target's build and check results with WARN and SKIP lines, and what to check by hand, named concretely. Ask for the OK to land it on `main`. After the OK and landing: `script/gpui_watch.py done --result landed`.
+The owner's message (`engine-update`, step 7) also has: old and new GPUI commit and Zed's tag, patches kept / re-expressed (what changed in each) / dropped (the upstream PR) / added, the shell's API ports, each target's build and check results with WARN and SKIP lines, and what to check by hand, named concretely. After the Beta: `script/gpui_watch.py done --result landed --note "<release tag>"`.
+
+An update by hand, outside the week's thread, ends here with that report; landing it on `main` waits for the owner's OK.
 
 ## Abandon or roll back
 
-- An update too large to finish: commit what builds, report what remains with file and line, `script/gpui_watch.py done --result abandoned --note "<why>"`. `retry` starts it again in a new thread.
+- An update too large to finish: take its commits out of the week's branch (they are its last), keep them on `tech/gpui-zed-<tag>`, report what remains with file and line, `script/gpui_watch.py done --result abandoned --note "<why>"`. `retry` allows it again.
 - Landed and wrong: `git revert` the update's commits on `main`; `ThirdParty/gpui` and its patches go back together.

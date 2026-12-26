@@ -88,9 +88,9 @@ class Weekly(unittest.TestCase):
         thread = self.started[0]
         self.assertEqual(thread["title"], "Weekly update: Ladybird 2026.52.0, pi 1.12.0, GPUI of Zed v1.35.0")
         self.assertEqual(thread["branch"], "tech/weekly-2026-12-26")
-        self.assertIn("Ladybird and pi: one Beta.", thread["prompt"])
-        self.assertIn("GPUI: after that Beta is out,", thread["prompt"])
-        self.assertIn("git switch -c tech/gpui-zed-v1.35.0 " + "e" * 12, thread["prompt"])
+        self.assertIn("Ladybird, pi, GPUI: one Beta. Do the steps of each update's section in turn", thread["prompt"])
+        self.assertIn("one Beta for the Mac, Windows, Linux and Android", thread["prompt"])
+        self.assertIn("git cherry-pick " + "e" * 12, thread["prompt"])
         for module in weekly.UPDATES.values():
             current = module.load_state()["current"]
             self.assertTrue(current["hold"])
@@ -102,9 +102,10 @@ class Weekly(unittest.TestCase):
         self.found["ladybird"] = None
         self.tick()
         prompt = self.started[0]["prompt"]
-        self.assertIn("pi: one Beta. Do the engine-update skill's step 1 for it", prompt)
+        self.assertIn("pi: one Beta. Do the steps of its section", prompt)
         self.assertNotIn("## Ladybird", prompt)
-        self.assertNotIn("GPUI:", prompt)
+        self.assertNotIn("## GPUI", prompt)
+        self.assertNotIn("does not hold up the others", prompt)
 
     def test_nothing_new_ends_the_night(self):
         self.found = {"ladybird": None, "pi": None, "gpui": None}

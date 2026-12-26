@@ -1,6 +1,6 @@
 # GPUI updates
 
-The GPUI desktop shell ([gpui-shell.md](gpui-shell.md)) draws with GPUI, Zed's UI framework, vendored in `ThirdParty/gpui` at one commit with OpenArc's patches on top ([its README](../ThirdParty/gpui/README.md)). Once a week, in the night to Saturday, the Mac looks for a Zed stable release that builds with a newer GPUI. For one, it vendors that GPUI without the patches, reports which patches still apply, and hands it to the week's agent thread ([weekly-updates.md](weekly-updates.md)). The agent ports the patches and the shell, builds and checks macOS, Windows and Linux, and reports. The update lands on `main` only after the owner's OK, and ships with the next release.
+The GPUI desktop shell ([gpui-shell.md](gpui-shell.md)) draws with GPUI, Zed's UI framework, vendored in `ThirdParty/gpui` at one commit with OpenArc's patches on top ([its README](../ThirdParty/gpui/README.md)). Once a week, in the night to Saturday, the Mac looks for a Zed stable release that builds with a newer GPUI. For one, it vendors that GPUI without the patches, reports which patches still apply, and hands it to the week's agent thread ([weekly-updates.md](weekly-updates.md)). The agent ports the patches and the shell, builds and checks macOS, Windows and Linux, and ships the update in the week's Beta with Ladybird and pi.
 
 ```text
 Mac, the night to Saturday                            Agent thread
@@ -9,11 +9,11 @@ script/weekly_updates.py tick:                        gpui-update skill:
   ahead of main's GPUI_COMMIT? ── yes ──>               port the shell, Cargo.lock, credits,
   vendor it without the patches (a commit),             build and test the Mac target, compile
   check the patches against it (the report),            Windows and Linux, live checks,
-  start the week's thread with that commit,             commit, `done --result ready`,
-  "started" on Telegram, hold until `done`              Telegram, wait for the owner's OK
+  start the week's thread with that commit,             the week's Beta, `done`,
+  "started" on Telegram, hold until `done`              Telegram
 ```
 
-Chromium and Ladybird updates work the same way ([chromium-updates.md](chromium-updates.md), [ladybird-updates.md](ladybird-updates.md)), with two differences. They end in a Beta release, since an engine release carries security fixes; a GPUI update carries none, so it stops at a verified branch. And their upstream is a release to build, where GPUI's is source to port 51 patches onto.
+Chromium and Ladybird updates work the same way ([chromium-updates.md](chromium-updates.md), [ladybird-updates.md](ladybird-updates.md)), and end in a Beta too. The difference is the upstream: theirs is a release to build, GPUI's is source to port 51 patches onto.
 
 ## Where GPUI comes from
 
@@ -38,7 +38,7 @@ Before the thread starts, in a temporary worktree of `main` under the state dire
 1. `script/gpui_vendor.sh --check` with the new commit: the patches applied in order to the new GPUI, each `applies`, `applies with fuzz` or `FAILS` with the files that rejected it. This is the report in the thread's first message. A patch that fails is left out, so a later one that builds on it may fail for that reason alone.
 2. `script/gpui_vendor.sh --pristine`: `ThirdParty/gpui` becomes the new GPUI without the patches, committed as `tech(gpui): vendor gpui <commit> without openarc's patches`. `refs/openarc/gpui-update/<tag>` keeps the commit until `done`.
 
-The thread switches to a branch `tech/gpui-zed-<tag>` from that commit once the week's Beta is out, and rebases it on `main`. It does not build: the port is the agent's work. Vendoring takes a few minutes (it fetches GPUI and its dependencies); nothing is compiled.
+The thread cherry-picks that commit onto the week's branch, after the other updates. It does not build: the port is the agent's work. Vendoring takes a few minutes (it fetches GPUI and its dependencies); nothing is compiled.
 
 The state, with the current update, its report, its thread and every attempt, is `~/Library/Application Support/OpenArc-Automation/gpui-update.json`; a lock guards it.
 
@@ -61,7 +61,7 @@ The `gpui-update` skill (`.claude/skills/gpui-update/SKILL.md`) has the steps. I
 
 ## Messages
 
-Telegram messages go through the same bot as the engines' updates (`KODYA_BOT_TOKEN`, `KODYA_CHAT_ID`). An update sends at most three kinds: "started" (the tick, with the thread's link), "ready" (the agent's report, with what to check by hand) and "blocked" (the agent, or the tick when preparing the update or starting the thread fails three times). `OPENARC_AUTOMATION_NO_NOTIFY=1` turns them off.
+Telegram messages go through the same bot as the engines' updates (`KODYA_BOT_TOKEN`, `KODYA_CHAT_ID`). An update sends at most three kinds: "started" (the tick, with the thread's link), "ready" (the agent's one message about the week's Beta, with what to check by hand) and "blocked" (the agent, or the tick when preparing the update or starting the thread fails three times). `OPENARC_AUTOMATION_NO_NOTIFY=1` turns them off.
 
 ## Install
 
@@ -72,8 +72,7 @@ The weekly LaunchAgent starts it: [weekly-updates.md](weekly-updates.md#install)
 ```bash
 script/gpui_watch.py status                       # the current update, its patch report, the last check
 script/weekly_updates.py check --only gpui        # start it now; --dry-run prints the prompt and changes nothing
-script/gpui_watch.py done --result ready --note "48 patches, 3 re-expressed"
-script/gpui_watch.py done --result landed
+script/gpui_watch.py done --result landed --note "v0.6.5-51"
 script/gpui_watch.py done --result abandoned --note "why"
 script/gpui_watch.py retry                        # allow the last commit again, for the next weekly run
 script/gpui_watch.py notify --test                # a message labelled as a test
