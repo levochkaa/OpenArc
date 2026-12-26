@@ -463,19 +463,17 @@ if [[ "$publish" == true ]]; then
     exit 1
   fi
 
-  if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
-    gh release upload "$tag" "${assets[@]}" --repo "$repo" --clobber
-    if [[ "$prerelease" == true ]]; then
-      gh release edit "$tag" --repo "$repo" --prerelease
-    fi
-  else
-    release_create_args=("$tag" "${assets[@]}" --repo "$repo" --title "$release_title" --notes-file "$release_notes_for_github")
-    if [[ "$prerelease" == true ]]; then
-      release_create_args+=(--prerelease)
-    fi
-
-    gh release create "${release_create_args[@]}"
+  # A new release stays a draft until its files are in place: the server offers a published one at once.
+  created=false
+  if ! gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+    gh release create "$tag" --repo "$repo" --draft --title "$release_title" --notes-file "$release_notes_for_github"
+    created=true
   fi
+  "$ROOT_DIR/script/release_files.py" upload "$tag" "${assets[@]}" --repo "$repo"
+  release_edit_args=()
+  [[ "$created" != true ]] || release_edit_args+=(--draft=false)
+  [[ "$prerelease" != true ]] || release_edit_args+=(--prerelease)
+  [[ ${#release_edit_args[@]} -eq 0 ]] || gh release edit "$tag" --repo "$repo" "${release_edit_args[@]}"
 
   # The release notes page (https://openarcbrowser.app/releases) with this release built in; the page also reads the API.
   if [[ -n "${OPENARC_WEBSITE_HOST:-}" ]]; then

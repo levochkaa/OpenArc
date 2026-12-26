@@ -2,7 +2,7 @@
 
 This covers the Mac app, the Windows app in **Windows**, the Linux app in **Linux** and the Android app in **Android** below, and Homebrew, the AUR, Nix and Flatpak in **Package managers**. The iOS app ships through TestFlight, see [ios-testflight.md](ios-testflight.md).
 
-Releases are GitHub releases of `levochkaa/OpenArc`, served to the app by the server in `Backend` at `https://api.openarcbrowser.app`. The app reads its Sparkle feed from `https://api.openarcbrowser.app/appcast.xml?edition=<edition>` ([Editions](#editions)): the newest release that is not a pre-release, or with `channel=beta`, which the Beta channel in Settings adds, the newest release of any kind. The server reads releases with `GITHUB_RELEASE_TOKEN` and proxies their downloads, so updates work while the repository is private. Publish with `--prerelease` to reach only the Beta channel.
+Releases are GitHub releases of `levochkaa/OpenArc`, served to the app by the server in `Backend` at `https://api.openarcbrowser.app`. The app reads its Sparkle feed from `https://api.openarcbrowser.app/appcast.xml?edition=<edition>` ([Editions](#editions)): the newest release that is not a pre-release, or with `channel=beta`, which the Beta channel in Settings adds, the newest release of any kind. The server reads the list of releases with `GITHUB_RELEASE_TOKEN`, so updates work while the repository is private, and sends downloads to the CDN ([Where the files are](#where-the-files-are)). Publish with `--prerelease` to reach only the Beta channel.
 
 Sparkle compares build numbers, so every release needs a higher `CURRENT_PROJECT_VERSION` in `project.yml` than any earlier release.
 
@@ -27,7 +27,23 @@ after quitting the app.
 
 `MARKETING_VERSION` names the next stable release. The first pre-release after a stable release raises it once (`0.5.8` → `0.5.9`), and later pre-releases raise only `CURRENT_PROJECT_VERSION`. The stable release keeps that version and takes the next build number: for example, pre-releases `0.5.9` (23) and `0.5.9` (24), then release `0.5.9` (25), followed by pre-release `0.5.10`. A stable release here is a GitHub release that is not a pre-release, or the iOS version released on the App Store. The iOS app shares both numbers: once a version is released on the App Store, App Store Connect closes its train and TestFlight accepts no more builds of it. Beta App Review also fully reviews the first build of each version, while later builds of the same version usually skip it, so fewer versions mean fewer waits for external testers.
 
-One GitHub release can carry every platform's files. For a Beta of the desktop platforms at once (and Android, when Chromium moved), from a draft that goes public when the last file is in, follow step 5 of the `engine-update` skill (`.claude/skills/engine-update/SKILL.md`); the sections below explain each script.
+One release can carry every platform's files. For a Beta of the desktop platforms at once (and Android, when Chromium moved), from a draft that goes public when the last file is in, follow step 5 of the `engine-update` skill (`.claude/skills/engine-update/SKILL.md`); the sections below explain each script.
+
+## Where the files are
+
+Every file of a release goes to the bucket `openarc-releases` (DigitalOcean Spaces, fra1) as `<tag>/<file>`, behind the CDN `https://openarc-releases.fra1.cdn.digitaloceanspaces.com`: installers of all editions, archives, deltas, feeds, `.zsync` files and notes. The GitHub release holds the version, the notes and a copy of the default edition's installers, the APK and the checksums, for people who download there and for Homebrew, the AUR, Nix and Flatpak.
+
+The apps, the website, apt and dnf download through `https://api.openarcbrowser.app/downloads/<file>`. The server puts the bucket's files with the GitHub release of the same tag and answers with the file's address on the CDN; a file the bucket lacks, as in releases before 0.6.2, comes from GitHub. A release is public once its GitHub release is, so upload to a draft's tag first.
+
+`script/release_files.py` does the uploads, and the release scripts below call it. It checks each file's MD5 against the bucket's and puts the feeds up last:
+
+```bash
+script/release_files.py upload v0.6.2-48 FILE…   # to the bucket, then the installers to the GitHub release
+script/release_files.py list v0.6.2-48           # what the bucket has
+script/release_files.py prune                    # updates no feed offers any more; --delete removes them
+```
+
+It takes the bucket's key from `OPENARC_RELEASES_S3_KEY_ID` and `OPENARC_RELEASES_S3_SECRET`; `list` and `prune` without `--delete` need none. Run `prune --delete` after a stable release: it removes archives, deltas, feeds and `.zsync` files of older releases and keeps every installer.
 
 ## Editions
 
@@ -46,7 +62,7 @@ The Mac app runs on macOS 13 and later (`deploymentTarget` in `project.yml`, the
 
 Zipped without the GPUI shell and for Apple silicon alone, a dry run in December 2026 gave `chrome` 176 MB, `full` 256 MB, `ladybird` 112 MB and `webkit` 20 MB. Every edition also carries the GPUI shell (`Contents/Frameworks/libopenarc_desktop.dylib`, [gpui-shell.md](gpui-shell.md)), which draws the app's windows; it adds about 13 MB to each zip. The shell runs on the Chrome engine, and on WebKit in an edition without it.
 
-`chrome` is the default edition: the website's download button uses its disk image for the visitor's Mac, and its appcast also goes up as the release's main `appcast.xml`. The other editions are published on the GitHub release page. The release index (`/v1/releases`) derives each asset's `edition` from its name: pre-edition releases published one full bundle as `OpenArc-<version>-<build>`, labeled `full`, and releases from before the Chrome engine replaced CEF also carry `OpenArc-CEF-…`, labeled `cef`.
+`chrome` is the default edition: the website's download button uses its disk image for the visitor's Mac, and its appcast also goes up as the release's main `appcast.xml`. The other editions are behind Edition on the [download page](https://openarcbrowser.app/download/). The release index (`/v1/releases`) derives each asset's `edition` from its name: pre-edition releases published one full bundle as `OpenArc-<version>-<build>`, labeled `full`, and releases from before the Chrome engine replaced CEF also carry `OpenArc-CEF-…`, labeled `cef`.
 
 `full` is the default for local builds, Debug builds, and `./build.sh build`. A bundle without the `OpenArcEdition` Info.plist key, or with a value the app does not know, is treated as `full`, whose feed installs a bundle with every engine. Install the Full zip on a development Mac.
 
@@ -54,7 +70,7 @@ Zipped without the GPUI shell and for Apple silicon alone, a dry run in December
 
 Settings ▸ General ▸ Edition selects which edition updates install; it defaults to the installed bundle's edition, and a saved choice of `cef` reads as `chrome`. The app appends `edition=<name>` to its feed URL for every edition. The server returns that edition's appcast from the newest release in the channel that includes it: stable reads stable releases, and Beta reads the newest release of either kind. A channel without that edition yet receives an empty appcast; an unknown edition returns 400. When the chosen edition differs from the installed one, the app also appends `from=<installed edition>`. The server then omits deltas from the appcast (since they patch earlier builds of the chosen edition) and reverses the order of its builds ([Architectures](#architectures)), and the app's version comparator treats the chosen edition's build of the installed version as newer, so the switch happens on the next update check rather than waiting for the next release.
 
-Each edition and architecture uses its own Sparkle directory, `.build/releases/sparkle-updates-<edition>-<arch>` (`SPARKLE_UPDATES_DIR` replaces the path before `-<edition>`), so its deltas are generated from its own earlier archives. The first release for an architecture copies the newest universal archives from `sparkle-updates-<edition>`, the directory of the releases through 0.6.0: they are what the people updating to it run. A directory keeps the five newest earlier archives (`SPARKLE_MAXIMUM_DELTAS`) and older files move to its `old_updates`. Sparkle names deltas `OpenArc<build>-<old build>.delta` in every edition, and a GitHub release allows only one asset per filename, so deltas are uploaded as `OpenArc-<Title>-<arch>-<build>-<old build>.delta` and the uploaded appcast links those names. Files in the Sparkle directory keep Sparkle's original names for the next `generate_appcast` run; the EdDSA signature covers the delta's bytes, not its filename. The appcast embeds the release notes, and their `.md` file is uploaded once, with `chrome`.
+Each edition and architecture uses its own Sparkle directory, `.build/releases/sparkle-updates-<edition>-<arch>` (`SPARKLE_UPDATES_DIR` replaces the path before `-<edition>`), so its deltas are generated from its own earlier archives. The first release for an architecture copies the newest universal archives from `sparkle-updates-<edition>`, the directory of the releases through 0.6.0: they are what the people updating to it run. A directory keeps the five newest earlier archives (`SPARKLE_MAXIMUM_DELTAS`) and older files move to its `old_updates`. Sparkle names deltas `OpenArc<build>-<old build>.delta` in every edition, and a release holds only one file of a name, so deltas are uploaded as `OpenArc-<Title>-<arch>-<build>-<old build>.delta` and the uploaded appcast links those names. Files in the Sparkle directory keep Sparkle's original names for the next `generate_appcast` run; the EdDSA signature covers the delta's bytes, not its filename. The appcast embeds the release notes, and their `.md` file is uploaded once, with `chrome`.
 
 ### Editions on Windows and Linux
 
@@ -67,7 +83,7 @@ The system's web view is WebView2 on Windows and WebKitGTK on Linux, so the edit
 | `ladybird` | Ladybird | `OpenArc-Windows-Ladybird-…` | `OpenArc-Linux-Ladybird-…` | `openarc-ladybird` |
 | `webkit` | none | `OpenArc-Windows-WebView2-…` | `OpenArc-Linux-WebKitGTK-…` | `openarc-webkitgtk` |
 
-`chrome` is the default: the website offers its files alone, apt and dnf install it as `openarc`, and the Microsoft Store carries it. The others come from the GitHub release or from Settings ▸ General ▸ Edition. Windows on ARM has no Ladybird, so only `chrome` and `webkit`.
+`chrome` is the default: the website offers its files first, apt and dnf install it as `openarc`, and the Microsoft Store carries it. The others come from Edition on the download page or from Settings ▸ General ▸ Edition. Windows on ARM has no Ladybird, so only `chrome` and `webkit`.
 
 An installed app is the edition whose engines lie beside its program (`chrome-engine`, `ladybird`; `Desktop/openarc-update/src/edition.rs`), so nothing else records it. One feed per system lists every edition's files, each with its `edition`; the app takes the one Settings names, the installed one by default, and a changed choice installs from the release it already has. Builds up to 0.6.0 know no editions and install the feed's first file for their processor. The release scripts therefore list `full` first, so an app that came with Ladybird keeps it. The .deb and .rpm of those builds are `openarc`, which is the `chrome` edition now: `openarc-full` brings Ladybird back.
 Arch, Nix and Flatpak package the `chrome` edition's .deb alone, so Settings has no Edition there.
@@ -99,7 +115,7 @@ Notes are written for people who use the app, and their span depends on the rele
 - A pre-release covers the changes since the release just before it, stable or pre-release.
 - A stable release covers everything since the previous stable release, since stable-channel users install it straight from that one. Merge the pre-releases' notes in between and add anything they missed; drop fixes for bugs that appeared after the previous stable release, and describe a feature reworked across pre-releases in its final form. The notes say what changed, not which release they are measured from: no "since 0.5.0" or "the previous stable release".
 
-Promoting an already published pre-release to stable (`gh release edit TAG --prerelease=false`) keeps its pre-release notes, so rewrite them in the same step: the release body (`gh release edit TAG --notes-file`), the `.md` asset, and the `<description>` of every edition's appcast asset, which embed the notes (download them with `gh release download`, replace the CDATA text, upload with `--clobber`). Also replace the edition copies of the `.md` in the local Sparkle directories, which `generate_appcast` reads again.
+Promoting an already published pre-release to stable (`gh release edit TAG --prerelease=false`) keeps its pre-release notes, so rewrite them in the same step: the release body (`gh release edit TAG --notes-file`), the `.md` asset, and the `<description>` of every edition's appcast asset, which embed the notes (download them from the CDN, replace the CDATA text, upload with `script/release_files.py upload`). Also replace the edition copies of the `.md` in the local Sparkle directories, which `generate_appcast` reads again.
 
 GitHub, the appcasts and the app have the notes in English. The website shows a stable release's notes in its visitor's language: before publishing one, or promoting a pre-release, save the English text as `Website/notes/TAG/en.md`, exactly as in the release body, and its translations beside it ([Languages](../Website/README.md#languages)). Notes edited later need the same edit in all of these files; until then the website shows them in English. A pre-release's notes are not translated.
 
@@ -141,7 +157,7 @@ When all of them are ready:
 7. Makes the deltas from the earlier archives with `script/make_deltas.py`, several at a time, six at most. A delta takes up to 7 GB, so another starts only while the Mac has that much unused and 6 GB more; with less they go one by one. `generate_appcast` makes them one after another, about four minutes each, which took two and a half hours for the 40 of a release. Each delta is applied to its old app before it counts, and one that fails stops the release.
 8. Generates each appcast, with the notes embedded and download links through `https://api.openarcbrowser.app/downloads/`. `generate_appcast` finds the deltas made and signs them.
 9. Joins the edition's two appcasts into `appcast-<edition>.xml` with `script/merge_appcasts.py`, Apple silicon first. For `chrome`, also writes the main `appcast.xml`: its appcast without the `<sparkle:deltas>` blocks, for the apps from before the Chrome engine replaced CEF ([Moving from CEF](#moving-from-cef)). Sparkle signs each archive and delta, not the appcast, so the copy needs no signature of its own.
-10. Last, uploads every edition's archives, disk images, appcast and deltas, the main `appcast.xml`, and the notes, to the GitHub release.
+10. Last, uploads every edition's archives, disk images, appcast and deltas, the main `appcast.xml`, and the notes, to the bucket, and `chrome`'s disk images to the GitHub release, with `script/release_files.py`. A new release stays a draft until everything is up.
 11. Then rebuilds the [release notes page](#release-notes-page) with the release and uploads it, when `OPENARC_WEBSITE_HOST` is set.
 
 `--no-notarize` skips Developer ID signing and notarization, for local tests of the update flow: `script/release_edition.sh` signs each edition's app again with the identity the bundle had, and the disk image is unsigned. `--no-publish` uploads nothing. With `RELEASE_OUTPUT_DIR` and a throwaway key in `SPARKLE_ED_KEY_FILE`, a run writes nothing outside that directory and leaves the keychain's key alone:
@@ -155,7 +171,7 @@ RELEASE_OUTPUT_DIR=/tmp/openarc-release SPARKLE_ED_KEY_FILE=/tmp/ed_private.txt 
 
 `https://openarcbrowser.app/releases` lists every stable release by platform (computers, iOS, Android), newest first: version, build, date, a Latest badge on each platform's newest one, and the notes. It opens at the visitor's platform; `#desktop`, `#ios` and `#android` lead to one. The computers' list narrows down to `#mac`, `#windows` or `#linux`: that leaves out releases without an installer for the system and the parts of the notes under a heading that names other systems alone ("Windows and Linux"), so keep such headings to the names. Pre-releases are on GitHub alone. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`); the App Store's versions have `ios-` in front (`#ios-0.6.0`), and a release for computers and Android at once is `#android-…` in the Android list. The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core); for a pre-release the page goes on to that release on GitHub.
 
-`script/website.sh releases` builds `Website/` with the releases `gh` reads and the App Store's versions (`script/ios_releases.py`: dates from the public store page, builds and notes in every language from App Store Connect with the `OPENARC_ASC_*` key) built into `releases/index.html` and its translations (`ru/releases/index.html`) and uploads those pages and their assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays, so the landing page's card shows a new release's notes in English until the whole site is deployed. `create_sparkle_release.sh` runs it after publishing:
+`script/website.sh releases` builds `Website/` with the releases the server lists and the App Store's versions (`script/ios_releases.py`: dates from the public store page, builds and notes in every language from App Store Connect with the `OPENARC_ASC_*` key) built into `releases/index.html` and its translations (`ru/releases/index.html`) and uploads those pages and their assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays, so the landing page's card shows a new release's notes in English until the whole site is deployed. `create_sparkle_release.sh` runs it after publishing:
 
 ```bash
 OPENARC_WEBSITE_HOST="$SERVICES_SSH_USER@$SERVICES_SSH_HOST" OPENARC_WEBSITE_SSH_KEY="$SERVICES_SSH_KEY" \
@@ -183,7 +199,7 @@ A Mac Release build includes arm64 and x86_64 slices for the app, helpers, GPUI,
 The Windows app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, Ladybird
 ([ladybird-engine.md](ladybird-engine.md#windows)) or WebView2, shipped as a per-user installer for each processor and
 [edition](#editions-on-windows-and-linux): `OpenArc-Windows-<edition>-<version>-<build>-x64-setup.exe` and, for Windows
-on ARM, `…-arm64-setup.exe`, uploaded to the same GitHub release as the Mac's archives, with the update feed
+on ARM, `…-arm64-setup.exe`, uploaded to the same release as the Mac's archives, with the update feed
 `desktop-windows.json` beside them. The same run makes the [Microsoft Store](#microsoft-store)'s package. Version and build number are the Mac's (`MARKETING_VERSION`,
 `CURRENT_PROJECT_VERSION`).
 
@@ -387,7 +403,7 @@ account (Account settings ▸ Tenants) and only updates an app whose first submi
 The Linux app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, Ladybird
 ([ladybird-engine.md](ladybird-engine.md#linux)) or WebKitGTK, in the four
 [editions](#editions-on-windows-and-linux), built on the Linux build host (Ubuntu 22.04, so glibc 2.35 or newer)
-and shipped three ways, uploaded to the same GitHub release as the Mac's archives with the update feed
+and shipped three ways, uploaded to the same release as the Mac's archives with the update feed
 `desktop-linux.json` beside them:
 
 | File | Installs to | Updates |
@@ -569,8 +585,10 @@ not lower.
 ```bash
 OPENARC_CHROME_ENGINE_TARGET=android ./script/chrome_engine.sh app
 script/android_sign.sh --compress Android/app-chromium/build/OpenArc.apk OpenArc-Android-0.6.2-42-arm64.apk
-gh release create v0.6.2-42 OpenArc-Android-0.6.2-42-arm64.apk --repo levochkaa/OpenArc --verify-tag --prerelease \
+gh release create v0.6.2-42 --repo levochkaa/OpenArc --verify-tag --draft --prerelease \
   --title "OpenArc 0.6.2 (42)" --notes-file notes.md
+script/release_files.py upload v0.6.2-42 OpenArc-Android-0.6.2-42-arm64.apk
+gh release edit v0.6.2-42 --repo levochkaa/OpenArc --draft=false
 ```
 
 The release may carry the APK alone: each update feed reads the newest release that has its own platform's file, so

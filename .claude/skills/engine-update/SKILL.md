@@ -97,7 +97,7 @@ gh release create "$tag" --repo levochkaa/OpenArc --verify-tag --draft --prerele
   --title "OpenArc $version ($build)" --notes-file "$notes"
 ```
 
-The release stays a draft until all its files are in it: the feeds read published releases only. Fill it with the runs below, each in the background with a log. The Mac's takes one to two hours; give it the longest timeout. The Mac's runs beside the others. Windows, Linux and Android compile on the Linux build host, so run those one after another. All of them build from this worktree: change nothing in it meanwhile.
+The release stays a draft until all its files are there: the feeds read published releases only. `script/release_files.py`, which the runs call, puts every file into the CDN's bucket and the Chrome edition's installers into the GitHub release too; it needs `OPENARC_RELEASES_S3_KEY_ID` and `OPENARC_RELEASES_S3_SECRET`. Fill it with the runs below, each in the background with a log. The Mac's takes one to two hours; give it the longest timeout. The Mac's runs beside the others. Windows, Linux and Android compile on the Linux build host, so run those one after another. All of them build from this worktree: change nothing in it meanwhile.
 
 ```bash
 # Mac: every edition, for Apple silicon and Intel
@@ -121,7 +121,7 @@ apk="$PWD/.build/releases/OpenArc-Android-$version-$build-arm64.apk"
 OPENARC_CHROME_ENGINE_TARGET=android ./script/chrome_engine.sh pull
 OPENARC_CHROME_ENGINE_TARGET=android ./script/chrome_engine.sh app
 script/android_sign.sh --compress Android/app-chromium/build/OpenArc.apk "$apk"
-gh release upload "$tag" "$apk" --repo levochkaa/OpenArc --clobber
+script/release_files.py upload "$tag" "$apk"
 ```
 
 - `SPARKLE_UPDATES_DIR` keeps the Mac's earlier archives for deltas. Never omit `--prerelease` or overwrite an existing tag. A second run of the Mac's script deletes its work folder for the tag first.
@@ -136,7 +136,7 @@ Check the draft, publish it, and only then point apt and dnf at its packages. Se
 
 ```bash
 set -euo pipefail
-assets="$(gh release view "$tag" --repo levochkaa/OpenArc --json assets -q '.assets[].name')"
+assets="$(script/release_files.py list "$tag")"
 windows_files=()
 [[ -z "${windows:-}" ]] || windows_files=(desktop-windows.json "OpenArc-Windows-Chrome-$version-$build-x64-setup.exe" \
   "OpenArc-Windows-Chrome-$version-$build-arm64-setup.exe")

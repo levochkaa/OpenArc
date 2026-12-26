@@ -32,7 +32,7 @@ Usage: script/release_windows.sh [--version V] [--build N] [--notes FILE] [--out
   --certum            Require a Certum code signing certificate in SimplySign Desktop on the WSL host's Windows account.
   --app-id ID         Another app id and name (a test install beside a real one: its own folder, profile and
                       registry entries); --app-name NAME names it in Start and Installed apps.
-  --upload TAG        Upload the installers and the feed to that GitHub release (made by create_sparkle_release.sh).
+  --upload TAG        Upload the installers and the feed to that release (script/release_files.py).
 
 The release key signs the installer for the updater: SPARKLE_ED_KEY_FILE or SPARKLE_ED_PRIVATE_KEY, as for the Mac,
 else the key Sparkle keeps in the keychain (account OPENARC_SPARKLE_KEY_ACCOUNT, default OpenArc). Test builds give
@@ -403,7 +403,7 @@ if [[ "$signed_with" != "$expected" ]]; then
 fi
 echo "Wrote ${setup_files[*]} and $out/desktop-windows.json"
 
-# 5. Publish: beside the Mac's archives in the GitHub release, where the server serves them.
+# 5. Publish: beside the Mac's archives, where the server serves them.
 if [[ -n "$upload_tag" ]]; then
-  gh release upload "$upload_tag" --repo "$repo" --clobber "${setup_files[@]}" "$out/desktop-windows.json"
+  "$ROOT_DIR/script/release_files.py" upload "$upload_tag" --repo "$repo" "${setup_files[@]}" "$out/desktop-windows.json"
 fi

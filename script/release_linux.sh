@@ -33,8 +33,8 @@ Options:
   --key-file FILE            The update signing key's file (openarc-update-tool keygen); a test build's own key.
   --public-key KEY           The key updates are checked with, for a test build signed with its own key
                              (default: OPENARC_SPARKLE_PUBLIC_KEY in project.yml).
-  --publish TAG              Upload the packages and the feed to the GitHub release TAG of levochkaa/OpenArc (from
-                             the Mac, with gh), then the repositories' metadata. Nothing goes to GitHub without it.
+  --publish TAG              Upload the packages and the feed as files of the release TAG (from the Mac, with
+                             script/release_files.py), then the repositories' metadata. Nothing goes up without it.
   --repo-suites LIST         The repositories' channels to write, comma-separated (stable,beta for a stable release,
                              beta for a beta one; another name for a test).
   --no-upload                Keep the repositories' metadata in the output.
@@ -167,10 +167,7 @@ if [[ "$(uname)" == Darwin ]]; then
     out="$ROOT_DIR/.build/releases/linux/$version-$build"
     mkdir -p "$out"
     rsync -a "$host:$remote_root/out/$version-$build/" "$out/"
-    # The feed is uploaded last, once everything it points to is there.
-    gh release upload "$publish" --repo levochkaa/OpenArc --clobber \
-      $(find "$out" -maxdepth 1 -type f ! -name desktop-linux.json | sort)
-    gh release upload "$publish" --repo levochkaa/OpenArc --clobber "$out/desktop-linux.json"
+    "$ROOT_DIR/script/release_files.py" upload "$publish" $(find "$out" -maxdepth 1 -type f | sort)
   fi
   if has_step repo && [[ "$upload" == 1 ]]; then
     out="$ROOT_DIR/.build/releases/linux/$version-$build"

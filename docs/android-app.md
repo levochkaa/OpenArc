@@ -118,7 +118,7 @@ Channel in Settings on Beta, which starts on Stable. Builds up to 49 take a pre-
 build 43 asks GitHub itself and once a day, so releases there keep their form.
 
 Nothing is downloaded before the person taps Update. Then `updates/UpdateInstall.kt` fetches the APK from the server, which
-passes the request on to GitHub, into the app's own folder. Its progress shows above the bar, in Settings and in the
+passes the request on to the CDN, into the app's own folder. Its progress shows above the bar, in Settings and in the
 notification of downloads. It goes on after a broken connection, and after the process ended when the person says so.
 Install hands the file to Android (`updates/SystemInstaller.kt`):
 
