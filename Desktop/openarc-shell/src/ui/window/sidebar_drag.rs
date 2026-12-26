@@ -29,6 +29,7 @@ use super::{
 use crate::{
     session::SplitInsertion,
     ui::{
+        folder_icon,
         motion::{Animated, Curve},
         theme::{self, Theme},
     },
@@ -66,6 +67,30 @@ pub(super) fn forget_sidebar_bounds(window: &Window) {
 /// As AppKit's drag preview: the row's icon and title on the window's color at 0.7, so the insertion line shows
 /// through, a faint outline and a shadow 14 pt soft and 8 pt down.
 pub(super) fn tab_preview(title: &SharedString, url: &str, width: Pixels, theme: &Theme) -> Div {
+    let icon = div()
+        .absolute()
+        .left((theme::row_leading_column() - theme::FAVICON_SIZE) / 2.)
+        .top((theme::row_height() - theme::FAVICON_SIZE) / 2.)
+        .size(theme::FAVICON_SIZE)
+        .child(super::sidebar::page_icon(url, theme));
+    row_preview(title, icon, gpui::FontWeight::NORMAL, width, theme)
+}
+
+/// A folder's drag preview: its row's closed icon and semibold title on the same card.
+pub(super) fn folder_preview(title: &SharedString, width: Pixels, theme: &Theme) -> Div {
+    let side = folder_icon::SIDE + 2. * folder_icon::MARGIN;
+    let icon =
+        folder_icon::icon(0., false, theme.sidebar_folder_stroke, theme.sidebar_folder_back, theme.sidebar_folder_fill);
+    let icon = div()
+        .absolute()
+        .left((theme::row_leading_column() - px(side)) / 2.)
+        .top((theme::row_height() - px(side)) / 2.)
+        .size(px(side))
+        .child(gpui::img(icon).size_full());
+    row_preview(title, icon, gpui::FontWeight::SEMIBOLD, width, theme)
+}
+
+fn row_preview(title: &SharedString, icon: Div, weight: gpui::FontWeight, width: Pixels, theme: &Theme) -> Div {
     let outline = theme.sidebar_drop_indicator;
     div()
         .relative()
@@ -84,14 +109,7 @@ pub(super) fn tab_preview(title: &SharedString, url: &str, width: Pixels, theme:
         }])
         // The row inside it drawn selected, as AppKit's preview shows the tab's row.
         .child(div().absolute().inset_0().rounded(theme::row_radius()).bg(theme.row_selected))
-        .child(
-            div()
-                .absolute()
-                .left((theme::row_leading_column() - theme::FAVICON_SIZE) / 2.)
-                .top((theme::row_height() - theme::FAVICON_SIZE) / 2.)
-                .size(theme::FAVICON_SIZE)
-                .child(super::sidebar::page_icon(url, theme)),
-        )
+        .child(icon)
         .child(
             div()
                 .absolute()
@@ -104,6 +122,7 @@ pub(super) fn tab_preview(title: &SharedString, url: &str, width: Pixels, theme:
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_size(theme::row_font_size())
+                .font_weight(weight)
                 .text_color(theme.sidebar_row_text)
                 .child(title.clone()),
         )
@@ -157,6 +176,8 @@ pub(super) struct Landing {
     progress: Animated,
     title: SharedString,
     url: String,
+    /// `tab` is a folder's id: the folder lands on its own row, with its tabs under it.
+    pub(super) folder: bool,
 }
 
 impl Landing {
@@ -311,6 +332,15 @@ pub(super) fn margin_direction(point: Point<Pixels>, list: Bounds<Pixels>, paddi
 impl BrowserWindow {
     /// A tab let go in the list lands there from where its preview was.
     pub(super) fn begin_landing(&mut self, dragged: &super::DraggedTab, tile: bool, window: &Window) {
+        self.land(dragged.tab.clone(), dragged.title.clone(), dragged.url.clone(), tile, false, window);
+    }
+
+    /// So does a folder.
+    pub(super) fn begin_folder_landing(&mut self, dragged: &super::DraggedFolder, window: &Window) {
+        self.land(dragged.folder.clone(), dragged.title.clone(), String::new(), false, true, window);
+    }
+
+    fn land(&mut self, id: String, title: SharedString, url: String, tile: bool, folder: bool, window: &Window) {
         let Some(from) = PREVIEW.with_borrow(|previews| previews.get(&window.window_handle().window_id()).copied())
         else {
             return;
@@ -319,14 +349,15 @@ impl BrowserWindow {
         // The landing starts with the drop, as the rows making room do.
         progress.set_ahead(1., Curve::ROW_LIST, crate::ui::motion::DROP_LEAD);
         self.drag_extras.landing = Some(Landing {
-            tab: dragged.tab.clone(),
+            tab: id,
             from,
             to: Rc::default(),
             stand_in: Rc::default(),
             tile,
             progress,
-            title: dragged.title.clone(),
-            url: dragged.url.clone(),
+            title,
+            url,
+            folder,
         });
     }
 
@@ -347,6 +378,8 @@ impl BrowserWindow {
         let preview = if landing.tile {
             let height = from.size.height + (to.size.height - from.size.height) * progress;
             tile_preview(&landing.url, gpui::size(width, height), theme)
+        } else if landing.folder {
+            folder_preview(&landing.title, width, theme)
         } else {
             tab_preview(&landing.title, &landing.url, width, theme)
         };

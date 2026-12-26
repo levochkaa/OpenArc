@@ -211,7 +211,8 @@ impl Pages {
             (page.clicks, page.find, page.armed) = (0, None, false);
             page.media = page::media(page::file_name(&url));
             page.nodes.clear();
-            page.loads += 1;
+            // Only the counting page counts, as its session storage does.
+            page.loads += u32::from(page::file_name(&url) == "loads.html");
             page.loading = page::never_ends(page::file_name(&url));
             (url, page::counted(title, page.loads))
         };

@@ -164,4 +164,39 @@ mod tests {
         let app = CoreSidebarContainer { section: CoreSidebarSection::App, space_id: None, folder_id: None };
         assert!(!session.can_drop_tabs_into(&rows[1], &[rows[1].clone(), rows[3].clone()], app, None));
     }
+
+    #[test]
+    fn a_folder_moves_with_everything_in_it() {
+        let mut session = Session::new(None);
+        for url in ["https://a.example/", "https://b.example/", "https://c.example/"] {
+            session.open_page_tab(url, true);
+        }
+        let space = session.selected_space().id.clone();
+        let rows = session.selected_rows().temporary;
+        let pinned = |folder: Option<&String>| CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(space.clone()),
+            folder_id: folder.cloned(),
+        };
+        let tab = |id: &String| CoreSidebarItem::Tab { id: id.clone() };
+        let folder = |id: &String| CoreSidebarItem::Folder { id: id.clone() };
+        assert!(session.drop_tab_into(&rows[0], pinned(None), None));
+        let outer = session.create_folder(std::slice::from_ref(&rows[1])).unwrap();
+        let inner = session.create_folder(std::slice::from_ref(&rows[2])).unwrap();
+        // Before the first pinned tab, then into the other folder, its own tab staying in it.
+        assert!(session.drop_folder_into(&outer, pinned(None), Some(tab(&rows[0]))));
+        assert_eq!(session.sidebar_items(pinned(None)).first(), Some(&folder(&outer)));
+        assert!(session.drop_folder_into(&inner, pinned(Some(&outer)), Some(tab(&rows[1]))));
+        assert_eq!(session.sidebar_items(pinned(Some(&outer))), vec![folder(&inner), tab(&rows[1])]);
+        assert_eq!(session.folder_tabs(&inner), vec![rows[2].clone()]);
+        // Never into itself or a folder in it, nor among Today's tabs, nor where it is.
+        assert!(!session.can_drop_folder_into(&outer, pinned(Some(&inner)), None));
+        let today = CoreSidebarContainer {
+            section: CoreSidebarSection::Temporary,
+            space_id: Some(space.clone()),
+            folder_id: None,
+        };
+        assert!(!session.can_drop_folder_into(&outer, today, None));
+        assert!(!session.can_drop_folder_into(&outer, pinned(None), Some(tab(&rows[0]))));
+    }
 }

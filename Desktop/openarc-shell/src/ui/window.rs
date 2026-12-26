@@ -438,6 +438,26 @@ struct DraggedTab {
     tile: Option<gpui::Size<Pixels>>,
 }
 
+/// A folder being dragged in the sidebar, with everything in it. The page shown stays.
+#[derive(Clone)]
+struct DraggedFolder {
+    folder: String,
+    title: SharedString,
+    width: Pixels,
+}
+
+impl Render for DraggedFolder {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::for_window(window);
+        let preview = sidebar_drag::folder_preview(&self.title, self.width, &theme)
+            .id("browser.sidebar.drag-preview")
+            .accessibility_id("browser.sidebar.drag-preview")
+            .role(Role::Image)
+            .aria_label(self.title.clone());
+        sidebar_drag::clip_to_sidebar(preview.into_any_element(), window)
+    }
+}
+
 impl Render for DraggedTab {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let _icons = favicons::private_scope(self.incognito);

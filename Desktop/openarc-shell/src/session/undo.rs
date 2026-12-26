@@ -863,6 +863,15 @@ impl Session {
         self.recording(MOVE, |session| session.drop_tab_into_now(dragged, container, before))
     }
 
+    pub fn drop_folder_into(
+        &mut self,
+        folder: &str,
+        container: CoreSidebarContainer,
+        before: Option<CoreSidebarItem>,
+    ) -> bool {
+        self.recording(MOVE, |session| session.drop_folder_into_now(folder, container, before))
+    }
+
     pub fn move_tab_to_space(&mut self, id: &str, space_id: &str) -> bool {
         self.recording(MOVE, |session| session.move_tab_to_space_now(id, space_id))
     }

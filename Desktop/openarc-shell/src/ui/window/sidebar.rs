@@ -10,7 +10,7 @@ use gpui::{
 use openarc_core::sidebar::{CoreSidebarContainer, CoreSidebarItem, CoreSidebarSection};
 
 use super::{
-    BrowserWindow, DraggedTab, NewTab,
+    BrowserWindow, DraggedFolder, DraggedTab, NewTab,
     favorites_drag::{self, COLUMNS, ROWS},
     folder_preview::PreviewSource,
     scroll_gestures::rubber_band,
@@ -566,6 +566,13 @@ impl BrowserWindow {
                 cx.notify();
             }))
             .on_drag_move(cx.listener(|this, event: &gpui::DragMoveEvent<DraggedTab>, _, cx| {
+                let over = event.bounds.contains(&event.event.position);
+                if this.sidebar_hovered != over {
+                    this.sidebar_hovered = over;
+                    cx.notify();
+                }
+            }))
+            .on_drag_move(cx.listener(|this, event: &gpui::DragMoveEvent<DraggedFolder>, _, cx| {
                 let over = event.bounds.contains(&event.event.position);
                 if this.sidebar_hovered != over {
                     this.sidebar_hovered = over;
@@ -1359,6 +1366,33 @@ impl BrowserWindow {
                 this.drop_on_space_title(dragged, &target, window, cx);
             })
         })
+        // So does a folder.
+        .on_drag_move({
+            let lit = space.id.clone();
+            cx.listener(move |this, event: &gpui::DragMoveEvent<DraggedFolder>, _, cx| {
+                let over = event.bounds.contains(&event.event.position);
+                if over && this.space_drop_lit.as_ref() != Some(&lit) {
+                    this.space_drop_lit = Some(lit.clone());
+                    cx.notify();
+                } else if !over && this.space_drop_lit.as_ref() == Some(&lit) {
+                    this.space_drop_lit = None;
+                    cx.notify();
+                }
+            })
+        })
+        .on_drop({
+            let target = space.id.clone();
+            cx.listener(move |this, dragged: &DraggedFolder, window, cx| {
+                this.space_drop_lit = None;
+                let container = CoreSidebarContainer {
+                    section: CoreSidebarSection::SpacePinned,
+                    space_id: Some(target.clone()),
+                    folder_id: None,
+                };
+                let first = this.session.sidebar_items(container.clone()).into_iter().next();
+                this.drop_folder(dragged, container, first, window, cx);
+            })
+        })
         .on_click({
             let toggled = space.id.clone();
             cx.listener(move |this, _, window, cx| {
@@ -1485,14 +1519,19 @@ impl BrowserWindow {
         let mut header_landing = None;
         let landing = self.drag_extras.landing.as_ref().filter(|landing| landing.is_landing()).and_then(|landing| {
             let has = |key: &str| entries.iter().any(|(entry, ..)| entry == key);
-            let own = format!("tab:{}", landing.tab);
+            let own = format!("{}:{}", if landing.folder { "folder" } else { "tab" }, landing.tab);
             if has(&own) {
                 landing.stand_in.set(false);
                 return Some((format!("{}/{own}", space.id), landing.to.clone(), true));
             }
-            let tab = self.session.tab(&landing.tab).filter(|tab| tab.is_pinned() && tab.space_id() == space.id)?;
+            let mut folder = if landing.folder {
+                let folder = self.session.folders.iter().find(|folder| folder.id == landing.tab)?;
+                (folder.space_id == space.id).then(|| folder.parent_folder_id.clone())?
+            } else {
+                let tab = self.session.tab(&landing.tab)?;
+                (tab.is_pinned() && tab.space_id() == space.id).then(|| tab.record.pinned_folder_id.clone())?
+            };
             landing.stand_in.set(true);
-            let mut folder = tab.record.pinned_folder_id.clone();
             while let Some(id) = folder {
                 let key = format!("folder:{id}");
                 if has(&key) {
@@ -1635,6 +1674,7 @@ impl BrowserWindow {
             (None, None)
         };
         let list_scroll = scroll.clone();
+        let folder_scroll = scroll.clone();
         let files_scroll = scroll.clone();
         let links_scroll = scroll.clone();
         // Past its top or bottom the list follows the fingers held back, and springs back (`scroll_gestures`).
@@ -1674,6 +1714,27 @@ impl BrowserWindow {
                         this.sidebar_drop = proposal;
                         cx.notify();
                     }
+                }))
+                // A folder finds the pinned rows' lines and folders.
+                .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<DraggedFolder>, window, cx| {
+                    let position = event.event.position;
+                    let folder = event.drag(cx).folder.clone();
+                    this.sidebar_drag_moved(&folder, false, position, event.bounds, &folder_scroll, window, cx);
+                    let proposal = event.bounds.contains(&position).then(|| {
+                        let y = position.y - event.bounds.origin.y - folder_scroll.offset().y;
+                        this.folder_drop_proposal(&folder, f32::from(y))
+                    });
+                    let proposal = proposal.flatten();
+                    if this.sidebar_drop != proposal {
+                        this.sidebar_drop = proposal;
+                        cx.notify();
+                    }
+                }))
+                .on_drop(cx.listener(|this, dragged: &DraggedFolder, window, cx| {
+                    this.end_sidebar_drag_extras();
+                    let Some(proposal) = this.sidebar_drop.take() else { return };
+                    this.begin_folder_landing(dragged, window);
+                    this.drop_folder(dragged, proposal.container, proposal.before, window, cx);
                 }))
                 // Files from other apps find the line as a tab does, and open there.
                 .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<gpui::ExternalPaths>, _, cx| {
@@ -2717,6 +2778,15 @@ impl BrowserWindow {
             }
             this.toggle_folder(&folder, expanded, cx);
         }))
+        // A pinned folder drags with everything in it, the page shown staying. Today's folders are Tidy Tabs' own.
+        .when(!id.starts_with(TODAY_FOLDER_PREFIX), |row| {
+            let dragged = DraggedFolder { folder: id.to_owned(), title: title.to_owned().into(), width };
+            let browser = cx.entity().downgrade();
+            row.on_drag(dragged, move |dragged, _, _, cx| {
+                browser.update(cx, |this, cx| this.dismiss_link_preview(cx)).ok();
+                cx.new(|_| dragged.clone())
+            })
+        })
         .into_any_element()
     }
 
@@ -3025,6 +3095,27 @@ impl BrowserWindow {
                         cx.listener(move |this, dragged: &DraggedTab, window, cx| {
                             this.dock_drop = None;
                             if this.session.move_tabs_to_space(&dragged.tabs, &target) {
+                                this.show_current_tab(window, cx);
+                                this.schedule_save(cx);
+                            }
+                            cx.notify();
+                        })
+                    })
+                    // A folder moves there with everything in it.
+                    .drag_over::<DraggedFolder>(move |style, _, _, _| style.bg(dock_hover))
+                    .on_drag_move({
+                        let over_space = id.clone();
+                        cx.listener(move |this, event: &gpui::DragMoveEvent<DraggedFolder>, window, cx| {
+                            let over = event.bounds.contains(&event.event.position)
+                                && this.dock_scroll.bounds().contains(&event.event.position);
+                            this.dock_drag_over(&over_space, over, window, cx);
+                        })
+                    })
+                    .on_drop({
+                        let target = id.clone();
+                        cx.listener(move |this, dragged: &DraggedFolder, window, cx| {
+                            this.dock_drop = None;
+                            if this.session.move_folder_to_space(&dragged.folder, &target) {
                                 this.show_current_tab(window, cx);
                                 this.schedule_save(cx);
                             }
@@ -4538,6 +4629,31 @@ impl BrowserWindow {
         self.session
             .can_drop_tabs_into(tab, tabs, proposal.container.clone(), proposal.before.clone())
             .then_some(proposal)
+    }
+
+    /// Where a folder dragged `y` down the selected Space's list would land, when the core plans a change there.
+    fn folder_drop_proposal(&self, folder: &str, y: f32) -> Option<DropProposal> {
+        let proposal = self.list_drop_proposal(y)?;
+        self.session
+            .can_drop_folder_into(folder, proposal.container.clone(), proposal.before.clone())
+            .then_some(proposal)
+    }
+
+    /// A folder let go goes into `container` before `before` or last, with everything in it.
+    fn drop_folder(
+        &mut self,
+        dragged: &DraggedFolder,
+        container: CoreSidebarContainer,
+        before: Option<CoreSidebarItem>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.rows_follow_drop();
+        if self.session.drop_folder_into(&dragged.folder, container, before) {
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
+        }
+        cx.notify();
     }
 
     /// The marks of where a drag would land: a folder's band behind the rows, and the insertion line over them with

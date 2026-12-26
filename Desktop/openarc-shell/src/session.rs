@@ -2248,6 +2248,63 @@ impl Session {
         true
     }
 
+    fn folder_plan(
+        &self,
+        folder: &str,
+        container: CoreSidebarContainer,
+        before: Option<CoreSidebarItem>,
+    ) -> Option<openarc_core::sidebar::CoreSidebarMovePlan> {
+        let drop = CoreSidebarDrop {
+            primary: CoreSidebarItem::Folder { id: folder.to_owned() },
+            tab_ids: self.folder_tabs(folder),
+            container,
+            before_item: before,
+        };
+        sidebar_move_plan(self.layout(), drop, None, false)
+    }
+
+    /// Whether a sidebar drag can let a folder go into `container` before `before` (last without).
+    pub fn can_drop_folder_into(
+        &self,
+        folder: &str,
+        container: CoreSidebarContainer,
+        before: Option<CoreSidebarItem>,
+    ) -> bool {
+        self.folder_plan(folder, container, before).is_some()
+    }
+
+    /// A sidebar drag let a folder go into `container`, before `before` or last, with the folders and tabs in it.
+    /// Returns whether it moved.
+    pub(crate) fn drop_folder_into_now(
+        &mut self,
+        folder: &str,
+        container: CoreSidebarContainer,
+        before: Option<CoreSidebarItem>,
+    ) -> bool {
+        let Some(plan) = self.folder_plan(folder, container, before) else { return false };
+        self.note_sync_move(CoreSyncEntityType::Folder, folder);
+        let mut remaining: HashMap<String, Tab> = self.tabs.drain(..).map(|tab| (tab.id().to_owned(), tab)).collect();
+        for planned in plan.tabs {
+            if let Some(mut tab) = remaining.remove(&planned.id) {
+                // The folder's tabs follow it into another Space.
+                tab.record.space_id = Some(planned.space_id);
+                tab.record.pinned_folder_id = planned.pinned_folder_id;
+                tab.record.pinned_sibling_rank = planned.pinned_sibling_rank;
+                self.tabs.push(tab);
+            }
+        }
+        self.tabs.extend(remaining.into_values());
+        for planned in plan.folders {
+            if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == planned.id) {
+                folder.space_id = planned.space_id;
+                folder.parent_folder_id = planned.parent_folder_id;
+                folder.is_expanded = planned.is_expanded;
+                folder.pinned_sibling_rank = planned.pinned_sibling_rank;
+            }
+        }
+        true
+    }
+
     /// The Spaces a tab can move to with Move to: the others, for any tab but a Favorite.
     pub fn spaces_for_moving(&self, id: &str) -> Vec<CoreSpaceSnapshot> {
         match self.tab(id) {
