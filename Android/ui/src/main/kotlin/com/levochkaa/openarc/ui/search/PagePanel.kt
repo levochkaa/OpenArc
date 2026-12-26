@@ -158,6 +158,10 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private val manage = Row(R.string.oa_manage_extensions, "gearshape") { shell.show(ShellScreen.Extensions()) }
     private val extensionsCard = Expander(R.string.oa_extensions, "puzzlepiece.extension", listOf(noExtensions, manage))
 
+    /** The browser's own, not the page's, so it stands last and is always on. */
+    private val downloads = Row(R.string.oa_downloads, "folder") { shell.show(ShellScreen.Downloads(inSettings = true)) }
+    private val downloadsCard = Card(listOf(downloads), hasTopLine = false)
+
     private val expanders = mapOf(MenuCard.DISPLAY to displayCard, MenuCard.SITE to siteCard, MenuCard.EXTENSIONS to extensionsCard)
 
     /** The card that is opening, which the menu scrolls to its end for. */
@@ -178,6 +182,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             translate to "translate", readerRow to "readerMode", zoom to "pageZoom", desktop to "desktopSite", summary to "summarize",
             siteCard.header to "siteSettings", appSettings to "siteSettings.appSettings", extensionsCard.header to "extensions",
             noExtensions to "extensionActions.none", manage to "extensionActions.manage", home to "addToHomeScreen", print to "print",
+            downloads to "downloads",
         )) view.checkId = "browser.$id"
         capsule.addView(address, frame())
         for (view in listOf(smaller, zoomLine, larger)) stepper.addView(view)
@@ -193,6 +198,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             body.addView(expander, linear().apply { topMargin = dp(16) })
             expander.header.setOnClickListener { toggle(card) }
         }
+        body.addView(downloadsCard, linear().apply { topMargin = dp(16) })
         scroll.addView(body)
         scroll.isVerticalScrollBarEnabled = false
         scroll.clipToPadding = false
@@ -415,8 +421,10 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         capsule.border = ink.border
         address.applyInk()
         for (tile in tiles) tile.applyInk()
-        summaryCard.applyInk()
-        summaryCard.background = card()
+        for (single in listOf(summaryCard, downloadsCard)) {
+            single.applyInk()
+            single.background = card()
+        }
         for (expander in expanders.values) {
             expander.applyInk()
             expander.background = card()

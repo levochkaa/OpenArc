@@ -46,7 +46,8 @@ sealed interface ShellScreen {
 
     data object Archive : ShellScreen
 
-    data object Downloads : ShellScreen
+    /** In a sheet of its own, or [inSettings], where Back leads to them. */
+    data class Downloads(val inSettings: Boolean = false) : ShellScreen
 
     data object Account : ShellScreen
 

@@ -155,6 +155,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | PM-36 | A pressed tile shrinks to 0.95 with its title in 0.07 s and gets 6 percent lighter; rows light up at once. | `BrowserMobilePagePanel.swift` 412-427, 645-649, 662-665 | `PagePanel.kt` | apksim: frames 1 → 0.95 in 0.07 s; a row lights up as Android's ripple in the same color | done |
 | PM-37 | On a translated page Translate reads View Original Site; in the reader Reader Mode reads Hide Reader Mode. | `BrowserMobilePagePanel.swift` 126-133 | `PageCommands.kt` | apksim: Hide Reader Mode; emulator, Android 10: View Original Site brings the page's own text back; Android 10, 11 and a tablet, our Chromium | done |
 | PM-38 | The address capsule morphs from the bar with a small overshoot (keyframes at 0.30, 0.52 and 0.07). | `BrowserMobilePagePanel.swift` 300-320 | `PagePanel.kt`, `BarCapsule.kt` | apksim: frames of the opening | done |
+| PM-39 | Android only: Downloads is a button of its own at the bottom of the menu, whatever the page. It opens the Downloads sheet. | — | `PagePanel.kt` | emulator, Android 13, our Chromium: last in the menu, the tap opens the sheet | done |
 
 ## Search
 

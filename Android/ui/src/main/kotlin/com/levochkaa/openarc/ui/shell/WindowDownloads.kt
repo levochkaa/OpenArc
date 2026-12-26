@@ -149,7 +149,7 @@ internal class WindowDownloads(private val window: BrowserWindow) {
         if (download.id == UpdateInstall.ID) return Notifications.proceed(activity, updates)
         ids = ids - download.id
         update()
-        window.show(ShellScreen.Downloads)
+        window.show(ShellScreen.Downloads())
     }
 
     /** Cancels a transfer still running. The last toast drops under the bar. */
