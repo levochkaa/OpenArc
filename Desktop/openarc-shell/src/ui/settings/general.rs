@@ -51,7 +51,25 @@ pub(super) fn render(
     }
     // What draws the pages.
     sections.push(controls::card(vec![super::engines::engine_row(colors, window)], colors).into_any_element());
+    sections.push(controls::card(vec![support_row(colors)], colors).into_any_element());
     sections
+}
+
+/// Support OpenArc: the Ko-fi page, as Help's item opens it.
+fn support_row(colors: &Colors) -> AnyElement {
+    controls::setting_row(
+        t("browser.menu.support_openarc"),
+        Some(t("browser.settings.support_openarc.detail")),
+        controls::button(
+            "browser.settings.support-openarc",
+            tf("browser.easel.open_link", &["Ko-fi"]),
+            true,
+            colors,
+            |_, cx| super::open_url(crate::ui::window::menu_commands::TIPS_URL, cx),
+        ),
+        colors,
+    )
+    .into_any_element()
 }
 
 /// Windows and Linux update an installed build (`ui/updates.rs`); a build run where it was built has no updater.

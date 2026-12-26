@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Tärkeimmät pikanäppäimet";
 "browser.menu.contact_team" = "Ota yhteyttä tiimiin";
 "browser.menu.support_openarc" = "Tue OpenArcia";
+"browser.settings.support_openarc.detail" = "OpenArc on ilmainen ja avointa lähdekoodia. Tipit rahoittavat sen kehitystä eivätkä avaa mitään lisäominaisuuksia.";
 "browser.menu.privacy_policy" = "Tietosuojakäytäntö";
 "browser.menu.terms_of_use" = "Käyttöehdot";
 "browser.menu.whats_new" = "Mitä uutta OpenArcissa";

@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Основные сочетания клавиш";
 "browser.menu.contact_team" = "Связаться с командой";
 "browser.menu.support_openarc" = "Поддержать OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc — бесплатный браузер с открытым кодом. Эти деньги идут на разработку и не открывают новых функций.";
 "browser.menu.privacy_policy" = "Политика конфиденциальности";
 "browser.menu.terms_of_use" = "Условия использования";
 "browser.menu.whats_new" = "Что нового в OpenArc";

@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "প্রয়োজনীয় কীবোর্ড শর্টকাট";
 "browser.menu.contact_team" = "টিমের সাথে যোগাযোগ করুন";
 "browser.menu.support_openarc" = "OpenArc-কে সমর্থন করুন";
+"browser.settings.support_openarc.detail" = "OpenArc বিনামূল্যের এবং ওপেন সোর্স। টিপ এর উন্নয়নের খরচ জোগায় এবং এতে কোনো ফিচার আনলক হয় না।";
 "browser.menu.privacy_policy" = "গোপনীয়তা নীতি";
 "browser.menu.terms_of_use" = "ব্যবহারের শর্তাবলী";
 "browser.menu.whats_new" = "OpenArc-এ নতুন কী আছে";

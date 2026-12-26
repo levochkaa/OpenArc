@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Viktige tastatursnarveier";
 "browser.menu.contact_team" = "Kontakt teamet";
 "browser.menu.support_openarc" = "Støtt OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc er gratis og har åpen kildekode. Bidrag betaler for utviklingen og låser ikke opp noe.";
 "browser.menu.privacy_policy" = "Personvernerklæring";
 "browser.menu.terms_of_use" = "Vilkår for bruk";
 "browser.menu.whats_new" = "Nyheter i OpenArc";

@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Atalhos de teclado essenciais";
 "browser.menu.contact_team" = "Contactar a equipa";
 "browser.menu.support_openarc" = "Apoiar o OpenArc";
+"browser.settings.support_openarc.detail" = "O OpenArc é gratuito e de código aberto. As gorjetas pagam o desenvolvimento e não desbloqueiam nada.";
 "browser.menu.privacy_policy" = "Política de privacidade";
 "browser.menu.terms_of_use" = "Termos de utilização";
 "browser.menu.whats_new" = "O que há de novo no OpenArc";

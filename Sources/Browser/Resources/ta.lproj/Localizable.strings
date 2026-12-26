@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "முக்கிய விசைப்பலகைக் குறுக்குவழிகள்";
 "browser.menu.contact_team" = "குழுவைத் தொடர்புகொள்";
 "browser.menu.support_openarc" = "OpenArc-ஐ ஆதரியுங்கள்";
+"browser.settings.support_openarc.detail" = "OpenArc இலவசமானது, ஓப்பன் சோர்ஸ் ஆனது. டிப்ஸ் அதன் உருவாக்கச் செலவுக்கு உதவுகிறது; எதையும் அன்லாக் செய்யாது.";
 "browser.menu.privacy_policy" = "தனியுரிமைக் கொள்கை";
 "browser.menu.terms_of_use" = "பயன்பாட்டு விதிமுறைகள்";
 "browser.menu.whats_new" = "OpenArcஇல் புதியவை";

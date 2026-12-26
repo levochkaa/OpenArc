@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "આવશ્યક કીબોર્ડ શૉર્ટકટ";
 "browser.menu.contact_team" = "ટીમનો સંપર્ક કરો";
 "browser.menu.support_openarc" = "OpenArcને સમર્થન આપો";
+"browser.settings.support_openarc.detail" = "OpenArc મફત અને ઓપન સોર્સ છે. ટિપ તેના વિકાસનો ખર્ચ પૂરો પાડે છે અને કંઈ અનલૉક કરતી નથી.";
 "browser.menu.privacy_policy" = "ગોપનીયતા નીતિ";
 "browser.menu.terms_of_use" = "ઉપયોગની શરતો";
 "browser.menu.whats_new" = "OpenArc માં નવું શું છે";

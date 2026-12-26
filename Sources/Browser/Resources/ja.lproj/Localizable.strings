@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "基本のキーボードショートカット";
 "browser.menu.contact_team" = "チームに問い合わせる";
 "browser.menu.support_openarc" = "OpenArcを支援";
+"browser.settings.support_openarc.detail" = "OpenArcは無料のオープンソースソフトウェアです。チップは開発費に充てられます。機能が追加されることはありません。";
 "browser.menu.privacy_policy" = "プライバシーポリシー";
 "browser.menu.terms_of_use" = "利用規約";
 "browser.menu.whats_new" = "OpenArc の新機能";

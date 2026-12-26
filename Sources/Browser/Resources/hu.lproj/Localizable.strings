@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Alapvető billentyűparancsok";
 "browser.menu.contact_team" = "Kapcsolatfelvétel a csapattal";
 "browser.menu.support_openarc" = "Az OpenArc támogatása";
+"browser.settings.support_openarc.detail" = "Az OpenArc ingyenes és nyílt forráskódú. A borravaló a fejlesztését fedezi, és semmit sem old fel.";
 "browser.menu.privacy_policy" = "Adatvédelmi szabályzat";
 "browser.menu.terms_of_use" = "Felhasználási feltételek";
 "browser.menu.whats_new" = "Az OpenArc újdonságai";

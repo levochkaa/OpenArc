@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Dreceres de teclat essencials";
 "browser.menu.contact_team" = "Contacta amb l'equip";
 "browser.menu.support_openarc" = "Dona suport a l’OpenArc";
+"browser.settings.support_openarc.detail" = "L’OpenArc és gratuït i de codi obert. Les propines en financen el desenvolupament i no desbloquegen res.";
 "browser.menu.privacy_policy" = "Política de privadesa";
 "browser.menu.terms_of_use" = "Condicions d'ús";
 "browser.menu.whats_new" = "Novetats d'OpenArc";

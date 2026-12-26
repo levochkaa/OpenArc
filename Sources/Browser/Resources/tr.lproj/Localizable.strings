@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Temel Klavye Kısayolları";
 "browser.menu.contact_team" = "Ekiple İletişime Geç";
 "browser.menu.support_openarc" = "OpenArc’ı Destekle";
+"browser.settings.support_openarc.detail" = "OpenArc ücretsiz ve açık kaynaklıdır. Bahşişler geliştirme masraflarını karşılar ve hiçbir şeyin kilidini açmaz.";
 "browser.menu.privacy_policy" = "Gizlilik Politikası";
 "browser.menu.terms_of_use" = "Kullanım Koşulları";
 "browser.menu.whats_new" = "OpenArc'taki Yenilikler";

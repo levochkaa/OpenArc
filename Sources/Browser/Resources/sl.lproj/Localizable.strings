@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Osnovne bližnjice na tipkovnici";
 "browser.menu.contact_team" = "Stik z ekipo";
 "browser.menu.support_openarc" = "Podpri OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc je brezplačen in ima odprto kodo. Napitnine plačujejo njegov razvoj in ničesar ne odklenejo.";
 "browser.menu.privacy_policy" = "Politika zasebnosti";
 "browser.menu.terms_of_use" = "Pogoji uporabe";
 "browser.menu.whats_new" = "Kaj je novega v OpenArcu";

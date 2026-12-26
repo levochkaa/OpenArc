@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "แป้นพิมพ์ลัดที่จำเป็น";
 "browser.menu.contact_team" = "ติดต่อทีมงาน";
 "browser.menu.support_openarc" = "สนับสนุน OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc ใช้ฟรีและเป็นโอเพนซอร์ส ทิปใช้เป็นค่าพัฒนาและไม่ได้ปลดล็อกสิ่งใดเพิ่ม";
 "browser.menu.privacy_policy" = "นโยบายความเป็นส่วนตัว";
 "browser.menu.terms_of_use" = "ข้อกำหนดในการใช้งาน";
 "browser.menu.whats_new" = "มีอะไรใหม่ใน OpenArc";

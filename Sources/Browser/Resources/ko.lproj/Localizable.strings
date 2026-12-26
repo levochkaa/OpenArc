@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "필수 키보드 단축키";
 "browser.menu.contact_team" = "팀에 문의";
 "browser.menu.support_openarc" = "OpenArc 후원하기";
+"browser.settings.support_openarc.detail" = "OpenArc는 무료 오픈 소스 앱입니다. 팁은 개발 비용으로 쓰이며 추가 기능이 잠금 해제되지는 않습니다.";
 "browser.menu.privacy_policy" = "개인 정보 보호 정책";
 "browser.menu.terms_of_use" = "이용약관";
 "browser.menu.whats_new" = "OpenArc의 새로운 기능";

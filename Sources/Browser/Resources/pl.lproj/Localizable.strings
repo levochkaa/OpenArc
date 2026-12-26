@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Podstawowe skróty klawiaturowe";
 "browser.menu.contact_team" = "Skontaktuj się z zespołem";
 "browser.menu.support_openarc" = "Wesprzyj OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc jest darmowy i ma otwarty kod źródłowy. Napiwki finansują jego rozwój i niczego nie odblokowują.";
 "browser.menu.privacy_policy" = "Polityka prywatności";
 "browser.menu.terms_of_use" = "Warunki użytkowania";
 "browser.menu.whats_new" = "Co nowego w OpenArc";

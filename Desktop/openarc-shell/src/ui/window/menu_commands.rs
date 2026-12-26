@@ -89,7 +89,7 @@ const EXTENSIONS_URL: &str = "openarc://extensions/";
 const WEB_STORE_URL: &str = "https://chromewebstore.google.com/";
 const CONTACT_URL: &str = "mailto:support@openarcbrowser.app";
 /// Takes one-time and monthly tips.
-const TIPS_URL: &str = "https://ko-fi.com/levochka";
+pub(crate) const TIPS_URL: &str = "https://ko-fi.com/levochka";
 const PRIVACY_URL: &str = "https://openarcbrowser.app/privacy/";
 const TERMS_URL: &str = "https://openarcbrowser.app/terms/";
 /// How long Use Selection to Find waits for the page to write its selection to the find pasteboard, which Chromium

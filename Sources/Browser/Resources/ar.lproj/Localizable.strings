@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "اختصارات لوحة المفاتيح الأساسية";
 "browser.menu.contact_team" = "الاتصال بالفريق";
 "browser.menu.support_openarc" = "دعم OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc مجاني ومفتوح المصدر. تموّل الإكراميات تطويره ولا تفتح أي ميزات.";
 "browser.menu.privacy_policy" = "سياسة الخصوصية";
 "browser.menu.terms_of_use" = "شروط الاستخدام";
 "browser.menu.whats_new" = "ما الجديد في OpenArc";

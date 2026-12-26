@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Phím tắt cần thiết";
 "browser.menu.contact_team" = "Liên hệ với nhóm";
 "browser.menu.support_openarc" = "Ủng hộ OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc miễn phí và có mã nguồn mở. Tiền tip dùng để phát triển ứng dụng và không mở khóa gì thêm.";
 "browser.menu.privacy_policy" = "Chính sách quyền riêng tư";
 "browser.menu.terms_of_use" = "Điều khoản sử dụng";
 "browser.menu.whats_new" = "Tính năng mới trong OpenArc";

@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Pintasan Papan Kekunci Penting";
 "browser.menu.contact_team" = "Hubungi Pasukan";
 "browser.menu.support_openarc" = "Sokong OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc percuma dan bersumber terbuka. Tip membiayai pembangunannya dan tidak membuka sebarang ciri.";
 "browser.menu.privacy_policy" = "Dasar Privasi";
 "browser.menu.terms_of_use" = "Syarat Penggunaan";
 "browser.menu.whats_new" = "Apa yang Baharu dalam OpenArc";

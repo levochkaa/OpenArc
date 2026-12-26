@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "基本鍵盤快速鍵";
 "browser.menu.contact_team" = "聯絡團隊";
 "browser.menu.support_openarc" = "支持 OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc 免費且開放原始碼。小費會用於開發，不會解鎖任何內容。";
 "browser.menu.privacy_policy" = "隱私權政策";
 "browser.menu.terms_of_use" = "使用條款";
 "browser.menu.whats_new" = "OpenArc 的新功能";

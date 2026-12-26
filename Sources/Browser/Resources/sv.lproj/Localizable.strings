@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Viktiga kortkommandon";
 "browser.menu.contact_team" = "Kontakta teamet";
 "browser.menu.support_openarc" = "Stöd OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc är gratis och har öppen källkod. Dricks betalar utvecklingen och låser inte upp något.";
 "browser.menu.privacy_policy" = "Integritetspolicy";
 "browser.menu.terms_of_use" = "Användarvillkor";
 "browser.menu.whats_new" = "Nyheter i OpenArc";

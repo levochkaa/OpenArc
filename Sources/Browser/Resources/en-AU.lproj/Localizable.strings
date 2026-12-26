@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Essential Keyboard Shortcuts";
 "browser.menu.contact_team" = "Contact the Team";
 "browser.menu.support_openarc" = "Support OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc is free and open source. Tips pay for its development and don’t unlock anything.";
 "browser.menu.privacy_policy" = "Privacy Policy";
 "browser.menu.terms_of_use" = "Terms of Use";
 "browser.menu.whats_new" = "What's New in OpenArc";

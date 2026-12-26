@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "ಪ್ರಮುಖ ಕೀಬೋರ್ಡ್ ಶಾರ್ಟ್‌ಕಟ್‌ಗಳು";
 "browser.menu.contact_team" = "ತಂಡವನ್ನು ಸಂಪರ್ಕಿಸಿ";
 "browser.menu.support_openarc" = "OpenArc ಅನ್ನು ಬೆಂಬಲಿಸಿ";
+"browser.settings.support_openarc.detail" = "OpenArc ಉಚಿತ ಮತ್ತು ಓಪನ್ ಸೋರ್ಸ್ ಆಗಿದೆ. ಟಿಪ್‌ಗಳು ಅದರ ಅಭಿವೃದ್ಧಿಯ ವೆಚ್ಚವನ್ನು ಭರಿಸುತ್ತವೆ ಮತ್ತು ಏನನ್ನೂ ಅನ್‌ಲಾಕ್ ಮಾಡುವುದಿಲ್ಲ.";
 "browser.menu.privacy_policy" = "ಗೌಪ್ಯತೆ ನೀತಿ";
 "browser.menu.terms_of_use" = "ಬಳಕೆಯ ನಿಯಮಗಳು";
 "browser.menu.whats_new" = "OpenArc ನಲ್ಲಿ ಹೊಸದೇನಿದೆ";

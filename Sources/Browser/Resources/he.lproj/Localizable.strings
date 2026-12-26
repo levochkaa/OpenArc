@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "קיצורי מקלדת חיוניים";
 "browser.menu.contact_team" = "צור קשר עם הצוות";
 "browser.menu.support_openarc" = "תמיכה ב-OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc הוא חינמי ובקוד פתוח. הטיפים מממנים את הפיתוח ולא פותחים שום דבר נוסף.";
 "browser.menu.privacy_policy" = "מדיניות פרטיות";
 "browser.menu.terms_of_use" = "תנאי שימוש";
 "browser.menu.whats_new" = "מה חדש ב-OpenArc";

@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Belangrijkste sneltoetsen";
 "browser.menu.contact_team" = "Contact opnemen met het team";
 "browser.menu.support_openarc" = "OpenArc steunen";
+"browser.settings.support_openarc.detail" = "OpenArc is gratis en open source. Fooien betalen de ontwikkeling en ontgrendelen niets.";
 "browser.menu.privacy_policy" = "Privacybeleid";
 "browser.menu.terms_of_use" = "Gebruiksvoorwaarden";
 "browser.menu.whats_new" = "Nieuw in OpenArc";

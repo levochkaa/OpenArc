@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "ముఖ్యమైన కీబోర్డ్ షార్ట్‌కట్‌లు";
 "browser.menu.contact_team" = "బృందాన్ని సంప్రదించండి";
 "browser.menu.support_openarc" = "OpenArcకు మద్దతు ఇవ్వండి";
+"browser.settings.support_openarc.detail" = "OpenArc ఉచితం మరియు ఓపెన్ సోర్స్. టిప్‌లు దాని అభివృద్ధి ఖర్చులకు ఉపయోగపడతాయి, దేన్నీ అన్‌లాక్ చేయవు.";
 "browser.menu.privacy_policy" = "గోప్యతా విధానం";
 "browser.menu.terms_of_use" = "ఉపయోగ నిబంధనలు";
 "browser.menu.whats_new" = "OpenArcలో కొత్తగా ఏముంది";

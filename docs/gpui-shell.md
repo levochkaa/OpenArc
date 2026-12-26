@@ -387,7 +387,7 @@ A control that approves something for the person, signs in or shows a secret tak
 
 ## Tips
 
-Help ▸ Support OpenArc and the command bar (try `support`) open the Ko-fi page (`TIPS_URL`) in a new tab.
+Help ▸ Support OpenArc, the last row of Settings ▸ General and the command bar (try `support`) open the Ko-fi page (`TIPS_URL`) in a new tab.
 
 ## Reporting a problem
 

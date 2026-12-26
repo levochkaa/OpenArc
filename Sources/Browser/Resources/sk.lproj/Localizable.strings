@@ -1050,6 +1050,7 @@
 "browser.menu.keyboard_shortcuts" = "Základné klávesové skratky";
 "browser.menu.contact_team" = "Kontaktovať tím";
 "browser.menu.support_openarc" = "Podporiť OpenArc";
+"browser.settings.support_openarc.detail" = "OpenArc je zadarmo a má otvorený zdrojový kód. Sprepitné platí jeho vývoj a nič neodomyká.";
 "browser.menu.privacy_policy" = "Zásady ochrany osobných údajov";
 "browser.menu.terms_of_use" = "Podmienky používania";
 "browser.menu.whats_new" = "Čo je nové v OpenArc";
