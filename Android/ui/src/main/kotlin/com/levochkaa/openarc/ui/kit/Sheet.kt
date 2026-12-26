@@ -511,9 +511,9 @@ class Sheet(
 
         /** With [top] the sheet comes up on it, and Back leads to [root]. */
         fun show(
-            context: Context, root: Screen, detent: (() -> Float)? = null, top: Screen? = null, onDismiss: (() -> Unit)? = null,
+            context: Context, root: Screen, detent: (() -> Float)? = null, over: List<Screen> = emptyList(), onDismiss: (() -> Unit)? = null,
         ): Sheet = Sheet(context, root, detent, onDismiss).also { sheet ->
-            top?.let { sheet.startOn(it) }
+            over.forEach(sheet::startOn)
             sheet.show()
         }
     }

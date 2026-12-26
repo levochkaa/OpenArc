@@ -33,6 +33,7 @@ internal class FakeExtensions(private val context: Context) : EngineExtensions {
                 permissions = listOf("Read and change all your data on all websites", "Display notifications"),
                 icon = icon("N", 0xFF3E7BFA.toInt()), hasOptions = true,
                 sites = ExtensionSites(isLimited = false, hosts = emptyList()),
+                areUserScriptsAllowed = false,
             ),
             EngineExtension(
                 id = "fakerulerfakerulerfakerulerfaker", name = "Ruler", version = "0.9",
@@ -71,6 +72,8 @@ internal class FakeExtensions(private val context: Context) : EngineExtensions {
     override fun setEnabled(id: String, isEnabled: Boolean) = change(id) { copy(isEnabled = isEnabled) }
 
     override fun setAllowedInPrivate(id: String, isAllowed: Boolean) = change(id) { copy(isAllowedInPrivate = isAllowed) }
+
+    override fun setUserScriptsAllowed(id: String, isAllowed: Boolean) = change(id) { copy(areUserScriptsAllowed = isAllowed) }
 
     override fun setSitesLimited(id: String, isLimited: Boolean) =
         change(id) { copy(sites = ExtensionSites(isLimited, emptyList())) }

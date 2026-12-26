@@ -316,6 +316,35 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `an extension's way to the browser's page of extensions leads to Settings`() {
+        val (workspace, engine) = process.window()
+        val shown = mutableListOf<String?>()
+        workspace.listener = object : Workspace.Listener {
+            override fun onExtensionSettings(id: String?) {
+                shown += id
+            }
+        }
+        workspace.submit("https://one.example/")
+        val opener = workspace.current
+        // Chromium adds the tab before it names the address, and reports the load more than once.
+        for ((page, url) in listOf("one" to "chrome://extensions/?id=abc", "all" to "chrome://extensions/")) {
+            engine.openPopup(page, "about:blank", opener.pageId)
+            repeat(2) { engine.listener?.onState(page, PageState(url = url)) }
+            until { page !in engine.pages }
+            assertEquals(opener.id, workspace.current.id)
+        }
+        // Or it knows the address from the start.
+        engine.openPopup("known", "chrome://extensions/?id=known", opener.pageId)
+        assertTrue("known" !in engine.pages)
+        assertEquals(listOf("abc", null, "known"), shown)
+        assertEquals(listOf("https://one.example/"), workspace.urls)
+        assertTrue(workspace.archive.entries.isEmpty())
+        // A page that is already there stays: only a tab made for the address goes.
+        engine.listener?.onState(opener.pageId, PageState(url = "chrome://extensions/"))
+        assertEquals("https://one.example/", workspace.current.url)
+    }
+
+    @Test
     fun `an empty page a site wrote into is a page and not the home`() {
         val (workspace, engine) = process.window()
         workspace.submit("https://bank.example/")

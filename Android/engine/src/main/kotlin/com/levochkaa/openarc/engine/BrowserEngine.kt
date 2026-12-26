@@ -161,6 +161,9 @@ interface EngineExtensions {
 
     fun setAllowedInPrivate(id: String, isAllowed: Boolean)
 
+    /** Lets the extension run scripts that did not come with it, such as a person's own. */
+    fun setUserScriptsAllowed(id: String, isAllowed: Boolean)
+
     /** [isLimited] keeps the extension from every site but those of [setSiteAllowed], none at first. */
     fun setSitesLimited(id: String, isLimited: Boolean)
 
@@ -195,6 +198,8 @@ data class EngineExtension(
     val error: String? = null,
     /** Null when the extension works on no sites. */
     val sites: ExtensionSites? = null,
+    /** Null when the extension has no use for user scripts. */
+    val areUserScriptsAllowed: Boolean? = null,
 )
 
 /** The sites an extension runs on: [hosts] and what is under them, or every one it asked for. */

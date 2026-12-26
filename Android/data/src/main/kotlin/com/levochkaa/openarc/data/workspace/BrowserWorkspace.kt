@@ -60,6 +60,7 @@ import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -109,6 +110,9 @@ class BrowserWorkspace internal constructor(
 
         /** The page's history changed after it was saved. */
         var isDirty = false
+
+        /** The page is of no use and closes in a moment. */
+        var isLeaving = false
         val id get() = tab.id
     }
 
@@ -703,6 +707,7 @@ class BrowserWorkspace internal constructor(
         override fun onState(pageId: String, state: PageState) {
             val entry = entry(pageId) ?: return
             val old = entry.tab
+            state.url?.takeIf { old.isBlank && TabAddress.isExtensionSettings(it) }?.let { return showExtensionSettings(entry, it) }
             // A page that has an address never goes back to a blank one: the engine reports it before a load starts.
             val url = state.url?.takeIf { TabAddress.isLoadable(it) && (it != Tab.BLANK_URL || old.isBlank || state.isScripted) } ?: old.url
             val title = state.title.ifEmpty { if (url == old.url) old.title else "" }
@@ -720,6 +725,18 @@ class BrowserWorkspace internal constructor(
             publish()
         }
 
+        /** The tab an extension opened for them goes away: Settings show the same. */
+        private fun showExtensionSettings(entry: Entry, url: String) {
+            if (entry.isLeaving) return
+            entry.isLeaving = true
+            // Chromium is still busy with the tab it reports.
+            scope.launch(Dispatchers.Main) {
+                if (entry !in entries || !canEdit) return@launch
+                if (entry.tab.isPrivate) removePrivate(entry) else document?.closeTab(entry.id, archives = false, displayTitle = null)
+                listener?.onExtensionSettings(TabAddress.shownExtension(url))
+            }
+        }
+
         override fun onClosed(pageId: String) {
             val entry = entry(pageId) ?: return
             entry.isOpen = false
@@ -732,6 +749,7 @@ class BrowserWorkspace internal constructor(
             val address = url ?: Tab.BLANK_URL
             if (!canEdit || !TabAddress.isLoadable(address)) {
                 engine.close(pageId)
+                if (canEdit && TabAddress.isExtensionSettings(address)) listener?.onExtensionSettings(TabAddress.shownExtension(address))
                 return
             }
             if (inBackground) listener?.onTabOpensInBackground() else listener?.onPageOpensTab()

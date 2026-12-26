@@ -179,6 +179,9 @@ interface Workspace {
         /** A tab joined the stack without being shown. */
         fun onTabOpensInBackground() {}
 
+        /** An extension sent the person to the browser's page of extensions, or of the one with [id]. */
+        fun onExtensionSettings(id: String?) {}
+
         // The engine's events the model has no use for; see [PageEngine.Listener].
         fun onLongPress(hit: PageHit) {}
 

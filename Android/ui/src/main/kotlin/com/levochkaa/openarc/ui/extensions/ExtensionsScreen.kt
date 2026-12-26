@@ -144,6 +144,16 @@ class ExtensionScreen(
                 add(ListRow.Item("add", context.getString(R.string.oa_add_site), role = ListRow.Role.ACTION) { addSite() })
             }
         }
+        extension.areUserScriptsAllowed?.let { isAllowed ->
+            section(
+                "userScripts",
+                footer = context.getString(R.string.oa_the_extension_will_be_able_to_run_code_which_has_not_been_reviewed_by_go),
+            ) {
+                add(ListRow.Switch("userScripts", context.getString(R.string.oa_allow_user_scripts), isAllowed) {
+                    extensions.setUserScriptsAllowed(id, it)
+                })
+            }
+        }
         section(
             "private",
             footer = context.getString(R.string.oa_private_pages_keep_no_history_or_website_data_an_extension_allowed_there),

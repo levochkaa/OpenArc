@@ -27,6 +27,7 @@
 #include "extensions/browser/extension_file_task_runner.h"
 #include "extensions/browser/extension_install_prompt_client.h"
 #include "extensions/browser/extension_registrar.h"
+#include "extensions/browser/extension_system.h"
 #include "extensions/browser/extension_util.h"
 #include "extensions/browser/install/crx_install_error.h"
 #include "extensions/browser/install_prompt_data.h"
@@ -34,6 +35,7 @@
 #include "extensions/browser/permissions_manager.h"
 #include "extensions/browser/uninstall_reason.h"
 #include "extensions/browser/unpacked_installer.h"
+#include "extensions/browser/user_script_manager.h"
 #include "extensions/common/extension.h"
 #include "extensions/common/file_util.h"
 #include "extensions/common/icons/extension_icon_set.h"
@@ -113,6 +115,10 @@ base::DictValue Describe(const Extension& extension, Profile* profile) {
   if (const auto* manager = extensions::PermissionsManager::Get(profile); manager->CanAffectExtension(extension)) {
     item.Set("limited", manager->HasWithheldHostPermissions(extension));
     item.Set("sites", AllowedSites(extension, *manager));
+  }
+  if (extensions::UserScriptManager::IsUserScriptsAPIPermissionAvailable(extension)) {
+    item.Set("userScripts",
+             extensions::ExtensionSystem::Get(profile)->user_script_manager()->AreUserScriptsAllowed(extension));
   }
   return item;
 }
@@ -200,6 +206,15 @@ static void JNI_ExtensionsBridge_SetAllowedInPrivate(JNIEnv* env,
                                                      bool allowed) {
   if (FindExtension(profile, id)) {
     extensions::util::SetIsIncognitoEnabled(id, profile, allowed);
+  }
+}
+
+static void JNI_ExtensionsBridge_SetUserScriptsAllowed(JNIEnv* env,
+                                                       Profile* profile,
+                                                       const std::string& id,
+                                                       bool allowed) {
+  if (FindExtension(profile, id)) {
+    extensions::ExtensionSystem::Get(profile)->user_script_manager()->SetUserScriptPrefEnabled(id, allowed);
   }
 }
 

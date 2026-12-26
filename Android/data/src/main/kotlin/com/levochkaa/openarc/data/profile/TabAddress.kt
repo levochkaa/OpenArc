@@ -22,6 +22,12 @@ internal object TabAddress {
         return uri.scheme == "chrome-extension" && !uri.host.isNullOrEmpty()
     }
 
+    /** Chrome's own page of extensions, whose place Settings take here. */
+    fun isExtensionSettings(url: String): Boolean = Uri.parse(url).let { it.scheme == "chrome" && it.host == "extensions" }
+
+    /** The extension [isExtensionSettings] shows; null when it lists them all. */
+    fun shownExtension(url: String): String? = Uri.parse(url).getQueryParameter("id")
+
     fun isChat(url: String): Boolean = chatId(url) != null
 
     fun chatId(url: String): String? = url.removePrefix(Tab.CHAT_PREFIX).takeIf { it != url && isUuid(it) }

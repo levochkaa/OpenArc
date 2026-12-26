@@ -42,6 +42,7 @@ class FakeExtensions(private val context: Context) : EngineExtensions {
                 "notes", "Page Notes", "2.4.1", "Keeps a note for each page you visit.", isEnabled = true, isAllowedInPrivate = false,
                 permissions = listOf("Read and change all your data on all websites", "Display notifications"),
                 icon = icon("N", 0xFF3E7BFA.toInt()), hasOptions = true, sites = ExtensionSites(isLimited = false, hosts = emptyList()),
+                areUserScriptsAllowed = false,
             ),
             EngineExtension(
                 "ruler", "Ruler", "0.9", "Measures what is on the page.", isEnabled = false, isAllowedInPrivate = false,
@@ -92,6 +93,8 @@ class FakeExtensions(private val context: Context) : EngineExtensions {
     override fun setEnabled(id: String, isEnabled: Boolean) = change(id) { copy(isEnabled = isEnabled) }
 
     override fun setAllowedInPrivate(id: String, isAllowed: Boolean) = change(id) { copy(isAllowedInPrivate = isAllowed) }
+
+    override fun setUserScriptsAllowed(id: String, isAllowed: Boolean) = change(id) { copy(areUserScriptsAllowed = isAllowed) }
 
     override fun setSitesLimited(id: String, isLimited: Boolean) = change(id) { copy(sites = ExtensionSites(isLimited, emptyList())) }
 

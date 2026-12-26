@@ -43,6 +43,7 @@ import com.levochkaa.openarc.ui.ai.AnswerScreen
 import com.levochkaa.openarc.ui.ai.ChatView
 import com.levochkaa.openarc.ui.ai.SummaryScreen
 import com.levochkaa.openarc.ui.ai.VoiceAssistantView
+import com.levochkaa.openarc.ui.extensions.ExtensionScreen
 import com.levochkaa.openarc.ui.extensions.ExtensionsScreen
 import com.levochkaa.openarc.ui.extensions.WindowExtensions
 import com.levochkaa.openarc.ui.kit.Haptics
@@ -286,6 +287,8 @@ class BrowserWindow(
             override fun onLongPress(hit: PageHit) {
                 if (mode == Mode.BROWSING && canAct) menus.show(hit)
             }
+
+            override fun onExtensionSettings(id: String?) = show(ShellScreen.Extensions(id))
 
             override fun onPasswordField() = offerPasswordManager()
 
@@ -927,16 +930,21 @@ class BrowserWindow(
             is ShellScreen.Chat -> showChat(screen)
             ShellScreen.Voice -> startVoice()
             ShellScreen.Onboarding -> Onboarding.show(activity, this)
-            ShellScreen.Extensions -> workspace.extensions?.let {
-                sheet(SettingsScreen(activity, this), top = ExtensionsScreen(activity, this, it))
+            is ShellScreen.Extensions -> workspace.extensions?.let { extensions ->
+                val one = screen.id?.takeIf { id -> extensions.installed.value.any { it.id == id } }
+                sheet(
+                    SettingsScreen(activity, this), ExtensionsScreen(activity, this, extensions),
+                    *listOfNotNull(one?.let { ExtensionScreen(activity, this, extensions, it) }).toTypedArray(),
+                )
             }
         }
     }
 
-    private fun sheet(screen: Screen, top: Screen? = null) {
+    /** [over]: the screens on [screen] from the start, the last one shown. */
+    private fun sheet(screen: Screen, vararg over: Screen) {
         // The page menu is still there when Settings over it close.
         if (panels.isUp && mode != Mode.PAGE_MENU) panels.close()
-        Sheet.show(activity, screen, top = top)
+        Sheet.show(activity, screen, over = over.asList())
     }
 
     private fun showAppIcons() {

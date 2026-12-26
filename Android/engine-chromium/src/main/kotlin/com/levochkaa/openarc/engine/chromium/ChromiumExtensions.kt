@@ -105,6 +105,7 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
         sites = row.optJSONArray("sites")?.let { hosts ->
             ExtensionSites(row.getBoolean("limited"), List(hosts.length(), hosts::getString))
         },
+        areUserScriptsAllowed = if (row.has("userScripts")) row.getBoolean("userScripts") else null,
     )
 
     // Installing
@@ -207,6 +208,11 @@ class ChromiumExtensions internal constructor(private val engine: ChromiumEngine
 
     override fun setAllowedInPrivate(id: String, isAllowed: Boolean) {
         bridge?.setAllowedInPrivate(id, isAllowed)
+    }
+
+    override fun setUserScriptsAllowed(id: String, isAllowed: Boolean) {
+        bridge?.setUserScriptsAllowed(id, isAllowed)
+        refresh()
     }
 
     override fun setSitesLimited(id: String, isLimited: Boolean) {

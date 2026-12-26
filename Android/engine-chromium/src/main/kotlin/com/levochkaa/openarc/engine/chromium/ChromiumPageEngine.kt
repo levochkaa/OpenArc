@@ -48,6 +48,7 @@ import org.chromium.chrome.browser.tabmodel.TabModelObserver
 import org.chromium.chrome.browser.tabmodel.TabModelSelector
 import org.chromium.chrome.browser.tabmodel.TabModelUtils
 import org.chromium.chrome.browser.ui.browser_window.ChromeAndroidTask
+import org.chromium.components.embedder_support.util.UrlConstants
 import org.chromium.content_public.browser.WebContents
 import org.chromium.printing.PrintManagerDelegateImpl
 import org.chromium.printing.PrintingControllerImpl
@@ -368,7 +369,9 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         model.tabRemover.forceCloseTabs(
             TabClosureParams.closeTab(tab).allowUndo(false).saveToTabRestoreService(false).build(),
         )
-        if (selected == null) selector?.currentTab?.hide(TabHidingType.TAB_SWITCHER_SHOWN)
+        val shown = selected ?: return selector?.currentTab?.hide(TabHidingType.TAB_SWITCHER_SHOWN) ?: Unit
+        // Chrome went to a tab that opened itself, and the workspace refused it.
+        if (shown.tab != null && selector?.currentTab !== shown.tab) show(shown)
     }
 
     /** The address a tab was opened for turned out to be a file. Chromium closes such a tab, but not a window's only one. */
@@ -422,9 +425,19 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             pages[page.id] = page
             page.attach(tab)
             val opener = pages.values.firstOrNull { it.tab?.id == tab.parentId }
-            listener?.onPopupCreated(page.id, url, opener?.id, inBackground = !markedForSelection)
-            // The window did not know the page yet when it was attached.
-            emit(page)
+            val report = { address: String? ->
+                listener?.onPopupCreated(page.id, address, opener?.id, inBackground = !markedForSelection)
+                // The window did not know the page yet when it was attached.
+                emit(page)
+            }
+            val isExtensions = opener == null || opener.state.url?.startsWith(EXTENSION_PREFIX) == true
+            if (url != null || !isExtensions) return report(url)
+            // Its load begins once the tab is there. A page of the browser's own is known by it, before anyone sees the tab.
+            view.post {
+                if (pages[page.id] !== page) return@post
+                val start = page.tab?.webContents?.navigationController?.pendingEntry?.url?.spec
+                report(start?.takeIf { it.startsWith(UrlConstants.CHROME_URL_PREFIX) })
+            }
         }
 
         override fun didSelectTab(tab: Tab, type: Int, lastId: Int) {
@@ -640,6 +653,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     private companion object {
         /** By then the page knows how much of it the keyboard leaves. */
         const val REVEAL_TIME = 150L
+
+        const val EXTENSION_PREFIX = "chrome-extension:"
     }
 }
 

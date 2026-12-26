@@ -154,7 +154,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private val noExtensions = Row(R.string.oa_no_extensions, "puzzlepiece.extension", null).apply {
         themed { setDetail(context.getString(R.string.oa_open_an_extensions_page_in_the_chrome_web_store_and_tap_add_to_openarc)) }
     }
-    private val manage = Row(R.string.oa_manage_extensions, "gearshape") { shell.show(ShellScreen.Extensions) }
+    private val manage = Row(R.string.oa_manage_extensions, "gearshape") { shell.show(ShellScreen.Extensions()) }
     private val extensionsCard = Expander(R.string.oa_extensions, "puzzlepiece.extension", listOf(noExtensions, manage))
 
     private val expanders = mapOf(MenuCard.DISPLAY to displayCard, MenuCard.SITE to siteCard, MenuCard.EXTENSIONS to extensionsCard)

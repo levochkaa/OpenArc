@@ -30,7 +30,8 @@ public final class ExtensionsBridge {
     /**
      * The installed extensions as a JSON array of objects: {@code id}, {@code name}, {@code version}, {@code
      * description}, {@code enabled}, {@code private}, {@code permissions}, {@code icon} (a file), {@code options} (an
-     * address), {@code limited} (it runs only on {@code sites}) and {@code sites} (hosts). The last four may be missing.
+     * address), {@code limited} (it runs only on {@code sites}), {@code sites} (hosts) and {@code userScripts} (whether
+     * they are allowed). The last five may be missing.
      */
     public String list() {
         return ExtensionsBridgeJni.get().list(mProfile);
@@ -42,6 +43,11 @@ public final class ExtensionsBridge {
 
     public void setAllowedInPrivate(String id, boolean isAllowed) {
         ExtensionsBridgeJni.get().setAllowedInPrivate(mProfile, id, isAllowed);
+    }
+
+    /** Whether the extension may run user scripts, for one whose {@code userScripts} is there. */
+    public void setUserScriptsAllowed(String id, boolean isAllowed) {
+        ExtensionsBridgeJni.get().setUserScriptsAllowed(mProfile, id, isAllowed);
     }
 
     /** Whether the extension runs only on the sites {@link #setSiteAllowed} named. It starts with none. */
@@ -96,6 +102,11 @@ public final class ExtensionsBridge {
                 boolean isEnabled);
 
         void setAllowedInPrivate(
+                @JniType("Profile*") Profile profile,
+                @JniType("std::string") String id,
+                boolean isAllowed);
+
+        void setUserScriptsAllowed(
                 @JniType("Profile*") Profile profile,
                 @JniType("std::string") String id,
                 boolean isAllowed);
