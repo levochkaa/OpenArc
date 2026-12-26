@@ -1209,9 +1209,15 @@ static __weak LadybirdWebView* s_color_panel_owner;
         [NSMenu popUpContextMenu:menu withEvent:event forView:self];
     };
 
-    m_web_view_bridge->on_request_select_dropdown = [weak_self](u64 request_id, Gfx::IntPoint content_position, i32 minimum_width, float item_font_size, Vector<Web::HTML::SelectItem> items) {
+    m_web_view_bridge->on_request_select_dropdown = [weak_self](u64 request_id, Gfx::IntRect select_rect, float item_font_size, Vector<Web::HTML::SelectItem> items) {
         LadybirdWebView* self = weak_self;
         if (self == nil) {
+            return;
+        }
+        // A text field's <datalist> suggestions come the same way, on each key typed. They need a list that leaves the
+        // keyboard with the field; a menu would take it.
+        if (!items.is_empty() && items.first().has<Web::HTML::DataListSuggestion>()) {
+            m_web_view_bridge->select_dropdown_closed(request_id, {});
             return;
         }
         // A page can refresh or replace the options while AppKit is still tracking the previous menu.
@@ -1224,8 +1230,11 @@ static __weak LadybirdWebView* s_color_panel_owner;
             if (self)
                 m_web_view_bridge->select_dropdown_closed(request_id, selected_item_id);
         }];
-        auto* event = Ladybird::create_context_menu_mouse_event(self, content_position);
-        [dropdown openWithEvent:event forView:self minimumWidth:minimum_width items:items];
+        // The menu opens below the element: its corner is in the view's points, its size in device pixels.
+        auto scale = m_web_view_bridge->inverse_device_pixel_ratio();
+        auto position = select_rect.location().translated(0, round_to<int>(select_rect.height() * scale));
+        auto* event = Ladybird::create_context_menu_mouse_event(self, position);
+        [dropdown openWithEvent:event forView:self minimumWidth:round_to<int>(select_rect.width() * scale) items:items];
     };
 
     // Passkeys: the user chooses the account or where to keep a new passkey. Security keys and phones are not offered:

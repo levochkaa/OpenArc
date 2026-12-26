@@ -260,7 +260,7 @@ static Core::AnonymousBuffer create_system_palette()
 {
     auto theme_file = s_dark ? "Dark"sv : "Default"sv;
     auto theme_ini = MUST(Core::Resource::load_from_uri(MUST(String::formatted("resource://themes/{}.ini", theme_file))));
-    auto theme = Gfx::load_system_theme(theme_ini->filesystem_path().to_byte_string()).release_value_but_fixme_should_propagate_errors();
+    auto theme = Gfx::load_system_theme(theme_ini->filesystem_path()).release_value_but_fixme_should_propagate_errors();
     auto palette_impl = Gfx::PaletteImpl::create_with_anonymous_buffer(theme);
     auto palette = Gfx::Palette(move(palette_impl));
     palette.set_flag(Gfx::FlagRole::IsDark, s_dark);
@@ -1126,10 +1126,16 @@ static void set_up_callbacks(Page& page)
     };
 
     // A select element's list shows in the shell's menu, at the element, in points from the page's top left.
-    view.on_request_select_dropdown = [id](u64 request_id, Gfx::IntPoint position, i32 minimum_width, float, Vector<Web::HTML::SelectItem> items) {
+    view.on_request_select_dropdown = [id](u64 request_id, Gfx::IntRect select_rect, float, Vector<Web::HTML::SelectItem> items) {
         auto* page = page_with_id(id);
         if (!page)
             return;
+        // A text field's <datalist> suggestions come the same way, on each key typed. They need a list that leaves the
+        // keyboard with the field; the shell's menu would take it.
+        if (!items.is_empty() && items.first().has<Web::HTML::DataListSuggestion>()) {
+            page->view->select_dropdown_closed(request_id, {});
+            return;
+        }
         auto scale = page->view->device_pixel_ratio();
         JsonArray list;
         auto add_option = [&](Web::HTML::SelectItemOption const& option, bool in_group) {
@@ -1155,13 +1161,14 @@ static void set_up_callbacks(Page& page)
                     JsonObject separator;
                     separator.set("separator"sv, true);
                     list.must_append(move(separator));
-                });
+                },
+                [&](Web::HTML::DataListSuggestion const&) {});
         }
         JsonObject object = page_object(*page);
-        object.set("x"sv, position.x() / scale);
-        object.set("y"sv, position.y() / scale);
+        object.set("x"sv, select_rect.x() / scale);
+        object.set("y"sv, (select_rect.y() + select_rect.height()) / scale);
         object.set("request"sv, id_value(request_id));
-        object.set("width"sv, minimum_width);
+        object.set("width"sv, round_to<int>(select_rect.width() / scale));
         object.set("items"sv, move(list));
         emit("select"sv, move(object));
     };
@@ -1180,7 +1187,7 @@ static void set_up_callbacks(Page& page)
         if (!page)
             return;
         JsonObject object = page_object(*page);
-        object.set("color"sv, text_value(current.to_byte_string_without_alpha()));
+        object.set("color"sv, text_value(current.to_utf16_string_without_alpha().to_byte_string()));
         emit("color_picker"sv, move(object));
     };
     // window.print() prints as File ▸ Print does: the shell prints the whole page as Ladybird draws it.
@@ -1855,6 +1862,16 @@ private:
     // nor takes them from one.
     virtual bool should_coordinate_browser_process() const override { return false; }
     virtual bool supports_private_browsing_windows() const override { return true; }
+
+    // Ladybird deletes the previous run's session cookies as it opens its database unless its own "restore previous
+    // session" setting is on. OpenArc brings its tabs back at launch, so their sign-ins must come back too. This is
+    // the only hook between the settings being read and the database being opened.
+    virtual Core::EventLoop& create_platform_event_loop() override
+    {
+        if (!settings().restore_previous_session())
+            settings().set_restore_previous_session(true);
+        return WebView::Application::create_platform_event_loop();
+    }
 
     virtual Optional<WebView::ViewImplementation&> active_web_view() const override
     {

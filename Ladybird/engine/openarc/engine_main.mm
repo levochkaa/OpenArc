@@ -214,6 +214,11 @@ private:
         // Hosted, the run loop belongs to the process's other engine: Ladybird must never stop it.
         if (!s_hosted)
             static_cast<Ladybird::EventLoopImplementationMacOS&>(event_loop.impl()).set_main_loop();
+        // Ladybird deletes the previous run's session cookies as it opens its database unless its own "restore previous
+        // session" setting is on. OpenArc brings its tabs back at launch, so their sign-ins must come back too. This is
+        // the only hook between the settings being read and the database being opened.
+        if (!settings().restore_previous_session())
+            settings().set_restore_previous_session(true);
         return event_loop;
     }
 

@@ -133,7 +133,7 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
   - **Developer Tools.** Ladybird speaks Firefox's DevTools protocol. The Developer Tools commands start Ladybird's
     DevTools server and say where to connect from Firefox's `about:debugging`.
 - **Ladybird's code.** The layer pins Ladybird to `Ladybird/engine/LADYBIRD_COMMIT`, the commit of its release
-  2026.51.1 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
+  2026.52.0 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
   - `openarc-subdirectory.patch` builds the layer in place of Ladybird's Qt UI: no Qt, and no Ladybird tests, which
     run that UI;
   - `window-print.patch` lets `window.print()` reach the UI: Ladybird fires `beforeprint` and `afterprint` but
@@ -224,6 +224,10 @@ Ladybird keeps cookies, storage and caches separately from Chromium and the syst
 persistent store belongs to the Default profile. Named profiles cannot open in this engine. Private windows
 use Ladybird's private sessions.
 
+Since 2026.52.0 Ladybird deletes the previous run's session cookies at launch unless its own setting "restore previous
+session" is on. OpenArc brings its tabs back at launch, so both hosts turn that setting on in
+`create_platform_event_loop`, the only hook between the settings being read and the cookies being opened.
+
 Settings → Profiles → Clear Browsing Data asks to restart. The new process consumes a one-use marker
 in the selected runtime directory and locks Ladybird's file system store before loading the engine.
 It clears cookies, HSTS, local storage, IndexedDB, service workers, origin files and HTTP caches.
@@ -233,7 +237,7 @@ check the supported LibWebView schema versions in `Core/openarc-core/src/ladybir
 
 ## Not on Ladybird
 
-- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.51.1.
+- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.52.0.
 - Extensions (OpenArc does not expose Ladybird's extension manager), Peek cards and small windows (they open as tabs,
   a web sign-in's too), translation, site settings, battery saver throttling and tracing.
 - The built-in blocker's allowances for single lists on a site: Ladybird blocks there with every list unless they
@@ -243,6 +247,10 @@ check the supported LibWebView schema versions in `Core/openarc-core/src/ladybir
 - Passkeys on security keys and phones, and passkeys kept by iCloud Keychain or another browser: Ladybird uses only
   the passkeys it keeps itself.
 - Screen sharing: Ladybird has no `getDisplayMedia`.
+- Suggestions under a text field with a `<datalist>`: Ladybird sends them since 2026.52.0, through the select menu's
+  request. A menu would take the keyboard from the field, so both hosts turn them down.
+- Sites that ask for a name and password through the browser (HTTP authentication): Ladybird can ask since 2026.52.0
+  (`on_request_authentication`), OpenArc shows no dialog for it yet, and such a page answers 401.
 - [Safe Browsing](chrome-engine.md#safe-browsing). The Chrome engine's key does not add phishing or malware
   warnings to Ladybird.
 - Notification actions.

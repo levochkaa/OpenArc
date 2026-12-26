@@ -1,7 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3bfc68e9b0df..f846c108fee3 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -126,7 +126,7 @@ if (NOT (ENABLE_FUZZERS OR ENABLE_COMPILER_EXPLORER_BUILD OR ANDROID OR IOS))
+@@ -132,7 +132,7 @@ if (NOT (ENABLE_FUZZERS OR ENABLE_COMPILER_EXPLORER_BUILD OR ANDROID OR IOS))
  
      include(CTest)
      # The tests run Ladybird's own UI, which OpenArc's Ladybird engine (UI/OpenArc) takes the place of.
@@ -11,21 +12,23 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
      endif()
  endif()
 diff --git a/Meta/CMake/check_for_dependencies.cmake b/Meta/CMake/check_for_dependencies.cmake
+index 0f63e7218560..cbcc4e5c7ca6 100644
 --- a/Meta/CMake/check_for_dependencies.cmake
 +++ b/Meta/CMake/check_for_dependencies.cmake
-@@ -197,7 +197,7 @@ else()
+@@ -203,7 +203,7 @@ else()
  endif()
  
  # OpenArc's Ladybird engine (UI/OpenArc) is the UI in place of Qt.
 -if (ENABLE_GUI_TARGETS AND NOT ANDROID AND NOT (APPLE AND EXISTS "${LADYBIRD_SOURCE_DIR}/UI/OpenArc/CMakeLists.txt"))
 +if (ENABLE_GUI_TARGETS AND NOT ANDROID AND NOT EXISTS "${LADYBIRD_SOURCE_DIR}/UI/OpenArc/CMakeLists.txt")
      set(LADYBIRD_QT_COMPONENTS Core Gui Widgets)
-     if (NOT APPLE)
-         list(APPEND LADYBIRD_QT_COMPONENTS Positioning)
+     if (LINUX)
+         list(APPEND LADYBIRD_QT_COMPONENTS DBus)
 diff --git a/UI/CMakeLists.txt b/UI/CMakeLists.txt
+index 55001216cf79..5603f24babac 100644
 --- a/UI/CMakeLists.txt
 +++ b/UI/CMakeLists.txt
-@@ -162,7 +162,7 @@ function(create_ladybird_bundle target_name)
+@@ -195,7 +195,7 @@ function(create_ladybird_bundle target_name)
  endfunction()
  
  # OpenArc's Ladybird engine (Ladybird/engine in OpenArc) takes the place of the Qt UI when its layer is in the tree.

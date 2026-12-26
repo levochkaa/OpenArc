@@ -1,23 +1,30 @@
---- a/Libraries/LibWeb/DOM/AccessibilityTreeNode.cpp
-+++ b/Libraries/LibWeb/DOM/AccessibilityTreeNode.cpp
-@@ -163,3 +163,20 @@
-     MUST(object.add("id"sv, value()->unique_id().value()));
+diff --git a/Libraries/LibWeb/Rust/src/html/accessibility_tree.rs b/Libraries/LibWeb/Rust/src/html/accessibility_tree.rs
+index b33c1d0f3bd7..a8804c4d5060 100644
+--- a/Libraries/LibWeb/Rust/src/html/accessibility_tree.rs
++++ b/Libraries/LibWeb/Rust/src/html/accessibility_tree.rs
+@@ -1156,6 +1156,25 @@ impl Build<'_, '_> {
+             }
+             push_ascii(&mut out, &format!(r#","id":{}"#, unique_id(self.main_thread, node)));
+ 
++            // The native view consumes the inspection tree in viewport coordinates. Text reports its parent's box.
++            #[cfg(target_os = "macos")]
++            if let Some(owner) = if node.is_element() {
++                Some(node)
++            } else if is_text(node) {
++                parent_element(node)
++            } else {
++                None
++            } {
++                let bounds = self.accessibility_bounds(owner);
++                push_ascii(
++                    &mut out,
++                    &format!(
++                        r#","x":{},"y":{},"width":{},"height":{}"#,
++                        bounds.x, bounds.y, bounds.width, bounds.height
++                    ),
++                );
++            }
 +
-+#if defined(AK_OS_MACOS)
-+    // The native view consumes the inspection tree in viewport coordinates. Keep
-+    // the geometry and the accessible name in the same layout snapshot.
-+    auto const* owner = as_if<Element>(*value());
-+    if (!owner && value()->is_text())
-+        owner = value()->parent_element().ptr();
-+    if (owner) {
-+        if (owner->document().layout_is_known_stale())
-+            const_cast<Document&>(owner->document()).update_layout(UpdateLayoutReason::InspectAccessibilityTree);
-+        auto box = owner->bounding_client_rect_assuming_layout_clean().to_type<int>();
-+        MUST(object.add("x"sv, box.x()));
-+        MUST(object.add("y"sv, box.y()));
-+        MUST(object.add("width"sv, box.width()));
-+        MUST(object.add("height"sv, box.height()));
-+    }
-+#endif
-
-     if (value()->has_child_nodes()) {
+             let has_children = node.first_child().is_some();
+             steps.push(Step::Close { has_children });
+             if has_children {

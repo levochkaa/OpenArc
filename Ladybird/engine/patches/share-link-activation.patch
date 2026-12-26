@@ -1,24 +1,26 @@
 diff --git a/Libraries/LibWeb/HTML/Navigable.cpp b/Libraries/LibWeb/HTML/Navigable.cpp
-index 02ef7f25718..01be7500d40 100644
+index 16ccee66fb18..ed01c42763cc 100644
 --- a/Libraries/LibWeb/HTML/Navigable.cpp
 +++ b/Libraries/LibWeb/HTML/Navigable.cpp
-@@ -235,6 +235,11 @@ WebIDL::ExceptionOr<void> Navigable::navigate(NavigateParams params)
-         if (!source_navigable)
-             return {};
- 
-+        // An external request carries the page ID, not the frame that initiated the navigation.
-+        if (params.url.scheme() == "openarc"sv && params.url.serialized_host().equals_ignoring_ascii_case("share"sv)
-+            && (!source_navigable->is_top_level_traversable() || !is_top_level_traversable()))
+@@ -180,6 +180,13 @@ GC::Ref<Navigable> Navigable::top_level_traversable()
+ // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate
+ WebIDL::ExceptionOr<void> Navigable::navigate(NavigateParams params)
+ {
++    // An external request carries the page ID, not the frame that initiated the navigation.
++    if (params.source_document && params.url.scheme() == "openarc"sv && params.url.serialized_host().equals_ignoring_ascii_case("share"sv)) {
++        auto source_navigable = params.source_document->navigable();
++        if (!source_navigable || !source_navigable->is_top_level_traversable() || !is_top_level_traversable())
 +            return {};
++    }
 +
-         // 2. If sourceDocument's node navigable is not allowed by sandboxing to navigate navigable given
-         //    sourceSnapshotParams:
-         if (!source_navigable->allowed_by_sandboxing_to_navigate(*this, snapshots.source_snapshot_params)) {
+     auto url = params.url.to_rust();
+     DOM::RustFFI::NavigateParams rust_params {
+         .cxx_params = &params,
 diff --git a/Libraries/LibWeb/Page/EventHandler.cpp b/Libraries/LibWeb/Page/EventHandler.cpp
-index d0145ca62cf..9541ed95fb7 100644
+index 0bf9f3edefcd..88da22b30110 100644
 --- a/Libraries/LibWeb/Page/EventHandler.cpp
 +++ b/Libraries/LibWeb/Page/EventHandler.cpp
-@@ -4339,6 +4339,10 @@ void EventHandler::run_activation_behavior(DOM::Node const& node, unsigned butto
+@@ -2810,6 +2810,10 @@ void EventHandler::run_activation_behavior(DOM::Node const& node, unsigned butto
          auto href = link->hyperlink_href();
  
          if (auto url = document->encoding_parse_url(href); url.has_value()) {
@@ -30,10 +32,10 @@ index d0145ca62cf..9541ed95fb7 100644
              // would, so the request carries the page's origin and referrer.
              auto const& element = *link;
 diff --git a/Libraries/LibWebView/NavigationLoader.cpp b/Libraries/LibWebView/NavigationLoader.cpp
-index dec6c380770..b3d2dc36375 100644
+index 994568771b9d..30421f5e61cf 100644
 --- a/Libraries/LibWebView/NavigationLoader.cpp
 +++ b/Libraries/LibWebView/NavigationLoader.cpp
-@@ -390,6 +390,9 @@ void NavigationLoader::hand_off_to_external_software(URL::URL const& url, URL::O
+@@ -409,6 +409,9 @@ void NavigationLoader::hand_off_to_external_software(URL::URL const& url, URL::O
      //    false, then the user agent should not invoke the external software package without prior user confirmation.
      // AD-HOC: The launch policy also checks whether the activation is still live.
      auto has_transient_activation = m_source_page && m_source_page->is_open() && m_source_page->has_traversable() && m_source_page->has_transient_user_activation();
@@ -44,10 +46,10 @@ index dec6c380770..b3d2dc36375 100644
          m_population_page->handle_external_url_from_navigation(url, initiator_origin, has_transient_activation);
  }
 diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
-index 0f3553d1821..9d0c96190a3 100644
+index 2486f4e608d4..9c586f981ace 100644
 --- a/Libraries/LibWebView/ViewImplementation.cpp
 +++ b/Libraries/LibWebView/ViewImplementation.cpp
-@@ -1801,6 +1801,9 @@ void ViewImplementation::complete_external_url_request()
+@@ -1842,6 +1842,9 @@ void ViewImplementation::complete_external_url_request()
  
  void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator_origin, bool has_transient_activation)
  {
