@@ -143,6 +143,7 @@
 "Downloads" = "Transferências";
 "Loading Downloads…" = "A carregar transferências…";
 "No Downloads" = "Sem transferências";
+"This file can’t be opened." = "Não é possível abrir este ficheiro.";
 "Files you download appear here." = "Os ficheiros que transfere aparecem aqui.";
 "Downloading" = "A transferir";
 "Completed" = "Concluído";

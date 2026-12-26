@@ -143,6 +143,7 @@
 "Downloads" = "Downloads";
 "Loading Downloads…" = "Carregando downloads…";
 "No Downloads" = "Sem downloads";
+"This file can’t be opened." = "Não é possível abrir este arquivo.";
 "Files you download appear here." = "Os arquivos baixados aparecem aqui.";
 "Downloading" = "Baixando";
 "Completed" = "Concluído";

@@ -143,6 +143,7 @@
 "Downloads" = "Letöltések";
 "Loading Downloads…" = "Letöltések betöltése…";
 "No Downloads" = "Nincs letöltés";
+"This file can’t be opened." = "Ez a fájl nem nyitható meg.";
 "Files you download appear here." = "A letöltött fájlok itt jelennek meg.";
 "Downloading" = "Letöltés folyamatban";
 "Completed" = "Befejezve";

@@ -5,8 +5,8 @@ import UIKit
 // MARK: - BrowserMobilePagePanel
 
 /// The page menu that grows out of the bar: address row with navigation,
-/// tiles for page actions, Summarize, and the cards that open in place:
-/// Display Options, Site Settings and Extensions. The address row starts as
+/// tiles for page actions, Summarize, the cards that open in place (Display
+/// Options, Site Settings and Extensions), and Downloads. The address row starts as
 /// the bar's New Tab capsule and widens as the panel rises; the rest scrolls
 /// on a screen too short for it.
 final class BrowserMobilePagePanel: UIView {
@@ -33,6 +33,8 @@ final class BrowserMobilePagePanel: UIView {
         var isTranslated = false
         var canRead = false
         var isReading = false
+        /// A file has no other version of itself to ask for.
+        var canRequestSite = true
     }
 
     /// A choice for the page's site.
@@ -86,6 +88,7 @@ final class BrowserMobilePagePanel: UIView {
     var onReader: (() -> Void)?
     var onAppSettings: (() -> Void)?
     var onManageExtensions: (() -> Void)?
+    var onDownloads: (() -> Void)?
     /// A card opened or closed; the owner resizes the panel to
     /// `contentHeight(width:)` inside the animation it is given.
     var onContentHeightChange: ((_ animations: @escaping () -> Void) -> Void)?
@@ -131,6 +134,8 @@ final class BrowserMobilePagePanel: UIView {
     private let readerRow = BrowserMobilePagePanelRow()
     private let summaryCard = UIView()
     private let summaryRow = BrowserMobilePagePanelRow()
+    private let downloadsCard = UIView()
+    private let downloadsRow = BrowserMobilePagePanelRow()
     private let siteGroup = BrowserMobilePagePanelGroup()
     private var siteRows = [BrowserMobilePagePanelRow]()
     private let appSettingsRow = BrowserMobilePagePanelRow()
@@ -201,6 +206,9 @@ final class BrowserMobilePagePanel: UIView {
         summaryRow.configure(title: String(mobile: "Summarize"), symbol: "sparkles", identifier: "browser.summarize")
         summaryRow.addAction(UIAction { [weak self] _ in self?.onSummarize?() }, for: .touchUpInside)
         summaryCard.addSubview(summaryRow)
+        downloadsRow.configure(title: String(mobile: "Downloads"), symbol: "folder", identifier: "browser.downloads")
+        downloadsRow.addAction(UIAction { [weak self] _ in self?.onDownloads?() }, for: .touchUpInside)
+        downloadsCard.addSubview(downloadsRow)
         appSettingsRow.configure(
             title: String(mobile: "App Settings"), symbol: "gearshape",
             identifier: "browser.siteSettings.appSettings",
@@ -229,8 +237,10 @@ final class BrowserMobilePagePanel: UIView {
         manageRow.addAction(UIAction { [weak self] _ in self?.onManageExtensions?() }, for: .touchUpInside)
         extensionsGroup.rows = [noExtensionsRow, manageRow]
         if #unavailable(iOS 18.4) { extensionsGroup.isHidden = true }
-        BrowserMobilePagePanelGroup.shapeCard(summaryCard)
-        body.addSubview(summaryCard)
+        for card in [summaryCard, downloadsCard] {
+            BrowserMobilePagePanelGroup.shapeCard(card)
+            body.addSubview(card)
+        }
         for group in [displayGroup, siteGroup, extensionsGroup] {
             group.header.addAction(
                 UIAction { [weak self, unowned group] _ in self?.toggle(group) }, for: .touchUpInside,
@@ -287,6 +297,8 @@ final class BrowserMobilePagePanel: UIView {
             group.layoutIfNeeded()
             y = group.frame.maxY + Self.groupSpacing
         }
+        downloadsCard.frame = CGRect(x: inset, y: y, width: width, height: Self.rowHeight)
+        downloadsRow.frame = downloadsCard.bounds
         let hairline = 1 / max(traitCollection.displayScale, 1)
         zoomStepper.frame = CGRect(x: width - 10 - 88, y: (Self.optionHeight - 32) / 2, width: 88, height: 32)
         zoomOutButton.frame = CGRect(x: 0, y: 0, width: 44, height: 32)
@@ -482,7 +494,7 @@ final class BrowserMobilePagePanel: UIView {
             label.textColor = glyph.withAlphaComponent(0.9)
             label.alpha = button.alpha
         }
-        for card in [summaryCard, displayGroup, siteGroup, extensionsGroup] {
+        for card in [summaryCard, displayGroup, siteGroup, extensionsGroup, downloadsCard] {
             card.backgroundColor = fill
             card.layer.borderColor = border
         }
@@ -490,6 +502,7 @@ final class BrowserMobilePagePanel: UIView {
         updateSiteSettings(siteSettings)
         updateExtensions(extensions)
         summaryRow.tintColor = glyph
+        downloadsRow.tintColor = glyph
         for group in [displayGroup, siteGroup, extensionsGroup] { group.applyColor(glyph) }
         zoomStepper.backgroundColor = fill
         zoomDivider.backgroundColor = glyph.withAlphaComponent(0.2)
@@ -507,6 +520,7 @@ final class BrowserMobilePagePanel: UIView {
                     : String(mobile: "Request Desktop Site"),
                 symbol: display.prefersDesktop ? "iphone" : "laptopcomputer", identifier: "browser.desktopSite",
             )
+            desktopRow.isEnabled = display.canRequestSite
             translateRow.configure(
                 title: display.isTranslated
                     ? String(mobile: "View Original Site")
@@ -533,6 +547,7 @@ final class BrowserMobilePagePanel: UIView {
 
     private func bodyHeight(column: CGFloat) -> CGFloat {
         groups.reduce(Self.summaryTop + Self.rowHeight) { $0 + Self.groupSpacing + $1.height(width: column) }
+            + Self.groupSpacing + Self.rowHeight
     }
 
     private func updateSiteSettings(_ switches: [Switch]?) {

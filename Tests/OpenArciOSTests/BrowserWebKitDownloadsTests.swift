@@ -346,9 +346,10 @@ import WebKit
     throw URLError(.timedOut)
 }
 
-@MainActor private func withDownloadWebKit(_ body: @MainActor (DownloadWebKitFixture) async throws
-    -> Void) async throws
-{
+@MainActor private func withDownloadWebKit(
+    _ body: @MainActor (DownloadWebKitFixture) async throws
+        -> Void,
+) async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("WebKitDownload-\(UUID())")
     defer { try? FileManager.default.removeItem(at: directory) }
     try await runDownloadWebKit(directory: directory, body: body)
@@ -622,8 +623,10 @@ import WebKit
             )
         case "/redirect":
             send(
-                Data("HTTP/1.1 302 Found\r\nLocation: /attachment\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                    .utf8),
+                Data(
+                    "HTTP/1.1 302 Found\r\nLocation: /attachment\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .utf8,
+                ),
                 on: connection,
                 close: true,
             )

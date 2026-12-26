@@ -406,6 +406,7 @@ enum ClearUIUnavailableOwner: CaseIterable { case hidden, done, inactive, discon
     }
 
     func isDeleting(id: UUID) -> Bool { isClearingCompleted && reservedIDs.contains(id) }
+    func isPrivate(id _: UUID) -> Bool { false }
 
     func remove(id: UUID) -> Bool {
         removals.append(id)

@@ -5,7 +5,7 @@ import UIKit
 /// Bounded pages of profile-local recovery records. The document owns restore
 /// identity, persistence, and publication to all windows.
 final class BrowserMobileArchiveViewController: UITableViewController, UISearchResultsUpdating,
-    UISearchBarDelegate, UISearchControllerDelegate
+                                                UISearchBarDelegate, UISearchControllerDelegate
 {
     struct Section {
         let title: String
@@ -218,12 +218,13 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         guard let entry = entry(at: indexPath) else { return cell }
         let address = entry.tab.urlString
         let chat = BrowserMobileChatThread.id(in: address) != nil
+        let file = BrowserMobileOpenedFiles.name(of: address)
         let url = URL(string: address)
         var content = cell.defaultContentConfiguration()
-        content.text = entry.tab.userTitleOverride ?? entry.title ?? url?.host ?? address
+        content.text = entry.tab.userTitleOverride ?? entry.title ?? file ?? url?.host ?? address
         content.secondaryText = chat
             ? "OpenArc Chat"
-            : address.replacingOccurrences(
+            : file ?? address.replacingOccurrences(
                 of: "^https?://", with: "", options: [.regularExpression, .caseInsensitive],
             )
         let icons = BrowserMobileFavicons.shared
@@ -232,7 +233,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
             : icons.icon(forPage: address)
         content.image = chat
             ? UIImage(systemName: "bubble.left.and.bubble.right.fill")
-            : icon ?? UIImage(systemName: "globe")
+            : icon ?? UIImage(systemName: file == nil ? "globe" : "doc")
         content.imageProperties.maximumSize = CGSize(width: 20, height: 20)
         content.imageProperties.reservedLayoutSize = CGSize(width: 20, height: 20)
         content.imageProperties.cornerRadius = 4

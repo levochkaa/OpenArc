@@ -143,6 +143,7 @@
 "Downloads" = "ডাউনলোড";
 "Loading Downloads…" = "ডাউনলোড লোড হচ্ছে…";
 "No Downloads" = "কোনো ডাউনলোড নেই";
+"This file can’t be opened." = "এই ফাইলটি খোলা যাচ্ছে না।";
 "Files you download appear here." = "আপনার ডাউনলোড করা ফাইলগুলি এখানে প্রদর্শিত হবে।";
 "Downloading" = "ডাউনলোড হচ্ছে";
 "Completed" = "সম্পন্ন";

@@ -535,6 +535,7 @@ enum DownloadUIInvalidation: CaseIterable { case hidden, done, disconnected }
     }
 
     func isDeleting(id: UUID) -> Bool { deletingIDs.contains(id) }
+    func isPrivate(id _: UUID) -> Bool { false }
     func activeLeaseCount(id: UUID) -> Int { leases.values.count(where: { $0 == id }) }
 
     func remove(id: UUID) async -> Bool {

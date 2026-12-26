@@ -143,6 +143,7 @@
 "Downloads" = "Tải xuống";
 "Loading Downloads…" = "Đang tải danh sách tải xuống…";
 "No Downloads" = "Chưa có mục tải xuống nào";
+"This file can’t be opened." = "Không thể mở tệp này.";
 "Files you download appear here." = "Các tệp bạn tải xuống sẽ xuất hiện ở đây.";
 "Downloading" = "Đang tải xuống";
 "Completed" = "Đã hoàn thành";

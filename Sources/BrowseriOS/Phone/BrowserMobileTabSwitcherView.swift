@@ -970,14 +970,16 @@ extension BrowserMobileTabSwitcherView {
         private static let shadowOpacity: Float = 0.22
         private static let closeGlyph = UIImage(
             systemName: "xmark.circle.fill",
-            withConfiguration:
-            UIImage.SymbolConfiguration(paletteColors: [.white, UIColor.black.withAlphaComponent(0.66)]),
+            withConfiguration: UIImage.SymbolConfiguration(
+                paletteColors: [.white, UIColor.black.withAlphaComponent(0.66)],
+            ),
         )
 
         private static let pinGlyph = UIImage(
             systemName: "pin.circle.fill",
-            withConfiguration:
-            UIImage.SymbolConfiguration(paletteColors: [.white, UIColor.black.withAlphaComponent(0.66)]),
+            withConfiguration: UIImage.SymbolConfiguration(
+                paletteColors: [.white, UIColor.black.withAlphaComponent(0.66)],
+            ),
         )
 
         private static let blurredCloseGlyph = blurred(closeGlyph)
@@ -1273,7 +1275,8 @@ extension BrowserMobileTabSwitcherView {
             // A site without an icon gets a faint square in its place.
             icon.image = image
             icon.backgroundColor = image == nil ? UIColor(white: 1, alpha: 0.15) : .clear
-            placeholderIcon.image = image ?? UIImage(systemName: "globe")
+            placeholderIcon.image = image
+                ?? UIImage(systemName: BrowserMobileOpenedFiles.name(of: entry?.urlString) == nil ? "globe" : "doc")
         }
 
         fileprivate func setPreviewHidden(_ hidden: Bool) {

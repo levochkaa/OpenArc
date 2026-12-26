@@ -143,6 +143,7 @@
 "Downloads" = "Pobrane";
 "Loading Downloads…" = "Ładowanie pobranych plików…";
 "No Downloads" = "Brak pobranych plików";
+"This file can’t be opened." = "Nie można otworzyć tego pliku.";
 "Files you download appear here." = "Tutaj pojawiają się pobrane pliki.";
 "Downloading" = "Pobieranie";
 "Completed" = "Ukończono";

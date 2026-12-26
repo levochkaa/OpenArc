@@ -143,6 +143,7 @@
 "Downloads" = "பதிவிறக்கங்கள்";
 "Loading Downloads…" = "பதிவிறக்கங்கள் ஏற்றப்படுகின்றன…";
 "No Downloads" = "பதிவிறக்கங்கள் இல்லை";
+"This file can’t be opened." = "இந்தக் கோப்பைத் திறக்க முடியவில்லை.";
 "Files you download appear here." = "நீங்கள் பதிவிறக்கும் கோப்புகள் இங்கே தோன்றும்.";
 "Downloading" = "பதிவிறக்கப்படுகிறது";
 "Completed" = "முடிந்தது";

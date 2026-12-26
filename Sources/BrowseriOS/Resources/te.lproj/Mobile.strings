@@ -143,6 +143,7 @@
 "Downloads" = "డౌన్‌లోడ్‌లు";
 "Loading Downloads…" = "డౌన్‌లోడ్‌లు లోడ్ అవుతున్నాయి…";
 "No Downloads" = "డౌన్‌లోడ్‌లు లేవు";
+"This file can’t be opened." = "ఈ ఫైల్‌ను తెరవడం సాధ్యం కాదు.";
 "Files you download appear here." = "మీరు డౌన్‌లోడ్ చేసే ఫైల్‌లు ఇక్కడ కనిపిస్తాయి.";
 "Downloading" = "డౌన్‌లోడ్ అవుతోంది";
 "Completed" = "పూర్తయింది";

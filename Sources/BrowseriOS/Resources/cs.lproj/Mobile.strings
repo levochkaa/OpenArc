@@ -143,6 +143,7 @@
 "Downloads" = "Stahování";
 "Loading Downloads…" = "Načítání stažených souborů…";
 "No Downloads" = "Žádné stažené soubory";
+"This file can’t be opened." = "Tento soubor nelze otevřít.";
 "Files you download appear here." = "Zde se zobrazí soubory, které stáhnete.";
 "Downloading" = "Stahování";
 "Completed" = "Dokončeno";

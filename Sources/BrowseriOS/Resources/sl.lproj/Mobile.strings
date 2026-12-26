@@ -143,6 +143,7 @@
 "Downloads" = "Prenosi";
 "Loading Downloads…" = "Nalaganje prenosov …";
 "No Downloads" = "Ni prenosov";
+"This file can’t be opened." = "Te datoteke ni mogoče odpreti.";
 "Files you download appear here." = "Datoteke, ki jih prenesete, so prikazane tukaj.";
 "Downloading" = "Prenašanje";
 "Completed" = "Dokončano";

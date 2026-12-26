@@ -143,6 +143,7 @@
 "Downloads" = "ダウンロード";
 "Loading Downloads…" = "ダウンロードを読み込み中…";
 "No Downloads" = "ダウンロードはありません";
+"This file can’t be opened." = "このファイルを開けません。";
 "Files you download appear here." = "ダウンロードしたファイルがここに表示されます。";
 "Downloading" = "ダウンロード中";
 "Completed" = "完了";

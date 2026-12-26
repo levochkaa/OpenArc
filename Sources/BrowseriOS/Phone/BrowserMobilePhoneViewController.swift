@@ -222,6 +222,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// What the Home Screen widget asked for, done once the tabs are ready.
     private var pendingAppLink: BrowserMobileAppLink?
     private var shownOpenedLinkCount: Int
+    private var shownFileFailureCount = 0
 
     // Bar collapse while scrolling.
     private var scrollObservation: NSKeyValueObservation?
@@ -648,6 +649,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     static func displayAddress(_ urlString: String?) -> String {
         guard let urlString, urlString != "about:blank" else { return "" }
         if BrowserMobileChatThread.id(in: urlString) != nil { return BrowserMobileAISearch.openArcChat.title }
+        if let name = BrowserMobileOpenedFiles.name(of: urlString) { return name }
         guard let components = URLComponents(string: urlString),
               let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
               var host = components.host, !host.isEmpty
@@ -697,6 +699,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard let url = URL(string: tab.urlString), ["http", "https"].contains(url.scheme?.lowercased() ?? "")
         else { return nil }
         return url
+    }
+
+    /// The address search opens with, to edit; a blank page and a file have none.
+    private static func editableAddress(_ tab: BrowserMobileTab?) -> String {
+        guard let tab, tab.urlString != "about:blank", tab.fileName == nil else { return "" }
+        return tab.urlString
     }
 
     private static func hidesStatusCorner(_ mode: Mode) -> Bool {
@@ -764,6 +772,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             shownOpenedLinkCount = workspace.openedLinkCount
             didAutoOpenSearch = true
             showOpenedLink()
+        }
+        if shownFileFailureCount != workspace.openedFileFailureCount {
+            shownFileFailureCount = workspace.openedFileFailureCount
+            showToast(String(mobile: "This file can’t be opened."))
         }
         performPendingAppLink()
         // A launch opens search over the last tab too, unless Settings turn that off.
@@ -1624,8 +1636,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// instead of out of the bar.
     private func turnPageMenuIntoSearch() {
         guard mode == .pageMenu, let menu = surface else { return }
-        let url = workspace.selectedTab?.urlString
-        let text = url == nil || url == "about:blank" ? "" : url!
+        let text = Self.editableAddress(workspace.selectedTab)
         let menuFrame = menu.layer.presentation()?.frame ?? menu.frame
         menu.layer.removeAllAnimations()
         menu.frame = menuFrame
@@ -1719,7 +1730,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         // Settings open over the menu, which is still there when they close.
         pagePanel.onAppSettings = { [weak self] in self?.showSettings() }
-        pagePanel.onManageExtensions = { [weak self] in self?.showSettings(opensExtensions: true) }
+        pagePanel.onManageExtensions = { [weak self] in self?.showSettings(opening: .extensions) }
+        pagePanel.onDownloads = { [weak self] in self?.showSettings(opening: .downloads) }
         pagePanel.onContentHeightChange = { [weak self] layout in self?.resizePagePanel(layout) }
         NotificationCenter.default
             .publisher(for: UserDefaults.didChangeNotification)
@@ -1744,18 +1756,18 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func updatePagePanel() {
         let tab = workspace.selectedTab
         let isWebPage = shareURL != nil
+        let isFile = tab?.fileName != nil
         let document = workspace.profileDocument
         let isPinned = tab.flatMap { workspace.pinnedSpaceTabID(urlString: $0.urlString) } != nil
         var tiles = [BrowserMobilePagePanel.Tile]()
         tiles.append(.init(
             title: String(mobile: "Find on Page"), symbol: "doc.text.magnifyingglass",
-            identifier: "browser.findInPage", isEnabled: isWebPage,
+            identifier: "browser.findInPage", isEnabled: isWebPage || isFile,
         ) { [weak self] in
             // The find bar comes up with the keyboard while the menu goes down.
             self?.closePanel()
             self?.findInPage()
         })
-        // Downloads are in Settings.
         let isReading = tab?.state.isReading == true
         tiles.append(.init(
             title: isReading
@@ -1784,7 +1796,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         })
         tiles.append(.init(
             title: String(mobile: "Share"), symbol: "square.and.arrow.up",
-            identifier: "browser.share", isEnabled: isWebPage,
+            identifier: "browser.share", isEnabled: isWebPage || isFile,
         ) { [weak self] in
             // The sheet grows out of the tile over the menu, which closes
             // with it once the sheet is done.
@@ -1802,15 +1814,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
             isLoading: tab?.state.isLoading == true, canCopy: isWebPage,
             canReload: tab != nil && tab?.chatID == nil && tab?.urlString != "about:blank",
             tiles: tiles,
-            display: isWebPage
+            display: isWebPage || isFile
                 ? .init(
                     zoomPercent: Int((zoom * 100).rounded()), canZoomOut: zoom > Self.zoomSteps[0] + 0.001,
                     canZoomIn: zoom < Self.zoomSteps[Self.zoomSteps.count - 1] - 0.001,
                     prefersDesktop: workspace.prefersDesktopSite,
                     isTranslated: tab?.state.isTranslated == true || (tab != nil && translationRun?.tabID == tab?.id),
                     // Reader Mode tries any page; one it cannot read stays as it is.
-                    canRead: true,
+                    canRead: isWebPage,
                     isReading: tab?.state.isReading == true,
+                    canRequestSite: isWebPage,
                 )
                 : nil,
             siteSettings: siteHost.map { host in
@@ -2908,7 +2921,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         var actions = [UIMenuElement]()
         if let url = BrowserMobileSession.tabURL(tab.urlString), url.scheme != "about" {
-            if !tab.isPrivate, let document = workspace.profileDocument {
+            if !tab.isPrivate, tab.fileName == nil, let document = workspace.profileDocument {
                 let space = workspace.selectedSpaceID ?? workspace.spaces.first?.id
                 let saved = document.snapshot
                     .tabs
@@ -2939,6 +2952,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
                         self?.sharePage(from: source, tab: id)
                     },
                 )
+            }
+            if tab.chatID == nil, tab.fileName == nil {
                 actions.append(UIAction(title: String(mobile: "Copy Link"), image: UIImage(systemName: "link")) { _ in
                     UIPasteboard.general.url = url
                 })
@@ -3385,8 +3400,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         present(navigation, animated: true)
     }
 
-    /// Settings over the switcher or the page menu; `opensExtensions` starts on their page, with Settings behind it.
-    private func showSettings(opensExtensions: Bool = false) {
+    /// Settings over the switcher or the page menu; `page` is the one they start on, with Settings behind it.
+    private func showSettings(opening page: BrowserMobilePhoneSettingsViewController.Page? = nil) {
         guard presentedViewController == nil else { return }
         let controller = BrowserMobilePhoneSettingsViewController(workspace: workspace)
         controller.didRestoreFromArchive = { [weak self] in self?.showTabOpenedOverPanel() }
@@ -3395,9 +3410,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let navigation = UINavigationController(rootViewController: controller)
         navigation.overrideUserInterfaceStyle = .dark
         navigation.sheetPresentationController?.preferredCornerRadius = 36
-        if opensExtensions {
-            controller.showExtensions(animated: false)
-        }
+        if let page { controller.show(page, animated: false) }
         present(navigation, animated: true)
     }
 
@@ -3628,8 +3641,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     @objc private func editAddress() {
         guard mode == .browsing else { return }
-        let url = workspace.selectedTab?.urlString
-        openSearch(text: url == nil || url == "about:blank" ? "" : url!, replacesPage: true)
+        openSearch(text: Self.editableAddress(workspace.selectedTab), replacesPage: true)
     }
 
     private func performPendingAppLink() {
@@ -3812,20 +3824,31 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func showDownloads() {
         guard let downloads = workspace.downloads, presentedViewController == nil else { return }
         let controller = BrowserMobileDownloadsViewController(downloads: downloads)
+        controller.workspace = workspace
         let navigation = UINavigationController(rootViewController: controller)
         navigation.modalPresentationStyle = .formSheet
         present(navigation, animated: true)
+    }
+
+    /// A page is shared by its address; a file goes itself.
+    private func sharedItems(of tab: BrowserMobileTab) -> [Any]? {
+        if let file = BrowserMobileOpenedFiles.url(tab.urlString)
+            .flatMap({ BrowserMobileOpenedFiles.fileURL(for: $0) })
+        {
+            return [file]
+        }
+        guard let url = Self.webAddress(tab) else { return nil }
+        return [url, workspace.sharedPage(tabID: tab.id, url: url)].compactMap(\.self)
     }
 
     /// The sheet grows out of `source`, the control that opened it: on an
     /// iPhone the sheet morphs from it, on an iPad its popover points at it.
     private func sharePage(from source: UIView?, tab id: String? = nil, completion: (() -> Void)? = nil) {
         let tab = id.map { id in workspace.tabs.first { $0.id == id } } ?? workspace.selectedTab
-        guard let tab, let url = Self.webAddress(tab), presentedViewController == nil else {
+        guard let tab, let items = sharedItems(of: tab), presentedViewController == nil else {
             completion?()
             return
         }
-        let items = [url, workspace.sharedPage(tabID: tab.id, url: url)].compactMap(\.self)
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
         let source = source ?? bar.moreButton
         if traitCollection.horizontalSizeClass == .compact {

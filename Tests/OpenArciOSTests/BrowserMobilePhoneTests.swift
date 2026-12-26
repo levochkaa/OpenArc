@@ -640,6 +640,29 @@ private func barHidden(
     }
 }
 
+@MainActor @Test func pageMenuEndsWithDownloads() throws {
+    let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 900))
+    // A file has neither another version of its site nor site settings; Downloads work on any page.
+    panel.update(
+        host: "a.pdf", isWebHost: false, canGoBack: false, canGoForward: false, isLoading: false, canCopy: false,
+        canReload: true, tiles: [],
+        display: .init(
+            zoomPercent: 100, canZoomOut: true, canZoomIn: true, prefersDesktop: false, canRequestSite: false,
+        ),
+        siteSettings: nil,
+    )
+    panel.layoutIfNeeded()
+    var opened = 0
+    panel.onDownloads = { opened += 1 }
+    let row: UIControl = try #require(descendant(of: panel, "browser.downloads"))
+    row.sendActions(for: .touchUpInside)
+    #expect(opened == 1)
+    let frame = row.convert(row.bounds, to: panel)
+    #expect(frame.maxY == panel.contentHeight(width: 402), "It is the menu's last card")
+    let desktop: UIControl = try #require(descendant(of: panel, "browser.desktopSite"))
+    #expect(!desktop.isEnabled)
+}
+
 @MainActor @Test func pageMenuCardsOpenInPlaceOneAtATime() throws {
     let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 500))
     var turned = [Bool]()

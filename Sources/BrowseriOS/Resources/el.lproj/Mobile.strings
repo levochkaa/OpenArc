@@ -143,6 +143,7 @@
 "Downloads" = "Λήψεις";
 "Loading Downloads…" = "Φόρτωση λήψεων…";
 "No Downloads" = "Δεν υπάρχουν λήψεις";
+"This file can’t be opened." = "Δεν είναι δυνατό το άνοιγμα αυτού του αρχείου.";
 "Files you download appear here." = "Τα αρχεία που κατεβάζετε εμφανίζονται εδώ.";
 "Downloading" = "Γίνεται λήψη";
 "Completed" = "Ολοκληρώθηκε";

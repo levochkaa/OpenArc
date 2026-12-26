@@ -143,6 +143,7 @@
 "Downloads" = "Завантаження";
 "Loading Downloads…" = "Отримання списку завантажень…";
 "No Downloads" = "Немає завантажень";
+"This file can’t be opened." = "Не вдалося відкрити цей файл.";
 "Files you download appear here." = "Файли, які ви завантажуєте, відображаються тут.";
 "Downloading" = "Завантаження";
 "Completed" = "Виконано";

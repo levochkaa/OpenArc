@@ -143,6 +143,7 @@
 "Downloads" = "Baixades";
 "Loading Downloads…" = "S'estan carregant les baixades…";
 "No Downloads" = "No hi ha baixades";
+"This file can’t be opened." = "No es pot obrir aquest fitxer.";
 "Files you download appear here." = "Els fitxers que baixes apareixen aquí.";
 "Downloading" = "S'està baixant";
 "Completed" = "Completat";

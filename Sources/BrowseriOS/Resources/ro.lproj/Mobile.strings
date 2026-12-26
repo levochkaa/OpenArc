@@ -143,6 +143,7 @@
 "Downloads" = "Descărcări";
 "Loading Downloads…" = "Se încarcă descărcările…";
 "No Downloads" = "Nicio descărcare";
+"This file can’t be opened." = "Acest fișier nu poate fi deschis.";
 "Files you download appear here." = "Fișierele pe care le descarci apar aici.";
 "Downloading" = "Se descarcă";
 "Completed" = "Finalizată";

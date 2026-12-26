@@ -143,6 +143,7 @@
 "Downloads" = "הורדות";
 "Loading Downloads…" = "טוען הורדות…";
 "No Downloads" = "אין הורדות";
+"This file can’t be opened." = "לא ניתן לפתוח את הקובץ הזה.";
 "Files you download appear here." = "קבצים שאתה מוריד מופיעים כאן.";
 "Downloading" = "מוריד";
 "Completed" = "הושלם";

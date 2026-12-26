@@ -3,24 +3,34 @@
 import UIKit
 
 final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
+    // MARK: Private
+
+    /// An address or a file that opened the app. `inPlace`: the file is still its owner's, not a copy in the inbox.
+    private struct Link {
+        let url: URL
+        var inPlace = true
+    }
+
     // MARK: Internal
 
     var window: UIWindow?
-
-    // MARK: Private
 
     private var connection: BrowserMobileSceneSessions.Connection?
     private var connectionTask: Task<Void, Never>?
     private weak var connectionScene: UIWindowScene?
     /// Links handed over while the scene's workspace is still connecting.
-    private var pendingLinks = [URL]()
+    private var pendingLinks = [Link]()
     private var privacyCover: BrowserMobilePrivacyCover?
+
+    private static func links(_ contexts: Set<UIOpenURLContext>) -> [Link] {
+        contexts.map { Link(url: $0.url, inPlace: $0.options.openInPlace) }
+    }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
-        pendingLinks = options.urlContexts.map(\.url)
+        pendingLinks = Self.links(options.urlContexts)
         if let action = options.shortcutItem.flatMap({ BrowserMobileAppLink(rawValue: $0.type) }) {
-            pendingLinks.append(action.url)
+            pendingLinks.append(Link(url: action.url))
         }
         connectionTask?.cancel()
         if let connection {
@@ -69,10 +79,10 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
-    /// As the default browser, OpenArc receives the http and https links other apps open.
+    /// As the default browser, OpenArc receives the http and https links other apps open, and the files opened with it.
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         guard connectionScene === scene else { return }
-        let links = URLContexts.map(\.url)
+        let links = Self.links(URLContexts)
         guard let connection else {
             pendingLinks += links
             return
@@ -89,9 +99,9 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
             return completionHandler(false)
         }
         if let connection {
-            open([link.url], in: connection)
+            open([Link(url: link.url)], in: connection)
         } else {
-            pendingLinks.append(link.url)
+            pendingLinks.append(Link(url: link.url))
         }
         completionHandler(true)
     }
@@ -131,12 +141,14 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     /// Web links open as pages; the widget's `openarc://` links go to the browser's controller.
-    private func open(_ links: [URL], in connection: BrowserMobileSceneSessions.Connection) {
-        for url in links {
-            if let link = BrowserMobileAppLink(url: url) {
-                (window?.rootViewController as? BrowserMobilePhoneViewController)?.open(link)
+    private func open(_ links: [Link], in connection: BrowserMobileSceneSessions.Connection) {
+        for link in links {
+            if let action = BrowserMobileAppLink(url: link.url) {
+                (window?.rootViewController as? BrowserMobilePhoneViewController)?.open(action)
+            } else if link.url.isFileURL {
+                Task { await connection.workspace.openFileFromAnotherApp(link.url, inPlace: link.inPlace) }
             } else {
-                connection.workspace.openLinkFromAnotherApp(url)
+                connection.workspace.openLinkFromAnotherApp(link.url)
             }
         }
     }

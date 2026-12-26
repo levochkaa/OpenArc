@@ -143,6 +143,7 @@
 "Downloads" = "İndirilenler";
 "Loading Downloads…" = "İndirilenler Yükleniyor…";
 "No Downloads" = "İndirme Yok";
+"This file can’t be opened." = "Bu dosya açılamıyor.";
 "Files you download appear here." = "İndirdiğiniz dosyalar burada görünür.";
 "Downloading" = "İndiriliyor";
 "Completed" = "Tamamlandı";

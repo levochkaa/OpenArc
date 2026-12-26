@@ -10,6 +10,7 @@ enum BrowserMobileOtherAppAddress {
     /// Schemes the browser loads itself or refuses outright.
     private static let browserSchemes: Set = [
         "http", "https", "about", "data", "blob", "file", "javascript", "ftp", "ws", "wss", "view-source",
+        BrowserMobileOpenedFiles.scheme,
     ]
 
     /// Schemes whose system app asks the person itself or only starts a

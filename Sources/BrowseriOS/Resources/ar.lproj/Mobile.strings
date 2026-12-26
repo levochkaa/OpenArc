@@ -143,6 +143,7 @@
 "Downloads" = "التنزيلات";
 "Loading Downloads…" = "جارٍ تحميل التنزيلات…";
 "No Downloads" = "لا توجد تنزيلات";
+"This file can’t be opened." = "لا يمكن فتح هذا الملف.";
 "Files you download appear here." = "تظهر هنا الملفات التي تنزّلها.";
 "Downloading" = "جارٍ التنزيل";
 "Completed" = "مكتمل";

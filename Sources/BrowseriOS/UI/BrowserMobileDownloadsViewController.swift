@@ -13,6 +13,7 @@ import UniformTypeIdentifiers
     func load() async
     func observe(_ observer: @escaping @MainActor () -> Void) -> UUID
     func removeObserver(_ id: UUID)
+    func isPrivate(id: UUID) -> Bool
     func cancel(id: UUID)
     func retryPersistence() async
     func acquireExport(id: UUID) async throws -> BrowserMobileDownloadExportLease
@@ -32,13 +33,18 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
 // MARK: - BrowserMobileDownloadsViewController
 
 @MainActor final class BrowserMobileDownloadsViewController: UITableViewController,
-    UIAdaptivePresentationControllerDelegate
+                                                             UIAdaptivePresentationControllerDelegate
 {
     // MARK: Internal
 
     override var keyCommands: [UIKeyCommand]? {
         [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(close))]
     }
+
+    /// The window that opens a file in a tab; without one a tap saves the file to Files.
+    weak var workspace: BrowserMobileWorkspace?
+    /// A file opened in a new tab, which is now the selected one.
+    var didOpenTab: (() -> Void)?
 
     // MARK: Private
 
@@ -193,7 +199,12 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         tableView.deselectRow(at: indexPath, animated: true)
         guard entries.indices.contains(indexPath.row), entries[indexPath.row].status == .completed,
               exportingID == nil, !downloads.isDeleting(id: entries[indexPath.row].id) else { return }
-        beginExport(id: entries[indexPath.row].id)
+        let entry = entries[indexPath.row]
+        if canOpen(entry) {
+            open(id: entry.id)
+        } else {
+            beginExport(id: entry.id)
+        }
     }
 
     override func tableView(
@@ -225,6 +236,20 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         return UIContextMenuConfiguration(identifier: entry.id as NSUUID, previewProvider: nil) { [weak self] _ in
             guard let self else { return nil }
             var actions = [UIAction]()
+            if canOpen(entry) {
+                actions.append(UIAction(
+                    title: Self.localized("Open"), image: UIImage(systemName: "plus.square.on.square"),
+                ) { [weak self] _ in
+                    self?.open(id: entry.id)
+                })
+            }
+            if entry.status == .completed {
+                actions.append(UIAction(
+                    title: Self.localized("Save to Files"), image: UIImage(systemName: "square.and.arrow.down"),
+                ) { [weak self] _ in
+                    self?.beginExport(id: entry.id)
+                })
+            }
             if let link {
                 actions.append(UIAction(
                     title: Self.localized("Copy Link"),
@@ -514,6 +539,46 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         render()
     }
 
+    private func canOpen(_ entry: BrowserMobileDownload) -> Bool {
+        workspace != nil && entry.status == .completed && BrowserMobileOpenedFiles.canOpen(entry.filename)
+    }
+
+    /// Opens a copy of the file in a tab and closes the sheet over it.
+    private func open(id: UUID) {
+        guard canStartAction, let workspace, let entry = downloads.entries.first(where: { $0.id == id }),
+              canOpen(entry) else { return }
+        let attempt = UUID()
+        exportAttempt = attempt
+        exportingID = id
+        interactionError = nil
+        render()
+        exportTask = Task { [weak self, downloads] in
+            var opened: URL?
+            if let lease = try? await downloads.acquireExport(id: id) {
+                opened = try? await BrowserMobileOpenedFiles.take(lease.url, name: entry.filename)
+                lease.finish()
+            }
+            guard let self, exportAttempt == attempt, !Task.isCancelled else {
+                if let opened { BrowserMobileOpenedFiles.remove(opened.absoluteString) }
+                return
+            }
+            cancelPendingExport()
+            guard let opened else {
+                interactionError = Self.localized("This file can’t be opened.")
+                interactionErrorItemIDs = [id]
+                render()
+                return
+            }
+            let isPrivate = downloads.isPrivate(id: id)
+            let didOpenTab = didOpenTab
+            invalidate()
+            (navigationController ?? self).dismiss(animated: true) {
+                workspace.openFile(opened, isPrivate: isPrivate)
+                didOpenTab?()
+            }
+        }
+    }
+
     private func beginExport(id: UUID) {
         guard canStartAction, let window = view.window,
               downloads.entries.first(where: { $0.id == id })?.status == .completed else { return }
@@ -661,7 +726,8 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
 // MARK: - BrowserMobileDownloadExportPicker
 
 @MainActor private final class BrowserMobileDownloadExportPicker: UIDocumentPickerViewController,
-    UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate
+                                                                  UIDocumentPickerDelegate,
+                                                                  UIAdaptivePresentationControllerDelegate
 {
     // MARK: Private
 

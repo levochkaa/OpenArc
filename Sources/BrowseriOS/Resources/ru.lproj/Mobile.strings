@@ -143,6 +143,7 @@
 "Downloads" = "Загрузки";
 "Loading Downloads…" = "Получаем список загрузок…";
 "No Downloads" = "Нет загрузок";
+"This file can’t be opened." = "Не удалось открыть этот файл.";
 "Files you download appear here." = "Здесь появятся загруженные файлы.";
 "Downloading" = "Загрузка";
 "Completed" = "Завершено";

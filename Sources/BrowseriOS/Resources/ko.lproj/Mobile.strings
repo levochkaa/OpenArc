@@ -143,6 +143,7 @@
 "Downloads" = "다운로드";
 "Loading Downloads…" = "다운로드 로드 중…";
 "No Downloads" = "다운로드 없음";
+"This file can’t be opened." = "이 파일을 열 수 없습니다.";
 "Files you download appear here." = "다운로드한 파일이 여기에 표시됩니다.";
 "Downloading" = "다운로드 중";
 "Completed" = "완료됨";

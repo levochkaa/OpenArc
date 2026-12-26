@@ -20,6 +20,11 @@ import Foundation
     private var current: BrowserMobileProfileDocument?
     private var opening: Task<BrowserMobileProfileDocument, Error>?
 
+    private var filesDirectory: URL {
+        directory.appendingPathComponent("MobileProfile", isDirectory: true)
+            .appendingPathComponent("OpenedFiles", isDirectory: true)
+    }
+
     init(
         directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
         syncSessionFactory: @escaping (BrowserSQLiteSessionStore, BrowserMobileProfileDocument)
@@ -103,14 +108,19 @@ import Foundation
         if let opening {
             return try await opening.value
         }
+        let started = Date(timeIntervalSinceNow: -2)
         let task = Task { @MainActor in
-            let downloads = BrowserMobileDownloads(directory: directory
-                .appendingPathComponent("MobileProfile", isDirectory: true)
-                .appendingPathComponent("Downloads", isDirectory: true))
+            let downloads = BrowserMobileDownloads(
+                directory: directory
+                    .appendingPathComponent("MobileProfile", isDirectory: true)
+                    .appendingPathComponent("Downloads", isDirectory: true),
+            )
             await downloads.load()
-            let store = try BrowserSQLiteSessionStore(databaseURL: directory
-                .appendingPathComponent("MobileProfile", isDirectory: true)
-                .appendingPathComponent(BrowserSQLiteSessionStore.databaseFileName))
+            let store = try BrowserSQLiteSessionStore(
+                databaseURL: directory
+                    .appendingPathComponent("MobileProfile", isDirectory: true)
+                    .appendingPathComponent(BrowserSQLiteSessionStore.databaseFileName),
+            )
             if try !store.hasCompletedSessionImport(Self.importIdentifier) {
                 let imports = try await Self
                     .readLegacySessions(directory: directory.appendingPathComponent("MobileSessions"))
@@ -128,6 +138,7 @@ import Foundation
             let document = try await task.value
             current = document
             opening = nil
+            Task { await document.removeUnusedFiles(madeBefore: started, in: filesDirectory) }
             return document
         } catch {
             opening = nil

@@ -208,6 +208,8 @@ enum BrowserMobileDownloadClearResult: Equatable {
     private var failedRemovals = Set<UUID>()
     private var removingIDs = Set<UUID>()
     private var exportTokens = [UUID: UUID]()
+    /// Files that private pages downloaded, known until the app quits.
+    private var privateIDs = Set<UUID>()
     private var latestDiskState: BrowserMobileDownloadDiskState?
     private var loadFailed = false
     private var observers = [UUID: @MainActor () -> Void]()
@@ -384,11 +386,15 @@ enum BrowserMobileDownloadClearResult: Equatable {
             isGenerated: Self.isGenerated(download.originalRequest?.url),
         )
         transfers[key] = Transfer(id: entry.id, download: download, isPrivate: isPrivate)
+        if isPrivate { privateIDs.insert(entry.id) }
         entries.insert(entry, at: 0)
         download.delegate = self
         startProgressUpdates()
         notify()
     }
+
+    /// Whether a private page downloaded the file, so it opens in a private tab.
+    func isPrivate(id: UUID) -> Bool { privateIDs.contains(id) }
 
     func cancel(id: UUID) {
         guard let pair = transfers.first(where: { $0.value.id == id }) else { return }

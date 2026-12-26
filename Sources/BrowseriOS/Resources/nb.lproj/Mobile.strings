@@ -143,6 +143,7 @@
 "Downloads" = "Nedlastinger";
 "Loading Downloads…" = "Laster inn nedlastinger…";
 "No Downloads" = "Ingen nedlastinger";
+"This file can’t be opened." = "Denne filen kan ikke åpnes.";
 "Files you download appear here." = "Filer du laster ned, vises her.";
 "Downloading" = "Laster ned";
 "Completed" = "Fullført";

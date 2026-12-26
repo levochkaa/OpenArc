@@ -38,7 +38,7 @@ import UIKit
 /// One logical profile shared by scene adapters. Scenes submit stable-ID actions;
 /// their independently selected tabs and WebKit runtimes never replace this tree.
 @MainActor final class BrowserMobileProfileDocument: BrowserSyncSnapshotApplying, BrowserSyncExpiryScheduling,
-    BrowserSyncMobileTabApplying
+                                                     BrowserSyncMobileTabApplying
 {
     // MARK: Internal
 
@@ -723,11 +723,26 @@ import UIKit
         flushMobileTabSync()
     }
 
+    /// Deletes opened files that no tab and no archive entry holds. Those from `date` on may still be on their way to
+    /// a tab.
+    func removeUnusedFiles(madeBefore date: Date, in directory: URL = BrowserMobileOpenedFiles.directory) async {
+        guard let archive = store as? any BrowserTabArchiveStoring,
+              let archived = try? await archived(BrowserMobileOpenedFiles.scheme + "://", in: archive) else { return }
+        let addresses = archived.map(\.tab.urlString) + mobileTabs.map(\.record.urlString)
+        await Task.detached(priority: .utility) {
+            BrowserMobileOpenedFiles.keepOnly(addresses, madeBefore: date, in: directory)
+        }.value
+    }
+
     private func publication(
         _ tabs: [BrowserSyncMobileTabEntry],
         state: BrowserSyncMobileTabState?,
     ) -> CoreMobileTabPublication {
-        let webTabs = tabs.filter { BrowserMobileChatThread.id(in: $0.record.urlString) == nil }
+        // Chats and opened files are on this device only.
+        let webTabs = tabs.filter {
+            BrowserMobileChatThread.id(in: $0.record.urlString) == nil
+                && !BrowserMobileOpenedFiles.isAddress($0.record.urlString)
+        }
         return coreMobileTabPublication(device: mobileTabDevice, tabs: webTabs.map(\.core), state: state?.core)
     }
 
@@ -821,23 +836,33 @@ import UIKit
         }
     }
 
-    private func archivedChats(in archive: any BrowserTabArchiveStoring) async throws -> [BrowserTabArchiveEntry] {
+    /// The archive entries whose address holds `prefix`.
+    private func archived(
+        _ prefix: String, in archive: any BrowserTabArchiveStoring,
+    ) async throws -> [BrowserTabArchiveEntry] {
         var matches = [BrowserTabArchiveEntry]()
         var cursor: BrowserTabArchiveCursor?
         repeat {
-            let page = try await archive.searchArchivePage(query: "openarc://chat/", before: cursor, limit: 50)
+            let page = try await archive.searchArchivePage(query: prefix, before: cursor, limit: 50)
             matches += page.entries
             cursor = page.nextCursor
         } while cursor != nil
         return matches
     }
 
-    private func removeUnusedChat(_ address: String) {
-        guard let id = BrowserMobileChatThread.id(in: address),
-              !mobileTabs.contains(where: { $0.record.urlString == address }),
+    /// Deletes the chat or the opened file behind the address once nothing leads to it.
+    private func removeUnusedPage(_ address: String, in archive: any BrowserTabArchiveStoring) async {
+        guard !mobileTabs.contains(where: { $0.record.urlString == address }),
               !snapshot.tabs.contains(where: { $0.urlString == address })
         else { return }
-        BrowserMobileChatThread(id: id).remove()
+        if let id = BrowserMobileChatThread.id(in: address) {
+            BrowserMobileChatThread(id: id).remove()
+        } else if BrowserMobileOpenedFiles.isAddress(address),
+                  await (try? archived(address, in: archive))?.isEmpty == true
+        {
+            // A duplicated tab shows the same file, so another entry may still hold it.
+            BrowserMobileOpenedFiles.remove(address)
+        }
     }
 
     private func performArchiveMutation(_ mutation: ArchiveMutation) async -> Bool {
@@ -854,13 +879,14 @@ import UIKit
             case .remove(let id):
                 let address = try archive.loadArchiveEntry(id: id)?.tab.urlString
                 if try await archive.removeArchiveEntry(id: id), let address {
-                    removeUnusedChat(address)
+                    await removeUnusedPage(address, in: archive)
                 }
             case .clear(let boundary):
-                let chats = try await archivedChats(in: archive)
+                let pages = try await archived("openarc://chat/", in: archive)
+                    + archived(BrowserMobileOpenedFiles.scheme + "://", in: archive)
                 _ = try await archive.clearArchive(through: boundary)
-                for entry in chats where try archive.loadArchiveEntry(id: entry.id) == nil {
-                    removeUnusedChat(entry.tab.urlString)
+                for entry in pages where try archive.loadArchiveEntry(id: entry.id) == nil {
+                    await removeUnusedPage(entry.tab.urlString, in: archive)
                 }
             }
             // Missing/previously removed entries are successful idempotent

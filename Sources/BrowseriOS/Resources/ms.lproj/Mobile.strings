@@ -143,6 +143,7 @@
 "Downloads" = "Muat turun";
 "Loading Downloads…" = "Memuatkan Muat Turun…";
 "No Downloads" = "Tiada Muat Turun";
+"This file can’t be opened." = "Fail ini tidak dapat dibuka.";
 "Files you download appear here." = "Fail yang anda muat turun muncul di sini.";
 "Downloading" = "Memuat turun";
 "Completed" = "Selesai";

@@ -146,6 +146,14 @@ enum BrowserMobileSupport {
 // MARK: - BrowserMobilePhoneSettingsViewController
 
 final class BrowserMobilePhoneSettingsViewController: UITableViewController {
+    // MARK: Internal
+
+    /// A page the page menu opens Settings on.
+    enum Page {
+        case extensions
+        case downloads
+    }
+
     // MARK: Private
 
     private struct Row {
@@ -178,8 +186,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             ? String(mobile: "On")
             : String(mobile: "Off")
     }
-
-    // MARK: Internal
 
     /// Pushes Downloads and Archive here unless the host shows them itself.
     var showDownloads: (() -> Void)?
@@ -345,9 +351,9 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     }
 
     /// Shares the open tabs' addresses through the share sheet.
-    /// The tabs' addresses, one per line, leaving out private and blank tabs.
+    /// The tabs' addresses, one per line, leaving out private and blank tabs, chats and files.
     static func exportedURLs(_ tabs: [BrowserMobileTab]) -> String? {
-        let urls = tabs.filter { !$0.isPrivate && $0.chatID == nil }
+        let urls = tabs.filter { !$0.isPrivate && $0.chatID == nil && $0.fileName == nil }
             .map(\.urlString)
             .filter { !$0.isEmpty && $0 != "about:blank" }
         return urls.isEmpty ? nil : urls.joined(separator: "\n")
@@ -396,6 +402,14 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
 
     private static func appLinksTitle(inApps: Bool) -> String {
         inApps ? String(mobile: "Native App") : "OpenArc"
+    }
+
+    /// Opens one of the pages with Settings behind it.
+    func show(_ page: Page, animated: Bool) {
+        switch page {
+        case .extensions: showExtensions(animated: animated)
+        case .downloads: pushDownloads(animated: animated)
+        }
     }
 
     /// Settings › Extensions; a store link closes Settings and opens in a new tab.
@@ -1034,11 +1048,17 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private func openDownloads() {
         if let showDownloads {
             showDownloads()
-        } else if let downloads = workspace.downloads {
-            navigationController?.pushViewController(
-                BrowserMobileDownloadsViewController(downloads: downloads), animated: true,
-            )
+        } else {
+            pushDownloads(animated: true)
         }
+    }
+
+    private func pushDownloads(animated: Bool) {
+        guard let downloads = workspace.downloads else { return }
+        let controller = BrowserMobileDownloadsViewController(downloads: downloads)
+        controller.workspace = workspace
+        controller.didOpenTab = didOpenTab
+        navigationController?.pushViewController(controller, animated: animated)
     }
 
     private func openArchive() {

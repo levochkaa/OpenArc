@@ -143,6 +143,7 @@
 "Downloads" = "Downloads";
 "Loading Downloads…" = "Indlæser downloads…";
 "No Downloads" = "Ingen downloads";
+"This file can’t be opened." = "Denne fil kan ikke åbnes.";
 "Files you download appear here." = "Filer, du downloader, vises her.";
 "Downloading" = "Downloader";
 "Completed" = "Fuldført";

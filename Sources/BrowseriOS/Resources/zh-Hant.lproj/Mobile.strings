@@ -143,6 +143,7 @@
 "Downloads" = "下載";
 "Loading Downloads…" = "正在載入下載項目…";
 "No Downloads" = "沒有下載項目";
+"This file can’t be opened." = "無法打開此檔案。";
 "Files you download appear here." = "您下載的檔案會顯示在這裡。";
 "Downloading" = "正在下載";
 "Completed" = "已完成";

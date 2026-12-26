@@ -143,6 +143,7 @@
 "Downloads" = "Downloads";
 "Loading Downloads…" = "Loading Downloads…";
 "No Downloads" = "No Downloads";
+"This file can’t be opened." = "This file can’t be opened.";
 "Files you download appear here." = "Files you download appear here.";
 "Downloading" = "Downloading";
 "Completed" = "Completed";

@@ -46,13 +46,23 @@ A manifest failure preserves every batch record and file and retains that exact 
 
 ## UIKit ownership and export
 
-The page's Downloads button and Command-Option-L open its profile's list. Rows use Dynamic Type and native controls: Cancel while downloading, no action while saving, Save to Files after durable completion, and explicit failed/cancelled states. Persistence Retry does not restart network transfers.
+The Downloads row of the page menu opens Settings with the profile's list pushed; a download's toast opens the list alone. Rows use Dynamic Type and native controls: Cancel while downloading, no action while saving, Save to Files after durable completion, and explicit failed/cancelled states. Persistence Retry does not restart network transfers.
 
 Save to Files captures the entry UUID and requesting window. The coordinator reserves a unique export token before asynchronous file validation, blocking Delete across all windows of that profile. Presentation then rechecks the entry, attempt identity, active scene and owner. A cancelled or stale acquisition releases its exact token, including when the requesting controller has gone away. An old or duplicate completion cannot release a newer export's token.
 
 Export uses a real `UIDocumentPickerViewController(forExporting:asCopy:)` with `asCopy: true`. The picker strongly owns its lease and handles its own success, cancellation and adaptive-dismissal callbacks independently of the Downloads controller. Those callbacks finish the lease idempotently; picker deinitialization is the final cleanup path. Multiple pickers hold independent tokens, and Delete remains blocked until all tokens for that file finish. A failed removal also reserves the file against export until removal is retried. See Apple's [document picker API](https://developer.apple.com/documentation/uikit/uidocumentpickerviewcontroller).
 
 A full-screen child can temporarily detach the list's view without ending its observation. Definite dismissal or deinitialization stops the list's observation and pending preparation, but does not finish a picker-owned lease. Coverage, scene inactivity and programmatic view disappearance are not treated as picker completion. Forced picker teardown eventually releases its lease through object destruction; this is not a documented guarantee that an external Files provider has finished copying.
+
+## Files in a tab
+
+HTML, plain text, PDF and image files open in a tab: a tap on a finished row, Open in its menu, or a file another app hands over (`CFBundleDocumentTypes` in `OpenArciOS-Info.plist`, `SceneDelegate`). Any other type keeps Save to Files on the tap.
+
+`BrowserMobileOpenedFiles` copies the file into the profile's `OpenedFiles/<uuid>/` folder, and the tab's address is `openarc-file://<uuid>/<name>`. The tab therefore comes back after a launch and without the original. A copy goes once neither a tab nor the Archive has it, and a private tab's goes with the tab. These tabs are not synced, and Pin, Copy Link, Reader Mode, Site Settings and the desktop site are off for them; Share sends the file.
+
+`BrowserMobileOpenedFileLoader` serves the scheme to WebKit. It answers only for the page's own file, so a script in one file reads neither another file nor a site. Text without a declared encoding that is valid UTF-8 is served as UTF-8. The HTTPS-only setting does not apply to the scheme. A download of a private page opens in a private tab.
+
+[BrowserMobileOpenedFilesTests](../Tests/OpenArciOSTests/BrowserMobileOpenedFilesTests.swift) covers the copies, the addresses, cleanup and private tabs.
 
 ## Verification and remaining scope
 

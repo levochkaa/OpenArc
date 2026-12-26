@@ -143,6 +143,7 @@
 "Downloads" = "Lataukset";
 "Loading Downloads…" = "Ladataan latauksia…";
 "No Downloads" = "Ei latauksia";
+"This file can’t be opened." = "Tätä tiedostoa ei voi avata.";
 "Files you download appear here." = "Lataamasi tiedostot näkyvät täällä.";
 "Downloading" = "Ladataan";
 "Completed" = "Valmis";

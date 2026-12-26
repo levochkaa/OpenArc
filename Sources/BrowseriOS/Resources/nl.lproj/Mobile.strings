@@ -143,6 +143,7 @@
 "Downloads" = "Downloads";
 "Loading Downloads…" = "Downloads laden…";
 "No Downloads" = "Geen downloads";
+"This file can’t be opened." = "Dit bestand kan niet worden geopend.";
 "Files you download appear here." = "Bestanden die je downloadt, verschijnen hier.";
 "Downloading" = "Downloaden";
 "Completed" = "Voltooid";

@@ -18,11 +18,14 @@ struct BrowserMobileSession: Codable, Equatable {
         return url
     }
 
+    /// What a tab's own page loads: a web address, or a file the app keeps. Links and popups go through allowedURL.
+    static func pageURL(_ value: String) -> URL? { BrowserMobileOpenedFiles.url(value) ?? allowedURL(value) }
+
     /// Internal tab addresses are valid in local storage only. External links
-    /// and WebKit navigations still go through allowedURL.
+    /// still go through allowedURL.
     static func tabURL(_ value: String) -> URL? {
         if let id = BrowserMobileChatThread.id(in: value) { return BrowserMobileChatThread.url(id) }
-        return allowedURL(value)
+        return pageURL(value)
     }
 
     func validate() throws {

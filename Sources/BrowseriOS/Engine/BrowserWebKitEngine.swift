@@ -241,6 +241,7 @@ import WebKit
     private let dataStore: WKWebsiteDataStore
     /// The in-memory store all private tabs share; it goes with the last of them.
     private var privateDataStore: WKWebsiteDataStore?
+    private let openedFileLoader = BrowserMobileOpenedFileLoader()
     private var records = [String: Record]()
     private var lastFindText: String?
     private weak var lastFindWebView: WKWebView?
@@ -427,6 +428,7 @@ import WebKit
         case "http",
              "https": url.host?.isEmpty == false
         case "about": url.absoluteString.lowercased().split(separator: "#").first == "about:blank"
+        case BrowserMobileOpenedFiles.scheme: BrowserMobileOpenedFiles.isAddress(url.absoluteString)
         default: false
         }
     }
@@ -1364,6 +1366,7 @@ import WebKit
             configuration.applicationNameForUserAgent = Self.mobileApplicationName
             configuration.websiteDataStore = record.isPrivate ? currentPrivateDataStore() : dataStore
             configuration.allowsInlineMediaPlayback = true
+            configuration.setURLSchemeHandler(openedFileLoader, forURLScheme: BrowserMobileOpenedFiles.scheme)
             // A popup's configuration carries its opener's controller. Private
             // pages run no extensions.
             if #available(iOS 18.4,*) { configuration.webExtensionController = record.isPrivate
@@ -1751,11 +1754,13 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             || Self.wantsDesktopSite(navigationAction.request.url)
         self.webView(webView, decidePolicyFor: navigationAction) { policy in
             if navigationAction.targetFrame?.isMainFrame != false {
-                // Loopback servers run on this device, including local development sites.
-                let loopback = ["localhost", "127.0.0.1", "[::1]"]
-                    .contains(navigationAction.request.url?.host?.lowercased() ?? "")
+                // Loopback servers run on this device, including local development sites, and so do opened files, which
+                // WebKit would refuse as not HTTPS.
+                let url = navigationAction.request.url
+                let isLocal = ["localhost", "127.0.0.1", "[::1]"].contains(url?.host?.lowercased() ?? "")
+                    || url?.scheme?.lowercased() == BrowserMobileOpenedFiles.scheme
                 if #available(iOS 18.2,*) {
-                    preferences.preferredHTTPSNavigationPolicy = !loopback && BrowserMobilePrivacy
+                    preferences.preferredHTTPSNavigationPolicy = !isLocal && BrowserMobilePrivacy
                         .enabled(BrowserMobilePrivacy.https)
                         ? .errorOnFailure
                         : .keepAsRequested

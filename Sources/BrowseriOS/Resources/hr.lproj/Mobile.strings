@@ -143,6 +143,7 @@
 "Downloads" = "Preuzimanja";
 "Loading Downloads…" = "Učitavanje preuzimanja…";
 "No Downloads" = "Nema preuzimanja";
+"This file can’t be opened." = "Ovu datoteku nije moguće otvoriti.";
 "Files you download appear here." = "Ovdje se pojavljuju datoteke koje preuzmete.";
 "Downloading" = "Preuzimanje";
 "Completed" = "Završeno";

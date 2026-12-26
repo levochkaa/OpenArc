@@ -23,6 +23,9 @@ struct BrowserMobileTab: Identifiable, Equatable {
     var isBlank: Bool { urlString == "about:blank" && !state.isOpeningPopup }
 
     var chatID: UUID? { BrowserMobileChatThread.id(in: urlString) }
+
+    /// The name of the file the tab shows, nil for a page from the web.
+    var fileName: String? { BrowserMobileOpenedFiles.name(of: urlString) }
 }
 
 // MARK: - BrowserMobileClosedTabs
@@ -100,6 +103,8 @@ struct BrowserMobileClosedTabs {
     /// Counts links that other apps opened here, so the UI shows each page
     /// instead of the search it opens on launch.
     private(set) var openedLinkCount = 0
+    /// Counts files from other apps that could not open, for the UI to say so.
+    private(set) var openedFileFailureCount = 0
     /// Search opens pages in private tabs. It lasts while the window is open.
     var isIncognito = false
     /// Says which sites open in private tabs.
@@ -143,6 +148,8 @@ struct BrowserMobileClosedTabs {
     /// Links from other apps that arrived before the tabs were restored, or
     /// before it was known which of them open privately.
     private var pendingOpenedLinks = [URL]()
+    /// Files other apps handed over that are still being copied.
+    private var incomingFileCount = 0
     /// The state a popup's tab starts with while the profile document adds it.
     private var adoptedPopupState: BrowserMobilePageState?
     /// The tabs `notify` last saw.
@@ -211,8 +218,8 @@ struct BrowserMobileClosedTabs {
         return engine.canFindInPage(id: tab.runtimeID)
     }
 
-    /// Another app's link waits to open, so the window should not turn to search.
-    var isOpeningLink: Bool { !pendingOpenedLinks.isEmpty }
+    /// Another app's link or file waits to open, so the window should not turn to search.
+    var isOpeningLink: Bool { !pendingOpenedLinks.isEmpty || incomingFileCount > 0 }
 
     var isFindInPageVisible: Bool { engine.isFindInPageVisible }
 
@@ -302,8 +309,9 @@ struct BrowserMobileClosedTabs {
         placement: BrowserTabPlacement = .spacePinned,
         pinnedFolderID: String? = nil,
     ) -> String? {
+        // A file is only on this device, so no Space holds it.
         guard canEdit, let profileDocument, let tab = tabs.first(where: { $0.id == id }), !tab.isPrivate,
-              BrowserMobileSession.tabURL(tab.urlString) != nil, tab.urlString != "about:blank",
+              BrowserMobileSession.tabURL(tab.urlString) != nil, tab.urlString != "about:blank", tab.fileName == nil,
               let space = spaceID ?? selectedSpaceID ?? spaces.first?.id,
               let id = profileDocument.createTab(
                   urlString: tab.urlString, spaceID: space, placement: placement, pinnedFolderID: pinnedFolderID,
@@ -346,7 +354,7 @@ struct BrowserMobileClosedTabs {
             }
             return
         }
-        guard let url = BrowserMobileSession.allowedURL(tab.urlString) else { return }
+        guard let url = BrowserMobileSession.pageURL(tab.urlString) else { return }
         if tab.isPrivate {
             insertPrivateTab(url: url, selects: true)
         } else {
@@ -547,22 +555,32 @@ struct BrowserMobileClosedTabs {
     /// does: in a new tab that takes the selection, or in an empty one.
     func openLinkFromAnotherApp(_ url: URL) {
         guard let url = BrowserMobileSession.allowedURL(url.absoluteString), url.scheme != "about" else { return }
-        guard canEdit else {
-            if !isReady, !isClosed { pendingOpenedLinks.append(url) }
+        openReceived(url)
+    }
+
+    /// Opens a file that another app handed over, as its links open.
+    func openFileFromAnotherApp(_ source: URL, inPlace: Bool) async {
+        incomingFileCount += 1
+        let url = try? await BrowserMobileOpenedFiles.take(source, inPlace: inPlace)
+        incomingFileCount -= 1
+        guard !isClosed else { return }
+        guard let url else {
+            openedFileFailureCount += 1
+            notify()
             return
         }
-        guard !privacy.isReadingAdultList else {
-            pendingOpenedLinks.append(url)
-            privacy.whenAdultListIsRead { [weak self] in self?.openPendingLinks() }
-            return
-        }
-        openedLinkCount += 1
-        if let tab = selectedTab, !tab.isPrivate, tab.isBlank, tab.state.error == nil {
-            submit(url.absoluteString)
-            return
-        }
+        openReceived(url)
+    }
+
+    /// Opens a file of Downloads, already copied, in a new tab. One a private page downloaded stays private.
+    func openFile(_ url: URL, isPrivate: Bool) {
+        guard canEdit, BrowserMobileOpenedFiles.isAddress(url.absoluteString) else { return }
         navigationError = nil
-        insertNewTab(url: url)
+        if isPrivate || selectedTab?.isPrivate == true {
+            insertPrivateTab(url: url, selects: true)
+        } else {
+            insertNewTab(url: url)
+        }
         notify()
     }
 
@@ -1054,6 +1072,37 @@ struct BrowserMobileClosedTabs {
         return await flushPersistence()
     }
 
+    private func openReceived(_ url: URL) {
+        guard canEdit else {
+            if !isReady, !isClosed { pendingOpenedLinks.append(url) }
+            return
+        }
+        guard !privacy.isReadingAdultList else {
+            pendingOpenedLinks.append(url)
+            privacy.whenAdultListIsRead { [weak self] in self?.openPendingLinks() }
+            return
+        }
+        openedLinkCount += 1
+        navigationError = nil
+        if let tab = selectedTab, !tab.isPrivate, tab.isBlank, tab.state.error == nil {
+            guard let name = BrowserMobileOpenedFiles.name(of: url.absoluteString) else {
+                submit(url.absoluteString)
+                return
+            }
+            if let profileDocument {
+                if profileDocument.updateMobileTab(id: tab.id, urlString: url.absoluteString) {
+                    profileDocument.setMobileTabTitle(id: tab.id, title: name)
+                } else {
+                    navigationError = profileDocument.mobileTabError
+                }
+                notify()
+                return
+            }
+        }
+        insertNewTab(url: url)
+        notify()
+    }
+
     private func reconcileSwitcher() {
         guard isReady else { return }
         let input = tabs.map { tab in
@@ -1102,7 +1151,7 @@ struct BrowserMobileClosedTabs {
     private func openPendingLinks() {
         let links = pendingOpenedLinks
         pendingOpenedLinks = []
-        links.forEach(openLinkFromAnotherApp)
+        links.forEach(openReceived)
     }
 
     private func restoreProfile() async {
@@ -1209,7 +1258,7 @@ struct BrowserMobileClosedTabs {
         // Register all logical identities before WebKit can call back synchronously.
         for tab in tabs {
             guard !unloadedPersistentIDs.contains(tab.id) else { continue }
-            guard let url = BrowserMobileSession.allowedURL(tab.urlString) else {
+            guard let url = BrowserMobileSession.pageURL(tab.urlString) else {
                 if registeredRuntimeIDs.remove(tab.runtimeID) != nil {
                     engine.closeTab(id: tab.runtimeID)
                     if let index = tabs.firstIndex(where: { $0.id == tab.id }) {
@@ -1286,7 +1335,7 @@ struct BrowserMobileClosedTabs {
     private func selectCurrentRuntime() {
         if profileDocument != nil, let tab = selectedTab,
            !unloadedPersistentIDs.contains(tab.id), !registeredRuntimeIDs.contains(tab.runtimeID),
-           let url = BrowserMobileSession.allowedURL(tab.urlString)
+           let url = BrowserMobileSession.pageURL(tab.urlString)
         {
             registeredRuntimeIDs.insert(tab.runtimeID)
             engine.createTab(id: tab.runtimeID, url: url)
@@ -1306,7 +1355,9 @@ struct BrowserMobileClosedTabs {
 
     private func insertNewTab(url: URL) {
         let isChat = BrowserMobileChatThread.id(in: url.absoluteString) != nil
-        let title = isChat ? BrowserMobileAISearch.openArcChat.title : nil
+        let title = isChat
+            ? BrowserMobileAISearch.openArcChat.title
+            : BrowserMobileOpenedFiles.name(of: url.absoluteString)
         if !isChat, privacy.shouldOpenPrivately(url) {
             insertPrivateTab(url: url, selects: true)
             return
@@ -1356,7 +1407,7 @@ struct BrowserMobileClosedTabs {
             id: UUID().uuidString,
             runtimeID: runtimeID,
             urlString: (state.url ?? Self.blankURL).absoluteString,
-            title: "",
+            title: BrowserMobileOpenedFiles.name(of: state.url?.absoluteString) ?? "",
             state: state,
             isPrivate: true,
         )
@@ -1373,6 +1424,9 @@ struct BrowserMobileClosedTabs {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         tabs.remove(at: index)
         tabPins.forget([tab.id])
+        if tab.fileName != nil, !tabs.contains(where: { $0.urlString == tab.urlString }) {
+            BrowserMobileOpenedFiles.remove(tab.urlString)
+        }
         registeredRuntimeIDs.remove(tab.runtimeID)
         recentTabIDs.removeAll { $0 == tab.id }
         if selectedTabID == tab.id {
@@ -1454,9 +1508,9 @@ struct BrowserMobileClosedTabs {
             let previousURL = tabs[index].urlString
             let previousTitle = tabs[index].title
             tabs[index].state = state
-            if let url = state.url, BrowserMobileSession.allowedURL(url.absoluteString) != nil {
+            if let url = state.url, BrowserMobileSession.pageURL(url.absoluteString) != nil {
                 if previousURL != url.absoluteString {
-                    tabs[index].title = ""
+                    tabs[index].title = BrowserMobileOpenedFiles.name(of: url.absoluteString) ?? ""
                 }
                 tabs[index].urlString = url.absoluteString
             }
