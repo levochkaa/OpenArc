@@ -384,12 +384,7 @@ impl PeekPanel {
             }
         } else if !self.closing {
             if let Some(area) = area {
-                self.placement.area = Bounds::new(point(px(0.), area.origin.y), area.size);
-                self.card = card_frame(self.placement.area);
-                let origin = parent.bounds().origin + point(area.origin.x, px(0.));
-                let bounds = Bounds::new(origin, size(area.size.width, parent.viewport_size().height));
-                crate::platform::place_window(window, bounds);
-                crate::platform::own_popup(window, crate::platform::native_window(parent), area.origin.x, px(0.));
+                self.place(area, parent, window);
             }
             #[cfg(target_os = "macos")]
             if let Some(view) = crate::platform::native_view(window) {
@@ -409,6 +404,35 @@ impl PeekPanel {
             }
         }
         cx.notify();
+    }
+
+    /// The page area of the window changed size or moved under the open card, which goes with it. An opening
+    /// spring was sampled for the old frame, so it ends there and then.
+    pub(super) fn follow(
+        &mut self,
+        area: Bounds<Pixels>,
+        parent: &Window,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.hidden || self.closing {
+            return;
+        }
+        if self.progress.is_running() {
+            self.progress.jump(1.);
+        }
+        self.place(area, parent, window);
+        cx.notify();
+    }
+
+    /// Puts the card's window over the page's column of its owner's window and the card over `area`.
+    fn place(&mut self, area: Bounds<Pixels>, parent: &Window, window: &mut Window) {
+        self.placement.area = Bounds::new(point(px(0.), area.origin.y), area.size);
+        self.card = card_frame(self.placement.area);
+        let origin = parent.bounds().origin + point(area.origin.x, px(0.));
+        let bounds = Bounds::new(origin, size(area.size.width, parent.viewport_size().height));
+        crate::platform::place_window(window, bounds);
+        crate::platform::own_popup(window, crate::platform::native_window(parent), area.origin.x, px(0.));
     }
 
     /// Another Shift-click replaces the card's page.

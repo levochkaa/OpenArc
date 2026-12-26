@@ -6157,6 +6157,7 @@ impl Render for BrowserWindow {
                         ),
                 )
             });
+        self.follow_peek(window, cx);
         #[cfg(target_os = "macos")]
         self.present_closing_peek(window, cx);
         root

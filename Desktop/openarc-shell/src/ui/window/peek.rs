@@ -85,6 +85,8 @@ pub(super) struct Card {
     panel: WindowHandle<PeekPanel>,
     id: gpui::EntityId,
     state: CardState,
+    /// The page area and the window's height the card was last placed for.
+    place: (Bounds<Pixels>, Pixels),
     _events: Subscription,
     _address: Subscription,
     _release: Subscription,
@@ -403,7 +405,18 @@ impl BrowserWindow {
         if !cfg!(target_os = "macos") {
             state.back.set(1., peek::CARD_CLOSES);
         }
-        self.peek.insert(tab, Card { panel: handle, id, state, _events: events, _address: address, _release: release });
+        self.peek.insert(
+            tab,
+            Card {
+                panel: handle,
+                id,
+                state,
+                place: (area, viewport.height),
+                _events: events,
+                _address: address,
+                _release: release,
+            },
+        );
         #[cfg(target_os = "macos")]
         handle.update(cx, |panel, popup, cx| panel.present_live(popup, cx)).ok();
         cx.notify();
@@ -514,6 +527,23 @@ impl BrowserWindow {
             // The parent link no longer has the pointer. Cancel its delayed pill too.
             self.clear_link_status(cx);
         }
+    }
+
+    /// Each frame, once the page area is known: the open card stays over the page as the window, its sidebar or
+    /// its bars change size.
+    pub(super) fn follow_peek(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(area) = self.split_area else { return };
+        let place = (area, window.viewport_size().height);
+        let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        let Some(card) = self.peek.get_mut(&tab) else { return };
+        if card.state.hidden || card.state.closing || card.place == place {
+            return;
+        }
+        card.place = place;
+        let panel = card.panel;
+        cx.defer_in(window, move |_, window, cx| {
+            panel.update(cx, |panel, popup, cx| panel.follow(area, window, popup, cx)).ok();
+        });
     }
 
     #[cfg(target_os = "macos")]
