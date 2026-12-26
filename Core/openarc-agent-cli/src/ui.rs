@@ -15,6 +15,10 @@ Reading
   ui wait <target> [--gone] [--value <text>] [--state checked,not-disabled] [--ms <n>]
   ui wait --settled        Until nothing changes any more
   ui expect <target> …     As wait, for a second: fails when it is not so
+                           Both also take where it is, within a point: --width <n>, --height <n>, --inside <other>,
+                           --left-of <other>, --above <other>, --level-with <other> (their middles), and since
+                           `ui mark`: --moved <dx>,<dy> and --grew <dw>,<dh>. Quote a role and a name as one word
+  ui mark <target>         Notes where it is, for --moved and --grew
   ui screenshot [path] [--element <target>] [--annotate]
                            The interface only; `openarc screenshot` pictures the page
   ui coverage              What takes a click and has no role or name
@@ -25,14 +29,20 @@ Acting. Each prints what it changed, as page commands do: + added, ~ changed, - 
                            system's own click there
   ui fill <target> <text>  Replace a field's contents
   ui press <key>           Enter, Escape, Shift+Tab, Mod+K (Mod is Command on the Mac, Control elsewhere)
-  ui scroll <target> <dy>
+                           The first three and drag take --with Shift+Mod, held meanwhile
+  ui scroll <target> <dy>  A wheel; <dx>,<dy> is two fingers on a trackpad, a page to the right for 200,0
   ui drag <target> <target> | ui drag <target> <dx>,<dy>
+                           --at <x>,<y> ends elsewhere than in the middle of the control: 0.5,0.1 is by its top.
+                           --hold keeps the button down for `ui move <target>` or `ui move <dx>,<dy>`, then `ui drop`
+  ui resize <w>x<h>        The browser window; `ui resize back` gives it its size back
 
   ui run <file...>         Run commands from files, one per line without `openarc ui`; a line that starts with
                            `openarc` is any other command, one that starts with ! must be refused. Stops at the
                            first that fails and then exits with 1
 
 A target is @u3 from a snapshot, an id (browser.sidebar.new-tab, or its start and *), or a role and a name: button \"New Tab\".
+`page` is where the front window shows its page, page \"Title\" a pane of its Split View, and `window` the whole window: the
+pointer can go there (hover, drag), and other things be measured against them.
 --window <w1|title> keeps to one window. A menu or question an action opens shows in the next lines; click its item.
 A covered or disabled control is refused with what covers it. Controls marked [person only] approve, sign in or change
 what agents may do: only the person presses them.
@@ -60,7 +70,7 @@ A question the chat asks before it acts is answered by the person, in the chat.
 ";
 
 /// The roles a target may start with, apart from its name: `click button \"New Tab\"`.
-const ROLES: [&str; 28] = [
+const ROLES: [&str; 29] = [
     "button",
     "cell",
     "checkbox",
@@ -74,6 +84,7 @@ const ROLES: [&str; 28] = [
     "menu",
     "menuitem",
     "option",
+    "page",
     "radio",
     "row",
     "scrollview",
@@ -97,11 +108,20 @@ pub(crate) type Parsed = Result<(String, Map<String, Value>, bool), String>;
 fn target<'a>(command: &str, args: &'a [String]) -> Result<(String, &'a [String]), String> {
     match args {
         [] => Err(format!("ui {command} needs a control: @u3, an id, or a role and a name.")),
+        [page, rest @ ..] if page == "page" && rest.first().is_none_or(|next| pair(next).is_some()) => {
+            Ok((page.clone(), rest))
+        }
         [role, name, rest @ ..] if ROLES.contains(&role.as_str()) => {
             Ok((format!("{role} \"{}\"", name.trim_matches('"')), rest))
         }
         [target, rest @ ..] => Ok((target.clone(), rest)),
     }
+}
+
+/// `40,-12`
+fn pair(text: &str) -> Option<(f64, f64)> {
+    let (x, y) = text.split_once(',')?;
+    Some((swift_double(x.trim())?, swift_double(y.trim())?)).filter(|(x, y)| x.is_finite() && y.is_finite())
 }
 
 /// `openarc ui …`, `openarc settings …` and `openarc chat …` as a request.
@@ -115,11 +135,12 @@ pub(crate) fn parse(area: &str, arguments: &[String]) -> Parsed {
         match argument.as_str() {
             "--json" => json = true,
             "-i" => drop(params.insert("interactive".into(), true.into())),
-            "--ids" | "--full" | "--gone" | "--settled" | "--annotate" | "--wait" | "--where" => {
+            "--ids" | "--full" | "--gone" | "--settled" | "--annotate" | "--wait" | "--where" | "--hold" => {
                 params.insert(argument[2..].to_owned(), true.into());
             }
             "--no-changes" => drop(params.insert("changes".into(), false.into())),
-            "--window" | "--value" | "--state" | "--chat" | "--profile" => {
+            "--window" | "--value" | "--state" | "--chat" | "--profile" | "--with" | "--inside" | "--left-of"
+            | "--above" | "--level-with" => {
                 let value = value()?;
                 params.insert(argument[2..].to_owned(), value.into());
             }
@@ -127,9 +148,13 @@ pub(crate) fn parse(area: &str, arguments: &[String]) -> Parsed {
                 let value = value()?;
                 params.insert("target".into(), value.into());
             }
-            "--ms" => {
-                let value = swift_double(&value()?).ok_or("--ms needs a number.")?;
-                params.insert("ms".into(), crate::number(value, "--ms")?);
+            "--ms" | "--width" | "--height" => {
+                let value = swift_double(&value()?).ok_or_else(|| format!("{argument} needs a number."))?;
+                params.insert(argument[2..].to_owned(), crate::number(value, argument)?);
+            }
+            "--at" | "--moved" | "--grew" => {
+                let (x, y) = pair(&value()?).ok_or_else(|| format!("{argument} needs two numbers, such as 0,40."))?;
+                params.insert(argument[2..].to_owned(), Value::from(vec![x, y]));
             }
             _ => args.push(argument.clone()),
         }
@@ -146,7 +171,7 @@ pub(crate) fn parse(area: &str, arguments: &[String]) -> Parsed {
         [extra, ..] => Err(format!("Unexpected {extra}. Quote a name with spaces.")),
     };
     match (area, command.as_str()) {
-        ("ui", "windows" | "coverage") => nothing_left(args)?,
+        ("ui", "windows" | "coverage" | "drop") => nothing_left(args)?,
         ("ui", "snapshot") => {
             if !args.is_empty() {
                 let (target, rest) = target(command, args)?;
@@ -161,7 +186,7 @@ pub(crate) fn parse(area: &str, arguments: &[String]) -> Parsed {
             params.insert("query".into(), args.join(" ").into());
         }
         ("ui", "wait") if args.is_empty() && params.contains_key("settled") => {}
-        ("ui", "click" | "rclick" | "dblclick" | "hover" | "wait" | "expect") => {
+        ("ui", "click" | "rclick" | "dblclick" | "hover" | "wait" | "expect" | "mark") => {
             let (target, rest) = target(command, args)?;
             nothing_left(rest)?;
             params.insert("target".into(), target.into());
@@ -178,9 +203,34 @@ pub(crate) fn parse(area: &str, arguments: &[String]) -> Parsed {
         ("ui", "scroll") => {
             let (target, rest) = target(command, args)?;
             let [amount] = rest else { return Err("ui scroll needs a control and an amount in points.".into()) };
-            let amount = swift_double(amount).ok_or("ui scroll needs an amount in points.")?;
             params.insert("target".into(), target.into());
-            params.insert("dy".into(), crate::number(-amount, "The amount")?);
+            if let Some((dx, dy)) = pair(amount) {
+                params.insert("fingers".into(), Value::from(vec![-dx, -dy]));
+            } else {
+                let amount = swift_double(amount).ok_or("ui scroll needs an amount in points.")?;
+                params.insert("dy".into(), crate::number(-amount, "The amount")?);
+            }
+        }
+        ("ui", "move") => {
+            if args.is_empty() {
+                return Err("ui move needs where to: a control, or dx,dy in points.".into());
+            }
+            let (to, rest) = target(command, args)?;
+            nothing_left(rest)?;
+            params.insert("to".into(), to.into());
+        }
+        ("ui", "resize") => {
+            let size = match args {
+                [back] if back == "back" => Value::Null,
+                [size] => size
+                    .split_once('x')
+                    .and_then(|(width, height)| Some(vec![swift_double(width)?, swift_double(height)?]))
+                    .filter(|size| size.iter().all(|side| (200. ..=8000.).contains(side)))
+                    .map(Value::from)
+                    .ok_or("ui resize needs a size, such as 900x600, or back.")?,
+                _ => return Err("ui resize needs a size, such as 900x600, or back.".into()),
+            };
+            params.insert("size".into(), size);
         }
         ("ui", "drag") => {
             let (from, rest) = target(command, args)?;
@@ -346,6 +396,14 @@ pub(crate) fn output(method: &str, value: &Value) -> Option<String> {
                 format!("{}{value_shown}{states}\n", text(value, "found"))
             }
         }
+        "ui.mark" => format!(
+            "{} at {},{} {}×{}\n",
+            text(value, "target"),
+            value["x"],
+            value["y"],
+            value["width"],
+            value["height"]
+        ),
         "ui.screenshot" => text(value, "path") + "\n",
         "ui.coverage" => {
             let list: Vec<&str> = value["list"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
@@ -425,6 +483,22 @@ mod tests {
             ("drag tab One tab Two", json!(["ui.drag", {"target": "tab \"One\"", "to": "tab \"Two\""}])),
             ("click @u3 --where", json!(["ui.click", {"target": "@u3", "where": true}])),
             ("scroll @u3 200", json!(["ui.scroll", {"target": "@u3", "dy": -200.0}])),
+            ("scroll @u3 200,0", json!(["ui.scroll", {"target": "@u3", "fingers": [-200.0, -0.0]}])),
+            ("click @u3 --with Shift+Mod", json!(["ui.click", {"target": "@u3", "with": "Shift+Mod"}])),
+            (
+                "drag @u3 page --hold --at 0.5,0.1",
+                json!(["ui.drag", {"target": "@u3", "to": "page", "hold": true, "at": [0.5, 0.1]}]),
+            ),
+            ("move 0,30", json!(["ui.move", {"to": "0,30"}])),
+            (r#"hover page "Red""#, json!(["ui.hover", {"target": "page \"Red\""}])),
+            ("drop", json!(["ui.drop", {}])),
+            ("resize 900x600", json!(["ui.resize", {"size": [900.0, 600.0]}])),
+            ("resize back", json!(["ui.resize", {"size": null}])),
+            ("resize 9x6", json!("ui resize needs a size, such as 900x600, or back.")),
+            (
+                r#"expect @u3 --width 228 --left-of 'button "New Tab"' --moved 0,-4"#,
+                json!(["ui.expect", {"target": "@u3", "width": 228.0, "left-of": "button \"New Tab\"", "moved": [0.0, -4.0]}]),
+            ),
             (
                 "wait browser.new-tab --gone --ms 500",
                 json!(["ui.wait", {"target": "browser.new-tab", "gone": true, "ms": 500.0}]),

@@ -20,13 +20,20 @@ use gpui::{App, HeadlessAppContext};
 use openarc_agent_cli::CoreAgentCliCommand;
 use serde_json::{Map, Value, json};
 
-use crate::{agent, session::Session, stand_in_pages::Pages, ui};
+use crate::{
+    agent,
+    session::{ProfileStorage, Session, SessionStorage as _},
+    stand_in_pages::Pages,
+    ui,
+};
 
 /// How far the clock moves at once, and the longest a command may take on it.
 const TICK: Duration = Duration::from_millis(5);
+/// How long the session and the preferences may take to be written, as before a person quits.
+const SAVE_TIME: Duration = Duration::from_secs(3);
 const COMMAND_LIMIT: Duration = Duration::from_secs(60);
 
-const USAGE: &str = "ui_check --pages FOLDER [--pictures FOLDER] [--failure PICTURE] FILE";
+const USAGE: &str = "ui_check --pages FOLDER [--pictures FOLDER] [--failure PICTURE] [--again STEPS] FILE";
 
 struct Options {
     /// The files the check's site serves.
@@ -35,23 +42,26 @@ struct Options {
     pictures: Option<PathBuf>,
     /// The picture of the window a command failed in; what it held goes into a text file beside it.
     failure: Option<PathBuf>,
+    /// The steps played before OpenArc was quit and started again, when this is such a start.
+    again: Option<usize>,
     file: String,
 }
 
 impl Options {
     fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Self> {
-        let (mut pages, mut pictures, mut failure, mut file) = (None, None, None, None);
+        let (mut pages, mut pictures, mut failure, mut again, mut file) = (None, None, None, None, None);
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
                 "--pages" => pages = Some(arguments.next()?.into()),
                 "--pictures" => pictures = Some(arguments.next()?.into()),
                 "--failure" => failure = Some(arguments.next()?.into()),
+                "--again" => again = Some(arguments.next()?.parse().ok()?),
                 // AppKit's own arguments, such as `-AppleLanguages (en)`.
                 _ if argument.starts_with('-') => _ = arguments.next()?,
                 _ => file = Some(argument),
             }
         }
-        Some(Self { pages: pages?, pictures, failure, file: file? })
+        Some(Self { pages: pages?, pictures, failure, again, file: file? })
     }
 }
 
@@ -61,8 +71,8 @@ pub fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    openarc_native::settings::keep_apart_from_the_person();
     let data = crate::launch::data_directory();
+    openarc_native::settings::keep_apart_from_the_person(&data);
     let folders = [data.join("Chrome"), data.join("Session")];
     if let Err(error) = std::fs::create_dir_all(folders[0].join("Default")).and(std::fs::create_dir_all(&folders[1])) {
         eprintln!("{}: {error}", data.display());
@@ -89,13 +99,14 @@ fn play(options: &Options) -> Result<usize, String> {
         CoreAgentCliCommand::Failure { message } => return Err(message),
         other => return Err(format!("not a file of commands: {other:?}")),
     };
-    let mut check = Check::open(&options.pages)?;
+    let mut check = Check::open(options)?;
+    let played = options.again.unwrap_or_default();
     let steps = steps.as_array().cloned().unwrap_or_default();
     for (index, step) in steps.iter().enumerate() {
         let line = step["line"].as_str().unwrap_or_default().to_owned();
         let failure = check.run(step).err();
         if let Some(folder) = &options.pictures {
-            check.picture(&folder.join(format!("{:03}.png", index + 1)))?;
+            check.picture(&folder.join(format!("{:03}.png", played + index + 1)))?;
         }
         if let Some(failure) = failure {
             if let Some(path) = &options.failure {
@@ -103,9 +114,10 @@ fn play(options: &Options) -> Result<usize, String> {
                 let shown = check.request("ui.snapshot", json!({"ids": true, "full": true}))?;
                 std::fs::write(path.with_extension("txt"), shown["snapshot"].as_str().unwrap_or_default()).ok();
             }
-            return Err(format!("step {}, {line}: {failure}", index + 1));
+            return Err(format!("step {}, {line}: {failure}", played + index + 1));
         }
     }
+    check.wait(SAVE_TIME);
     Ok(steps.len())
 }
 
@@ -114,7 +126,10 @@ struct Check {
 }
 
 impl Check {
-    fn open(fixtures: &Path) -> Result<Self, String> {
+    fn open(options: &Options) -> Result<Self, String> {
+        let folder = crate::launch::data_directory().join("Session");
+        let storage = ProfileStorage::open(&folder).map_err(|error| format!("No session: {error:#}."))?;
+        let snapshot = storage.load().map_err(|error| format!("The session did not load: {error:#}."))?;
         let mut cx = HeadlessAppContext::with_platform(
             gpui_platform::current_text_system(),
             Arc::new(ui::assets::Assets),
@@ -122,21 +137,23 @@ impl Check {
         );
         let (sender, events) = async_channel::unbounded();
         let engine = Rc::new(Pages::new(
-            fixtures.to_owned(),
+            options.pages.clone(),
             || ui::downloads::folder_of(crate::profiles::WINDOW_PROFILE).0,
             sender,
         ));
         let window = cx
             .update(|cx| {
                 install(cx);
-                ui::window::windows::open_for_check(Session::new(None), engine, events, cx)
+                ui::window::windows::open_for_check(Session::new(snapshot), Rc::new(storage), engine, events, cx)
             })
             .map_err(|error| format!("The window did not open: {error:#}."))?;
         cx.update_window(window.into(), |_, window, _| window.activate_window()).ok();
         let mut check = Self { cx };
         check.tick();
         // A new profile starts with the command bar up; a journey starts without.
-        check.request("ui.press", json!({"key": "Escape"}))?;
+        if options.again.is_none() {
+            check.request("ui.press", json!({"key": "Escape"}))?;
+        }
         Ok(check)
     }
 
@@ -145,6 +162,12 @@ impl Check {
         crate::clock::advance(TICK);
         self.cx.advance_clock(TICK);
         self.cx.run_until_parked();
+    }
+
+    fn wait(&self, time: Duration) {
+        for _ in 0..time.as_millis() / TICK.as_millis() {
+            self.tick();
+        }
     }
 
     /// Runs one command of a batch; what went wrong.

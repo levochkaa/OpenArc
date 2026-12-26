@@ -283,12 +283,15 @@ pub(crate) enum FirstWindow {
 #[cfg(feature = "ui-check")]
 pub(crate) fn open_for_check(
     session: Session,
+    storage: Rc<dyn SessionStorage>,
     engine: Rc<dyn PageEngine>,
     events: async_channel::Receiver<PageEvent>,
     cx: &mut App,
 ) -> anyhow::Result<WindowHandle<BrowserWindow>> {
-    start(engine, None, events, true, cx);
-    open_profile_first(session, cx)
+    start(engine, Some(storage), events, true, cx);
+    let window = open_profile_first(session, cx)?;
+    restore_additional(cx);
+    Ok(window)
 }
 
 /// The app's first window, and the windows besides it that the last run left open. The app quits when its last

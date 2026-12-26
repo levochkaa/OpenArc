@@ -4,11 +4,14 @@
 //! really reach, and answers with what changed. What approves, signs in or changes what agents may do takes only the
 //! person's own input: the components say so (`person_only`) and `openarc_core::agent::ui` keeps a second list.
 
+mod place;
+
 use std::{cell::Cell, collections::HashMap, time::Duration};
 
 use gpui::{
     A11yNodePlace, AnyWindowHandle, App, AsyncApp, Bounds, Keystroke, Modifiers, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, Window, WindowId,
+    MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, Size, TouchPhase, Window,
+    WindowId,
     accesskit::{Action, Node, NodeId, Role, Toggled},
     point, px,
 };
@@ -54,7 +57,23 @@ thread_local! {
     static ACTING: Cell<Option<Instant>> = const { Cell::new(None) };
     /// The window `ui hover` left the pointer in, until the next action.
     static POINTS_IN: Cell<Option<gpui::WindowId>> = const { Cell::new(None) };
+    /// What `ui drag --hold` keeps pressed.
+    static HELD: Cell<Option<Held>> = const { Cell::new(None) };
+    /// What size a window had before the first `ui resize`.
+    static SIZE_BEFORE: Cell<Option<(WindowId, Size<Pixels>)>> = const { Cell::new(None) };
 }
+
+/// The button an agent holds down, and where.
+#[derive(Clone, Copy, PartialEq)]
+struct Held {
+    handle: AnyWindowHandle,
+    point: Point<Pixels>,
+    modifiers: Modifiers,
+    since: Instant,
+}
+
+/// After which a button nobody let go comes up by itself.
+const HOLD_LIMIT: Duration = Duration::from_secs(10);
 
 /// Whether an `openarc ui` action is under way. On the Mac a menu or question it opens is then the shell's own, as on
 /// Windows and Linux, not the system's: the person sees it, and the agent reads and presses it like the rest.
@@ -84,6 +103,8 @@ pub(in crate::agent) struct Refs {
     recent: Recent,
     /// What each ref was when an agent last read it: its role and name.
     shown: HashMap<String, (String, String)>,
+    /// Where `ui mark` found what it was asked for.
+    marks: HashMap<String, Bounds<Pixels>>,
 }
 
 impl Refs {
@@ -401,11 +422,11 @@ pub(super) async fn ui(cx: &AsyncApp, method: &str, params: &Params, caller: Opt
         }),
         "ui.wait" => wait(cx, params, WAIT_LIMIT_MS).await,
         "ui.expect" => wait(cx, params, EXPECT_LIMIT_MS).await,
+        "ui.mark" => cx.update(|cx| place::mark(params, cx)),
         "ui.screenshot" => cx.update(|cx| screenshot(params, cx)),
         "ui.coverage" => cx.update(|cx| coverage(params, cx)),
-        "ui.click" | "ui.rclick" | "ui.dblclick" | "ui.hover" | "ui.drag" | "ui.fill" | "ui.press" | "ui.scroll" => {
-            act(cx, method, params, caller).await
-        }
+        "ui.click" | "ui.rclick" | "ui.dblclick" | "ui.hover" | "ui.drag" | "ui.fill" | "ui.press" | "ui.scroll"
+        | "ui.move" | "ui.drop" | "ui.resize" => act(cx, method, params, caller).await,
         _ => Err(format!("Unknown command {}. Run `openarc ui help`.", method.replace('.', " "))),
     }
 }
@@ -492,6 +513,10 @@ async fn wait(cx: &AsyncApp, params: &Params, limit: f64) -> Answer {
     loop {
         let outcome = cx.update(|cx| {
             let reads = chosen(read(cx), params)?;
+            if place::is_area(&target) {
+                place::check(&reads, &target, params, cx)?;
+                return Ok(json!({"found": target.clone(), "states": []}));
+            }
             let windows = views(&reads);
             let (window, index) = match core::locate(&windows, &UiTarget::parse(&target)?) {
                 Ok(found) if gone => {
@@ -517,6 +542,7 @@ async fn wait(cx: &AsyncApp, params: &Params, limit: f64) -> Answer {
                     return Err(format!("{} {is} {state}.", control.title()));
                 }
             }
+            place::check(&reads, &target, params, cx)?;
             note_shown(&windows, cx);
             Ok(json!({"found": control.title(), "value": control.value, "states": control.states}))
         });
@@ -572,7 +598,8 @@ fn is_check_copy() -> bool {
 /// Waits while the person types or drags in OpenArc, so an agent's click does not land in the middle.
 async fn wait_for_person(cx: &AsyncApp) -> Result<(), String> {
     let start = Instant::now();
-    while cx.update(|cx| cx.has_active_drag() || cx.active_window().is_some() && crate::platform::person_is_typing()) {
+    // What an agent holds is not the person's drag.
+    while cx.update(|cx| cx.has_active_drag() && HELD.get().is_none() || cx.active_window().is_some() && crate::platform::person_is_typing()) {
         if start.elapsed() > PERSON_LIMIT {
             return Err("The person is typing or dragging in OpenArc. Try again when they stop.".into());
         }
@@ -582,6 +609,9 @@ async fn wait_for_person(cx: &AsyncApp) -> Result<(), String> {
 }
 
 async fn act(cx: &AsyncApp, method: &str, params: &Params, caller: Option<&Caller>) -> Answer {
+    if HELD.get().is_some() && !["ui.move", "ui.drop", "ui.press", "ui.resize"].contains(&method) {
+        return Err("The button is still down: ui move, then ui drop.".into());
+    }
     wait_for_person(cx).await?;
     let (before, system_before) = cx.update(|cx| {
         let view = windows::agent_windows(cx).first().and_then(|handle| handle.entity(cx).ok());
@@ -650,41 +680,68 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
         result.insert("pressed".into(), key.into());
         return Ok(result);
     }
+    match method {
+        "ui.move" | "ui.drop" => {
+            let held = HELD.get().ok_or("No button is down: ui drag --hold comes first.")?;
+            if method == "ui.move" {
+                let to = required(params, "to")?;
+                let end = cx.update(|cx| end_of_drag(held.handle, held.point, to, params, cx))?;
+                drag_on(cx, held, end).await?;
+            } else {
+                let_go(cx)?;
+            }
+            return Ok(result);
+        }
+        "ui.resize" => {
+            cx.update(|cx| resize(params, cx))?;
+            return Ok(result);
+        }
+        _ => {}
+    }
     let target = required(params, "target")?;
-    let aim = into_view(cx, &Goal::Named { params, target }).await?;
+    let aim = if place::is_area(target) {
+        if !["ui.hover", "ui.scroll", "ui.drag"].contains(&method) {
+            return Err("Only the pointer goes there: `openarc click` and the like act in the page.".into());
+        }
+        cx.update(|cx| {
+            let place = place::of(&chosen(read(cx), params)?, target, cx)?;
+            let point = place::point_in(place.bounds, params);
+            Ok::<_, String>(Aim { handle: place.handle, protects: true, node: NodeId(0), title: place.title, point })
+        })?
+    } else {
+        // Where in it a drag ends is the other control's.
+        let at = if method == "ui.drag" { None } else { place::at(params) };
+        into_view(cx, &Goal::Named { params, target, at }).await?
+    };
     let title = aim.title.clone();
+    let modifiers = match text(params, "with") {
+        Some(names) => keystroke(&format!("{names}+a"))?.modifiers,
+        None => Modifiers::default(),
+    };
     if flag(params, "where") {
         return cx.update(|cx| place(&aim, cx));
     }
     match method {
-        "ui.click" => click(cx, &aim, MouseButton::Left, 1)?,
-        "ui.dblclick" => click(cx, &aim, MouseButton::Left, 2)?,
-        "ui.rclick" => click(cx, &aim, MouseButton::Right, 1)?,
+        "ui.click" => click(cx, &aim, MouseButton::Left, 1, modifiers)?,
+        "ui.dblclick" => click(cx, &aim, MouseButton::Left, 2, modifiers)?,
+        "ui.rclick" => click(cx, &aim, MouseButton::Right, 1, modifiers)?,
         "ui.hover" => {
             POINTS_IN.set(Some(aim.handle.window_id()));
             // From outside the window, so that a control its pointer already rests on takes the hover again.
             cx.update(|cx| send(aim.handle, moved(point(px(-1.), px(-1.)), None), cx))?;
             cx.update(|cx| send(aim.handle, moved(aim.point, None), cx))?;
         }
+        "ui.scroll" if params.contains_key("fingers") => {
+            let (dx, dy) = place::pair(params, "fingers").ok_or("ui scroll needs two numbers, such as 200,0.")?;
+            swipe(cx, &aim, point(px(dx), px(dy))).await?;
+        }
         "ui.scroll" => {
             let dy = params.get("dy").and_then(Value::as_f64).unwrap_or(400.) as f32;
             cx.update(|cx| send(aim.handle, wheel(aim.point, dy), cx))?;
         }
         "ui.drag" => {
-            let to = required(params, "to")?;
-            let end = match offset(to) {
-                Some((dx, dy)) => aim.point + point(px(dx), px(dy)),
-                None => {
-                    let end = cx
-                        .update(|cx| aim_at(&Goal::Named { params, target: to }, cx))?
-                        .ok_or_else(|| format!("{to} is out of view."))?;
-                    if end.handle != aim.handle {
-                        return Err("A drag stays in one window.".into());
-                    }
-                    end.point
-                }
-            };
-            drag(cx, &aim, end).await?;
+            let end = cx.update(|cx| end_of_drag(aim.handle, aim.point, required(params, "to")?, params, cx))?;
+            drag(cx, &aim, end, modifiers, flag(params, "hold")).await?;
         }
         "ui.fill" => fill(cx, &aim, params.get("text").and_then(Value::as_str).unwrap_or_default())?,
         _ => return Err(format!("Unknown command {method}.")),
@@ -696,7 +753,12 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
 /// What an action looks for, each time it reads the interface.
 enum Goal<'a> {
     /// The control `openarc ui` names.
-    Named { params: &'a Params, target: &'a str },
+    Named {
+        params: &'a Params,
+        target: &'a str,
+        /// The part of it to act on, as shares of its width and height; its middle unless told.
+        at: Option<(f32, f32)>,
+    },
     /// A control of a window the app's own code knows, a private one too.
     Known(&'a Known),
 }
@@ -712,7 +774,7 @@ pub(crate) struct Known {
 impl Goal<'_> {
     fn find(&self, cx: &mut App) -> Result<(Read, usize), String> {
         match self {
-            Self::Named { params, target } => {
+            Self::Named { params, target, .. } => {
                 let mut reads = chosen(read(cx), params)?;
                 let (window, index) = located(&reads, target, cx)?;
                 Ok((reads.swap_remove(window), index))
@@ -752,7 +814,7 @@ pub(crate) async fn press_known(cx: &AsyncApp, known: &Known) -> Result<bool, St
         Err(_) if !shows() => return Ok(false),
         Err(error) => return Err(error),
     };
-    click(cx, &aim, MouseButton::Left, 1)?;
+    click(cx, &aim, MouseButton::Left, 1, Modifiers::default())?;
     Ok(true)
 }
 
@@ -809,9 +871,12 @@ fn aim_at(goal: &Goal<'_>, cx: &mut App) -> Result<Option<Aim>, String> {
     if read.handle.downcast::<MenuPanel>().is_none() && popup_menu::is_open() {
         popup_menu::dismiss_shown(cx);
     }
-    let center = place.visible.center();
-    check_reach(&read, index, center, cx)?;
-    Ok(Some(Aim { handle: read.handle, protects: read.protects, node, title: control.title(), point: center }))
+    let point = match goal {
+        Goal::Named { at: Some(at), .. } => place::share_of(place.visible, *at),
+        _ => place.visible.center(),
+    };
+    check_reach(&read, index, point, cx)?;
+    Ok(Some(Aim { handle: read.handle, protects: read.protects, node, title: control.title(), point }))
 }
 
 /// Refuses unless a click at `point` reaches the control, and nothing kept for the person on the way.
@@ -901,6 +966,38 @@ fn send(handle: AnyWindowHandle, event: PlatformInput, cx: &mut App) -> Result<(
         .map_err(|_| "The window closed.".to_owned())
 }
 
+/// A two-finger scroll on a trackpad: the fingers come down, move in steps with frames between, and lift.
+async fn swipe(cx: &AsyncApp, aim: &Aim, by: Point<Pixels>) -> Result<(), String> {
+    const STEPS: usize = 10;
+    let step = by * (1. / STEPS as f32);
+    let phases = std::iter::once((TouchPhase::Started, Point::default()))
+        .chain(std::iter::repeat_n((TouchPhase::Moved, step), STEPS))
+        .chain([(TouchPhase::Ended, Point::default())]);
+    for (touch_phase, delta) in phases {
+        let delta = ScrollDelta::Pixels(delta);
+        let event = ScrollEvent { position: aim.point, delta, touch_phase, ..ScrollEvent::default() };
+        cx.update(|cx| draw(aim.handle, cx).and_then(|()| send(aim.handle, PlatformInput::Scroll(event), cx)))?;
+        sleep(cx, 16).await;
+    }
+    Ok(())
+}
+
+fn resize(params: &Params, cx: &mut App) -> Result<(), String> {
+    let reads = chosen(read(cx), params)?;
+    let handle = place::browser(&reads).ok_or("OpenArc has no window.")?.handle;
+    let id = handle.window_id();
+    let size = place::pair(params, "size").map(|(width, height)| gpui::size(px(width), px(height)));
+    handle
+        .update(cx, |_, window, _| {
+            let mut bounds = window.bounds();
+            let before = SIZE_BEFORE.get().filter(|(window, _)| *window == id).map_or(bounds.size, |(_, size)| size);
+            SIZE_BEFORE.set(size.map(|_| (id, before)));
+            bounds.size = size.unwrap_or(before);
+            window.set_bounds(bounds, None);
+        })
+        .map_err(|_| "The window closed.".to_owned())
+}
+
 fn moved(position: Point<Pixels>, pressed_button: Option<MouseButton>) -> PlatformInput {
     PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button, modifiers: Modifiers::default() })
 }
@@ -915,7 +1012,13 @@ fn wheel(position: Point<Pixels>, dy: f32) -> PlatformInput {
 
 /// The pointer comes, the button goes down and up, and the pointer goes back to where the person's is. Each step ends
 /// its update and draws, as frames pass between a person's.
-fn click(cx: &AsyncApp, aim: &Aim, button: MouseButton, count: usize) -> Result<(), String> {
+fn click(
+    cx: &AsyncApp,
+    aim: &Aim,
+    button: MouseButton,
+    count: usize,
+    modifiers: Modifiers,
+) -> Result<(), String> {
     let pointer = cx
         .update(|cx| aim.handle.update(cx, |_, window, _| window.mouse_position()))
         .map_err(|_| "The window closed.".to_owned())?;
@@ -929,7 +1032,7 @@ fn click(cx: &AsyncApp, aim: &Aim, button: MouseButton, count: usize) -> Result<
         cx.update(|cx| browser.update(cx, |view, _, cx| view.leave_command_bar_popup(cx))).ok();
     }
     for click_count in 1..=count {
-        let (position, modifiers) = (aim.point, Modifiers::default());
+        let position = aim.point;
         let down = MouseDownEvent { button, position, modifiers, click_count, first_mouse: false };
         cx.update(|cx| send(aim.handle, PlatformInput::MouseDown(down), cx))?;
         let up = PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count });
@@ -967,27 +1070,85 @@ fn offset(text: &str) -> Option<(f32, f32)> {
     Some((dx.trim().parse().ok()?, dy.trim().parse().ok()?))
 }
 
-/// Presses at the target and moves to `end` in steps with frames between, as dragging rows makes room for them.
-async fn drag(cx: &AsyncApp, aim: &Aim, end: Point<Pixels>) -> Result<(), String> {
-    const STEPS: usize = 12;
-    let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+/// Where a drag from `start` ends: an offset from there, or a control, the page or the window.
+fn end_of_drag(
+    handle: AnyWindowHandle,
+    start: Point<Pixels>,
+    to: &str,
+    params: &Params,
+    cx: &mut App,
+) -> Result<Point<Pixels>, String> {
+    if let Some((dx, dy)) = offset(to) {
+        return Ok(start + point(px(dx), px(dy)));
+    }
+    let place = place::of(&chosen(read(cx), params)?, to, cx)?;
+    if is_empty(place.bounds) {
+        return Err(format!("{to} is out of view."));
+    }
+    if place.handle != handle {
+        return Err("A drag stays in one window.".into());
+    }
+    Ok(place::point_in(place.bounds, params))
+}
+
+/// Presses at the target and moves to `end`; lets go there unless `hold`.
+async fn drag(
+    cx: &AsyncApp,
+    aim: &Aim,
+    end: Point<Pixels>,
+    modifiers: Modifiers,
+    hold: bool,
+) -> Result<(), String> {
     let start = aim.point;
     cx.update(|cx| send(aim.handle, moved(start, None), cx))?;
-    let down = MouseDownEvent { button, position: start, modifiers, click_count: 1, first_mouse: false };
+    let down =
+        MouseDownEvent { button: MouseButton::Left, position: start, modifiers, click_count: 1, first_mouse: false };
     cx.update(|cx| send(aim.handle, PlatformInput::MouseDown(down), cx))?;
+    let held = Held { handle: aim.handle, point: start, modifiers, since: Instant::now() };
+    HELD.set(Some(held));
+    drag_on(cx, held, end).await?;
+    if !hold {
+        return let_go(cx);
+    }
+    cx.spawn(async move |cx| {
+        sleep(cx, HOLD_LIMIT.as_millis() as u64).await;
+        if HELD.get().is_some_and(|now| now.since == held.since) {
+            let_go(cx).ok();
+        }
+    })
+    .detach();
+    Ok(())
+}
+
+/// Moves what is held to `end` in steps with frames between, as dragging rows makes room for them.
+async fn drag_on(cx: &AsyncApp, held: Held, end: Point<Pixels>) -> Result<(), String> {
+    const STEPS: usize = 12;
     for step in 1..=STEPS {
         sleep(cx, 8).await;
-        let position = start + (end - start) * (step as f32 / STEPS as f32);
-        cx.update(|cx| draw(aim.handle, cx).and_then(|()| send(aim.handle, moved(position, Some(button)), cx)))?;
+        let position = held.point + (end - held.point) * (step as f32 / STEPS as f32);
+        let event = MouseMoveEvent { position, pressed_button: Some(MouseButton::Left), modifiers: held.modifiers };
+        let moved = cx.update(|cx| {
+            draw(held.handle, cx).and_then(|()| send(held.handle, PlatformInput::MouseMove(event), cx))
+        });
+        if moved.is_err() {
+            HELD.set(None);
+        }
+        moved?;
     }
+    HELD.set(Some(Held { point: end, ..held }));
     sleep(cx, 16).await;
-    let up = MouseUpEvent { button, position: end, modifiers, click_count: 1 };
-    cx.update(|cx| draw(aim.handle, cx).and_then(|()| send(aim.handle, PlatformInput::MouseUp(up), cx)))
+    Ok(())
+}
+
+fn let_go(cx: &AsyncApp) -> Result<(), String> {
+    let Some(Held { handle, point: position, modifiers, .. }) = HELD.take() else { return Ok(()) };
+    let up = MouseUpEvent { button: MouseButton::Left, position, modifiers, click_count: 1 };
+    cx.update(|cx| draw(handle, cx).and_then(|()| send(handle, PlatformInput::MouseUp(up), cx)))
 }
 
 /// Clicks into the field, selects what is in it and types over it.
 fn fill(cx: &AsyncApp, aim: &Aim, words: &str) -> Result<(), String> {
-    click(cx, aim, MouseButton::Left, 1)?;
+    click(cx, aim, MouseButton::Left, 1, Modifiers::default())?;
     cx.update(|cx| {
         let read = read_window(aim.handle, aim.protects, cx).ok_or("The window closed.")?;
         let focused = read.window.controls.iter().position(|control| control.states.contains(&"focused"));

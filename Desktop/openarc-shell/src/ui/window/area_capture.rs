@@ -1643,6 +1643,19 @@ impl AreaCaptureHost for BrowserWindow {
 }
 
 impl BrowserWindow {
+    /// Where the window shows its page; with a title, where a pane of its Split View shows the page of that name.
+    pub(crate) fn page_place(&self, title: &str, window: &Window) -> Option<Bounds<Pixels>> {
+        let named = |id: &String| self.session.tab(id).is_some_and(|tab| tab.display_title() == title);
+        let tab = match self.visible_split() {
+            Some(group) if !title.is_empty() => Some(group.tab_ids.iter().find(|id| named(id))?.clone()),
+            _ => self.session.shown_tab().map(|tab| tab.id().to_owned()),
+        };
+        if !title.is_empty() && !tab.as_ref().is_some_and(named) {
+            return None;
+        }
+        Some(self.capture_page_frame(tab.as_deref().unwrap_or_default(), window))
+    }
+
     /// File ▸ Capture…; the first time, a note says how to capture without the menu.
     pub(super) fn capture_area(&mut self, _: &CaptureArea, window: &mut Window, cx: &mut Context<Self>) {
         self.window_handle = Some(window.window_handle());

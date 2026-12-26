@@ -91,6 +91,11 @@ def commands(path: Path, site: str) -> str:
     return text.replace("{site}", site).replace("{host}", site.partition("://")[2]) + "\ncoverage\n"
 
 
+def launches(lines: str) -> list[str]:
+    """The commands of each start of OpenArc: a `relaunch` line quits it and starts it again on the same data."""
+    return re.split(r"^\s*relaunch\s*$\n?", lines, flags=re.MULTILINE)
+
+
 class WindowMoved(RuntimeError):
     """The window was not where the app had just said, or not as cua-driver last read it: worth another look."""
 
@@ -242,8 +247,6 @@ def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tup
     """Plays one file in a process and a home of its own: what went wrong, or None, and the seconds it took."""
     began = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="openarc-ui-check-") as home:
-        script = Path(home) / path.name
-        script.write_text(commands(path, f"http://{HOST}:8000"), encoding="utf-8")
         failure = out / f"{path.stem}.png"
         failure.unlink(missing_ok=True)
         command = [str(program), "--pages", str(PAGES), "--failure", str(failure)]
@@ -257,11 +260,19 @@ def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tup
         env = {name: os.environ[name] for name in kept if name in os.environ}
         env |= {"HOME": home, "CFFIXED_USER_HOME": home, "TMPDIR": home, "TEMP": home, "TMP": home,
                 "OPENARC_DATA_DIR": str(Path(home) / "data"), "LANGUAGE": "en", "LC_ALL": "en_US.UTF-8"}
-        try:
-            done = subprocess.run([*command, str(script)], capture_output=True, text=True, encoding="utf-8",
-                                  timeout=JOURNEY_LIMIT, env=env, cwd=home)
-        except subprocess.TimeoutExpired:
-            return f"no end in {JOURNEY_LIMIT} s", time.monotonic() - began
+        steps = 0
+        for part in launches(commands(path, f"http://{HOST}:8000")):
+            script = Path(home) / path.name
+            script.write_text(part, encoding="utf-8")
+            again = ["--again", str(steps)] if steps else []
+            try:
+                done = subprocess.run([*command, *again, str(script)], capture_output=True, text=True,
+                                      encoding="utf-8", timeout=JOURNEY_LIMIT, env=env, cwd=home)
+            except subprocess.TimeoutExpired:
+                return f"no end in {JOURNEY_LIMIT} s", time.monotonic() - began
+            if done.returncode:
+                break
+            steps += int(done.stdout.split()[0])
     problem = None
     if done.returncode:
         problem = done.stdout.strip() or done.stderr.strip()[-2000:] or f"exit status {done.returncode}"

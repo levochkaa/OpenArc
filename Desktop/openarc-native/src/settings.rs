@@ -1088,18 +1088,24 @@ fn notify_observers() {
     }
 }
 
-/// macOS: for the rest of this process the app's defaults live in memory and the general pasteboard is one of its own:
-/// the windowless check (`openarc-shell`'s `ui_check`) leaves the person's alone, and runs beside its likes.
+/// The windowless check (`openarc-shell`'s `ui_check`) leaves the person's settings and clipboard alone and runs beside
+/// its likes: for the rest of this process the preferences live in `folder`, and on macOS the general pasteboard is one
+/// of its own.
 #[cfg(feature = "ui-check")]
-pub fn keep_apart_from_the_person() {
+pub fn keep_apart_from_the_person(folder: &std::path::Path) {
     #[cfg(target_os = "macos")]
     {
+        use std::os::unix::ffi::OsStrExt as _;
         unsafe extern "C" {
-            fn oa_ui_check_keep_apart();
+            fn oa_ui_check_keep_apart(file: *const std::ffi::c_char);
         }
-        // SAFETY: called on the main thread before anything reads the defaults.
-        unsafe { oa_ui_check_keep_apart() };
+        let file = std::ffi::CString::new(folder.join("Preferences.plist").as_os_str().as_bytes());
+        let file = file.expect("a path has no zero byte");
+        // SAFETY: called on the main thread before anything reads the defaults; the call copies the path.
+        unsafe { oa_ui_check_keep_apart(file.as_ptr()) };
     }
+    #[cfg(not(target_os = "macos"))]
+    set_preferences_file(folder.join("Preferences"));
 }
 
 /// Windows and Linux: the file the preferences live in, which the shell names once at launch. Until then (and on
