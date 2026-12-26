@@ -733,7 +733,7 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
     } else {
         // Where in it a drag ends is the other control's.
         let at = if method == "ui.drag" { None } else { place::at(params) };
-        into_view(cx, &Goal::Named { params, target, at }).await?
+        into_view(cx, &Goal::Named { params, target, at }, !["ui.hover", "ui.scroll"].contains(&method)).await?
     };
     let title = aim.title.clone();
     let modifiers = match text(params, "with") {
@@ -840,7 +840,7 @@ pub(crate) async fn press_known(cx: &AsyncApp, known: &Known) -> Result<bool, St
     if !shows() {
         return Ok(false);
     }
-    let aim = match into_view(cx, &Goal::Known(known)).await {
+    let aim = match into_view(cx, &Goal::Known(known), true).await {
         Ok(aim) => aim,
         // It left meanwhile, as a row of a sidebar sliding away.
         Err(_) if !shows() => return Ok(false),
@@ -883,15 +883,15 @@ fn place(aim: &Aim, cx: &mut App) -> Result<Map<String, Value>, String> {
     ]))
 }
 
-/// Finds the target and a point on it, refusing one kept for the person or covered by another; `None` when its
-/// container scrolled it away.
-fn aim_at(goal: &Goal<'_>, cx: &mut App) -> Result<Option<Aim>, String> {
+/// Finds the target and a point on it, refusing one kept for the person or covered by another, and a disabled one when
+/// the action `presses` it; `None` when its container scrolled it away.
+fn aim_at(goal: &Goal<'_>, presses: bool, cx: &mut App) -> Result<Option<Aim>, String> {
     let (read, index) = goal.find(cx)?;
     let control = &read.window.controls[index];
     if control.person_only {
         return Err(core::person_only_refusal(&control.title()));
     }
-    if control.states.contains(&"disabled") {
+    if presses && control.states.contains(&"disabled") {
         return Err(format!("{} is disabled.", control.title()));
     }
     let (node, _, place) = read.nodes[index];
@@ -943,12 +943,12 @@ fn check_reach(read: &Read, index: usize, point: Point<Pixels>, cx: &mut App) ->
 }
 
 /// Aims at the target once it stands still, first turning the wheel over its container while that keeps it out of view.
-async fn into_view(cx: &AsyncApp, goal: &Goal<'_>) -> Result<Aim, String> {
+async fn into_view(cx: &AsyncApp, goal: &Goal<'_>, presses: bool) -> Result<Aim, String> {
     let start = Instant::now();
     let mut last: Option<Point<Pixels>> = None;
     let mut turns = 0;
     while turns < SCROLL_TRIES {
-        match cx.update(|cx| aim_at(goal, cx)) {
+        match cx.update(|cx| aim_at(goal, presses, cx)) {
             Ok(Some(aim)) => {
                 // What slides in, or is covered by what slides out, would miss a click aimed at where it was.
                 if last.replace(aim.point) == Some(aim.point) || start.elapsed() > CHANGE_LIMIT {
