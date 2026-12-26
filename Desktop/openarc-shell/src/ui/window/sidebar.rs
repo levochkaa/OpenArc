@@ -1739,8 +1739,7 @@ impl BrowserWindow {
                             // may come through the gap a closed row leaves while the others move up.
                             let first = this.empty_place_pressed.take();
                             if event.click_count == 1 {
-                                this.empty_place_pressed =
-                                    this.hovered_row.is_none().then(crate::clock::Instant::now);
+                                this.empty_place_pressed = this.hovered_row.is_none().then(crate::clock::Instant::now);
                             } else if event.click_count == 2
                                 && first.is_some_and(|pressed| pressed.elapsed() < std::time::Duration::from_secs(1))
                                 && this.command_bar.is_none()
@@ -2287,7 +2286,7 @@ impl BrowserWindow {
                     .then(|| indent + theme::row_height() - px(4.)),
                 // Command held over the icon: a press separates the page instead, as the caption says.
                 caption: (caption_progress > 0.).then(|| {
-                    let separates = icon_hovered && window.modifiers().platform;
+                    let separates = icon_hovered && window.modifiers().secondary(cx);
                     let text: SharedString = if separates {
                         t("browser.pinned_tab.separate").into()
                     } else if icon_hovered {
@@ -2395,7 +2394,7 @@ impl BrowserWindow {
                         // Shift picks the row, as on its title; Command separates the page.
                         if modifiers.shift {
                             this.pick_on_click(&back_tab, &modifiers, cx);
-                        } else if modifiers.platform {
+                        } else if modifiers.secondary(cx) {
                             this.separate_from_pinned_tab(&back_tab, window, cx);
                         } else {
                             this.back_to_pinned_page(&back_tab, window, cx);
@@ -5742,6 +5741,10 @@ const INCOGNITO_HEADING_HEIGHT: Pixels = px(18.);
 
 fn incognito_heading(title: &'static str, theme: &Theme) -> AnyElement {
     div()
+        .id("browser.sidebar.incognito-heading")
+        .role(gpui::Role::Label)
+        .accessibility_id("browser.sidebar.incognito-heading")
+        .aria_label(title)
         .size_full()
         .px(theme::ROW_PADDING)
         // A label's text sits a little above its frame's middle.

@@ -1601,7 +1601,7 @@ impl EaselView {
             Tool::Pointer => {
                 let hit = self.hit(point);
                 // Shift or Command adds to the selection or takes out of it.
-                let extends = event.modifiers.shift || event.modifiers.platform;
+                let extends = event.modifiers.shift || event.modifiers.secondary(cx);
                 let editor = self.editor.as_mut().expect("checked");
                 if !extends
                     && event.click_count == 2
@@ -1633,7 +1633,7 @@ impl EaselView {
                     Some(object) => {
                         editor.set_selected(Some(object.id.clone()));
                         // ⌘-click follows a link in a text.
-                        if event.modifiers.platform
+                        if event.modifiers.secondary(cx)
                             && let Some(url) = self.text_link_at(point, &object, window)
                         {
                             cx.emit(EaselEvent::OpenLink(url));
@@ -1707,7 +1707,7 @@ impl EaselView {
             Some(Drag::Move { id, start, from }) => {
                 let mut frame = start.offset(point.x - from.x, point.y - from.y);
                 self.guides = (Vec::new(), Vec::new());
-                if editor.document.uses_alignment_guides && !event.modifiers.platform {
+                if editor.document.uses_alignment_guides && !event.modifiers.secondary(cx) {
                     let others: Vec<CoreEaselRect> = editor
                         .document
                         .objects
@@ -1725,7 +1725,7 @@ impl EaselView {
                 let (mut dx, mut dy) = (point.x - from.x, point.y - from.y);
                 self.guides = (Vec::new(), Vec::new());
                 if editor.document.uses_alignment_guides
-                    && !event.modifiers.platform
+                    && !event.modifiers.secondary(cx)
                     && let Some(union) = starts.iter().map(|(_, frame)| *frame).reduce(union)
                 {
                     let others: Vec<CoreEaselRect> = editor

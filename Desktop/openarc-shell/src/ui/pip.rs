@@ -925,7 +925,7 @@ impl PipOverlay {
     fn scroll(&mut self, event: &gpui::ScrollEvent, at: (f64, f64), cx: &mut Context<Self>) {
         let delta = event.delta.pixel_delta(px(16.));
         let (dx, dy) = (f32::from(delta.x) as f64, f32::from(delta.y) as f64);
-        if event.modifiers.platform {
+        if event.modifiers.secondary(cx) {
             if dy == 0. || self.last_scroll_resize.is_some_and(|last| last.elapsed() < Duration::from_millis(50)) {
                 return;
             }

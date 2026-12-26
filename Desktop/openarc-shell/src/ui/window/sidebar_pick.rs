@@ -69,7 +69,7 @@ impl BrowserWindow {
     pub(super) fn pick_on_click(&mut self, tab: &str, modifiers: &Modifiers, cx: &mut Context<Self>) -> bool {
         let click = if modifiers.shift {
             CoreSidebarClick::Extend
-        } else if modifiers.platform {
+        } else if modifiers.secondary(cx) {
             CoreSidebarClick::Toggle
         } else {
             CoreSidebarClick::Plain
