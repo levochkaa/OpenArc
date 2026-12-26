@@ -950,6 +950,12 @@ fn label(text: impl Into<SharedString>, size: f32, weight: FontWeight, color: Rg
     div().text_size(px(size)).font_weight(weight).text_color(color).child(text.into())
 }
 
+/// What VoiceOver and an agent read of a part of the conversation.
+fn spoken(id: String, text: String) -> gpui::Stateful<gpui::Div> {
+    let id = SharedString::from(id);
+    div().id(id.clone()).role(gpui::Role::Label).accessibility_id(id).aria_label(text)
+}
+
 /// A push button, `BrowserActionButton`: the accent's fill for the default one.
 fn push_button(
     id: &'static str,
@@ -1146,7 +1152,7 @@ impl ChatView {
             .items_center()
             .gap(theme::SIDEBAR_CHROME_BUTTON_SPACING)
             .child(
-                div()
+                spoken("browser.chat-panel.title".into(), title.clone())
                     .flex_1()
                     .min_w_0()
                     .pl(px(6.))
@@ -1268,8 +1274,7 @@ impl ChatView {
             highlight: Hsla::from(Rgba { a: 0.3, ..accent }),
         };
         match item {
-            Item::User { id, text } => div()
-                .id(SharedString::from(format!("browser.chat.user.{id}")))
+            Item::User { id, text } => spoken(format!("browser.chat.user.{id}"), text.clone())
                 .w_full()
                 .flex()
                 .flex_row()
@@ -1311,7 +1316,9 @@ impl ChatView {
                 let on_link: Rc<dyn Fn(String, &mut Window, &mut App)> = Rc::new(move |url, _, cx| {
                     this.update(cx, |_, cx| cx.emit(ChatViewEvent::OpenLink(url))).ok();
                 });
-                markdown(&format!("browser.chat.answer.{id}"), text, theme.primary_text, link, on_link, &selection)
+                let key = format!("browser.chat.answer.{id}");
+                let answer = markdown(&key, text, theme.primary_text, link, on_link, &selection);
+                spoken(format!("browser.chat.assistant.{id}"), text.clone()).w_full().child(answer).into_any_element()
             }
             Item::Tool(tool) if tool.html.is_some() && tool.state != ToolState::Failed => {
                 self.render_html(tool, theme, colors, cx)
@@ -1325,8 +1332,7 @@ impl ChatView {
                 let verb = text_of(&tool.verb);
                 let title = if tool.object.is_empty() { verb } else { format!("{verb} {}", tool.object) };
                 let output: SharedString = tool.output.chars().take(2000).collect::<String>().into();
-                div()
-                    .id(SharedString::from(format!("browser.chat.tool.{}", tool.id)))
+                spoken(format!("browser.chat.tool.{}", tool.id), title.clone())
                     .flex()
                     .flex_row()
                     .gap(px(8.))
@@ -1336,9 +1342,10 @@ impl ChatView {
                     .when(!output.is_empty(), |row| row.tooltip(move |_, cx| cx.new(|_| Tip(output.clone())).into()))
                     .into_any_element()
             }
-            Item::Notice { text, is_error, .. } => {
+            Item::Notice { id, text, is_error } => {
                 let color = if *is_error { red() } else { secondary };
-                div()
+                let text = text_of(text);
+                spoken(format!("browser.chat.notice.{id}"), text.clone())
                     .flex()
                     .flex_row()
                     .gap(px(8.))
@@ -1348,7 +1355,7 @@ impl ChatView {
                         12.,
                         color,
                     )))
-                    .child(label(text_of(text), 13., FontWeight::NORMAL, color).line_height(px(17.)).flex_1().min_w_0())
+                    .child(label(text, 13., FontWeight::NORMAL, color).line_height(px(17.)).flex_1().min_w_0())
                     .into_any_element()
             }
             Item::Question(question) => {
@@ -1359,7 +1366,9 @@ impl ChatView {
                         } else {
                             option_title(question, answer)
                         };
-                        vec![label(shown, 13., FontWeight::NORMAL, secondary).into_any_element()]
+                        let words = label(shown.clone(), 13., FontWeight::NORMAL, secondary);
+                        let id = format!("browser.chat.question.{}.answered", question.id);
+                        vec![spoken(id, shown).child(words).into_any_element()]
                     }
                     None => question
                         .options
@@ -1398,7 +1407,7 @@ impl ChatView {
                     )
                     .when(!question.detail.is_empty(), |card| {
                         card.child(
-                            div()
+                            spoken(format!("browser.chat.question.{}.detail", question.id), question.detail.clone())
                                 .font_family(crate::ui::easel_editor::MONO_FAMILY)
                                 .text_size(px(12.))
                                 .line_height(px(16.))
@@ -1457,6 +1466,8 @@ impl ChatView {
         title: String,
         leading: Option<&str>,
         chevron: bool,
+        // What a switch says it is; a menu's button says nothing.
+        on: Option<bool>,
         tint: Rgba,
         theme: &Theme,
         press: impl Fn(&mut Self, &ClickEvent, &mut Window, &mut Context<Self>) + 'static,
@@ -1467,6 +1478,7 @@ impl ChatView {
             .role(gpui::Role::Button)
             .accessibility_id(id)
             .aria_label(SharedString::from(title.clone()))
+            .when_some(on, |button, on| button.aria_toggled(on.into()))
             .flex_none()
             .h(px(28.))
             .px(px(8.))
@@ -1525,6 +1537,7 @@ impl ChatView {
                 model.as_ref().map(|model| model.name.clone()).unwrap_or_default(),
                 None,
                 true,
+                None,
                 theme.secondary_text,
                 theme,
                 |this, event, window, cx| {
@@ -1539,6 +1552,7 @@ impl ChatView {
                 level.as_deref().map(effort_title).unwrap_or_default(),
                 None,
                 true,
+                None,
                 theme.secondary_text,
                 theme,
                 |this, event, window, cx| {
@@ -1559,6 +1573,7 @@ impl ChatView {
                 t("browser.chat.fast"),
                 Some(if on { "bolt.fill" } else { "bolt" }),
                 false,
+                Some(on),
                 if on { accent } else { theme.secondary_text },
                 theme,
                 move |_, _, _, cx| crate::chat::set_fast(!on, cx),
@@ -1698,6 +1713,7 @@ impl ChatView {
                     .id(id)
                     .role(gpui::Role::CheckBox)
                     .accessibility_id(id)
+                    .aria_toggled(checked.into())
                     .aria_label(SharedString::from(model.name.clone()))
                     .h(px(MODELS_ROW))
                     .px(px(14.))

@@ -89,6 +89,11 @@ impl Default for ChatPanel {
     }
 }
 
+/// How far `x` is from the edge of the window the chat opens at.
+fn chat_edge_distance(x: Pixels, window: &Window) -> Pixels {
+    if crate::ui::settings::prefs::sidebar_on_right() { x } else { window.viewport_size().width - x }
+}
+
 impl ChatPanel {
     fn present(&mut self, preview: bool) {
         self.reveal = None;
@@ -320,11 +325,10 @@ impl BrowserWindow {
             return;
         }
         if self.chat_pinned() {
-            let x = window.mouse_position().x;
-            let distance =
-                if crate::ui::settings::prefs::sidebar_on_right() { x } else { window.viewport_size().width - x };
-            self.chat_panel.wait_for_edge_exit = distance <= crate::ui::theme::CONTENT_EDGE_INSET;
             self.dismiss_chat(cx);
+            if chat_edge_distance(window.mouse_position().x, window) <= crate::ui::theme::CONTENT_EDGE_INSET {
+                self.wait_for_edge_exit(window, cx);
+            }
             self.focus_page(window, cx);
         } else {
             self.show_chat(false, None, window, cx);
@@ -402,6 +406,27 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    /// Keeps the chat just hidden from coming back while the pointer still rests on the window's edge. The edge itself
+    /// hears of the pointer leaving only when it has first moved over it, so the window looks where the pointer is.
+    fn wait_for_edge_exit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.chat_panel.wait_for_edge_exit = true;
+        self.chat_panel.follow = Some(cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(FOLLOW_INTERVAL).await;
+                let resting = this.update_in(cx, |this, window, _| {
+                    let resting = super::link_status::pointer_in(window).is_some_and(|pointer| {
+                        chat_edge_distance(pointer.x, window) <= crate::ui::theme::CONTENT_EDGE_INSET
+                    });
+                    this.chat_panel.wait_for_edge_exit &= resting;
+                    this.chat_panel.wait_for_edge_exit
+                });
+                if !resting.unwrap_or(false) {
+                    break;
+                }
+            }
+        }));
+    }
+
     /// Lets the preview go once the pointer has left it, wherever the pointer is: a move over the window reaches the
     /// preview's own watcher, but over a page on Windows and Linux, or outside the window, nothing does.
     fn follow_chat_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -419,8 +444,7 @@ impl BrowserWindow {
                     }
                     let Some(pointer) = super::link_status::pointer_in(window) else { return true };
                     let size = window.viewport_size();
-                    let on_right = !crate::ui::settings::prefs::sidebar_on_right();
-                    let distance = if on_right { size.width - pointer.x } else { pointer.x };
+                    let distance = chat_edge_distance(pointer.x, window);
                     let reach = px(panel.width) + super::HOVER_SIDEBAR_INSET + super::HOVER_SIDEBAR_SAFE_ZONE;
                     if preview_left(distance, pointer.y, reach, size.height) {
                         this.dismiss_chat(cx);
