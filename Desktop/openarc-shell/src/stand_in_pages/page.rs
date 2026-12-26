@@ -69,7 +69,10 @@ pub(super) fn document(url: &str, fixtures: &Path, opened_by_a_page: bool) -> Do
     let folder = url.splitn(4, '/').nth(3).and_then(|place| place.split(['?', '#']).next()).unwrap_or_default();
     let path = fixtures.join(folder);
     if name.is_empty() || !path.is_file() {
-        return page("", "");
+        // A site of no fixture has the title its address asks for: `https://github.com/search?title=Results`.
+        let query = url.split_once('?').map_or("", |(_, query)| query);
+        let title = query.split('&').find_map(|part| part.strip_prefix("title=")).unwrap_or_default();
+        return page(&String::from_utf8_lossy(&openarc_native::percent_decode(title)), "");
     }
     if !name.ends_with(".html") {
         return Document::File;
@@ -84,6 +87,11 @@ pub(super) fn document(url: &str, fixtures: &Path, opened_by_a_page: bool) -> Do
         _ => &read.title,
     };
     Document::Page { title: title.to_owned(), text: read.text, html }
+}
+
+/// The language the page declares.
+pub(super) fn language(html: &str) -> &str {
+    html.split_once("<html lang=\"").and_then(|(_, rest)| rest.split('"').next()).unwrap_or_default()
 }
 
 /// Whether the checks' server takes its time with the page: here it answers when the person stops waiting.

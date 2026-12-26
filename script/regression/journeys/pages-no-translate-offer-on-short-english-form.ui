@@ -1,0 +1,4 @@
+openarc open {site}/engine-dialog.html
+! wait browser.site.translate --ms 5000
+openarc open {site}/german.html
+wait browser.site.translate

@@ -593,11 +593,18 @@ impl PageEngine for Pages {
         }
     }
 
-    /// Of the shell's own scripts only Instant Links' has an answer: every search finds the same three sites.
-    fn evaluate(&self, _page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
-        let results = instant_links::results_script(crate::ui::settings::prefs::search_engine());
-        let found = json!(["https://first.example/", "https://second.example/", "https://third.example/"]);
-        done((script == results).then(|| found.to_string()));
+    /// Of the shell's own scripts two have an answer: Instant Links', whose every search finds the same three sites,
+    /// and the one that reads a page's language.
+    fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        let answer = if script == instant_links::results_script(crate::ui::settings::prefs::search_engine()) {
+            Some(json!(["https://first.example/", "https://second.example/", "https://third.example/"]))
+        } else if script == openarc_core::translation::LANGUAGE_SAMPLE_SCRIPT {
+            let state = self.state.borrow();
+            state.pages.get(&page).map(|page| json!({"lang": page::language(&page.html), "text": page.text}))
+        } else {
+            None
+        };
+        done(answer.map(|answer| answer.to_string()));
     }
 
     fn devtools(&self, page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(Option<String>)>) {

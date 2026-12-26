@@ -1,0 +1,24 @@
+in-memory
+openarc open "https://github.com/search?q=one&title=Code%20search%20results%20%C2%B7%20GitHub"
+openarc open "https://github.com/search?q=two&title=Code%20search%20results%20%C2%B7%20GitHub"
+openarc open "https://www.youtube.com/results?search_query=theo&title=(1)%20theo%20-%20YouTube"
+openarc open "https://x.com/search?title=aside%20-%20Search%20/%20X"
+openarc open {site}/red.html
+press Mod+T
+fill browser.command.query git
+press Tab
+wait 'browser.command.site-search "Searching GitHub"'
+wait 'browser.command.suggestion.* "Code search results"'
+expect 'browser.command.suggestion.* "Code search results · GitHub"' --gone
+press Escape
+press Escape
+wait browser.command.query --gone
+press Mod+T
+fill browser.command.query you
+press Tab
+wait 'browser.command.site-search "Searching YouTube"'
+wait 'browser.command.suggestion.* "(1) theo"'
+press Escape
+press Escape
+wait browser.command.query --gone
+expect 'button "aside - Search / X"'

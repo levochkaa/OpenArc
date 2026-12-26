@@ -775,7 +775,7 @@ fn data_url_bytes(url: &str) -> Option<Vec<u8>> {
 }
 
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-fn percent_decode(text: &str) -> Vec<u8> {
+pub fn percent_decode(text: &str) -> Vec<u8> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;

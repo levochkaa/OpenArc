@@ -6234,7 +6234,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["Core/openarc-core/src/toolbar.rs", "parity.py:list-translate-page"],
+        "macos-gpui": ["Core/openarc-core/src/toolbar.rs", "parity.py:list-translate-page", "script/regression/journeys/toolbar-translate-control-separate-from-address.ui"],
         "windows": ["Core/openarc-core/src/toolbar.rs"],
         "linux": ["Core/openarc-core/src/toolbar.rs"]
       },
@@ -7714,11 +7714,11 @@
       "sources": ["commandbar-043"],
       "reported_dates": 1,
       "automated_by": {
-        "macos-gpui": ["Core/openarc-core/src/site_search.rs"],
+        "macos-gpui": ["Core/openarc-core/src/site_search.rs", "script/regression/journeys/commandbar-site-search-history-rows-merge-same-titles.ui"],
         "windows": ["Core/openarc-core/src/site_search.rs"],
         "linux": ["Core/openarc-core/src/site_search.rs"]
       },
-      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"},
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"},
       "note": "declined by the owner"
     },
     {
@@ -11657,6 +11657,9 @@
         "macos-gpui": ["Core/openarc-core/src/translation.rs"],
         "windows": ["Core/openarc-core/src/translation.rs"],
         "linux": ["Core/openarc-core/src/translation.rs"]
+      },
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/pages-no-translate-offer-on-short-english-form.ui"]
       },
       "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
     },
