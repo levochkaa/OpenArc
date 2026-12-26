@@ -1,0 +1,20 @@
+openarc open {site}/red.html
+openarc open {site}/audio.html
+wait --settled
+openarc open {site}/download-picture.html
+wait --settled
+hover browser.sidebar.library
+wait 'browser.sidebar.downloads-tray.* "chart.png"'
+hover 'browser.sidebar.downloads-tray.* "chart.png"'
+hover browser.sidebar.library
+click browser.sidebar.library
+click browser.library.section.media
+wait browser.library.section.media --state selected
+press Mod+T
+wait browser.command.query
+press Escape
+wait browser.command.query --gone
+click browser.library.back
+wait --settled
+click button Red
+wait button Red --state selected

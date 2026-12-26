@@ -18,6 +18,7 @@ use std::{
 
 use gpui::{App, HeadlessAppContext};
 use openarc_agent_cli::CoreAgentCliCommand;
+use openarc_core::web_apps::WebAppConfiguration;
 use serde_json::{Map, Value, json};
 
 use crate::{
@@ -34,6 +35,7 @@ const SAVE_TIME: Duration = Duration::from_secs(3);
 const COMMAND_LIMIT: Duration = Duration::from_secs(60);
 
 const USAGE: &str = "ui_check --pages FOLDER [--pictures FOLDER] [--failure PICTURE] [--again STEPS] \
+    [--updated-from VERSION] [--web-app URL] \
     [--ui-press-protected] [--show-onboarding] FILE";
 
 struct Options {
@@ -45,6 +47,10 @@ struct Options {
     failure: Option<PathBuf>,
     /// Whether OpenArc starts as for someone new, with the welcome in front.
     welcome: bool,
+    /// The version run before this one, when OpenArc starts as after an update.
+    updated_from: Option<String>,
+    /// The address whose installed app starts instead of the browser.
+    web_app: Option<String>,
     /// The steps played before OpenArc was quit and started again, when this is such a start.
     again: Option<usize>,
     file: String,
@@ -53,7 +59,7 @@ struct Options {
 impl Options {
     fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Self> {
         let (mut pages, mut pictures, mut failure, mut again, mut file) = (None, None, None, None, None);
-        let mut welcome = false;
+        let (mut welcome, mut updated_from, mut web_app) = (false, None, None);
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
                 "--pages" => pages = Some(arguments.next()?.into()),
@@ -61,6 +67,8 @@ impl Options {
                 "--failure" => failure = Some(arguments.next()?.into()),
                 "--again" => again = Some(arguments.next()?.parse().ok()?),
                 "--show-onboarding" => welcome = true,
+                "--updated-from" => updated_from = Some(arguments.next()?),
+                "--web-app" => web_app = Some(arguments.next()?),
                 // Read where it counts, `agent::service::ui::tests_protected`.
                 "--ui-press-protected" => {}
                 // AppKit's own arguments, such as `-AppleLanguages (en)`.
@@ -68,7 +76,7 @@ impl Options {
                 _ => file = Some(argument),
             }
         }
-        Some(Self { pages: pages?, pictures, failure, welcome, again, file: file? })
+        Some(Self { pages: pages?, pictures, failure, welcome, updated_from, web_app, again, file: file? })
     }
 }
 
@@ -148,9 +156,21 @@ impl Check {
             || ui::downloads::folder_of(crate::profiles::WINDOW_PROFILE).0,
             sender,
         ));
+        if let Some(url) = &options.web_app {
+            cx.update(|cx| {
+                install(cx);
+                ui::window::windows::open_web_app(web_app(url), engine, events, true, cx);
+            });
+            let check = Self { cx };
+            check.tick();
+            return Ok(check);
+        }
         let window = cx
             .update(|cx| {
                 install(cx);
+                if let Some(version) = &options.updated_from {
+                    ui::whats_new::record_launch_after(version);
+                }
                 let session = Session::new(snapshot);
                 let window = ui::window::windows::open_for_check(
                     session,
@@ -234,6 +254,27 @@ impl Check {
 }
 
 /// What [`ui::install`] sets up for the browser window itself: no socket, hot key, network or system menu.
+/// The app of the page at `url`, as installing it writes one.
+fn web_app(url: &str) -> WebAppConfiguration {
+    WebAppConfiguration {
+        identifier: "app.openarc.check".into(),
+        name: "Check App".into(),
+        start_url: url.into(),
+        scope_url: url.rsplit_once('/').map_or(url, |(folder, _)| folder).to_owned() + "/",
+        profile_directory_name: crate::profiles::WINDOW_PROFILE.into(),
+        profile_name: crate::profiles::WINDOW_PROFILE.into(),
+        host_bundle_path: String::new(),
+        bundle_path: String::new(),
+        manifest_url: None,
+        application_id_url: None,
+        app_description: None,
+        display_mode: None,
+        theme_color: None,
+        background_color: None,
+        icon_url: None,
+    }
+}
+
 fn install(cx: &mut App) {
     ui::theme::choose_ui_font(cx);
     ui::bind_keys(cx);

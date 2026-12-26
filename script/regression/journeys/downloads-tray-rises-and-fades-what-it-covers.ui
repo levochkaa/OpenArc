@@ -1,0 +1,14 @@
+openarc open {site}/download-archive.html
+openarc open {site}/download-disk-image.html
+openarc open {site}/download-document.html
+openarc open {site}/download-picture.html
+wait --settled
+hover browser.sidebar.library
+wait 'browser.sidebar.downloads-tray.* "chart.png"'
+wait --settled
+expect 'browser.sidebar.downloads-tray.* "archive.zip"'
+expect 'browser.sidebar.downloads-tray.* "Installer.dmg"'
+expect 'browser.sidebar.downloads-tray.* "paper.pdf"'
+expect 'browser.sidebar.downloads-tray.* "archive.zip"' --above browser.sidebar.library
+hover page
+wait browser.sidebar.downloads-tray.* --gone

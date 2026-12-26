@@ -1,0 +1,18 @@
+in-memory
+openarc open {site}/gray.html
+openarc pin
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/teal.html
+openarc open {site}/orange.html
+openarc open {site}/violet.html
+press Mod+,
+click browser.settings.pane.max
+click browser.settings.max.tidyTabs
+wait browser.settings.max.tidyTabs --state checked
+press Mod+W
+wait --settled
+! wait browser.sidebar.group.* --ms 30000
+hover button Red
+wait browser.sidebar.tidy-tabs

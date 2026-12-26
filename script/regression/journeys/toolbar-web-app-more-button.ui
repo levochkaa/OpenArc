@@ -1,0 +1,17 @@
+web-app
+wait browser.webapp.more
+expect browser.webapp.extensions --left-of browser.webapp.more
+expect browser.webapp.extensions --level-with browser.webapp.more
+expect browser.webapp.more --above page
+click browser.webapp.more
+wait menu
+expect menuitem "App Info"
+expect menuitem "Copy URL"
+expect menuitem "Open in Browser"
+expect menuitem "Uninstall Check App"
+expect 'menuitem "Zoom: 100%"'
+expect menuitem "Print"
+expect menuitem "Find…"
+expect 'menuitem "Cast…"'
+press Escape
+wait menu --gone

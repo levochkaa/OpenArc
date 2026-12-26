@@ -1,0 +1,31 @@
+openarc open {site}/gray.html
+openarc pin
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/teal.html
+openarc open {site}/orange.html
+openarc open {site}/violet.html
+press Mod+,
+click browser.settings.pane.max
+click browser.settings.max.tidyTabs
+press Mod+W
+hover page
+wait --settled
+hover button Red
+mark browser.sidebar.clear-temporary
+mark browser.sidebar.tidy-tabs
+wait --settled
+# They fade in where they stand.
+expect browser.sidebar.clear-temporary --moved 0,0
+expect browser.sidebar.tidy-tabs --moved 0,0
+expect browser.sidebar.tidy-tabs --left-of browser.sidebar.clear-temporary
+expect browser.sidebar.tidy-tabs --level-with browser.sidebar.clear-temporary
+hover browser.sidebar.clear-temporary
+wait --settled
+expect browser.sidebar.clear-temporary --moved 0,0
+click browser.sidebar.clear-temporary
+wait button Red --gone
+press Mod+Z
+wait button Red
+wait button Violet

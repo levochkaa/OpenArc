@@ -1,0 +1,14 @@
+openarc open {site}/red.html
+openarc split {site}/blue.html
+wait --settled
+press Mod+,
+click browser.settings.pane.appearance
+wait browser.settings.split-focus-ring --state checked
+click browser.settings.split-focus-ring
+wait browser.settings.split-focus-ring --state not-checked
+press Mod+W
+wait page Blue
+relaunch
+press Mod+,
+click browser.settings.pane.appearance
+wait browser.settings.split-focus-ring --state not-checked

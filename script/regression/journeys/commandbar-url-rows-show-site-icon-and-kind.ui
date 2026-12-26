@@ -1,0 +1,11 @@
+openarc open {site}/green.html
+openarc open {site}/red.html
+press Mod+T
+fill browser.command.query https://google.com/
+wait 'browser.command.suggestion.url* "https://google.com/business"'
+expect 'browser.command.suggestion.url* "https://google.com/"' --above 'browser.command.suggestion.url* "https://google.com/business"'
+fill browser.command.query github
+wait browser.command.suggestion.search||github|*
+expect 'browser.command.suggestion.googleSuggestion* "github meaning"'
+fill browser.command.query green
+wait 'browser.command.suggestion.openTab* "Green"'

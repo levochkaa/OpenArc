@@ -5,7 +5,7 @@ use gpui::{AnyWindowHandle, App, Bounds, Pixels, Point, point, px};
 use serde_json::{Value, json};
 
 use super::{Agents, Answer, Params, Read, chosen, located, read, required, text};
-use crate::ui::window::BrowserWindow;
+use crate::ui::{web_app::WebApp, window::BrowserWindow};
 
 /// How far off still counts as there: a half point's rounding on each side.
 const SLACK: f32 = 1.01;
@@ -41,6 +41,12 @@ pub(super) fn of(reads: &[Read], target: &str, cx: &mut App) -> Result<Place, St
         let title = read.window.controls[index].title();
         let place = read.nodes[index].2.ok_or_else(|| format!("{title} has no place in its window."))?;
         return Ok(Place { handle: read.handle, title, bounds: place.bounds });
+    }
+    let app = reads.iter().find_map(|read| Some((read, read.handle.downcast::<WebApp>()?)));
+    if let (true, Some((read, handle))) = (target == "page", app) {
+        let frame = handle.update(cx, |view, window, _| view.page_frame(window));
+        let bounds = frame.map_err(|_| "The window closed.".to_owned())?;
+        return Ok(Place { handle: read.handle, title: target.to_owned(), bounds });
     }
     let read = browser(reads).ok_or("OpenArc has no browser window.")?;
     if target == "sidebar" {

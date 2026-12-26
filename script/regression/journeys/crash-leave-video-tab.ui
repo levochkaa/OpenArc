@@ -1,0 +1,12 @@
+openarc open {site}/red.html
+openarc open {site}/video.html
+wait button "Video playing" --state selected
+click button Red
+wait button Red --state selected
+wait --settled
+click button "Video playing"
+wait button "Video playing" --state selected
+press Mod+W
+wait button "Video playing" --gone
+wait --settled
+expect button Red

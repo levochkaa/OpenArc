@@ -713,6 +713,9 @@ pub unsafe fn perform_close(view: *mut std::ffi::c_void) {
 /// Fetches an address and waits for it (the system's URL loading on macOS; elsewhere `request` for a web address and
 /// the address's own bytes for a `data:` one): the body of a successful answer. Call it off the main thread.
 pub fn fetch(url: &str) -> Option<Vec<u8>> {
+    if NO_NETWORK {
+        return data_url_bytes(url).or_else(|| stand_in_suggestions(url));
+    }
     #[cfg(target_os = "macos")]
     {
         let url = std::ffi::CString::new(url).ok()?;
@@ -793,6 +796,16 @@ fn percent_decode(text: &str) -> Vec<u8> {
 
 /// A windowless check asks nothing of the network: what it plays must be the same every time.
 pub(crate) const NO_NETWORK: bool = cfg!(feature = "ui-check");
+
+/// What the search engine suggests for a query in a windowless check: always the same.
+fn stand_in_suggestions(url: &str) -> Option<Vec<u8>> {
+    let (_, query) = url.split_once("suggestqueries.")?.1.split_once("&q=")?;
+    let query = String::from_utf8(percent_decode(query)).ok()?;
+    let ends: &[&str] = if query.contains("://") { &["business"] } else { &[" meaning", " near me"] };
+    let quoted = |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
+    let suggested: Vec<String> = ends.iter().map(|end| quoted(&format!("{query}{end}"))).collect();
+    Some(format!("[{},[{}]]", quoted(&query), suggested.join(",")).into_bytes())
+}
 
 /// Sends an HTTP request and waits for it, through the system's URL loading on macOS, WinHTTP on Windows and libcurl
 /// on Linux: the answer's status and body, `None` when no answer came. Call it off the main thread.

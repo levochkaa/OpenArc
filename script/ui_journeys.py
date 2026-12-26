@@ -13,8 +13,9 @@ something in sight takes a click and has no role or name, and every file ends wi
 OpenArc and starts it again on the same data. A first line `as-person` lets the journey press what is kept for the
 person ([person only]: a site's permission, a sign-in) and see private windows. The first lines may also say
 `welcome`, to start as for someone new; `browsers`, to find the made-up browsers of `regression/browsers.py` to import
-from; and `in-memory`, for what needs the chat's stand-in assistant and is played only with --windowless. In a copy, a
-file with one of these gets a copy of its own, and the scenario runs of `gpui_shell` leave it out. A first line
+from. Played only with --windowless are the files that say `in-memory`, for the chat's stand-in assistant; `updated`,
+to start as after an update; and `web-app`, to start the installed app of the red page instead of the browser. In a
+copy, a file with one of the others gets a copy of its own, and the scenario runs of `gpui_shell` leave it out. A first line
 `on macos-gpui windows` keeps a file whose keys or controls are only there to those systems.
 
 The clicks and keys are sent inside the app: no screen access, no pointer, nothing comes to the front, and
@@ -59,10 +60,12 @@ HOST = "openarc-check.localhost"
 # One journey takes seconds; past this the app hangs.
 JOURNEY_LIMIT = 60
 # What a file needs of the copy it is played in: its first lines.
-NEEDS = re.compile(r"\A(?:\s*(?:as-person|welcome|browsers|in-memory|on(?: (?:macos-gpui|windows|linux))+)\s*$\n?)+",
+NEEDS = re.compile(r"\A(?:\s*(?:as-person|welcome|browsers|in-memory|updated|web-app|on(?: (?:macos-gpui|windows|linux))+)\s*$\n?)+",
                    re.MULTILINE)
 RELAUNCH = re.compile(r"^\s*relaunch\s*$\n?", re.MULTILINE)
 FLAGS = {"as-person": "--ui-press-protected", "welcome": "--show-onboarding"}
+# What only --windowless can give a file.
+IN_MEMORY = {"in-memory", "updated", "web-app"}
 # How long a copy may take to write its session and preferences before it is quit.
 SAVE_SECONDS = 3
 # Sessions the calls must not be taken for: their own names would show in the copy.
@@ -332,6 +335,8 @@ def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tup
             script = Path(home) / path.name
             script.write_text(part, encoding="utf-8")
             again = ["--again", str(steps)] if steps else [FLAGS["welcome"]] if "welcome" in wanted else []
+            again += ["--updated-from", "0.1.0"] if "updated" in wanted and not steps else []
+            again += ["--web-app", f"http://{HOST}:8000/red.html"] if "web-app" in wanted else []
             try:
                 done = subprocess.run([*command, *again, str(script)], capture_output=True, text=True,
                                       encoding="utf-8", timeout=JOURNEY_LIMIT, env=env, cwd=home)
@@ -438,7 +443,7 @@ def main() -> int:
         # Nobody here may start that copy again.
         files = [path for path in files if shares_a_copy(path)]
     # Only the windowless check has the stand-in assistant.
-    files = [path for path in files if "in-memory" not in needs(path)]
+    files = [path for path in files if not needs(path) & IN_MEMORY]
     # Those that need a copy of their own come last, the same needs together.
     files.sort(key=lambda path: sorted(needs(path)))
     failures = []

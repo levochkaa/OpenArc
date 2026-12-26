@@ -1,0 +1,27 @@
+openarc open {site}/red.html
+openarc navigate {site}/green.html
+openarc navigate {site}/blue.html
+openarc back
+openarc space new Second
+openarc space select "Space 1"
+wait button Green --state selected
+wait --settled
+expect browser.site.back --state not-disabled
+expect browser.site.forward --state not-disabled
+# Let go beside the button, a press does nothing.
+drag browser.site.reload window --at 0.6,0.6
+expect button Green --state selected
+drag browser.site.back window --at 0.6,0.6
+wait --settled
+expect button Green --state selected
+drag browser.site.forward window --at 0.6,0.6
+wait --settled
+expect button Green --state selected
+drag browser.sidebar.toggle window --at 0.6,0.6
+wait --settled
+expect browser.sidebar.url
+drag browser.sidebar.create-space window --at 0.6,0.6
+wait --settled
+expect menu --gone
+expect browser.site.back --state not-disabled
+expect browser.site.forward --state not-disabled

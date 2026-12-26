@@ -23,6 +23,10 @@ pub fn current_version() -> (String, String) {
     #[cfg(target_os = "macos")]
     {
         use openarc_native::settings::info_string;
+        // The check runs outside an app's bundle.
+        if crate::WINDOWLESS {
+            return ("1.0.0".into(), "1".into());
+        }
         (
             info_string("CFBundleShortVersionString").unwrap_or_default(),
             info_string("CFBundleVersion").unwrap_or_default(),

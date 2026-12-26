@@ -505,7 +505,7 @@ impl WebApp {
     }
 
     /// Where the page shows in the window, below the toolbar and inside the window's edge.
-    fn page_frame(&self, window: &Window) -> Bounds<Pixels> {
+    pub(crate) fn page_frame(&self, window: &Window) -> Bounds<Pixels> {
         let inset = if window.is_fullscreen() { px(0.) } else { EDGE };
         let top = if self.shows_toolbar(window) { EDGE + TOOLBAR_HEIGHT + EDGE } else { inset };
         let viewport = window.viewport_size();

@@ -1,0 +1,11 @@
+updated
+openarc open {site}/red.html
+wait button "OpenArc updated to 1.0.0. See what's new."
+expect browser.sidebar.whats-new --above browser.sidebar.library
+expect browser.sidebar.whats-new --left-of page
+click browser.sidebar.whats-new
+wait browser.sidebar.whats-new --gone
+wait 'browser.sidebar.tab.* "openarcbrowser.app"' --state selected
+relaunch
+wait --settled
+expect browser.sidebar.whats-new --gone

@@ -1,0 +1,23 @@
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/green.html
+press Mod+N
+press Escape
+wait 'browser.sidebar.tab.* "Red"' --window w2
+click 'browser.sidebar.tab.* "Red"' --window w2
+wait --settled
+press Mod+L
+fill browser.command.query {site}/blue.html
+press Enter
+wait 'browser.sidebar.tab.* "Blue"' --window w2
+wait --settled
+hover 'browser.sidebar.tab.* "Blue"' --window w1
+wait browser.sidebar.close-tab.* --window w1
+click browser.sidebar.close-tab.* --window w1
+wait --settled
+openarc open {site}/orange.html
+wait 'browser.sidebar.tab.* "Orange"' --window w2 --state selected
+wait --settled
+relaunch
+wait --settled
+wait 'browser.sidebar.tab.* "Orange"' --window w1
