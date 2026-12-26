@@ -277,15 +277,14 @@ import WebKit
     }
 }
 
-@Test func aFastPageIsNotReadForItsColors() {
-    // 200 points a second is 30 in 0.15 s, either way.
-    #expect(!BrowserMobileBackdrop.isTooFastToSample(from: 500, to: 500, in: 0.15))
-    #expect(!BrowserMobileBackdrop.isTooFastToSample(from: 500, to: 529, in: 0.15))
-    #expect(BrowserMobileBackdrop.isTooFastToSample(from: 500, to: 531, in: 0.15))
-    #expect(BrowserMobileBackdrop.isTooFastToSample(from: 500, to: 300, in: 0.15))
+@Test func aMovingPageIsNotReadForItsColors() {
+    #expect(!BrowserMobileBackdrop.isMoving(from: 500, to: 500))
+    // A slow drag, either way.
+    #expect(BrowserMobileBackdrop.isMoving(from: 500, to: 502))
+    #expect(BrowserMobileBackdrop.isMoving(from: 500, to: 300))
     // Another page came, or the page has not appeared yet.
-    #expect(!BrowserMobileBackdrop.isTooFastToSample(from: nil, to: 900, in: 0.15))
-    #expect(!BrowserMobileBackdrop.isTooFastToSample(from: 900, to: nil, in: 0.15))
+    #expect(!BrowserMobileBackdrop.isMoving(from: nil, to: 900))
+    #expect(!BrowserMobileBackdrop.isMoving(from: 900, to: nil))
 }
 
 // MARK: - Favicons

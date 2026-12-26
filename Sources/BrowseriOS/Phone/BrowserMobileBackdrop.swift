@@ -57,11 +57,11 @@ enum BrowserMobileBackdrop {
         luminance < darkBelow
     }
 
-    /// Whether a page that went from one offset to the other in `interval` moves too fast to read its pixels, which can
-    /// cost a frame: over 200 points a second that frame shows. A page that changed meanwhile has no speed.
-    static func isTooFastToSample(from start: CGFloat?, to end: CGFloat?, in interval: TimeInterval) -> Bool {
+    /// Whether the page moved between two looks at its offset. Reading its pixels then costs a frame, and that shows at
+    /// any speed. A page that came or went meanwhile has not moved.
+    static func isMoving(from start: CGFloat?, to end: CGFloat?) -> Bool {
         guard let start, let end else { return false }
-        return abs(end - start) > 200 * interval
+        return abs(end - start) > 0.5
     }
 
     private static func luminanceSamples(_ image: CGImage) -> [CGFloat]? {

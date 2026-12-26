@@ -963,7 +963,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         guard !isBackdropSampleScheduled else { return }
         isBackdropSampleScheduled = true
-        oncePageSlows(checkingEvery: 0.15) { [weak self] in
+        oncePageRests(for: 0.15) { [weak self] in
             guard let self else { return }
             isBackdropSampleScheduled = false
             guard mode != .switcher, let id = workspace.selectedTabID, !contentView.isHidden,
@@ -1248,7 +1248,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // overlaid clock or blur. A page can be much darker than its theme color.
         guard mode == .browsing, !isStatusSampleScheduled else { return }
         isStatusSampleScheduled = true
-        oncePageSlows(checkingEvery: 0.12) { [weak self] in
+        oncePageRests(for: 0.12) { [weak self] in
             guard let self else { return }
             isStatusSampleScheduled = false
             guard statusBand.pageUnderClock, mode == .browsing, let id = workspace.selectedTabID,
@@ -1261,18 +1261,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
     }
 
-    /// Runs `sample` after `interval`, or once the page has slowed down. Reading the page's pixels holds the main
-    /// thread for up to a frame at 120 Hz: a fast page shows that as a stutter, a slow one does not.
-    private func oncePageSlows(checkingEvery interval: TimeInterval, _ sample: @escaping @MainActor () -> Void) {
+    /// Runs `sample` once the page has stood still for `interval`. Reading the page's pixels holds the main thread for
+    /// up to a frame at 120 Hz, which shows as a stutter even in a slow scroll.
+    private func oncePageRests(for interval: TimeInterval, _ sample: @escaping @MainActor () -> Void) {
         let start = observedScrollView?.contentOffset.y
         DispatchQueue.main.asyncAfter(deadline: .now() + interval) { [weak self] in
             guard let self else { return }
-            if BrowserMobileBackdrop.isTooFastToSample(
-                from: start,
-                to: observedScrollView?.contentOffset.y,
-                in: interval,
-            ) {
-                oncePageSlows(checkingEvery: interval, sample)
+            if BrowserMobileBackdrop.isMoving(from: start, to: observedScrollView?.contentOffset.y) {
+                oncePageRests(for: interval, sample)
             } else {
                 sample()
             }
