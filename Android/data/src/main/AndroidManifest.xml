@@ -10,6 +10,14 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <queries>
+        <!-- The apps a file can be downloaded with: DownloadApps. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="*/*" android:scheme="https" />
+        </intent>
+    </queries>
+
     <application>
         <receiver
             android:name=".updates.InstallReceiver"

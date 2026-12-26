@@ -85,6 +85,9 @@ class ChoiceScreen(
 
     override val title get() = context.getString(name)
 
+    /** Another app may bring or take a choice. */
+    override fun createView(): View = super.createView().apply { onReturn { reload(animated = false) } }
+
     override fun ListBuilder.build() {
         for (section in sections()) {
             section(header = section.header, footer = section.footer) {

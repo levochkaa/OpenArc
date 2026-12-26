@@ -7,6 +7,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.downloads.Download
+import com.levochkaa.openarc.data.downloads.DownloadApps
 import com.levochkaa.openarc.data.downloads.DownloadQuestions
 import com.levochkaa.openarc.data.downloads.Downloads
 import com.levochkaa.openarc.data.updates.UpdateInstall
@@ -73,6 +74,9 @@ internal class WindowDownloads(private val window: BrowserWindow) {
     }
 
     private fun ask(download: Download, answer: (Boolean) -> Unit) {
+        val apps = DownloadApps(activity)
+        val app = apps.chosen(window.services.settings.downloadApp.value)
+        val intent = app?.let { apps.intent(download, it) }
         Alert(
             activity,
             title = activity.getString(R.string.oa_downloads_confirm_title, breakable(download.fileName)),
@@ -81,11 +85,16 @@ internal class WindowDownloads(private val window: BrowserWindow) {
                 activity.getString(R.string.oa_this_file_comes_over_an_unencrypted_connection).takeIf { download.isUnencrypted },
             ).joinToString("\n").ifEmpty { null },
             actions = listOfNotNull(
-                AlertAction(activity.getString(R.string.oa_downloads_confirm_download), AlertAction.Role.PREFERRED) {
-                    ids = listOf(download.id) + ids
-                    answer(true)
-                    update()
-                    Notifications.askForDownloads(activity)
+                // The other app fetches the file itself: the transfer here is dropped.
+                intent?.let {
+                    AlertAction(activity.getString(R.string.oa_download_with_arg, app.name), AlertAction.Role.PREFERRED) {
+                        if (apps.open(intent)) answer(false) else accept(download, answer)
+                    }
+                },
+                if (intent == null) {
+                    AlertAction(activity.getString(R.string.oa_downloads_confirm_download), AlertAction.Role.PREFERRED) { accept(download, answer) }
+                } else {
+                    AlertAction(activity.getString(R.string.oa_download_with_arg, "OpenArc")) { accept(download, answer) }
                 },
                 // Instead of the file: the transfer is dropped.
                 download.linkUrl?.let { url ->
@@ -97,6 +106,13 @@ internal class WindowDownloads(private val window: BrowserWindow) {
                 AlertAction(activity.getString(R.string.oa_cancel), AlertAction.Role.CANCEL) { answer(false) },
             ),
         ).show()
+    }
+
+    private fun accept(download: Download, answer: (Boolean) -> Unit) {
+        ids = listOf(download.id) + ids
+        answer(true)
+        update()
+        Notifications.askForDownloads(activity)
     }
 
     private fun update() {

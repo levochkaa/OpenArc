@@ -3,6 +3,7 @@ package com.levochkaa.openarc.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.levochkaa.openarc.data.downloads.DownloadApps
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +17,9 @@ class Settings(context: Context) {
     val askAIFirst = flag("BrowserMobileSettings.askAIFirst", false)
     val autoOpenKeyboard = flag("BrowserMobileSettings.autoOpenKeyboard", true)
     val opensAppLinksInApps = flag("BrowserMobileSettings.opensAppLinksInApps", true)
+
+    /** Android's own: the app that gets a download, as [DownloadApps] names it. */
+    val downloadApp = text("BrowserMobileSettings.downloadApp", DownloadApps.OPENARC)
     val blockPopups = flag("BrowserMobileSettings.blockPopups", true)
     val httpsOnly = flag("BrowserMobileSettings.httpsOnly", true)
 

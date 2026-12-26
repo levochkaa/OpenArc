@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import com.levochkaa.openarc.data.Settings
 import com.levochkaa.openarc.data.Workspace
 import com.levochkaa.openarc.data.ai.AiProviderKind
+import com.levochkaa.openarc.data.downloads.DownloadApps
 import com.levochkaa.openarc.data.search.AiSearch
 import com.levochkaa.openarc.data.search.SearchEngine
 import com.levochkaa.openarc.ui.R
@@ -225,6 +226,10 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
                 listOf(true to context.getString(R.string.oa_native_app), false to "OpenArc"), settings.opensAppLinksInApps.value,
             ) { settings.opensAppLinksInApps.value = it },
         )
+        page(
+            "downloadApp", R.string.oa_download_with, "arrow.down.circle.fill", palette.green,
+            DownloadApps(context).chosen(settings.downloadApp.value)?.name ?: "OpenArc",
+        ) { push(downloadApps(context, settings)) }
         act("clearWebsiteData", R.string.oa_clear_browsing_data, "eraser.fill", palette.red) { ClearDataScreen.show(context, shell) }
         add(
             ListRow.Item(
@@ -348,6 +353,21 @@ internal object SearchChoices {
                 ChoiceScreen.Section(listOf(choice(AiSearch.OFF))),
             )
         }
+}
+
+/** OpenArc and the download managers on this device. One that has gone leaves the choice to OpenArc until it is back. */
+internal fun downloadApps(context: Context, settings: Settings): ChoiceScreen {
+    val apps = DownloadApps(context)
+    val chosen = Settings.Setting(apps.chosen(settings.downloadApp.value)?.id ?: DownloadApps.OPENARC) { settings.downloadApp.value = it }
+    return ChoiceScreen(context, R.string.oa_download_with, chosen) {
+        val others = apps.all().map { ChoiceScreen.Choice(it.id, it.name, it.part) }
+        listOf(
+            ChoiceScreen.Section(
+                listOf(ChoiceScreen.Choice(DownloadApps.OPENARC, "OpenArc")) + others,
+                footer = this.context.getString(R.string.oa_download_managers_on_this_device_appear_here_they_get_a_files_address_bu),
+            ),
+        )
+    }
 }
 
 /** Downloads and Archive side by side above the list. */
