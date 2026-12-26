@@ -412,6 +412,25 @@ def find_row(state: dict, *patterns: str) -> tuple[str, str] | None:
     return None
 
 
+def read_app_role(pid: int) -> int:
+    """Asks an app for its accessibility role, as VoiceOver does first; the AXError."""
+    services = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+    foundation = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    services.AXUIElementCreateApplication.restype = ctypes.c_void_p
+    services.AXUIElementCopyAttributeValue.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    foundation.CFStringCreateWithCString.restype = ctypes.c_void_p
+    foundation.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+    foundation.CFRelease.argtypes = [ctypes.c_void_p]
+    app = services.AXUIElementCreateApplication(pid)
+    name = foundation.CFStringCreateWithCString(None, b"AXRole", 0x08000100)
+    value = ctypes.c_void_p()
+    error = services.AXUIElementCopyAttributeValue(app, name, ctypes.byref(value))
+    for held in (value.value, name, app):
+        if held:
+            foundation.CFRelease(held)
+    return error
+
+
 # MARK: - One run at a time
 
 
@@ -1638,8 +1657,10 @@ class SmokeTest:
         wanted = {"heading": ("Agent actions", r"Agent actions"), "button": ("Go", r"Button.*\bGo\b"),
                   "link": ("Open results", r"Link.*Open results")}
         found: dict = {}
+        tree: dict = {}
 
-        # Engines build a page's tree once something reads the window, so the first reads can come back without it.
+        # Chrome builds a page's tree once something asks the app for its role, as VoiceOver does first and cua-driver
+        # does not, and other engines once something reads the window: the first reads can come back without it.
         def read() -> bool:
             for name, (query, pattern) in wanted.items():
                 row = find_row(self.cua.state(self.instance.pid, window["window_id"], query=query,
@@ -1648,12 +1669,16 @@ class SmokeTest:
                     found[name] = row[1][:160]
             return len(found) == len(wanted)
 
-        wait_until(read, 20, 1)
+        role_error = read_app_role(self.instance.pid)
+        if not wait_until(read, 20, 1):
+            tree = self.cua.state(self.instance.pid, window["window_id"], max_elements=2000)
         self.instance.cli("close", tab)
-        details = {"method": "agent.html in the shown window, read through macOS accessibility (cua-driver)",
+        details = {"method": "agent.html in the shown window, read through macOS accessibility (cua-driver) once "
+                             f"the app was asked for its role (AXError {role_error})",
                    "rows": found}
         missing = sorted(set(wanted) - set(found))
         if missing:
+            details["tree"] = [text[:160] for _, text in tree_rows(tree)][:80]
             raise CheckFailed(f"the window's accessibility tree lacks the page's {', '.join(missing)}", details)
         return {"evidence": "the window's accessibility tree holds the page's heading, button and link", **details}
 
