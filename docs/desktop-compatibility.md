@@ -1598,9 +1598,25 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
 
 - The warning on both engines: macOS already had a notification decision for the copy.
 - Accessibility: Ladybird's web view gives a link, a heading and a button frames that match the page (read with LLDB).
-  The window's own accessibility tree leaves the page out on Ladybird and on Chrome, so VoiceOver does not reach it
-  through the tree.
+  The window's own accessibility tree leaves the page out in this build; the next table has the fix.
 - Not run: the WebKit engine, a native Intel Mac, a real call in a browser, and Windows or Linux on ARM.
+
+### Hand checks after 0.6.5 (51) and their fixes · 26 December 2026
+
+| System | Mode | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64, the published Beta in an isolated copy, Ladybird | live, in the background | ESPN's submenus, Yahoo's search, Google Store's carousels, a sign-in saved, filled and kept over a restart, a notification, the microphone prompt's Block, a download, a `<select>` and the colour picker worked. The saved password lacked its end |
+| macOS 26.7.1 arm64, Debug with the fixes, Ladybird | live, in the background | Firefox 162 opened the page's Inspector. A call through a public mediasoup server carried synthetic video both ways with headless Chrome, with a SHA-256 fingerprint and simulcast off in the page. A loopback call with a third track added later, played as in the Beta |
+| macOS 26.7.1 arm64, Debug with the fixes | `script/smoke_test.sh`, Ladybird | No failure, one warning, seven skips |
+| macOS 26.7.1 arm64, Debug with the fixes | `script/smoke_test.sh`, WebKit | No failure, two warnings (notification permission, passkeys in a re-signed copy), eight skips |
+| macOS 26.7.1 arm64, Debug with the fixes | `script/smoke_test.sh`, Chrome | 32 passed, one warning. `page-accessibility` failed until the check asked the app for its role, as VoiceOver does; then it passed on all three engines |
+| Windows 11 x86_64, 150 %, Debug of 0.6.5 | the window's UI Automation tree, Chrome engine | The page is in it: Windows joins child windows' trees |
+
+- Fixed: the page in the Mac window's accessibility tree; Chrome's hidden window in the app's lists of windows; saved
+  passwords, Firefox's Developer Tools and calls through media servers on Ladybird; `openarc mouse scroll` and
+  `snapshot` on some pages; Escape in the chat's models list.
+- Not run: an Allow of the microphone or camera (macOS asks the person), a meeting in Meet or Teams, VoiceOver's
+  speech, and the page in the window's tree on Linux and on Ladybird for Windows.
 
 ### The Split View focus ring over the page, and shortcuts on a Russian layout · 26 December 2026
 
