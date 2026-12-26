@@ -1601,3 +1601,13 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
   The window's own accessibility tree leaves the page out on Ladybird and on Chrome, so VoiceOver does not reach it
   through the tree.
 - Not run: the WebKit engine, a native Intel Mac, a real call in a browser, and Windows or Linux on ARM.
+
+### The Split View focus ring over the page, and shortcuts on a Russian layout · 26 December 2026
+
+| System | Mode | Result |
+| --- | --- | --- |
+| Linux x86_64 under WSL2, Chrome engine, Xvfb, 100 %, Debug | `window`, `split-ring`, `split-ring-separated`; a pane and a tab held over another pane | 3 of 3. The drop outline goes round the pane or its half |
+| Windows 11 x86_64, 150 %, Chrome engine, Debug, Russian layout | `window`, three `floating-*-light`, `split-ring`, `split-ring-separated` | 6 of 6 |
+| Windows 11 x86_64, 150 %, Chrome engine, Debug, Russian layout | `windows_check.py --split-keys`, with Ctrl+, pressed in the sidebar | 9 of 9. `split-alt-shift-prev` failed before the GPUI patch 0078 |
+
+- Not run: the drop outlines on Windows, Wayland (its pages are part of the shell's own picture), other scales, ARM.

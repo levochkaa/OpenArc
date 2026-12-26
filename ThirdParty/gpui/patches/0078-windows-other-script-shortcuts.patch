@@ -1,0 +1,93 @@
+Name a key by its US symbol in shortcuts on Windows layouts of another script: the key of [ on a Russian keyboard
+is Х, which no shortcut names, so Ctrl+, and Alt+Shift+[ did nothing there.
+
+diff --git a/gpui_platform_windows/src/keyboard.rs b/gpui_platform_windows/src/keyboard.rs
+index 5eabde6e7..52753d0f7 100644
+--- a/gpui_platform_windows/src/keyboard.rs
++++ b/gpui_platform_windows/src/keyboard.rs
+@@ -346,4 +346,11 @@ fn get_keystroke_key(
+ 
+ fn get_key_from_vkey(vkey: VIRTUAL_KEY) -> Option<String> {
++    if let Some((key, _)) = us_symbols(vkey).filter(|_| layout_types_other_letters()) {
++        return Some(key.to_string());
++    }
++    get_layout_key_from_vkey(vkey)
++}
++
++fn get_layout_key_from_vkey(vkey: VIRTUAL_KEY) -> Option<String> {
+     let key_data = unsafe { MapVirtualKeyW(vkey.0 as u32, MAPVK_VK_TO_CHAR) };
+     if key_data == 0 {
+@@ -388,5 +395,51 @@ fn need_to_convert_to_shifted_key(vkey: VIRTUAL_KEY) -> bool {
+ }
+ 
++/// Whether the keyboard layout has letters of another script on keys that are punctuation on a US keyboard (Russian,
++/// Ukrainian, Hebrew, Arabic). Such a layout has no key for `[` or `,` at all, or has it elsewhere, so a shortcut with
++/// one goes by the key's US symbol, as its letters already do: their virtual key codes are the Latin ones.
++fn layout_types_other_letters() -> bool {
++    [VK_OEM_4, VK_OEM_1, VK_OEM_COMMA, VK_OEM_7]
++        .into_iter()
++        .filter_map(get_layout_key_from_vkey)
++        .any(|key| key.chars().any(is_other_letter))
++}
++
++/// A letter past the Latin blocks (Basic Latin to Latin Extended-B).
++fn is_other_letter(letter: char) -> bool {
++    letter.is_alphabetic() && letter > '\u{24F}'
++}
++
++/// The symbols of a US keyboard's key, plain and with Shift.
++fn us_symbols(vkey: VIRTUAL_KEY) -> Option<(&'static str, &'static str)> {
++    Some(match vkey {
++        VK_OEM_3 => ("`", "~"),
++        VK_1 => ("1", "!"),
++        VK_2 => ("2", "@"),
++        VK_3 => ("3", "#"),
++        VK_4 => ("4", "$"),
++        VK_5 => ("5", "%"),
++        VK_6 => ("6", "^"),
++        VK_7 => ("7", "&"),
++        VK_8 => ("8", "*"),
++        VK_9 => ("9", "("),
++        VK_0 => ("0", ")"),
++        VK_OEM_MINUS => ("-", "_"),
++        VK_OEM_PLUS => ("=", "+"),
++        VK_OEM_4 => ("[", "{"),
++        VK_OEM_6 => ("]", "}"),
++        VK_OEM_5 => ("\\", "|"),
++        VK_OEM_1 => (";", ":"),
++        VK_OEM_7 => ("'", "\""),
++        VK_OEM_COMMA => (",", "<"),
++        VK_OEM_PERIOD => (".", ">"),
++        VK_OEM_2 => ("/", "?"),
++        _ => return None,
++    })
++}
++
+ fn get_shifted_key(vkey: VIRTUAL_KEY, scan_code: u32) -> Option<String> {
++    if let Some((_, shifted)) = us_symbols(vkey).filter(|_| layout_types_other_letters()) {
++        return Some(shifted.to_string());
++    }
+     generate_key_char(vkey, scan_code, false, true, false)
+ }
+@@ -502,7 +555,20 @@ const CANDIDATE_VKEYS: &[VIRTUAL_KEY] = &[
+ #[cfg(test)]
+ mod tests {
+-    use super::WindowsKeyboardMapper;
++    use super::{
++        CANDIDATE_VKEYS, WindowsKeyboardMapper, get_vkey_from_key_with_us_layout, is_other_letter, us_symbols,
++    };
+     use gpui::{Keystroke, Modifiers, PlatformKeyboardMapper};
+ 
++    #[test]
++    fn us_symbols_agree_with_the_us_layout() {
++        for vkey in CANDIDATE_VKEYS {
++            let Some((plain, shifted)) = us_symbols(*vkey) else { continue };
++            assert_eq!(get_vkey_from_key_with_us_layout(plain), Some((vkey.0, false)));
++            assert_eq!(get_vkey_from_key_with_us_layout(shifted), Some((vkey.0, true)));
++        }
++        assert!("ХЖЭБףج".chars().all(is_other_letter));
++        assert!(!"[;',üöñğ´".chars().any(is_other_letter));
++    }
++
+     #[test]
+     fn test_keyboard_mapper() {

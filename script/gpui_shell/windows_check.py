@@ -1032,6 +1032,15 @@ def split_key_steps(driver: Windows):
                 raise RuntimeError("could not send split shortcut")
         return press
 
+    def settings():
+        driver.take_keyboard()
+        if windows("key", "188", "ctrl").strip() != "pressed":  # VK_OEM_COMMA
+            raise RuntimeError("could not send Ctrl+,")
+
+    def settings_shown(state):
+        reply = windows("titled", "Accounts").strip()
+        return [] if reply.startswith("shown") else [f"Ctrl+, in the sidebar did not open Settings: {reply!r}"]
+
     return [
         ("split-prepared", prepare, dict(shown="Blue")),
         ("split-alt-shift-1", focus(ord("1")), dict(shown="Green")),
@@ -1040,6 +1049,9 @@ def split_key_steps(driver: Windows):
         ("split-alt-shift-next", focus(0xDD), dict(shown="Blue")),   # VK_OEM_6
         ("split-alt-shift-1-page", focus(ord("1"), 0.68), dict(shown="Green")),
         ("split-alt-shift-2-page", focus(ord("2"), 0.34), dict(shown="Blue")),
+        # A comma without Shift, pressed in the sidebar: on a Russian layout, the laptop's default, its key types a letter.
+        ("sidebar-ctrl-comma", settings, settings_shown),
+        ("sidebar-settings-closed", lambda: driver.close_app_window("Accounts"), dict(shown="Blue")),
     ]
 
 

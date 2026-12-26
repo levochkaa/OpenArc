@@ -84,6 +84,9 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   off (`platform::clear_popup_frame`), or it shows as a box around the card. So does a window that lies on the page
   as a part of the browser window (Capture…). A pop-up on acrylic keeps the rounding and shadow but not the caption's
   frame, which the acrylic would fill as a light band (`platform::popover_material`, `platform::acrylic_popup`).
+  On a keyboard layout of another script (Russian, Hebrew) GPUI names the keys that are punctuation or digits on a US
+  keyboard by their US symbols in shortcuts (`patches/0078-windows-other-script-shortcuts.patch`), so Ctrl+, and
+  Alt+Shift+[ work there as the letters do; typed text keeps the layout's letters.
 - **Linux (Wayland)**. With a nonempty `WAYLAND_DISPLAY`, GPUI owns the Wayland window even when
   `DISPLAY` is also set. The command bar renders in the window. Menus and tooltips anchor to their
   owner with the Wayland popup protocol. The page occupies a rounded GPUI image in the same scene
