@@ -115,8 +115,8 @@ build() {
       done
       chmod 755 "$wrappers"/*
       export PATH="$wrappers:$PATH"
-      # Let Ladybird configure the dependency triplets and toolchain, without compiling a target yet. Clang's
-      # -march=native sees the physical Apple CPU and rustc reports its host triple even under Rosetta.
+      # Let Ladybird configure the dependency triplets and toolchain, without compiling a target yet. rustc reports
+      # its host triple even under Rosetta.
       nice -n 10 "${python[@]}" ./Meta/ladybird.py build --preset Release -j "$JOBS" help >/dev/null
       # This tree is a worktree and Ladybird keeps vcpkg in the clone's; without it CMake looks for vcpkg here.
       LADYBIRD_MAIN_SOURCE_DIR="$CLONE" nice -n 10 cmake -S "$SOURCE" -B "$BUILD_DIR" -DLADYBIRD_BASELINE_CPU_TARGET=ON \
@@ -125,7 +125,10 @@ build() {
       export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=/usr/bin/cc
       LADYBIRD_MAIN_SOURCE_DIR="$CLONE" nice -n 10 ninja -C "$BUILD_DIR" -j "$JOBS" openarc_ladybird
     else
-      nice -n 10 "${python[@]}" ./Meta/ladybird.py build --preset Release -j "$JOBS" openarc_ladybird
+      # The Release preset compiles for this Mac's own processor, and an older one stops at an instruction it lacks.
+      nice -n 10 "${python[@]}" ./Meta/ladybird.py build --preset Release -j "$JOBS" help >/dev/null
+      nice -n 10 cmake -S "$SOURCE" -B "$BUILD_DIR" -DLADYBIRD_BASELINE_CPU_TARGET=ON
+      nice -n 10 ninja -C "$BUILD_DIR" -j "$JOBS" openarc_ladybird
     fi
   )
   printf '%s\n' "$layer" > "$BUILD_DIR/.openarc-layer"
@@ -161,6 +164,8 @@ package() {
   local layer="$BUILD_DIR/lib/$FRAMEWORK_NAME"
   [[ -f "$STAGE/helpers.tsv" ]] || { echo "error: no helpers at $STAGE; run build" >&2; exit 1; }
   [[ -f "$layer" ]] || { echo "error: the layer did not build ($layer); run build" >&2; exit 1; }
+  grep -qx 'LADYBIRD_BASELINE_CPU_TARGET:BOOL=ON' "$BUILD_DIR/CMakeCache.txt" ||
+    { echo "error: $BUILD_DIR is compiled for this Mac's processor alone; run build" >&2; exit 1; }
 
   local out="$DIST/$FRAMEWORK"
   local version="$out/Versions/A"

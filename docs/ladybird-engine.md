@@ -181,6 +181,10 @@ The Mac's framework builds on the Mac, so `script/ladybird_engine.sh` builds the
 
 Ladybird's build sets macOS 14.4 as its minimum (`CMAKE_OSX_DEPLOYMENT_TARGET` in its `CMakeLists.txt`), above the app's 13.0. The app reads it from the framework's binary and leaves Ladybird out on older systems ([engine-switching.md](engine-switching.md)); the `ladybird` edition requires it ([releasing.md](releasing.md#editions)).
 
+Both architectures compile for a common processor (`LADYBIRD_BASELINE_CPU_TARGET=ON`: Apple's M1, x86-64-v2 on Intel).
+Ladybird's Release preset alone compiles for the Mac that builds, and an older one stops at an instruction it lacks;
+`package` refuses such a build.
+
 `all` runs every step. Then `./build.sh build` stages the framework (`script/stage_engines.sh`; it also goes into
 a bundle without Chromium, `OPENARC_STAGE_CHROMIUM=0`; `OPENARC_STAGE_LADYBIRD_ENGINE=0` leaves it out) and signs its
 libraries, helpers and the framework with the app's identity; `script/sign_release_app.sh` signs them for release.
