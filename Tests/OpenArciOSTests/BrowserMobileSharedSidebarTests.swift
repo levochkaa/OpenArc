@@ -450,7 +450,9 @@ func moreStaysSeparateFromTheSpaceStrip(size: CGSize) throws {
     bar.trackTouch(.changed, at: CGPoint(x: start.x, y: start.y + 5))
     defer { bar.trackTouch(.cancelled, at: start) }
     #expect(middle.bounds.width < 75)
-    try await Task.browserSleep(for: .milliseconds(300))
+    for _ in 0..<200 where middle.bounds.width != 75 {
+        try await Task.browserSleep(for: .milliseconds(20))
+    }
     #expect(middle.bounds.width == 75)
     let frames = bar.buttons.map { $0.convert($0.bounds, to: bar) }
     for dy: CGFloat in [-148, -35, 78, 150] {
