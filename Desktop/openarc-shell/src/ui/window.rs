@@ -3743,6 +3743,7 @@ impl BrowserWindow {
             return;
         }
         if let Some((bar, _, popup)) = &self.find_bar {
+            bar.update(cx, |bar, cx| bar.select_text(cx));
             let focus = bar.focus_handle(cx);
             match popup {
                 Some(popup) => {

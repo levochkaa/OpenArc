@@ -135,6 +135,11 @@ impl FindBar {
         self.input.update(cx, |input, cx| input.set_text(text, true, cx));
     }
 
+    /// ⌘F while the bar shows: its text selected, for the next one to replace.
+    pub fn select_text(&mut self, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| input.select_whole(cx));
+    }
+
     pub(super) fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
         let text = self.text(cx);
         if !text.is_empty() {

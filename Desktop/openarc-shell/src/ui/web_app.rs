@@ -539,6 +539,7 @@ impl WebApp {
         let Some(page) = self.shown() else { return };
         page.surface.yield_focus();
         if let Some((bar, _)) = &self.find_bar {
+            bar.update(cx, |bar, cx| bar.select_text(cx));
             crate::platform::focus_popup_field(window, &bar.focus_handle(cx), cx);
             return;
         }

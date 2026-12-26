@@ -11,7 +11,10 @@ use gpui::{
 };
 
 use super::settings::{controls::Colors, t, tf};
-use crate::ui::theme;
+use crate::ui::{
+    theme,
+    window::{CloseTab, CloseWindow},
+};
 
 actions!(openarc, [OpenAbout]);
 
@@ -219,6 +222,8 @@ impl Render for About {
             });
         div()
             .id("browser.about")
+            .on_action(|_: &CloseTab, window, cx| crate::platform::perform_close(window, cx))
+            .on_action(|_: &CloseWindow, window, cx| crate::platform::perform_close(window, cx))
             .role(Role::Group)
             .accessibility_id("browser.about")
             .size_full()

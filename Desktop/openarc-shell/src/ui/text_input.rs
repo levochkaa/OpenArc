@@ -238,6 +238,14 @@ impl TextInput {
         self.restart_caret(cx);
     }
 
+    /// The whole text selected, as a field that gets the keyboard back shows it: typing replaces it.
+    pub fn select_whole(&mut self, cx: &mut Context<Self>) {
+        self.selected_range = 0..self.content.len();
+        self.selection_reversed = false;
+        self.history.end_run();
+        self.restart_caret(cx);
+    }
+
     fn edit_state(&self) -> TextEdit {
         TextEdit {
             text: self.content.to_string(),

@@ -13,7 +13,10 @@ use gpui::{
 use openarc_native::processes::{self, Usage};
 
 use super::settings::{controls, controls::Colors, t, tf};
-use crate::ui::theme;
+use crate::ui::{
+    theme,
+    window::{CloseTab, CloseWindow},
+};
 
 actions!(openarc, [OpenTaskManager]);
 
@@ -269,6 +272,8 @@ impl Render for TaskManager {
         );
         div()
             .id("browser.task-manager")
+            .on_action(|_: &CloseTab, window, cx| crate::platform::perform_close(window, cx))
+            .on_action(|_: &CloseWindow, window, cx| crate::platform::perform_close(window, cx))
             .size_full()
             .bg(background)
             .font_family(theme::ui_font_family())

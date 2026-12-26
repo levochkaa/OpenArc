@@ -26,7 +26,7 @@ use crate::{
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
-        window::{BrowserWindow, CopyUrl, CopyUrlAsMarkdown, FindInPage, NewTab, OpenLocation},
+        window::{BrowserWindow, CloseTab, CloseWindow, CopyUrl, CopyUrlAsMarkdown, FindInPage, NewTab, OpenLocation},
         window_controls,
         zoom::{self, ZoomNote},
     },
@@ -674,6 +674,8 @@ impl SmallWindow {
         let surface = match PageSurface::new(window, cx, |view| {
             view.reserve_action::<NewTab>();
             view.reserve_action::<OpenLocation>();
+            view.reserve_action::<CloseTab>();
+            view.reserve_action::<CloseWindow>();
             view.reserve_action::<FindInPage>();
             view.reserve_action::<CopyUrl>();
             view.reserve_action::<CopyUrlAsMarkdown>();
@@ -1031,6 +1033,7 @@ impl SmallWindow {
             surface.yield_focus();
         }
         if let Some((bar, _)) = &self.find_bar {
+            bar.update(cx, |bar, cx| bar.select_text(cx));
             crate::platform::focus_popup_field(window, &bar.focus_handle(cx), cx);
             return;
         }
@@ -1466,8 +1469,9 @@ impl SmallWindow {
 
     fn request_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Outside macOS perform_close removes the window directly, bypassing on_window_should_close.
-        #[cfg(not(target_os = "macos"))]
-        self.finish_close(cx);
+        if cfg!(not(target_os = "macos")) || crate::WINDOWLESS {
+            self.finish_close(cx);
+        }
         crate::platform::perform_close(window, cx);
     }
 
@@ -1794,6 +1798,8 @@ impl Render for SmallWindow {
             .on_action(cx.listener(|this, _: &NewTab, window, cx| this.open_search(false, window, cx)))
             .on_action(cx.listener(|this, _: &OpenLocation, window, cx| this.open_search(true, window, cx)))
             .on_action(cx.listener(Self::cancel_address))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.request_close(window, cx)))
+            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.request_close(window, cx)))
             .on_action(cx.listener(|this, _: &ShowSmallWindowSpaces, window, cx| this.show_picker(window, cx)))
             .on_action(cx.listener(|this, _: &CopyUrl, _, cx| this.copy_link(false, cx)))
             .on_action(cx.listener(|this, _: &CopyUrlAsMarkdown, _, cx| this.copy_link(true, cx)))
