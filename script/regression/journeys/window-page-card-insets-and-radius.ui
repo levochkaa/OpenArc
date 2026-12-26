@@ -2,7 +2,9 @@ openarc open {site}/red.html
 resize 1360x860
 wait --settled
 # The card is 10 pt inside the window and 8 pt from the sidebar's rows.
-expect page --width 1122 --height 840
+on macos-gpui: expect page --width 1122 --height 840
+# Under a title strip of its own, 40 pt high.
+on windows linux: expect page --width 1122 --height 810
 mark page
 resize 1100x700
 wait --settled

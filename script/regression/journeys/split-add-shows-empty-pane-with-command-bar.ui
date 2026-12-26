@@ -2,7 +2,8 @@ resize 1280x800
 openarc open {site}/red.html
 wait --settled
 mark page
-press Control+Shift+=
+on macos-gpui: press Control+Shift+=
+on windows linux: press Alt+Shift+=
 wait browser.command.query --state focused
 expect browser.split.divider.0 --value 50%
 fill browser.command.query {host}/blue.html
@@ -12,7 +13,8 @@ expect browser.command.query --gone
 wait --settled
 mark page "Red"
 mark page "Blue"
-press Control+Shift+=
+on macos-gpui: press Control+Shift+=
+on windows linux: press Alt+Shift+=
 wait browser.command.query --state focused
 press Escape
 wait browser.command.query --gone

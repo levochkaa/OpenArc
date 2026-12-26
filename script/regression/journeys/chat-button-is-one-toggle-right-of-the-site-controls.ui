@@ -10,7 +10,7 @@ wait browser.site-toolbar.url
 expect browser.site.chat --level-with browser.site.controls
 expect browser.site.controls --left-of browser.site.chat
 # Resting on the window's edge shows the chat over the page; the toolbar keeps its button.
-hover window --at 0.999,0.5
+hover window --at 0.996,0.5
 wait browser.chat-panel --ms 3000
 wait --settled
 expect browser.site.chat

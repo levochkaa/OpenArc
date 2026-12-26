@@ -5,7 +5,8 @@ press Mod+A
 press x
 expect browser.command.query --value x
 fill browser.command.query "hello world"
-press Alt+Backspace
+on macos-gpui: press Alt+Backspace
+on windows linux: press Control+Backspace
 expect browser.command.query --value "hello "
 fill browser.command.query "hello world"
 press Mod+A

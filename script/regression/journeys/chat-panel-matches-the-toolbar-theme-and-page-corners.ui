@@ -13,7 +13,7 @@ expect browser.chat-panel.new --left-of browser.chat-panel.toggle
 expect page --left-of browser.chat-panel
 press Mod+B
 wait browser.chat-panel --gone
-hover window --at 0.999,0.5
+hover window --at 0.996,0.5
 wait browser.chat-panel --ms 3000
 hover page --at 0.2,0.5
 wait browser.chat-panel --gone --ms 3000

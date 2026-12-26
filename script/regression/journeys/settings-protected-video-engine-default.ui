@@ -1,3 +1,4 @@
+on macos-gpui
 press Mod+,
 click browser.settings.pane.advanced
 wait browser.settings.fairplay-in-chromium --value "Chromium → WebKit"

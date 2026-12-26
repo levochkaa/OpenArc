@@ -13,7 +13,8 @@ hover button "chart.png"
 wait --settled
 rclick button "chart.png"
 wait menu
-expect 'menuitem "Show in Finder"'
+on macos-gpui: expect 'menuitem "Show in Finder"'
+on windows linux: expect 'menuitem "Show in Folder"'
 press Escape
 wait menu --gone
 hover page

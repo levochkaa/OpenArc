@@ -265,7 +265,9 @@ pub fn launch(cx: &mut App) {
                         bar.set_suggestions(suggestions, cx);
                         bar.height()
                     });
-                    handle.update(cx, |_, popup, _| popup.resize(size(LAUNCHER_WIDTH, height))).ok();
+                    handle
+                        .update(cx, |_, popup, _| crate::platform::fit_popup(popup, size(LAUNCHER_WIDTH, height)))
+                        .ok();
                 }
                 CommandBarEvent::Confirmed(suggestion) | CommandBarEvent::ConfirmedWithInstantLinks(suggestion) => {
                     close(cx);
@@ -309,7 +311,9 @@ pub fn launch(cx: &mut App) {
                         history.remove(url);
                     }
                     let height = bar.read(cx).height();
-                    handle.update(cx, |_, popup, _| popup.resize(size(LAUNCHER_WIDTH, height))).ok();
+                    handle
+                        .update(cx, |_, popup, _| crate::platform::fit_popup(popup, size(LAUNCHER_WIDTH, height)))
+                        .ok();
                 }
                 CommandBarEvent::Dismissed => close(cx),
             }
@@ -1131,7 +1135,7 @@ impl SmallWindow {
             if let Some(popup) = this.search.as_ref().and_then(|search| search.popup) {
                 let bar = bar.read(cx);
                 let size = size(bar.width, bar.height());
-                popup.update(cx, |_, popup, _| popup.resize(size)).ok();
+                popup.update(cx, |_, popup, _| crate::platform::fit_popup(popup, size)).ok();
             }
         });
         let popup = if crate::platform::pages_cover_the_window() {

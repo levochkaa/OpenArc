@@ -978,6 +978,15 @@ pub fn place_window(window: &mut Window, bounds: gpui::Bounds<gpui::Pixels>) {
     window.resize(bounds.size);
 }
 
+/// Fits a pop-up window to its content.
+pub fn fit_popup(window: &mut Window, size: gpui::Size<gpui::Pixels>) {
+    if crate::WINDOWLESS {
+        let origin = window.bounds().origin;
+        return window.set_bounds(gpui::Bounds::new(origin, size), None);
+    }
+    window.resize(size);
+}
+
 /// Keeps `child` over the window of `parent` ([`native_view`] of a live window), moving with it, where the platform
 /// has child windows (macOS).
 pub fn attach_child_window(parent: *mut c_void, child: &Window) {

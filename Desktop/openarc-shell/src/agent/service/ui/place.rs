@@ -119,6 +119,25 @@ pub(super) fn mark(params: &Params, cx: &mut App) -> Answer {
     }))
 }
 
+/// How far `other`'s window lies from `place`'s on the screen, when one is a panel of the other's (the command bar and
+/// the find bar have windows of their own on Windows and Linux). Wayland tells no window where it is.
+fn between(reads: &[Read], other: &Place, place: &Place) -> Option<Point<Pixels>> {
+    let is_browser = |handle: AnyWindowHandle| handle.downcast::<BrowserWindow>().is_some();
+    if is_browser(other.handle) == is_browser(place.handle) || (cfg!(target_os = "linux") && !tells_places()) {
+        return None;
+    }
+    let origin = |handle| reads.iter().find(|read| read.handle == handle).map(|read| read.bounds.origin);
+    Some(origin(other.handle)? - origin(place.handle)?)
+}
+
+/// Whether the system says where its windows are.
+fn tells_places() -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::WINDOWLESS || !crate::platform::is_wayland();
+    #[cfg(not(target_os = "linux"))]
+    true
+}
+
 /// Fails unless the target is where the request says.
 pub(super) fn check(reads: &[Read], target: &str, params: &Params, cx: &mut App) -> Result<(), String> {
     const ASKED: [&str; 8] = ["width", "height", "inside", "left-of", "above", "level-with", "moved", "grew"];
@@ -129,9 +148,11 @@ pub(super) fn check(reads: &[Read], target: &str, params: &Params, cx: &mut App)
     let mut others = Vec::new();
     for relation in Relation::ALL {
         if let Some(name) = text(params, relation.key()) {
-            let other = of(reads, name, cx)?;
+            let mut other = of(reads, name, cx)?;
             if other.handle != place.handle {
-                return Err(format!("{} and {} are in two windows.", place.title, other.title));
+                let apart = between(reads, &other, &place)
+                    .ok_or_else(|| format!("{} and {} are in two windows.", place.title, other.title))?;
+                other.bounds.origin += apart;
             }
             others.push((relation, other));
         }

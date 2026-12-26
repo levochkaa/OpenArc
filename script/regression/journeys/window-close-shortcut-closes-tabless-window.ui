@@ -8,7 +8,8 @@ press Enter
 wait button Blue
 press Mod+W
 wait button Blue --gone
-expect browser.window.control.0
+on macos-gpui: expect browser.window.control.0
+on windows linux: expect browser.window.close
 press Mod+W
 wait button Green --state selected
 expect button Red

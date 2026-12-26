@@ -329,7 +329,7 @@ impl BrowserWindow {
         let _ = window;
         handle
             .update(cx, |list, popup, cx| {
-                popup.resize(PreviewList::size_for(&items));
+                crate::platform::fit_popup(popup, PreviewList::size_for(&items));
                 list.items = items;
                 list.filter(cx);
             })

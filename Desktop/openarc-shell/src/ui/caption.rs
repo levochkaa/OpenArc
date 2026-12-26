@@ -23,7 +23,9 @@ pub(crate) fn drawn(window: &Window) -> bool {
     if cfg!(target_os = "windows") {
         return true;
     }
-    cfg!(target_os = "linux") && matches!(window.window_decorations(), Decorations::Client { .. })
+    // A check in memory has no system to draw them.
+    cfg!(target_os = "linux")
+        && (crate::WINDOWLESS || matches!(window.window_decorations(), Decorations::Client { .. }))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

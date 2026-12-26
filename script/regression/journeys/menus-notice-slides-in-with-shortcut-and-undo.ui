@@ -18,7 +18,8 @@ wait button Red --above 'button Green'
 expect button Green --above 'button Orange'
 expect button Orange --above 'button Blue'
 wait browser.page-note --gone --ms 8000
-press Shift+Mod+C
+on macos-gpui: press Shift+Mod+C
+on windows linux: press Alt+Shift+C
 wait browser.page-note
 expect browser.page-note --inside page
 press Mod+=

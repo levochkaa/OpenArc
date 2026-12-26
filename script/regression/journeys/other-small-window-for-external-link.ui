@@ -3,11 +3,11 @@ wait browser.command.query --state focused
 fill browser.command.query {site}/green.html
 press Enter
 wait browser.peek.address --value openarc-check.localhost
-expect browser.window.control.0 --level-with browser.peek.address
-expect browser.window.control.1 --level-with browser.peek.address
-expect browser.window.control.2 --level-with browser.peek.address
-expect browser.window.control.0 --left-of browser.window.control.1
-expect browser.window.control.2 --left-of browser.peek.address
+on macos-gpui: expect browser.window.control.0 --level-with browser.peek.address
+on macos-gpui: expect browser.window.control.1 --level-with browser.peek.address
+on macos-gpui: expect browser.window.control.2 --level-with browser.peek.address
+on macos-gpui: expect browser.window.control.0 --left-of browser.window.control.1
+on macos-gpui: expect browser.window.control.2 --left-of browser.peek.address
 expect browser.peek.address --left-of browser.peek.copy-link
 expect browser.peek.copy-link --left-of browser.peek.open-in
 wait --settled

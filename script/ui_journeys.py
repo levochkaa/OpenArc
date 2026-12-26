@@ -16,7 +16,8 @@ person ([person only]: a site's permission, a sign-in) and see private windows. 
 from. Played only with --windowless are the files that say `in-memory`, for the chat's stand-in assistant; `updated`,
 to start as after an update; and `web-app`, to start the installed app of the red page instead of the browser. In a
 copy, a file with one of the others gets a copy of its own, and the scenario runs of `gpui_shell` leave it out. A first line
-`on macos-gpui windows` keeps a file whose keys or controls are only there to those systems.
+`on macos-gpui windows` keeps a file whose keys or controls are only there to those systems, and a line further down
+that starts `on windows linux:` is a command of those systems alone.
 
 The clicks and keys are sent inside the app: no screen access, no pointer, nothing comes to the front, and
 the copy's windows open on a virtual display of its own (own_display.py), never on the person's. With --pointer
@@ -62,6 +63,8 @@ JOURNEY_LIMIT = 60
 # What a file needs of the copy it is played in: its first lines.
 NEEDS = re.compile(r"\A(?:\s*(?:as-person|welcome|browsers|in-memory|updated|web-app|on(?: (?:macos-gpui|windows|linux))+)\s*$\n?)+",
                    re.MULTILINE)
+# `on windows linux: press Alt+Shift+=`: a command of those systems alone.
+ONLY_ON = re.compile(r"^[ \t]*on((?: (?:macos-gpui|windows|linux))+): *(.*)$", re.MULTILINE)
 RELAUNCH = re.compile(r"^\s*relaunch\s*$\n?", re.MULTILINE)
 FLAGS = {"as-person": "--ui-press-protected", "welcome": "--show-onboarding"}
 # What only --windowless can give a file.
@@ -106,8 +109,16 @@ class Copy:
             self.call("close", tab["id"])
 
 
-def commands(path: Path, site: str) -> str:
+def this_system() -> str:
+    """This system, as the plan names it."""
+    return {"darwin": "macos-gpui", "win32": "windows"}.get(sys.platform, "linux")
+
+
+def commands(path: Path, site: str, system: str | None = None) -> str:
+    system = system or this_system()
     text = NEEDS.sub("", path.read_text(encoding="utf-8"))
+    # Another system's line stays as a comment: a failure counts the lines.
+    text = ONLY_ON.sub(lambda line: line[2] if system in line[1].split() else f"# {line[2]}", text)
     return text.replace("{site}", site).replace("{host}", site.partition("://")[2]) + "\ncoverage\n"
 
 
@@ -137,7 +148,7 @@ def shares_a_copy(path: Path) -> bool:
 
 def plays_here(path: Path, platforms: dict[str, list[str]]) -> bool:
     """Whether the plan has the journey on this system and its file is for it."""
-    system = {"darwin": "macos-gpui", "win32": "windows"}.get(sys.platform, "linux")
+    system = this_system()
     return system in platforms.get(path.stem, [system]) and system in (systems(path) or [system])
 
 

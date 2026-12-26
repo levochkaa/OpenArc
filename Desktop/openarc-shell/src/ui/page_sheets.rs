@@ -88,7 +88,7 @@ fn fit_height(width: f32) -> impl IntoElement {
             if (wanted - window.viewport_size().height).abs() > px(0.5) {
                 let handle = window.window_handle();
                 cx.defer(move |cx| {
-                    handle.update(cx, |_, window, _| window.resize(size(px(width), wanted))).ok();
+                    handle.update(cx, |_, window, _| crate::platform::fit_popup(window, size(px(width), wanted))).ok();
                 });
             }
         },

@@ -20,13 +20,13 @@ thread_local! {
 
 /// The running version and build, as About shows them.
 pub fn current_version() -> (String, String) {
+    // A check in memory runs outside an app's bundle, and its files name one version on every system.
+    if crate::WINDOWLESS {
+        return ("1.0.0".into(), "1".into());
+    }
     #[cfg(target_os = "macos")]
     {
         use openarc_native::settings::info_string;
-        // The check runs outside an app's bundle.
-        if crate::WINDOWLESS {
-            return ("1.0.0".into(), "1".into());
-        }
         (
             info_string("CFBundleShortVersionString").unwrap_or_default(),
             info_string("CFBundleVersion").unwrap_or_default(),

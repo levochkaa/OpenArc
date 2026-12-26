@@ -7,8 +7,8 @@ openarc command toggleBookmark
 wait 'browser.bookmarks.item.* "Red"'
 wait --settled
 expect 'browser.bookmarks.item.* "Red"' --above page
-expect 'browser.bookmarks.item.* "Red"' --height 28 --level-with browser.sidebar.toggle
-expect browser.bookmarks.toggle-current --level-with browser.sidebar.toggle
+expect 'browser.bookmarks.item.* "Red"' --height 28 --level-with browser.bookmarks.toggle-current
+on macos-gpui: expect browser.bookmarks.toggle-current --level-with browser.sidebar.toggle
 expect 'browser.bookmarks.item.* "Red"' --left-of browser.bookmarks.toggle-current
 rclick 'browser.bookmarks.item.* "Red"'
 click menuitem Delete

@@ -11,7 +11,7 @@ expect page --left-of browser.sidebar.url
 expect browser.site.back --left-of browser.site.forward
 expect browser.site.forward --left-of browser.site.reload
 expect browser.site.reload --left-of browser.sidebar.toggle
-expect browser.sidebar.toggle --left-of browser.window.control.0
+on macos-gpui: expect browser.sidebar.toggle --left-of browser.window.control.0
 openarc settings set sidebar-position left
 wait --settled
 expect browser.sidebar.toggle --moved 0,0

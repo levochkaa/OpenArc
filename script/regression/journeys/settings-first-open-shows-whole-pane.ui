@@ -24,8 +24,9 @@ click browser.settings.pane.privacy
 wait browser.settings.block-ads
 expect browser.settings.back --above browser.settings.block-ads
 click browser.settings.pane.max
-wait browser.settings.max.provider
-expect browser.settings.back --above browser.settings.max.provider
+on macos-gpui: wait browser.settings.max.provider
+on windows linux: wait browser.settings.max.turn-on-all
+expect browser.settings.back --above browser.settings.max.turn-on-all
 click browser.settings.pane.chat
 wait browser.settings.chat-button
 expect browser.settings.back --above browser.settings.chat-button

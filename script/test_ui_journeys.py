@@ -125,6 +125,17 @@ class Systems(unittest.TestCase):
         self.assertEqual(ui_journeys.commands(path, "http://site").split("\n")[0], "press A")
 
 
+class SystemLines(unittest.TestCase):
+    def test_a_line_for_some_systems_is_a_comment_to_the_others(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.ui"
+            path.write_text("on macos-gpui: press A\non windows linux: press B\npress C\n")
+            for system, lines in (("macos-gpui", ["press A", "# press B", "press C"]),
+                                  ("linux", ["# press A", "press B", "press C"])):
+                self.assertEqual(ui_journeys.commands(path, "http://site", system).split("\n")[:3], lines)
+            self.assertEqual(ui_journeys.systems(path), [])
+
+
 class Windowless(unittest.TestCase):
     def play(self, script):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))

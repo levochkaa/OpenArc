@@ -7,7 +7,8 @@ click browser.settings.new-profile
 wait browser.settings.profile.rename.Profile*
 # Its window is open: it cannot go before that closes.
 wait browser.settings.profile.delete.Profile* --state disabled
-click browser.window.control.0 --window w3
+on macos-gpui: click browser.window.control.0 --window w3
+on windows linux: click browser.window.close --window w3
 wait browser.settings.profile.delete.Profile* --state not-disabled
 expect browser.settings.delete-unused-profiles --state not-disabled
 wait --settled
@@ -32,7 +33,8 @@ wait browser.settings.profile.rename.Default
 expect browser.settings.profile.rename.Profile* --gone
 click browser.settings.new-profile
 wait browser.sidebar.profile
-click browser.window.control.0 --window w3
+on macos-gpui: click browser.window.control.0 --window w3
+on windows linux: click browser.window.close --window w3
 wait browser.settings.profile.delete.Profile* --state not-disabled
 wait --settled
 click browser.settings.profile.delete.Profile*

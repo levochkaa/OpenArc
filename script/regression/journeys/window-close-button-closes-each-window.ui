@@ -5,6 +5,7 @@ wait browser.command.query --state focused
 press Escape
 wait browser.command.query --gone
 expect browser.sidebar.incognito-heading
-click browser.window.control.0
+on macos-gpui: click browser.window.control.0
+on windows linux: click browser.window.close
 wait browser.sidebar.incognito-heading --gone
 wait button Red --state selected
