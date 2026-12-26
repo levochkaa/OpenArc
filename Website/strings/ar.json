@@ -234,7 +234,7 @@
   "Loading release notes…": "جارٍ تحميل ملاحظات الإصدار…",
   "Build {number}": "البنية {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: المتصفح الذي أحببته، لا يزال مفتوحًا",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "متصفح مجاني ومفتوح المصدر لأنظمة Mac وWindows وLinux، بالشريط الجانبي والمساحات وشريط الأوامر التي تعرفها. أحضر إشاراتك المرجعية وعلامات تبويبك وسجلك.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "متصفح مجاني ومفتوح المصدر لأجهزة وأنظمة Mac وWindows وLinux وiPhone وiPad وAndroid، بالشريط الجانبي والمساحات وشريط الأوامر التي تعرفها. أحضر إشاراتك المرجعية وعلامات تبويبك وسجلك.",
   "Download OpenArc": "تنزيل OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "نزّل OpenArc لأجهزة وأنظمة macOS وWindows وLinux وiPhone وiPad وAndroid.",
   "What's new in OpenArc": "الجديد في OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "ما يجمعه OpenArc، ولماذا، وكيف تطلب حذفه.",
   "The terms for using OpenArc and its sync service.": "شروط استخدام OpenArc وخدمة المزامنة الخاصة به.",
   "How to get help with OpenArc, report a problem or delete your account.": "كيف تحصل على المساعدة بشأن OpenArc أو تبلغ عن مشكلة أو تحذف حسابك.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "ثلاث نوافذ من OpenArc، علامات تبويب كل منها في شريط جانبي."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc على Mac وiPad وiPhone وAndroid."
 }

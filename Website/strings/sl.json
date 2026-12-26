@@ -234,7 +234,7 @@
   "Loading release notes…": "Nalaganje opomb o izdaji …",
   "Build {number}": "Graditev {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: brskalnik, ki ste ga imeli radi, je še vedno odprt",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Brezplačen odprtokodni brskalnik za Mac, Windows in Linux s stransko vrstico, prostori in ploščo z ukazi, ki jih že poznate. Prinesite svoje zaznamke, zavihke in zgodovino.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Brezplačen odprtokodni brskalnik za Mac, Windows, Linux, iPhone, iPad in Android s stransko vrstico, prostori in ploščo z ukazi, ki jih že poznate. Prinesite svoje zaznamke, zavihke in zgodovino.",
   "Download OpenArc": "Prenesite OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Prenesite OpenArc za macOS, Windows, Linux, iPhone, iPad in Android.",
   "What's new in OpenArc": "Novosti v OpenArcu",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Kaj OpenArc zbira, zakaj in kako to izbrisati.",
   "The terms for using OpenArc and its sync service.": "Pogoji za uporabo OpenArca in njegove storitve za sinhronizacijo.",
   "How to get help with OpenArc, report a problem or delete your account.": "Kako dobiti pomoč za OpenArc, prijaviti težavo ali izbrisati račun.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Tri okna OpenArca, vsako z zavihki v stranski vrstici."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc v Macu, iPadu, iPhonu in Androidu."
 }

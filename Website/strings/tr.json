@@ -234,7 +234,7 @@
   "Loading release notes…": "Sürüm notları yükleniyor…",
   "Build {number}": "Derleme {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: sevdiğiniz tarayıcı hâlâ sizinle",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Mac, Windows ve Linux için, zaten bildiğiniz kenar çubuğu, Alanlar ve komut çubuğuyla gelen ücretsiz, açık kaynaklı bir tarayıcı. Yer işaretlerinizi, sekmelerinizi ve geçmişinizi getirin.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Mac, Windows, Linux, iPhone, iPad ve Android için, zaten bildiğiniz kenar çubuğu, Alanlar ve komut çubuğuyla gelen ücretsiz, açık kaynaklı bir tarayıcı. Yer işaretlerinizi, sekmelerinizi ve geçmişinizi getirin.",
   "Download OpenArc": "OpenArc’ı indirin",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "macOS, Windows, Linux, iPhone, iPad ve Android için OpenArc’ı indirin.",
   "What's new in OpenArc": "OpenArc’taki yenilikler",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc neleri, neden topluyor ve bunları nasıl sildirebilirsiniz.",
   "The terms for using OpenArc and its sync service.": "OpenArc’ı ve senkronizasyon hizmetini kullanma koşulları.",
   "How to get help with OpenArc, report a problem or delete your account.": "OpenArc ile ilgili nasıl yardım alınır, sorun bildirilir veya hesap silinir.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Her birinin sekmeleri kenar çubuğunda duran üç OpenArc penceresi."
+  "OpenArc on Mac, iPad, iPhone and Android.": "Mac, iPad, iPhone ve Android’de OpenArc."
 }

@@ -234,7 +234,7 @@
   "Loading release notes…": "Releaseopmerkingen laden…",
   "Build {number}": "Build {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: de browser waar je van hield, nog steeds open",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Een gratis opensourcebrowser voor Mac, Windows en Linux met de zijbalk, ruimtes en opdrachtbalk die je al kent. Neem je bladwijzers, tabbladen en geschiedenis mee.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Een gratis opensourcebrowser voor Mac, Windows, Linux, iPhone, iPad en Android met de zijbalk, ruimtes en opdrachtbalk die je al kent. Neem je bladwijzers, tabbladen en geschiedenis mee.",
   "Download OpenArc": "OpenArc downloaden",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Download OpenArc voor macOS, Windows, Linux, iPhone, iPad en Android.",
   "What's new in OpenArc": "Nieuw in OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Wat OpenArc verzamelt, waarom, en hoe je het laat verwijderen.",
   "The terms for using OpenArc and its sync service.": "De voorwaarden voor het gebruik van OpenArc en de synchronisatiedienst.",
   "How to get help with OpenArc, report a problem or delete your account.": "Hoe je hulp krijgt bij OpenArc, een probleem meldt of je account verwijdert.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Drie OpenArc-vensters, elk met de tabbladen in een zijbalk."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc op Mac, iPad, iPhone en Android."
 }

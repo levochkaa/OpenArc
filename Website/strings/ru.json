@@ -234,7 +234,7 @@
   "Loading release notes…": "Загружаем раздел «Что нового»…",
   "Build {number}": "Сборка {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: браузер, который вы любили, по-прежнему открыт",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Бесплатный браузер с открытым кодом для Mac, Windows и Linux: боковая панель, пространства и панель команд, которые вы уже знаете. Возьмите с собой закладки, вкладки и историю.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Бесплатный браузер с открытым кодом для Mac, Windows, Linux, iPhone, iPad и Android: боковая панель, пространства и панель команд, которые вы уже знаете. Возьмите с собой закладки, вкладки и историю.",
   "Download OpenArc": "Скачать OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Скачайте OpenArc для macOS, Windows, Linux, iPhone, iPad и Android.",
   "What's new in OpenArc": "Что нового в OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Что собирает OpenArc, зачем и как это удалить.",
   "The terms for using OpenArc and its sync service.": "Условия использования OpenArc и его службы синхронизации.",
   "How to get help with OpenArc, report a problem or delete your account.": "Как получить помощь с OpenArc, сообщить о проблеме или удалить аккаунт.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Три окна OpenArc, в каждом вкладки на боковой панели."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc на Mac, iPad, iPhone и Android."
 }

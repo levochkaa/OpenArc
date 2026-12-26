@@ -31,8 +31,8 @@ export const pages: Record<string, Page> = {
   "/": {
     title: (t) => t("OpenArc: the browser you loved, still open"),
     description: (t) =>
-      t(`A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already
-        know. Bring your bookmarks, tabs and history.`),
+      t(`A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and
+        command bar you already know. Bring your bookmarks, tabs and history.`),
     body: () => <App />,
     kind: "hydrated",
   },
@@ -107,7 +107,7 @@ export function renderPage(
   const description = attribute(page.description(site.t));
   const previewText = [
     site.t("The browser you loved, still open."),
-    site.t("Three OpenArc windows, each with its tabs in a sidebar."),
+    site.t("OpenArc on Mac, iPad, iPhone and Android."),
   ].join(" ");
   const head = [
     `<script>${chooseScript.replace("LANGUAGES", json(languages))}</script>`,

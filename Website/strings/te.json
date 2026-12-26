@@ -234,7 +234,7 @@
   "Loading release notes…": "విడుదల నోట్స్ లోడ్ అవుతున్నాయి…",
   "Build {number}": "బిల్డ్ {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: మీరు ఇష్టపడిన బ్రౌజర్, ఇప్పటికీ తెరిచే ఉంది",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Mac, Windows, Linux కోసం ఉచిత ఓపెన్ సోర్స్ బ్రౌజర్, మీకు ఇప్పటికే తెలిసిన సైడ్‌బార్, స్పేస్‌లు, కమాండ్ బార్‌తో. మీ బుక్‌మార్క్‌లు, ట్యాబ్‌లు, చరిత్రను తెచ్చుకోండి.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Mac, Windows, Linux, iPhone, iPad, Android కోసం ఉచిత ఓపెన్ సోర్స్ బ్రౌజర్, మీకు ఇప్పటికే తెలిసిన సైడ్‌బార్, స్పేస్‌లు, కమాండ్ బార్‌తో. మీ బుక్‌మార్క్‌లు, ట్యాబ్‌లు, చరిత్రను తెచ్చుకోండి.",
   "Download OpenArc": "OpenArcను డౌన్‌లోడ్ చేయండి",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "macOS, Windows, Linux, iPhone, iPad, Android కోసం OpenArcను డౌన్‌లోడ్ చేయండి.",
   "What's new in OpenArc": "OpenArcలో కొత్తగా ఏముంది",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc ఏమి సేకరిస్తుంది, ఎందుకు సేకరిస్తుంది, దాన్ని ఎలా తొలగింపజేయాలి.",
   "The terms for using OpenArc and its sync service.": "OpenArcను, దాని సమకాలీకరణ సేవను ఉపయోగించడానికి నిబంధనలు.",
   "How to get help with OpenArc, report a problem or delete your account.": "OpenArc విషయంలో సహాయం పొందడం, సమస్యను నివేదించడం లేదా మీ ఖాతాను తొలగించడం ఎలా.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "మూడు OpenArc విండోలు, ఒక్కోదాని ట్యాబ్‌లు సైడ్‌బార్‌లో."
+  "OpenArc on Mac, iPad, iPhone and Android.": "Mac, iPad, iPhone, Androidలో OpenArc."
 }

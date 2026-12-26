@@ -234,7 +234,7 @@
   "Loading release notes…": "リリースノートを読み込み中…",
   "Build {number}": "ビルド {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: 大好きだったあのブラウザを、これからも",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Mac、Windows、Linux 向けの無料でオープンソースのブラウザ。使い慣れたサイドバー、スペース、コマンドバーを備えています。ブックマーク、タブ、履歴も引き継げます。",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Mac、Windows、Linux、iPhone、iPad、Android 向けの無料でオープンソースのブラウザ。使い慣れたサイドバー、スペース、コマンドバーを備えています。ブックマーク、タブ、履歴も引き継げます。",
   "Download OpenArc": "OpenArc をダウンロード",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "macOS、Windows、Linux、iPhone、iPad、Android 版の OpenArc をダウンロードできます。",
   "What's new in OpenArc": "OpenArc の新着情報",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc が収集する情報、その理由、削除してもらう方法。",
   "The terms for using OpenArc and its sync service.": "OpenArc とその同期サービスの利用条件。",
   "How to get help with OpenArc, report a problem or delete your account.": "OpenArc のヘルプの利用、問題の報告、アカウントの削除の方法。",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "OpenArc の三つのウィンドウ。どれもタブがサイドバーに並んでいます。"
+  "OpenArc on Mac, iPad, iPhone and Android.": "Mac、iPad、iPhone、Android で動作する OpenArc。"
 }

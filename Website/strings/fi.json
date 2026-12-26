@@ -234,7 +234,7 @@
   "Loading release notes…": "Ladataan julkaisutietoja…",
   "Build {number}": "Koontiversio {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: selain, jota rakastit, yhä avoinna",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Maksuton avoimen lähdekoodin selain Macille, Windowsille ja Linuxille, mukana jo tuntemasi sivupalkki, tilat ja komentopalkki. Tuo kirjanmerkkisi, välilehtesi ja historiasi.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Maksuton avoimen lähdekoodin selain Macille, Windowsille, Linuxille, iPhonelle, iPadille ja Androidille, mukana jo tuntemasi sivupalkki, tilat ja komentopalkki. Tuo kirjanmerkkisi, välilehtesi ja historiasi.",
   "Download OpenArc": "Lataa OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Lataa OpenArc macOS:lle, Windowsille, Linuxille, iPhonelle, iPadille ja Androidille.",
   "What's new in OpenArc": "Mitä uutta OpenArcissa",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Mitä OpenArc kerää, miksi ja miten tiedot voi poistattaa.",
   "The terms for using OpenArc and its sync service.": "OpenArcin ja sen synkronointipalvelun käyttöehdot.",
   "How to get help with OpenArc, report a problem or delete your account.": "Miten saat apua OpenArcin käyttöön, ilmoitat ongelmasta tai poistat tilisi.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Kolme OpenArc-ikkunaa, joissa kaikissa välilehdet ovat sivupalkissa."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc Macissa, iPadissa, iPhonessa ja Androidissa."
 }

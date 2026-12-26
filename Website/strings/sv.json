@@ -234,7 +234,7 @@
   "Loading release notes…": "Laddar versionsanteckningar…",
   "Build {number}": "Build {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: webbläsaren du älskade, fortfarande öppen",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "En gratis webbläsare med öppen källkod för Mac, Windows och Linux, med sidofältet, utrymmena och kommandofältet som du redan kan. Ta med dina bokmärken, flikar och din historik.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "En gratis webbläsare med öppen källkod för Mac, Windows, Linux, iPhone, iPad och Android, med sidofältet, utrymmena och kommandofältet som du redan kan. Ta med dina bokmärken, flikar och din historik.",
   "Download OpenArc": "Ladda ner OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Ladda ner OpenArc för macOS, Windows, Linux, iPhone, iPad och Android.",
   "What's new in OpenArc": "Nyheter i OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Vad OpenArc samlar in, varför, och hur du får det borttaget.",
   "The terms for using OpenArc and its sync service.": "Villkoren för att använda OpenArc och dess synkroniseringstjänst.",
   "How to get help with OpenArc, report a problem or delete your account.": "Så får du hjälp med OpenArc, rapporterar ett problem eller tar bort ditt konto.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Tre OpenArc-fönster, vart och ett med flikarna i ett sidofält."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc på Mac, iPad, iPhone och Android."
 }

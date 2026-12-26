@@ -55,13 +55,49 @@
         letter-spacing: -0.2px;
       }
 
-      .window {
+      .device {
         position: absolute;
-        width: 1360px;
-        height: 860px;
-        border-radius: 20px;
-        transform-origin: 0 0;
-        box-shadow: 0 24px 70px rgb(11 13 44 / 38%);
+        box-sizing: border-box;
+        box-shadow: 0 24px 60px rgb(11 13 44 / 42%);
+      }
+
+      .mac {
+        top: 56px;
+        left: 612px;
+        width: 840px;
+        border-radius: 13px;
+      }
+
+      .ipad {
+        top: 222px;
+        left: 826px;
+        width: 440px;
+        border-radius: 22px;
+      }
+
+      .iphone {
+        top: 316px;
+        left: 756px;
+        width: 164px;
+        border-radius: 27px;
+      }
+
+      .android {
+        top: 292px;
+        left: 1006px;
+        width: 164px;
+        border: 5px solid #0b0b0e;
+        border-radius: 16px;
+      }
+
+      .camera {
+        position: absolute;
+        top: 301px;
+        left: 1084px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #000;
       }
     </style>
   </head>
@@ -75,10 +111,12 @@
         OpenArc
       </div>
       <h1>The browser<br />you loved,<br />still open.</h1>
-      <p>Free and open source</p>
+      <p>Free and open source on Mac, Windows,<br />Linux, iPhone, iPad and Android</p>
     </div>
-    <img class="window" src="saturn.webp" alt="" style="left: 760px; top: 72px; transform: scale(0.62)" />
-    <img class="window" src="css.webp" alt="" style="left: 696px; top: 128px; transform: scale(0.65)" />
-    <img class="window" src="lisbon.webp" alt="" style="left: 628px; top: 188px; transform: scale(0.68)" />
+    <img class="device mac" src="lisbon.webp" alt="" />
+    <img class="device ipad" src="ipad.webp" alt="" />
+    <img class="device iphone" src="iphone.webp" alt="" />
+    <img class="device android" src="android.webp" alt="" />
+    <div class="camera"></div>
   </body>
 </html>

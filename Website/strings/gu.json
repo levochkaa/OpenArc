@@ -234,7 +234,7 @@
   "Loading release notes…": "રિલીઝ નોંધો લોડ થઈ રહી છે…",
   "Build {number}": "બિલ્ડ {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: તમને ગમતું બ્રાઉઝર, હજી પણ ખુલ્લું",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Mac, Windows અને Linux માટે મફત, ઓપન સોર્સ બ્રાઉઝર, તમે પહેલેથી જાણો છો તે જ સાઇડબાર, સ્પેસ અને કમાન્ડ બાર સાથે. તમારા બુકમાર્ક, ટૅબ અને ઇતિહાસ સાથે લાવો.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Mac, Windows, Linux, iPhone, iPad અને Android માટે મફત, ઓપન સોર્સ બ્રાઉઝર, તમે પહેલેથી જાણો છો તે જ સાઇડબાર, સ્પેસ અને કમાન્ડ બાર સાથે. તમારા બુકમાર્ક, ટૅબ અને ઇતિહાસ સાથે લાવો.",
   "Download OpenArc": "OpenArc ડાઉનલોડ કરો",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "macOS, Windows, Linux, iPhone, iPad અને Android માટે OpenArc ડાઉનલોડ કરો.",
   "What's new in OpenArc": "OpenArc માં નવું શું છે",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc શું એકત્રિત કરે છે, શા માટે, અને તેને કેવી રીતે કઢાવી નાખવું.",
   "The terms for using OpenArc and its sync service.": "OpenArc અને તેની સિંક સેવા વાપરવા માટેની શરતો.",
   "How to get help with OpenArc, report a problem or delete your account.": "OpenArc માટે મદદ કેવી રીતે મેળવવી, સમસ્યાની જાણ કેવી રીતે કરવી અથવા તમારું એકાઉન્ટ કેવી રીતે કાઢી નાખવું.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "OpenArc ની ત્રણ વિન્ડો, દરેકની ટૅબ સાઇડબારમાં."
+  "OpenArc on Mac, iPad, iPhone and Android.": "Mac, iPad, iPhone અને Android પર OpenArc."
 }

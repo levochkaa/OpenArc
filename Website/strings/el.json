@@ -234,7 +234,7 @@
   "Loading release notes…": "Φόρτωση σημειώσεων έκδοσης…",
   "Build {number}": "Build {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: το πρόγραμμα περιήγησης που αγαπήσατε, ακόμα ανοιχτό",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Ένα δωρεάν πρόγραμμα περιήγησης ανοιχτού κώδικα για Mac, Windows και Linux, με την πλαϊνή γραμμή, τους χώρους και τη μπάρα εντολών που ήδη γνωρίζετε. Φέρτε τους σελιδοδείκτες, τις καρτέλες και το ιστορικό σας.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Ένα δωρεάν πρόγραμμα περιήγησης ανοιχτού κώδικα για Mac, Windows, Linux, iPhone, iPad και Android, με την πλαϊνή γραμμή, τους χώρους και τη μπάρα εντολών που ήδη γνωρίζετε. Φέρτε τους σελιδοδείκτες, τις καρτέλες και το ιστορικό σας.",
   "Download OpenArc": "Λήψη του OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Κατεβάστε το OpenArc για macOS, Windows, Linux, iPhone, iPad και Android.",
   "What's new in OpenArc": "Τι νέο υπάρχει στο OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Ποια δεδομένα συλλέγει το OpenArc, γιατί, και πώς μπορείτε να ζητήσετε τη διαγραφή τους.",
   "The terms for using OpenArc and its sync service.": "Οι όροι χρήσης του OpenArc και της υπηρεσίας συγχρονισμού του.",
   "How to get help with OpenArc, report a problem or delete your account.": "Πώς να λάβετε βοήθεια για το OpenArc, να αναφέρετε ένα πρόβλημα ή να διαγράψετε τον λογαριασμό σας.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Τρία παράθυρα του OpenArc, το καθένα με τις καρτέλες του σε μια πλαϊνή γραμμή."
+  "OpenArc on Mac, iPad, iPhone and Android.": "Το OpenArc σε Mac, iPad, iPhone και Android."
 }

@@ -37,7 +37,7 @@ Keep SVG filters and CSS gradients out of the page's backgrounds: the browser bu
 
 The video in the `pip` clips is NASA's "Aurora Australis as seen from ISS" (SVS 31281), in the public domain; the pages shown on computers are from Wikipedia, Wikivoyage and MDN. The pages on phones and tablets are our own, made for the clips.
 
-`public/og-image.png` is the link preview: the 1200x630 picture X and messengers show for a link to any page, in every language. `card/index.html` is its source, with captures of OpenArc's own windows; the build leaves `card` out. To take it again on a Mac, for its rounded system font:
+`public/og-image.png` is the link preview: the 1200x630 picture X and messengers show for a link to any page, in every language. `card/index.html` is its source, with captures of OpenArc on a Mac, an iPad, an iPhone and an Android phone; the build leaves `card` out. To take it again on a Mac, for its rounded system font:
 
 ```bash
 agent-browser --allow-file-access open "file://$PWD/card/index.html"

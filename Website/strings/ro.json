@@ -234,7 +234,7 @@
   "Loading release notes…": "Se încarcă notele de lansare…",
   "Build {number}": "Build {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: browserul pe care l-ai iubit, încă deschis",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Un browser gratuit și open source pentru Mac, Windows și Linux, cu bara laterală, spațiile și bara de comenzi pe care le știi deja. Adu-ți marcajele, filele și istoricul.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Un browser gratuit și open source pentru Mac, Windows, Linux, iPhone, iPad și Android, cu bara laterală, spațiile și bara de comenzi pe care le știi deja. Adu-ți marcajele, filele și istoricul.",
   "Download OpenArc": "Descarcă OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Descarcă OpenArc pentru macOS, Windows, Linux, iPhone, iPad și Android.",
   "What's new in OpenArc": "Noutăți în OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Ce colectează OpenArc, de ce și cum poți cere ștergerea datelor.",
   "The terms for using OpenArc and its sync service.": "Termenii de utilizare a OpenArc și a serviciului său de sincronizare.",
   "How to get help with OpenArc, report a problem or delete your account.": "Cum primești ajutor pentru OpenArc, cum raportezi o problemă sau cum îți ștergi contul.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Trei ferestre OpenArc, fiecare cu filele într-o bară laterală."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc pe Mac, iPad, iPhone și Android."
 }

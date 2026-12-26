@@ -234,7 +234,7 @@
   "Loading release notes…": "Memuatkan nota keluaran…",
   "Build {number}": "Binaan {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: penyemak imbas yang anda suka, masih terbuka",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Penyemak imbas percuma dan sumber terbuka untuk Mac, Windows dan Linux dengan bar sisi, Ruang dan bar perintah yang sudah anda kenali. Bawa penanda halaman, tab dan sejarah anda.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Penyemak imbas percuma dan sumber terbuka untuk Mac, Windows, Linux, iPhone, iPad dan Android dengan bar sisi, Ruang dan bar perintah yang sudah anda kenali. Bawa penanda halaman, tab dan sejarah anda.",
   "Download OpenArc": "Muat turun OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Muat turun OpenArc untuk macOS, Windows, Linux, iPhone, iPad dan Android.",
   "What's new in OpenArc": "Apa yang baharu dalam OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Apa yang dikumpulkan oleh OpenArc, sebabnya, dan cara meminta supaya data itu dipadamkan.",
   "The terms for using OpenArc and its sync service.": "Syarat untuk menggunakan OpenArc dan perkhidmatan penyegerakannya.",
   "How to get help with OpenArc, report a problem or delete your account.": "Cara mendapatkan bantuan tentang OpenArc, melaporkan masalah atau memadamkan akaun anda.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Tiga tetingkap OpenArc, setiap satu dengan tab pada bar sisi."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc pada Mac, iPad, iPhone dan Android."
 }

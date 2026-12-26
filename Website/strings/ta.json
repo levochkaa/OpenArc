@@ -234,7 +234,7 @@
   "Loading release notes…": "வெளியீட்டுக் குறிப்புகள் ஏற்றப்படுகின்றன…",
   "Build {number}": "பில்ட் {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: நீங்கள் நேசித்த உலாவி, இன்னும் திறந்தே இருக்கிறது",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Mac, Windows மற்றும் Linux‑க்கான இலவச ஓப்பன் சோர்ஸ் உலாவி; உங்களுக்கு ஏற்கெனவே பழக்கமான பக்கப்பட்டி, ஸ்பேஸ்கள், கட்டளைப் பட்டியுடன். உங்கள் புக்மார்க்குகள், தாவல்கள், வரலாற்றைக் கொண்டு வாருங்கள்.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Mac, Windows, Linux, iPhone, iPad மற்றும் Android‑க்கான இலவச ஓப்பன் சோர்ஸ் உலாவி; உங்களுக்கு ஏற்கெனவே பழக்கமான பக்கப்பட்டி, ஸ்பேஸ்கள், கட்டளைப் பட்டியுடன். உங்கள் புக்மார்க்குகள், தாவல்கள், வரலாற்றைக் கொண்டு வாருங்கள்.",
   "Download OpenArc": "OpenArc‑ஐப் பதிவிறக்குங்கள்",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "macOS, Windows, Linux, iPhone, iPad மற்றும் Android‑க்கான OpenArc‑ஐப் பதிவிறக்குங்கள்.",
   "What's new in OpenArc": "OpenArc‑இல் புதியவை",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc எதைச் சேகரிக்கிறது, ஏன், அதை நீக்குவது எப்படி.",
   "The terms for using OpenArc and its sync service.": "OpenArc‑ஐயும் அதன் ஒத்திசைவுச் சேவையையும் பயன்படுத்துவதற்கான விதிமுறைகள்.",
   "How to get help with OpenArc, report a problem or delete your account.": "OpenArc தொடர்பாக உதவி பெறுவது, சிக்கலைப் புகாரளிப்பது, உங்கள் கணக்கை நீக்குவது எப்படி.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "மூன்று OpenArc சாளரங்கள், ஒவ்வொன்றின் தாவல்களும் பக்கப்பட்டியில்."
+  "OpenArc on Mac, iPad, iPhone and Android.": "Mac, iPad, iPhone மற்றும் Android‑இல் OpenArc."
 }

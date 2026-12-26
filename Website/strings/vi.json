@@ -234,7 +234,7 @@
   "Loading release notes…": "Đang tải ghi chú phát hành…",
   "Build {number}": "Bản dựng {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: trình duyệt bạn yêu mến, vẫn luôn mở",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Trình duyệt miễn phí, mã nguồn mở cho Mac, Windows và Linux với thanh bên, không gian và thanh lệnh bạn đã quen dùng. Mang theo dấu trang, tab và lịch sử của bạn.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Trình duyệt miễn phí, mã nguồn mở cho Mac, Windows, Linux, iPhone, iPad và Android với thanh bên, không gian và thanh lệnh bạn đã quen dùng. Mang theo dấu trang, tab và lịch sử của bạn.",
   "Download OpenArc": "Tải xuống OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Tải xuống OpenArc cho macOS, Windows, Linux, iPhone, iPad và Android.",
   "What's new in OpenArc": "Có gì mới trong OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc thu thập những gì, vì sao và cách yêu cầu xóa dữ liệu đó.",
   "The terms for using OpenArc and its sync service.": "Các điều khoản sử dụng OpenArc và dịch vụ đồng bộ hóa của OpenArc.",
   "How to get help with OpenArc, report a problem or delete your account.": "Cách nhận trợ giúp về OpenArc, báo cáo sự cố hoặc xóa tài khoản của bạn.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Ba cửa sổ OpenArc, mỗi cửa sổ có các tab trong thanh bên."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc trên Mac, iPad, iPhone và Android."
 }

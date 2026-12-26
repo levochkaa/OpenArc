@@ -234,7 +234,7 @@
   "Loading release notes…": "Loading release notes…",
   "Build {number}": "Build {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: the browser you loved, still open",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.",
   "Download OpenArc": "Download OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.",
   "What's new in OpenArc": "What's new in OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "What OpenArc collects, why, and how to have it deleted.",
   "The terms for using OpenArc and its sync service.": "The terms for using OpenArc and its sync service.",
   "How to get help with OpenArc, report a problem or delete your account.": "How to get help with OpenArc, report a problem or delete your account.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Three OpenArc windows, each with its tabs in a sidebar."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc on Mac, iPad, iPhone and Android."
 }

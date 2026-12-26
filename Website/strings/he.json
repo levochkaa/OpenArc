@@ -234,7 +234,7 @@
   "Loading release notes…": "הערות הגרסה נטענות…",
   "Build {number}": "Build {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: הדפדפן שאהבת עדיין פתוח",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "דפדפן חינמי בקוד פתוח ל‑Mac, ל‑Windows ול‑Linux, עם סרגל הצד, המרחבים וסרגל הפקודות שכבר מוכרים לך. הסימניות, הכרטיסיות וההיסטוריה באות איתך.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "דפדפן חינמי בקוד פתוח ל‑Mac, ל‑Windows, ל‑Linux, ל‑iPhone, ל‑iPad ול‑Android, עם סרגל הצד, המרחבים וסרגל הפקודות שכבר מוכרים לך. הסימניות, הכרטיסיות וההיסטוריה באות איתך.",
   "Download OpenArc": "הורדת OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "הורדת OpenArc ל‑macOS, ל‑Windows, ל‑Linux, ל‑iPhone, ל‑iPad ול‑Android.",
   "What's new in OpenArc": "מה חדש ב‑OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "מה OpenArc אוסף, למה, ואיך מבקשים למחוק את זה.",
   "The terms for using OpenArc and its sync service.": "תנאי השימוש ב‑OpenArc ובשירות הסנכרון שלו.",
   "How to get help with OpenArc, report a problem or delete your account.": "איך מקבלים עזרה עם OpenArc, מדווחים על בעיה או מוחקים את החשבון.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "שלושה חלונות OpenArc, בכל אחד הכרטיסיות בסרגל צד."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc ב‑Mac, ב‑iPad, ב‑iPhone וב‑Android."
 }

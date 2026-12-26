@@ -234,7 +234,7 @@
   "Loading release notes…": "正在加载版本说明…",
   "Build {number}": "构建版本 {number}",
   "OpenArc: the browser you loved, still open": "OpenArc：您钟爱的浏览器，依然开放",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "一款适用于 Mac、Windows 和 Linux 的免费开源浏览器，配有您已熟悉的侧边栏、空间和命令栏。带上您的书签、标签页和历史记录。",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "一款适用于 Mac、Windows、Linux、iPhone、iPad 和 Android 的免费开源浏览器，配有您已熟悉的侧边栏、空间和命令栏。带上您的书签、标签页和历史记录。",
   "Download OpenArc": "下载 OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "下载适用于 macOS、Windows、Linux、iPhone、iPad 和 Android 的 OpenArc。",
   "What's new in OpenArc": "OpenArc 最新动态",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc 收集哪些信息、为什么收集，以及如何要求删除。",
   "The terms for using OpenArc and its sync service.": "使用 OpenArc 及其同步服务的条款。",
   "How to get help with OpenArc, report a problem or delete your account.": "如何获取 OpenArc 帮助、报告问题或删除您的账户。",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "三个 OpenArc 窗口，每个窗口的标签页都在侧边栏中。"
+  "OpenArc on Mac, iPad, iPhone and Android.": "在 Mac、iPad、iPhone 和 Android 上运行的 OpenArc。"
 }

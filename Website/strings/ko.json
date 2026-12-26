@@ -234,7 +234,7 @@
   "Loading release notes…": "릴리스 노트를 불러오는 중…",
   "Build {number}": "빌드 {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: 사랑했던 그 브라우저, 여전히 열려 있습니다",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "익숙한 사이드바, 공간, 명령 모음을 갖춘 Mac, Windows, Linux용 무료 오픈 소스 브라우저입니다. 북마크, 탭, 기록을 그대로 가져오세요.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "익숙한 사이드바, 공간, 명령 모음을 갖춘 Mac, Windows, Linux, iPhone, iPad, Android용 무료 오픈 소스 브라우저입니다. 북마크, 탭, 기록을 그대로 가져오세요.",
   "Download OpenArc": "OpenArc 다운로드",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "macOS, Windows, Linux, iPhone, iPad, Android용 OpenArc를 다운로드하세요.",
   "What's new in OpenArc": "OpenArc의 새로운 소식",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc가 수집하는 정보와 그 이유, 그리고 삭제를 요청하는 방법.",
   "The terms for using OpenArc and its sync service.": "OpenArc와 동기화 서비스의 이용 조건.",
   "How to get help with OpenArc, report a problem or delete your account.": "OpenArc에 대한 도움을 받고, 문제를 신고하고, 계정을 삭제하는 방법.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "세 개의 OpenArc 창. 창마다 탭이 사이드바에 있습니다."
+  "OpenArc on Mac, iPad, iPhone and Android.": "Mac, iPad, iPhone, Android에서 실행 중인 OpenArc."
 }

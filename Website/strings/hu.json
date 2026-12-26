@@ -234,7 +234,7 @@
   "Loading release notes…": "Kiadási megjegyzések betöltése…",
   "Build {number}": "{number}. build",
   "OpenArc: the browser you loved, still open": "OpenArc: a böngésző, amelyet szeretett, még mindig nyitva",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Ingyenes, nyílt forráskódú böngésző Macre, Windowsra és Linuxra a már ismert oldalsávval, terekkel és parancssávval. Hozza át a könyvjelzőit, lapjait és előzményeit.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Ingyenes, nyílt forráskódú böngésző Macre, Windowsra, Linuxra, iPhone-ra, iPadre és Androidra a már ismert oldalsávval, terekkel és parancssávval. Hozza át a könyvjelzőit, lapjait és előzményeit.",
   "Download OpenArc": "Az OpenArc letöltése",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Töltse le az OpenArcot macOS-re, Windowsra, Linuxra, iPhone-ra, iPadre és Androidra.",
   "What's new in OpenArc": "Az OpenArc újdonságai",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Mit gyűjt az OpenArc, miért, és hogyan töröltetheti.",
   "The terms for using OpenArc and its sync service.": "Az OpenArc és a szinkronizálási szolgáltatása használatának feltételei.",
   "How to get help with OpenArc, report a problem or delete your account.": "Hogyan kaphat segítséget az OpenArchoz, jelenthet be problémát vagy törölheti a fiókját.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Három OpenArc-ablak, mindegyikben oldalsávon a lapok."
+  "OpenArc on Mac, iPad, iPhone and Android.": "Az OpenArc Macen, iPaden, iPhone-on és Androidon."
 }

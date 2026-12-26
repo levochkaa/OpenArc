@@ -234,7 +234,7 @@
   "Loading release notes…": "กำลังโหลดบันทึกประจำรุ่น…",
   "Build {number}": "บิลด์ {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: เบราว์เซอร์ที่คุณรัก ยังคงเปิดอยู่เสมอ",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "เบราว์เซอร์โอเพ่นซอร์สใช้ฟรีสำหรับ Mac, Windows และ Linux พร้อมแถบด้านข้าง พื้นที่ และแถบคำสั่งที่คุณคุ้นเคยอยู่แล้ว นำบุ๊กมาร์ก แท็บ และประวัติของคุณมาด้วยได้",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "เบราว์เซอร์โอเพ่นซอร์สใช้ฟรีสำหรับ Mac, Windows, Linux, iPhone, iPad และ Android พร้อมแถบด้านข้าง พื้นที่ และแถบคำสั่งที่คุณคุ้นเคยอยู่แล้ว นำบุ๊กมาร์ก แท็บ และประวัติของคุณมาด้วยได้",
   "Download OpenArc": "ดาวน์โหลด OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "ดาวน์โหลด OpenArc สำหรับ macOS, Windows, Linux, iPhone, iPad และ Android",
   "What's new in OpenArc": "มีอะไรใหม่ใน OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "OpenArc เก็บรวบรวมอะไร เพราะเหตุใด และจะขอให้ลบได้อย่างไร",
   "The terms for using OpenArc and its sync service.": "ข้อกำหนดในการใช้ OpenArc และบริการซิงค์ของ OpenArc",
   "How to get help with OpenArc, report a problem or delete your account.": "วิธีขอความช่วยเหลือเกี่ยวกับ OpenArc รายงานปัญหา หรือลบบัญชีของคุณ",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "หน้าต่าง OpenArc สามบาน แต่ละบานมีแท็บอยู่ในแถบด้านข้าง"
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc บน Mac, iPad, iPhone และ Android"
 }

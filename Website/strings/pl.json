@@ -234,7 +234,7 @@
   "Loading release notes…": "Wczytywanie informacji o wydaniach…",
   "Build {number}": "Kompilacja {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: Przeglądarka, którą kochasz, wciąż otwarta",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Darmowa przeglądarka o otwartym kodzie na Maca, Windows i Linuksa, z paskiem bocznym, przestrzeniami i paskiem poleceń, które już znasz. Zabierz swoje zakładki, karty i historię.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Darmowa przeglądarka o otwartym kodzie na Maca, Windows, Linuksa, iPhone’a, iPada i Androida, z paskiem bocznym, przestrzeniami i paskiem poleceń, które już znasz. Zabierz swoje zakładki, karty i historię.",
   "Download OpenArc": "Pobierz OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Pobierz OpenArc na systemy macOS, Windows i Linux oraz na iPhone’a, iPada i Androida.",
   "What's new in OpenArc": "Co nowego w OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Co OpenArc zbiera, dlaczego i jak to usunąć.",
   "The terms for using OpenArc and its sync service.": "Warunki korzystania z OpenArc i jego usługi synchronizacji.",
   "How to get help with OpenArc, report a problem or delete your account.": "Jak uzyskać pomoc dotyczącą OpenArc, zgłosić problem lub usunąć konto.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Trzy okna OpenArc, każde z kartami na pasku bocznym."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc na Macu, iPadzie, iPhonie i Androidzie."
 }

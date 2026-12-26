@@ -234,7 +234,7 @@
   "Loading release notes…": "Načítají se poznámky k vydáním…",
   "Build {number}": "Sestavení {number}",
   "OpenArc: the browser you loved, still open": "OpenArc: prohlížeč, který jste si zamilovali, stále otevřený",
-  "A free, open-source browser for Mac, Windows and Linux with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Bezplatný prohlížeč s otevřeným kódem pro Mac, Windows a Linux, s postranním panelem, prostory a panelem příkazů, které už znáte. Přeneste si záložky, karty a historii.",
+  "A free, open-source browser for Mac, Windows, Linux, iPhone, iPad and Android with the sidebar, Spaces and command bar you already know. Bring your bookmarks, tabs and history.": "Bezplatný prohlížeč s otevřeným kódem pro Mac, Windows, Linux, iPhone, iPad a Android, s postranním panelem, prostory a panelem příkazů, které už znáte. Přeneste si záložky, karty a historii.",
   "Download OpenArc": "Stáhnout OpenArc",
   "Download OpenArc for macOS, Windows, Linux, iPhone, iPad and Android.": "Stáhněte si OpenArc pro macOS, Windows, Linux, iPhone, iPad a Android.",
   "What's new in OpenArc": "Co je nového v OpenArc",
@@ -242,5 +242,5 @@
   "What OpenArc collects, why, and how to have it deleted.": "Co OpenArc shromažďuje, proč a jak to nechat smazat.",
   "The terms for using OpenArc and its sync service.": "Podmínky používání OpenArc a jeho synchronizační služby.",
   "How to get help with OpenArc, report a problem or delete your account.": "Jak získat pomoc s OpenArc, nahlásit problém nebo smazat účet.",
-  "Three OpenArc windows, each with its tabs in a sidebar.": "Tři okna OpenArc, každé s kartami v postranním panelu."
+  "OpenArc on Mac, iPad, iPhone and Android.": "OpenArc na Macu, iPadu, iPhonu a Androidu."
 }
