@@ -84,7 +84,7 @@ git diff --quiet HEAD
 release_sha="$(git rev-parse HEAD)"
 git -C "$MAIN" merge --ff-only "$release_sha"
 test "$(git rev-parse main)" = "$release_sha"
-git -C "$MAIN" push origin "$release_sha:refs/heads/main"
+git -C "$MAIN" push origin "${release_sha}:refs/heads/main"
 test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$release_sha"
 ./build.sh build --release
 test "$(git rev-parse HEAD)" = "$release_sha"
@@ -92,7 +92,7 @@ app="$PWD/.build/xcode/Build/Products/Release/OpenArc.app"
 version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
 build="$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")"
 tag="v$version-$build"
-git push origin "$release_sha:refs/tags/$tag"
+git push origin "${release_sha}:refs/tags/$tag"
 gh release create "$tag" --repo levochkaa/OpenArc --verify-tag --draft --prerelease \
   --title "OpenArc $version ($build)" --notes-file "$notes"
 ```
