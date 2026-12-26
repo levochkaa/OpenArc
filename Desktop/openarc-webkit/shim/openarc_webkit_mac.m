@@ -1519,10 +1519,12 @@ static void DispatchMouse(WKWebView* view, NSDictionary* params, CGSize viewport
   const double y = [params[@"y"] doubleValue];
   NSString* type = params[@"type"] ?: @"";
   if ([type isEqualToString:@"mouseWheel"]) {
-    // AppKit makes no wheel event for a window; the scroller under the point scrolls as a wheel would.
+    // AppKit makes no wheel event for a window; the scroller under the point scrolls as a wheel would. The body of a
+    // page whose root element clips nothing gives its overflow to the viewport and scrolls nothing itself.
     NSString* script = [NSString
         stringWithFormat:@"(() => { let e = document.elementFromPoint(%f, %f);\n"
-                          "while (e && !(e.scrollHeight > e.clientHeight && /(auto|scroll)/.test(getComputedStyle(e).overflowY))) {\n"
+                          "const viewport = (n) => n === document.body && getComputedStyle(document.documentElement).overflowY === 'visible';\n"
+                          "while (e && (viewport(e) || !(e.scrollHeight > e.clientHeight && /(auto|scroll)/.test(getComputedStyle(e).overflowY)))) {\n"
                           "e = e.parentElement; }\n"
                           "(e || document.scrollingElement || document.documentElement).scrollBy(%f, %f); })()",
                          x, y, [params[@"deltaX"] doubleValue], [params[@"deltaY"] doubleValue]];

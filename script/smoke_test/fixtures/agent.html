@@ -1,10 +1,16 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Smoke Agent</title></head>
+<head><meta charset="utf-8"><title>Smoke Agent</title>
+<style>
+  /* The body's overflow goes to the viewport here, so the body itself scrolls nothing. */
+  html, body { height: 100%; }
+  body { overflow: hidden auto; }
+</style></head>
 <body>
 <h1>Agent actions</h1>
 <form id="form" onsubmit="return false">
-  <input id="name" aria-label="Name" autocomplete="off">
+  <!-- An element without a box of its own still shows its children. -->
+  <div style="display: contents"><input id="name" aria-label="Name" autocomplete="off"></div>
   <button id="go" type="button">Go</button>
   <label><input id="keep" type="checkbox"> Keep</label>
   <input type="password" aria-label="Password" autocomplete="current-password" value="fixture-marker">

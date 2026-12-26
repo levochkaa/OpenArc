@@ -1898,11 +1898,14 @@ static void PeerDispatchMouse(NSDictionary* params, NSSize viewport, NSView* vie
   const double y = [params[@"y"] doubleValue];
   NSString* type = params[@"type"] ?: @"";
   if ([type isEqualToString:@"mouseWheel"]) {
-    // AppKit makes no wheel event for a window; the scroller under the point scrolls as a wheel would.
+    // AppKit makes no wheel event for a window; the scroller under the point scrolls as a wheel would. The body of a
+    // page whose root element clips nothing gives its overflow to the viewport and scrolls nothing itself.
     NSString* script = [NSString
         stringWithFormat:@"(() => { let e = document.elementFromPoint(%g, %g);\n"
-                         @"while (e && !(e.scrollHeight > e.clientHeight && "
-                         @"/(auto|scroll)/.test(getComputedStyle(e).overflowY))) {\ne = e.parentElement; }\n"
+                         @"const viewport = (n) => n === document.body && "
+                         @"getComputedStyle(document.documentElement).overflowY === 'visible';\n"
+                         @"while (e && (viewport(e) || !(e.scrollHeight > e.clientHeight && "
+                         @"/(auto|scroll)/.test(getComputedStyle(e).overflowY)))) {\ne = e.parentElement; }\n"
                          @"(e || document.scrollingElement || document.documentElement).scrollBy(%g, %g); })()",
                          x, y, [params[@"deltaX"] doubleValue], [params[@"deltaY"] doubleValue]];
     NSData* body = [NSJSONSerialization dataWithJSONObject:@{@"expression" : script} options:0 error:nil];

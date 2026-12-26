@@ -37,7 +37,8 @@
     return clean(e.getAttribute("title") || e.getAttribute("placeholder"));
   };
   const hidden = (e) => e.hidden || e.getAttribute("aria-hidden") === "true" ||
-    (e.checkVisibility ? !e.checkVisibility({visibilityProperty: true}) : !e.getClientRects().length);
+    (getComputedStyle(e).display !== "contents" &&
+      (e.checkVisibility ? !e.checkVisibility({visibilityProperty: true}) : !e.getClientRects().length));
   const lines = [];
   let length = 0;
   const add = (line) => { lines.push(line); length += line.length + 1; };

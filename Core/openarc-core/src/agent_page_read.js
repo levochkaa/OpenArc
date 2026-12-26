@@ -4,7 +4,8 @@
     "FIELDSET", "FIGURE", "FIGCAPTION", "BLOCKQUOTE", "PRE", "DL", "DT", "DD", "ADDRESS", "DETAILS", "SUMMARY"]);
   const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
   const hidden = (e) => e.hidden || e.getAttribute("aria-hidden") === "true" ||
-    (e.checkVisibility ? !e.checkVisibility({visibilityProperty: true, opacityProperty: true}) : !e.getClientRects().length);
+    (getComputedStyle(e).display !== "contents" &&
+      (e.checkVisibility ? !e.checkVisibility({visibilityProperty: true, opacityProperty: true}) : !e.getClientRects().length));
   const textLength = (e) => clean(e.innerText).length;
   // The page's own content: its main landmark or article when it holds most of the text, else the body.
   const body = document.body || document.documentElement;
