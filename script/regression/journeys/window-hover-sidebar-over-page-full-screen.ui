@@ -1,0 +1,32 @@
+openarc open {site}/red.html
+openarc open {site}/engine-fullscreen.html
+wait --settled
+mark sidebar
+openarc click body
+wait browser.page-note
+wait --settled
+expect sidebar --gone
+hover window --at 0.001,0.5
+wait browser.sidebar.floating
+wait --settled
+expect 'browser.sidebar.tab.* "Red"' --inside browser.sidebar.floating
+hover window --at 0.6,0.5
+wait browser.sidebar.floating --gone
+hover window --at 0.001,0.5
+wait browser.sidebar.floating
+press Escape
+wait 'browser.sidebar.tab.* "Fullscreen out"'
+expect browser.sidebar.floating --gone
+expect browser.page-note --gone
+wait --settled
+expect sidebar --moved 0,0 --grew 0,0
+# A tab chosen in the floating sidebar shows, and the page leaves full screen.
+openarc click body
+wait 'browser.sidebar.tab.* "Fullscreen in"' --gone
+hover window --at 0.001,0.5
+wait browser.sidebar.floating
+wait --settled
+click 'browser.sidebar.tab.* "Red"'
+wait page Red
+wait 'browser.sidebar.tab.* "Fullscreen out"'
+expect browser.sidebar.floating --gone

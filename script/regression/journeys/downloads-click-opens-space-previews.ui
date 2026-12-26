@@ -1,0 +1,30 @@
+openarc open {site}/download-archive.html
+openarc open {site}/download-disk-image.html
+openarc open {site}/download-video.html
+wait --settled
+click browser.sidebar.library
+click browser.library.section.downloads
+click 'browser.library.download.* "archive.zip"'
+wait --settled
+expect browser.file-viewer.close --gone
+click 'browser.library.download.* "Installer.dmg"'
+wait --settled
+expect browser.file-viewer.close --gone
+click 'browser.library.download.* "video.webm"'
+wait 'browser.file-viewer.title "video.webm"'
+hover browser.file-viewer.title
+press Escape
+wait browser.file-viewer.title --gone
+click browser.library.back
+wait browser.library.back --gone
+hover browser.sidebar.library
+wait 'browser.sidebar.downloads-tray.* "video.webm"'
+click 'browser.sidebar.downloads-tray.* "archive.zip"'
+wait --settled
+expect browser.file-viewer.close --gone
+hover browser.sidebar.library
+wait 'browser.sidebar.downloads-tray.* "video.webm"'
+click 'browser.sidebar.downloads-tray.* "video.webm"'
+wait 'browser.file-viewer.title "video.webm"'
+press Escape
+wait browser.file-viewer.title --gone

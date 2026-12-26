@@ -1,0 +1,18 @@
+on macos-gpui
+openarc open {site}/red.html
+press Mod+S
+wait sidebar --gone
+hover window --at 0.001,0.5
+wait browser.sidebar.floating
+wait --settled
+press Control+Mod+F
+wait --settled
+expect browser.sidebar.floating
+expect 'browser.sidebar.tab.* "Red"' --inside browser.sidebar.floating
+expect page --width 1360 --height 860
+hover window --at 0.6,0.5
+wait browser.sidebar.floating --gone
+press Control+Mod+F
+wait --settled
+expect browser.sidebar.floating --gone
+expect page Red

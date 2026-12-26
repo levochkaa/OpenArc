@@ -5,7 +5,11 @@ wait browser.settings.profile.delete.Default --state disabled
 expect browser.settings.delete-unused-profiles --state disabled
 click browser.settings.new-profile
 wait browser.settings.profile.rename.Profile*
-expect browser.settings.delete-unused-profiles
+# Its window is open: it cannot go before that closes.
+wait browser.settings.profile.delete.Profile* --state disabled
+click browser.window.control.0 --window w3
+wait browser.settings.profile.delete.Profile* --state not-disabled
+expect browser.settings.delete-unused-profiles --state not-disabled
 wait --settled
 click browser.settings.profile.delete.Profile*
 wait dialog
@@ -27,7 +31,9 @@ click browser.settings.pane.profiles
 wait browser.settings.profile.rename.Default
 expect browser.settings.profile.rename.Profile* --gone
 click browser.settings.new-profile
-wait browser.settings.profile.rename.Profile*
+wait browser.sidebar.profile
+click browser.window.control.0 --window w3
+wait browser.settings.profile.delete.Profile* --state not-disabled
 wait --settled
 click browser.settings.profile.delete.Profile*
 wait dialog

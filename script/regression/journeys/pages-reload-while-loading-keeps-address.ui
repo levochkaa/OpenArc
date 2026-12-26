@@ -1,0 +1,11 @@
+openarc open {site}/slow.html
+wait 'browser.sidebar.tab.* "Slow"' --state selected
+press Mod+R
+wait 'browser.sidebar.tab.* "Slow"' --state selected
+click browser.site.reload
+wait 'browser.sidebar.tab.* "Slow"' --state selected
+hover browser.sidebar.url
+click browser.site.copy-url
+wait browser.page-note
+press Mod+L
+wait browser.command.query --value "{site}/slow.html"

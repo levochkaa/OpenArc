@@ -292,8 +292,10 @@
       "sources": ["window-013"],
       "reported_dates": 1,
       "automated_by": {"macos-gpui": []},
-      "exercised_by": {},
-      "status": {"macos-gpui": "uncovered"},
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/window-full-screen-button-enters-full-screen.ui"]
+      },
+      "status": {"macos-gpui": "partly"},
       "note": "On Windows and Linux full screen is F11; the caption's maximize button belongs to the system."
     },
     {
@@ -775,9 +777,11 @@
       "needs": ["screenshot"],
       "sources": ["window-022"],
       "reported_dates": 1,
-      "automated_by": {"macos-gpui": []},
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/window-no-title-strip.ui"]
+      },
       "exercised_by": {"macos-gpui": ["parity.py:window"]},
-      "status": {"macos-gpui": "partly"},
+      "status": {"macos-gpui": "covered"},
       "note": "On Windows and Linux the window keeps the system title bar."
     },
     {
@@ -1048,7 +1052,10 @@
       "sources": ["window-041"],
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
-      "status": {"macos-gpui": "uncovered", "windows": "uncovered", "linux": "uncovered"},
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/window-hover-sidebar-survives-full-screen.ui"]
+      },
+      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
       "note": "The AppKit script enters full screen from the View menu, not with the shortcut."
     },
     {
@@ -1080,10 +1087,11 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/window-hover-sidebar-over-page-full-screen.ui"],
         "windows": ["checks.py:fullscreen-in", "checks.py:fullscreen-escape"],
         "linux": ["checks.py:fullscreen-in", "checks.py:fullscreen-escape"]
       },
-      "status": {"macos-gpui": "uncovered", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "window-blur-setting-applies-at-once",
@@ -1616,7 +1624,7 @@
     {
       "id": "window-sidebar-profile-label-in-every-window",
       "area": "window",
-      "title": "Once a second profile exists every window's sidebar shows its profile's name without waiting for a hover",
+      "title": "A second profile's window names its profile in the sidebar at once, without waiting for a hover; the default profile's names none",
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p2",
       "preconditions": ["One profile, one window", "Settings > Profiles open beside the window", "Pointer over the Settings window"],
@@ -1633,14 +1641,18 @@
         }
       ],
       "expect": [
-        "The first window's sidebar shows a row with its profile's name (`browser.sidebar.profile`) in the capture taken before any pointer movement over it",
-        "The new window's sidebar shows the row with the name Second"
+        "The first window, of the default profile, shows no profile row (`browser.sidebar.profile`)",
+        "The new window's sidebar shows the row with the name Second before any pointer movement over it"
       ],
       "needs": ["screenshot"],
       "sources": ["window-062"],
       "reported_dates": 1,
-      "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
-      "status": {"macos-gpui": "uncovered", "windows": "uncovered", "linux": "uncovered"}
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/window-sidebar-profile-label-in-every-window.ui"],
+        "windows": [],
+        "linux": []
+      },
+      "status": {"macos-gpui": "covered", "windows": "uncovered", "linux": "uncovered"}
     },
     {
       "id": "window-web-app-toolbar-layout-in-window-and-full-screen",
@@ -9595,7 +9607,7 @@
       "sources": ["sync-008", "sync-011", "settings-006", "settings-007"],
       "reported_dates": 4,
       "automated_by": {
-        "macos-gpui": [],
+        "macos-gpui": ["script/regression/journeys/sync-account-pane-offers-providers-and-email-behind-a-button.ui"],
         "windows": [],
         "linux": [],
         "ios": ["Tests/OpenArciOSTests/BrowserMobileAccountSignInMethodsTests.swift"],
@@ -9607,7 +9619,7 @@
         "linux": ["Desktop/openarc-shell/src/account.rs", "checks.py:settings-*"]
       },
       "status": {
-        "macos-gpui": "partly",
+        "macos-gpui": "covered",
         "windows": "partly",
         "linux": "partly",
         "ios": "partly",
@@ -10094,7 +10106,7 @@
         "linux": []
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:library-open", "parity.py:library-spaces", "parity.py:library-closed"],
+        "macos-gpui": ["parity.py:library-open", "parity.py:library-spaces", "parity.py:library-closed", "script/regression/journeys/downloads-library-reopens-on-last-section-spaces-fit-cards.ui"],
         "windows": ["checks.py:library-open", "checks.py:library-spaces"],
         "linux": ["checks.py:library-open", "checks.py:library-spaces"]
       },
@@ -10144,7 +10156,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:library-tooltip", "parity.py:tray-tooltip"]
+        "macos-gpui": ["parity.py:library-tooltip", "parity.py:tray-tooltip", "script/regression/journeys/downloads-tray-opens-on-hover-rows-act.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"}
     },
@@ -10232,7 +10244,7 @@
         ]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:download-open-archive", "parity.py:download-open-video", "parity.py:download-space-preview"]
+        "macos-gpui": ["parity.py:download-open-archive", "parity.py:download-open-video", "parity.py:download-space-preview", "script/regression/journeys/downloads-click-opens-space-previews.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "covered", "linux": "covered"}
     },
@@ -10303,7 +10315,7 @@
       "sources": ["downloads-007"],
       "reported_dates": 1,
       "automated_by": {
-        "macos-gpui": ["Desktop/openarc-shell/src/ui/window/library.rs"],
+        "macos-gpui": ["Desktop/openarc-shell/src/ui/window/library.rs", "script/regression/journeys/downloads-caption-kind-and-site.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/window/library.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/window/library.rs"]
       },
@@ -10886,13 +10898,17 @@
       "needs": ["screenshot", "geometry"],
       "sources": ["pages-032"],
       "reported_dates": 2,
-      "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/pages-render-at-full-size.ui"],
+        "windows": [],
+        "linux": []
+      },
       "exercised_by": {
         "macos-gpui": ["parity.py:zoom-in", "parity.py:zoom-reset"],
         "windows": ["checks.py:zoom-in", "checks.py:zoom-reset"],
         "linux": ["checks.py:zoom-in", "checks.py:zoom-reset"]
       },
-      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"},
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"},
       "note": "Reported on Windows on 2026-12-18 (a tab drawn at about one sixth of its size in a corner; a reload did not help). A change that stops the switcher's tab picture from resizing a hidden page is on the working branch and has not been confirmed by a person."
     },
     {
@@ -10979,11 +10995,11 @@
       "sources": ["pages-001", "pages-010"],
       "reported_dates": 3,
       "automated_by": {
-        "macos-gpui": [],
+        "macos-gpui": ["script/regression/journeys/pages-notification-permission-only-after-site-asks.ui"],
         "windows": ["checks.py:notify-asked", "checks.py:notify-shown"],
         "linux": ["checks.py:notify-asked", "checks.py:notify-shown"]
       },
-      "status": {"macos-gpui": "uncovered", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "pages-only-active-page-painted",
@@ -11098,28 +11114,14 @@
       "sources": ["pages-008", "pages-009", "menus-042"],
       "reported_dates": 2,
       "automated_by": {
-        "macos-gpui": [],
-        "windows": [
-          "checks.py:permission-asked",
-          "checks.py:permission-allowed",
-          "checks.py:permission-blocked",
-          "checks.py:location-asked",
-          "checks.py:location-allowed",
-          "checks.py:site-settings-listed"
-        ],
-        "linux": [
-          "checks.py:permission-asked",
-          "checks.py:permission-allowed",
-          "checks.py:permission-blocked",
-          "checks.py:location-asked",
-          "checks.py:location-allowed",
-          "checks.py:site-settings-listed"
-        ]
+        "macos-gpui": ["script/regression/journeys/pages-site-permission-prompt-for-location-camera-microphone.ui"],
+        "windows": ["checks.py:permission-asked", "checks.py:permission-allowed", "checks.py:permission-blocked", "checks.py:location-asked", "checks.py:location-allowed", "checks.py:site-settings-listed"],
+        "linux": ["checks.py:permission-asked", "checks.py:permission-allowed", "checks.py:permission-blocked", "checks.py:location-asked", "checks.py:location-allowed", "checks.py:site-settings-listed"]
       },
       "exercised_by": {
         "macos-gpui": ["Desktop/openarc-shell/src/ui/permission_prompt.rs"]
       },
-      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "pages-passkeys-register-sign-in-and-icloud-keychain",
@@ -11297,12 +11299,16 @@
       "needs": [],
       "sources": ["pages-020"],
       "reported_dates": 1,
-      "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/pages-reload-while-loading-keeps-address.ui"],
+        "windows": [],
+        "linux": []
+      },
       "exercised_by": {
         "windows": ["checks.py:slow-loading", "checks.py:reload"],
         "linux": ["checks.py:slow-loading", "checks.py:reload"]
       },
-      "status": {"macos-gpui": "uncovered", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "pages-helpers-run-sandboxed",
@@ -11368,11 +11374,11 @@
       "sources": ["pages-023", "pages-025"],
       "reported_dates": 2,
       "automated_by": {
-        "macos-gpui": [],
+        "macos-gpui": ["script/regression/journeys/pages-popup-keeps-opener.ui"],
         "windows": ["checks.py:opener-child", "checks.py:hidden-browser"],
         "linux": ["checks.py:opener-child", "checks.py:hidden-browser"]
       },
-      "status": {"macos-gpui": "uncovered", "windows": "covered", "linux": "covered"}
+      "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
     },
     {
       "id": "pages-built-in-blocker-blocks-ads",
@@ -11559,10 +11565,11 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/pages-fullscreen-takes-window-keeps-keyboard.ui"],
         "windows": ["checks.py:fullscreen-in", "checks.py:fullscreen-escape", "checks.py:ladybird-fullscreen-in"],
         "linux": ["checks.py:fullscreen-in", "checks.py:fullscreen-escape", "checks.py:ladybird-fullscreen-in"]
       },
-      "status": {"macos-gpui": "uncovered", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "pages-engine-pages-name-openarc",
@@ -13064,7 +13071,10 @@
       "sources": ["l10n-004"],
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
-      "status": {"macos-gpui": "uncovered", "windows": "uncovered", "linux": "uncovered"},
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/l10n-russian-clear-label-fits-sidebar.ui"]
+      },
+      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "uncovered"},
       "note": "Open on Windows as of 2026-12-18: the label ran past the sidebar's edge."
     },
     {
@@ -13101,7 +13111,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["script/check_localizations.py"],
+        "macos-gpui": ["script/check_localizations.py", "script/regression/journeys/l10n-russian-translations-keep-meaning.ui"],
         "windows": ["script/check_localizations.py"],
         "linux": ["script/check_localizations.py"]
       },

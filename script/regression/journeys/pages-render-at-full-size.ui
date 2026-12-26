@@ -1,0 +1,24 @@
+openarc open {site}/article.html
+openarc open {site}/red.html
+wait --settled
+mark page
+press Mod+=
+wait 'browser.page-note "110%"'
+expect page --moved 0,0 --grew 0,0
+press Control+Tab
+wait --settled
+expect page --moved 0,0 --grew 0,0
+click 'browser.sidebar.tab.* "Red"'
+wait --settled
+expect page --moved 0,0 --grew 0,0
+openarc space new Second
+wait --settled
+openarc space select "Space 1"
+wait --settled
+expect page --moved 0,0 --grew 0,0
+press Mod+R
+wait --settled
+expect page --moved 0,0 --grew 0,0
+press Mod+0
+wait 'browser.page-note "100%"'
+expect page --moved 0,0 --grew 0,0

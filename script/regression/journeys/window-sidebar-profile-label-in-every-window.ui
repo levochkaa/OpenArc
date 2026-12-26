@@ -1,0 +1,7 @@
+as-person
+openarc open {site}/red.html
+press Mod+,
+click browser.settings.pane.profiles
+click browser.settings.new-profile
+wait 'browser.sidebar.profile "Profile 2"' --window w3
+expect browser.sidebar.profile --window w1 --gone

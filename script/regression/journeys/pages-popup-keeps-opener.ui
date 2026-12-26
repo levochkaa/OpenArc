@@ -1,0 +1,6 @@
+openarc open {site}/engine-opener.html
+wait --settled
+openarc click body
+wait 'browser.sidebar.tab.* "Child with opener"' --state selected
+wait 'browser.sidebar.tab.* "Opener answered"'
+expect 'browser.sidebar.tab.* "Child without opener"' --gone

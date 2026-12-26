@@ -1,0 +1,14 @@
+openarc open {site}/engine-fullscreen.html
+wait --settled
+mark page
+mark sidebar
+openarc click body
+wait 'browser.page-note "To exit full screen, press escape."'
+wait --settled
+expect sidebar --gone
+expect page --width 1360 --height 860
+press Escape
+wait 'browser.sidebar.tab.* "Fullscreen out"' --state selected
+wait --settled
+expect page --moved 0,0 --grew 0,0
+expect sidebar --moved 0,0 --grew 0,0

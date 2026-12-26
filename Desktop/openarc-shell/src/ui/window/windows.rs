@@ -497,11 +497,13 @@ pub(crate) fn can_open_profile(directory: &str, cx: &App) -> bool {
     if directory == DEFAULT_PROFILE_ID {
         return true;
     }
-    crate::profiles::session_root().is_some()
-        && crate::engine::engines()
+    let supported = || {
+        crate::engine::engines()
             .map(|engines| engines.active())
             .or_else(|| crate::engine::EngineKind::from_key(windows.engine.name()))
             .is_some_and(|kind| kind.supports_window_profile(directory))
+    };
+    crate::profiles::session_root().is_some() && (crate::WINDOWLESS || supported())
 }
 
 pub(crate) fn open_profile(directory: &str, cx: &mut App) -> anyhow::Result<WindowHandle<BrowserWindow>> {

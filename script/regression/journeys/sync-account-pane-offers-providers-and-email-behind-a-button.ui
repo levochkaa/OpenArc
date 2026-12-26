@@ -1,0 +1,38 @@
+as-person
+in-memory
+press Mod+,
+wait browser.settings.account.continue-with-email
+expect 'browser.settings.account.title "Sign in to OpenArc"'
+expect browser.settings.account.continue-with-apple --state not-disabled
+expect browser.settings.account.continue-with-google --state not-disabled
+expect browser.settings.account.continue-with-github --state not-disabled
+expect browser.settings.account.continue-with-google --above browser.settings.account.continue-with-github
+expect browser.settings.account.continue-with-github --above browser.settings.account.continue-with-email
+expect browser.settings.account.email --gone
+# No field waits for keys the person did not put there.
+press a
+press b
+expect browser.settings.settings-search --value ""
+click browser.settings.account.continue-with-email
+wait browser.settings.account.email
+expect browser.settings.account.email --value ""
+click browser.settings.account.send-code
+wait 'browser.settings.account.error "Enter a valid email address."'
+fill browser.settings.account.email person
+click browser.settings.account.send-code
+wait 'browser.settings.account.error "Enter a valid email address."'
+expect browser.settings.account.code --gone
+fill browser.settings.account.email person@example.com
+click browser.settings.account.send-code
+wait browser.settings.account.code
+expect 'browser.settings.account.code-sent "Enter the 6-digit code sent to person@example.com."'
+expect browser.settings.account.error --gone
+expect browser.settings.account.sign-in-with-code
+expect browser.settings.account.send-again --state disabled
+fill browser.settings.account.code 123456
+click browser.settings.account.sign-in-with-code
+wait browser.settings.account.error
+expect browser.settings.account.code
+click browser.settings.account.use-different-email
+wait browser.settings.account.email
+expect browser.settings.account.code --gone

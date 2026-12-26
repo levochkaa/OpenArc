@@ -1,0 +1,25 @@
+openarc open {site}/red.html
+openarc pin
+openarc open {site}/green.html
+openarc open {site}/blue.html
+press Mod+,
+click browser.settings.pane.general
+click browser.settings.app-language
+click browser.settings.language.ru
+wait button Основные
+press Mod+W
+wait --settled
+# As it starts, at its least and at its most.
+hover 'browser.sidebar.tab.* "Blue"'
+expect 'browser.sidebar.clear-temporary "Очистить"' --left-of page
+drag browser.sidebar.resize window --at 0.1,0.5
+wait --settled
+hover 'browser.sidebar.tab.* "Blue"'
+hover browser.sidebar.clear-temporary
+wait --settled
+expect 'browser.sidebar.clear-temporary "Очистить"' --left-of page
+expect browser.sidebar.clear-temporary --above 'browser.sidebar.tab.* "Green"'
+drag browser.sidebar.resize window --at 0.7,0.5
+wait --settled
+hover 'browser.sidebar.tab.* "Blue"'
+expect 'browser.sidebar.clear-temporary "Очистить"' --left-of page

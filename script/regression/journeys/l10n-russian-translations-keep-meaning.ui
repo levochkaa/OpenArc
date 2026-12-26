@@ -1,0 +1,16 @@
+as-person
+in-memory
+press Mod+,
+click browser.settings.pane.general
+click browser.settings.app-language
+click browser.settings.language.ru
+wait button Основные
+click browser.settings.pane.appearance
+wait 'browser.settings.sidebar-position.left "Слева"' --state checked
+click 'browser.settings.sidebar-position.right "Справа"'
+press Mod+W
+expect page --left-of browser.sidebar.url
+openarc command toggleChat
+wait 'browser.chat.install "Установить ассистента (48.2 MB)"'
+click browser.chat.install
+wait 'browser.chat.sign-in "Войти через ChatGPT"'

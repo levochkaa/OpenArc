@@ -1,0 +1,11 @@
+openarc open {site}/red.html
+wait --settled
+mark sidebar
+mark page
+click browser.window.control.2
+wait 'browser.page-note "To exit full screen, press ⌃⌘F."'
+press Control+Mod+F
+wait browser.page-note --gone
+wait --settled
+expect sidebar --moved 0,0 --grew 0,0
+expect page --moved 0,0 --grew 0,0

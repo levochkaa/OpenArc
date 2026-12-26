@@ -1,0 +1,22 @@
+openarc open {site}/red.html
+openarc space new Second
+wait --settled
+openarc open {site}/blue.html
+click browser.sidebar.library
+wait browser.library.section.archive --state selected
+wait --settled
+mark page
+click browser.library.section.spaces
+wait browser.library.section.spaces --state selected
+wait --settled
+expect page
+click browser.library.back
+wait --settled
+press Mod+Shift+L
+wait browser.library.section.spaces --state selected
+wait --settled
+click browser.library.back
+wait --settled
+click browser.sidebar.library
+wait browser.library.section.spaces --state selected
+expect browser.library.section.archive --state not-selected

@@ -1,0 +1,21 @@
+openarc open {site}/download-archive.html
+openarc open {site}/download-picture.html
+wait --settled
+hover browser.sidebar.library
+wait button "chart.png"
+wait --settled
+expect button "archive.zip" --above browser.sidebar.library
+expect button "chart.png" --above browser.sidebar.library
+hover button "archive.zip"
+wait --settled
+expect button "chart.png"
+hover button "chart.png"
+wait --settled
+rclick button "chart.png"
+wait menu
+expect 'menuitem "Show in Finder"'
+press Escape
+wait menu --gone
+hover page
+wait button "chart.png" --gone
+wait button "archive.zip" --gone

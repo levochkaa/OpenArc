@@ -1,0 +1,15 @@
+as-person
+openarc open {site}/red.html
+wait --settled
+expect browser.site-permission --gone
+openarc open {site}/engine-notifications.html
+wait --settled
+expect browser.site-permission --gone
+openarc click body
+wait browser.site-permission
+expect button "Notifications asked"
+# The first half second takes no answer, so a click meant for the page gives none.
+! wait browser.site-permission --gone --ms 600
+click browser.site-permission.allow
+wait button "Notifications granted"
+expect browser.site-permission --gone
