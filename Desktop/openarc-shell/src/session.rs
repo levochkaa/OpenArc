@@ -620,6 +620,10 @@ impl Session {
 
     /// Each Space shows the tab its saved row index names, as the Mac app records it.
     fn restore_shown_tabs(&mut self) {
+        // Saved with none shown, a Space stays empty: its pinned tabs come back without their pages, and none of them
+        // opens by itself.
+        let without_page: Vec<TabId> =
+            self.tabs.iter().filter(|tab| tab.is_pinned()).map(|tab| tab.id().to_owned()).collect();
         for space in self.spaces.clone() {
             let rows = self.rows(&space.id);
             let ordered: Vec<TabId> = rows
@@ -635,7 +639,7 @@ impl Session {
                 .selected_tab_index
                 .and_then(|index| usize::try_from(index).ok())
                 .and_then(|index| ordered.get(index).cloned())
-                .or_else(|| self.tab_list().space_shown_tab(space.id.clone(), None, Vec::new()));
+                .or_else(|| self.tab_list().space_shown_tab(space.id.clone(), None, without_page.clone()));
             if let Some(tab) = chosen {
                 self.shown.insert(space.id.clone(), tab);
             }
