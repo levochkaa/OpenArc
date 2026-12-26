@@ -1,0 +1,16 @@
+press Mod+,
+click browser.settings.pane.max
+wait browser.settings.max.tidyTabs
+expect browser.settings.max.instantLinks
+expect browser.settings.max.fiveSecondPreviews
+scroll browser.settings.max.tidyTabs 900
+wait browser.settings.max.askOnPage
+expect browser.settings.max.tidyTabTitles
+expect browser.settings.max.tidyDownloads
+expect browser.settings.max.ask-ai
+coverage
+click browser.settings.max.tidyDownloads
+wait browser.settings.max.tidyDownloads --state checked
+click browser.settings.max.tidyDownloads
+wait browser.settings.max.tidyDownloads --state not-checked
+press Mod+W

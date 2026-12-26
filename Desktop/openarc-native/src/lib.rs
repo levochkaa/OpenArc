@@ -791,9 +791,15 @@ fn percent_decode(text: &str) -> Vec<u8> {
     out
 }
 
+/// A windowless check asks nothing of the network: what it plays must be the same every time.
+pub(crate) const NO_NETWORK: bool = cfg!(feature = "ui-check");
+
 /// Sends an HTTP request and waits for it, through the system's URL loading on macOS, WinHTTP on Windows and libcurl
 /// on Linux: the answer's status and body, `None` when no answer came. Call it off the main thread.
 pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Option<(u16, Vec<u8>)> {
+    if NO_NETWORK {
+        return None;
+    }
     #[cfg(target_os = "macos")]
     {
         let lines: Vec<String> = headers.iter().map(|(name, value)| format!("{name}: {value}")).collect();
@@ -857,6 +863,9 @@ pub fn person_is_typing() -> bool {
 /// at most `limit` bytes. Call it off the main thread. Windows and Linux (WinHTTP, libcurl) tell the type from the
 /// body's first bytes.
 pub fn fetch_page(url: &str, user_agent: &str, accept: &str, mime: &str, limit: usize) -> Option<Vec<u8>> {
+    if NO_NETWORK {
+        return None;
+    }
     #[cfg(target_os = "macos")]
     {
         let strings = [url, user_agent, accept, mime].map(std::ffi::CString::new);

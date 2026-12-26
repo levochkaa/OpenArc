@@ -538,6 +538,10 @@ fn expired_agent_prompt_closes_the_receiver_and_rejects_late_answers() {
 /// Opens the chats' socket at `path` once, and answers it; its requests need no consent and the pill names "Chat",
 /// as `BrowserAgentService.respondAsChat` answers the AppKit interface's chats.
 pub(super) fn start_chat_socket(path: &std::path::Path, cx: &mut App) -> bool {
+    // The windowless check's assistant asks in this process.
+    if crate::WINDOWLESS {
+        return false;
+    }
     let Some(agents) = super::agents_mut(cx) else { return false };
     if agents.service.chat_server.is_some() {
         return true;
@@ -559,13 +563,17 @@ async fn serve_chat(incoming: Incoming, cx: AsyncApp) {
     let response = match sessions::parse_request(&incoming.line) {
         Err(error) => sessions::encode_response(None, Err(error)),
         Ok(request) => {
-            let caller =
-                Caller { agent: None, app_path: None, key: "chat".to_owned(), title: t("browser.chat.caller") };
-            let answer = handle(&cx, request.method, request.params, Some(caller)).await;
+            let answer = handle_for_chat(&cx, request.method, request.params).await;
             sessions::encode_response(request.id.as_ref(), answer)
         }
     };
     incoming.reply.send(response).ok();
+}
+
+/// Serves a request of a chat's assistant.
+pub(crate) async fn handle_for_chat(cx: &AsyncApp, method: String, params: Params) -> Answer {
+    let caller = Caller { agent: None, app_path: None, key: "chat".to_owned(), title: t("browser.chat.caller") };
+    handle(cx, method, params, Some(caller)).await
 }
 
 async fn serve(incoming: Incoming, cx: AsyncApp) {

@@ -1,0 +1,35 @@
+as-person
+openarc open {site}/article.html
+press Mod+B
+click browser.chat.install
+click browser.chat.sign-in
+wait browser.chat.message --ms 5000
+fill browser.chat.message "Please open {site}/blue.html"
+press Enter
+wait 'browser.chat.tool.* "Opened {host}/blue.html"'
+wait 'browser.sidebar.tab.* "Blue"' --state not-selected
+expect browser.dialog --gone
+expect heading "Agents" --above 'browser.sidebar.tab.* "Blue"'
+expect 'button "Stop"' --gone
+fill browser.chat.message "Please run echo test"
+press Enter
+wait 'group "Run a command on this Mac?"'
+expect 'label "echo test"'
+expect 'button "Stop"'
+click "button \"Don't Allow\""
+wait 'label "Done. The browser said: The person did not allow this."'
+expect 'button "Allow"' --gone
+fill browser.chat.message "Please run echo again"
+press Enter
+wait 'button "Allow in This Chat"'
+click 'button "Allow in This Chat"'
+wait 'label "Done. The browser said: ran"'
+fill browser.chat.message "Please run echo more"
+press Enter
+wait 'label "Ran echo more"'
+expect 'button "Allow"' --gone
+rclick 'browser.sidebar.tab.* "Blue"'
+press Escape
+hover 'browser.sidebar.tab.* "Blue"'
+click 'button "Close Tab"'
+wait 'heading "Agents"' --gone

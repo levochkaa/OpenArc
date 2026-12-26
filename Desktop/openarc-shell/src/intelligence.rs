@@ -78,6 +78,8 @@ pub enum Availability {
 pub fn availability() -> Availability {
     use openarc_native::intelligence::Availability as Apple;
     match provider() {
+        // The same on every computer.
+        _ if crate::WINDOWLESS => Availability::Available,
         Provider::ChatGPT if chatgpt::signed_in() => Availability::Available,
         Provider::ChatGPT => Availability::SignedOut,
         Provider::Apple => match openarc_native::intelligence::availability() {
@@ -138,6 +140,10 @@ static LAST_SUMMARY: Mutex<Option<String>> = Mutex::new(None);
 /// Runs `task` and waits for its answer: the answer, or why there is none. It blocks: run it off the main thread
 /// (which delivers Apple Intelligence's answer).
 pub fn ask_blocking(task: &str, request: &Value) -> Result<Value, Option<String>> {
+    #[cfg(feature = "ui-check")]
+    if crate::WINDOWLESS {
+        return crate::stand_in_model::answer(task, request);
+    }
     if provider() == Provider::ChatGPT {
         return chatgpt::run(task, request);
     }
@@ -147,6 +153,10 @@ pub fn ask_blocking(task: &str, request: &Value) -> Result<Value, Option<String>
 
 /// Runs `task`; the answer, or why there is none, comes on the main thread.
 pub async fn ask(task: &str, request: &Value) -> Result<Value, Option<String>> {
+    #[cfg(feature = "ui-check")]
+    if crate::WINDOWLESS {
+        return crate::stand_in_model::answer(task, request);
+    }
     if provider() == Provider::ChatGPT {
         let (sender, receiver) = async_channel::bounded(1);
         let (task, request) = (task.to_owned(), request.clone());
@@ -180,6 +190,16 @@ impl Drop for Stream {
 /// Streams the text `task` writes for `request` to `event`, on the main thread: `Partial`s, then one `Finished`.
 /// `None` where there is no model. Call it on the main thread.
 fn stream(task: &str, request: Value, mut event: impl FnMut(StreamEvent) + 'static, cx: &App) -> Option<Stream> {
+    #[cfg(feature = "ui-check")]
+    if crate::WINDOWLESS {
+        let text = crate::stand_in_model::text(task, &request);
+        cx.spawn(async move |_| {
+            event(StreamEvent::Partial(text));
+            event(StreamEvent::Finished(None));
+        })
+        .detach();
+        return Some(Stream { _apple: None, stopped: None });
+    }
     if provider() == Provider::Apple {
         let apple = openarc_native::intelligence::stream(task, &request.to_string(), event)?;
         return Some(Stream { _apple: Some(apple), stopped: None });

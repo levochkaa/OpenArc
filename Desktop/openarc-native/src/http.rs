@@ -309,6 +309,9 @@ pub fn stream_request(
     body: Option<&[u8]>,
     chunk: &mut dyn FnMut(u16, &[u8]) -> bool,
 ) -> Result<u16, String> {
+    if crate::NO_NETWORK {
+        return Err("no network".into());
+    }
     use std::ffi::c_void;
 
     use windows_sys::Win32::Networking::WinHttp::*;
@@ -441,6 +444,9 @@ pub fn stream_request(
     body: Option<&[u8]>,
     chunk: &mut dyn FnMut(u16, &[u8]) -> bool,
 ) -> Result<u16, String> {
+    if crate::NO_NETWORK {
+        return Err("no network".into());
+    }
     use std::ffi::{CString, c_char, c_long, c_void};
 
     struct Sink<'a> {
@@ -521,6 +527,9 @@ pub fn download(
     destination: &std::path::Path,
     progress: &mut dyn FnMut(u64) -> bool,
 ) -> Result<u16, String> {
+    if crate::NO_NETWORK {
+        return Err("no network".into());
+    }
     let mut file = std::fs::File::create(destination).map_err(|error| error.to_string())?;
     let status = transfer(url, &mut file, progress);
     if !matches!(status, Ok(200..=299)) {

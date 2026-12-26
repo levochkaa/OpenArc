@@ -21,7 +21,7 @@ type Answer = Result<Map<String, Value>, String>;
 pub struct AgentProcess {
     child: RefCell<Option<Child>>,
     /// Lines for the agent's standard input; dropping it closes the input.
-    input: RefCell<Option<std::sync::mpsc::Sender<String>>>,
+    input: RefCell<Option<async_channel::Sender<String>>>,
     next_id: Cell<u64>,
     pending: RefCell<HashMap<String, async_channel::Sender<Answer>>>,
     running: Cell<bool>,
@@ -38,6 +38,38 @@ impl AgentProcess {
     /// Starts the agent; `on_event` hears each event and question, `on_exit` the end of its standard error once
     /// it ended, both on the main thread.
     pub fn spawn(
+        launch: &Launch,
+        on_event: impl Fn(Map<String, Value>, &mut App) + 'static,
+        on_exit: impl FnOnce(String, &mut App) + 'static,
+        cx: &mut App,
+    ) -> std::io::Result<Rc<Self>> {
+        #[cfg(feature = "ui-check")]
+        if crate::WINDOWLESS {
+            return Ok(Self::stand_in(launch, on_event, on_exit, cx));
+        }
+        Self::start(launch, on_event, on_exit, cx)
+    }
+
+    /// The windowless check's assistant in place of the agent.
+    #[cfg(feature = "ui-check")]
+    fn stand_in(
+        launch: &Launch,
+        on_event: impl Fn(Map<String, Value>, &mut App) + 'static,
+        on_exit: impl FnOnce(String, &mut App) + 'static,
+        cx: &mut App,
+    ) -> Rc<Self> {
+        let (lines, input) = async_channel::unbounded::<String>();
+        let (sender, output) = async_channel::unbounded::<Output>();
+        let launch = launch.clone();
+        cx.spawn(async move |cx: &mut AsyncApp| {
+            let write = move |record: Value| _ = sender.try_send(Output::Record(record.to_string().into_bytes()));
+            crate::stand_in_chat::serve(launch, input, write, cx).await;
+        })
+        .detach();
+        Self::follow(None, lines, output, Arc::default(), on_event, on_exit, cx)
+    }
+
+    fn start(
         launch: &Launch,
         on_event: impl Fn(Map<String, Value>, &mut App) + 'static,
         on_exit: impl FnOnce(String, &mut App) + 'static,
@@ -64,10 +96,10 @@ impl AgentProcess {
         let stdin = child.stdin.take();
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
-        let (lines, input) = std::sync::mpsc::channel::<String>();
+        let (lines, input) = async_channel::unbounded::<String>();
         if let Some(mut stdin) = stdin {
             std::thread::Builder::new().name("openarc-chat-input".into()).spawn(move || {
-                for line in input {
+                while let Ok(line) = input.recv_blocking() {
                     if stdin.write_all(line.as_bytes()).and_then(|()| stdin.flush()).is_err() {
                         break;
                     }
@@ -112,8 +144,21 @@ impl AgentProcess {
                 }
             })?;
         }
+        Ok(Self::follow(Some(child), lines, output, errors, on_event, on_exit, cx))
+    }
+
+    /// Hears what the agent writes until it closes its output.
+    fn follow(
+        child: Option<Child>,
+        lines: async_channel::Sender<String>,
+        output: async_channel::Receiver<Output>,
+        errors: Arc<Mutex<Vec<u8>>>,
+        on_event: impl Fn(Map<String, Value>, &mut App) + 'static,
+        on_exit: impl FnOnce(String, &mut App) + 'static,
+        cx: &mut App,
+    ) -> Rc<Self> {
         let process = Rc::new(Self {
-            child: RefCell::new(Some(child)),
+            child: RefCell::new(child),
             input: RefCell::new(Some(lines)),
             next_id: Cell::new(0),
             pending: RefCell::new(HashMap::new()),
@@ -140,7 +185,7 @@ impl AgentProcess {
             cx.update(|cx| on_exit(errors, cx));
         })
         .detach();
-        Ok(process)
+        process
     }
 
     pub fn is_running(&self) -> bool {
@@ -155,7 +200,7 @@ impl AgentProcess {
             self.next_id.set(id);
             let id = format!("openarc-{id}");
             let line = rpc::command_line(command, &id);
-            let sent = self.input.borrow().as_ref().is_some_and(|input| input.send(line).is_ok());
+            let sent = self.input.borrow().as_ref().is_some_and(|input| input.try_send(line).is_ok());
             if sent {
                 self.pending.borrow_mut().insert(id, sender);
             } else {
@@ -172,7 +217,7 @@ impl AgentProcess {
         let mut line = serde_json::to_string(&Value::Object(record)).unwrap_or_default();
         line.push('\n');
         if let Some(input) = self.input.borrow().as_ref() {
-            input.send(line).ok();
+            input.try_send(line).ok();
         }
     }
 

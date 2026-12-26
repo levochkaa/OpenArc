@@ -225,6 +225,7 @@ fn install(cx: &mut App) {
     ui::dialogs::install(cx);
     ui::about::install(cx);
     ui::task_manager::install(cx);
+    crate::chat::install(cx);
     cx.set_global(agent::Agents::default());
     ui::window::menu_commands::install(cx);
 }

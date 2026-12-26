@@ -2,15 +2,26 @@
 //! Linux, as freedesktop.org's autostart specification keeps it. A Flatpak sees neither folder: the shell asks the
 //! desktop's background portal there.
 
+/// A windowless check's own answer: the system's takes its time, and the check is no app to open.
+#[cfg(target_os = "macos")]
+static CHECK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Whether the system opens OpenArc at login.
 #[cfg(target_os = "macos")]
 pub fn is_on() -> bool {
+    if cfg!(feature = "ui-check") {
+        return CHECK.load(std::sync::atomic::Ordering::Relaxed);
+    }
     crate::settings::opens_at_login()
 }
 
 /// Starts or stops opening OpenArc at login; false when the system refused.
 #[cfg(target_os = "macos")]
 pub fn set(on: bool) -> bool {
+    if cfg!(feature = "ui-check") {
+        CHECK.store(on, std::sync::atomic::Ordering::Relaxed);
+        return true;
+    }
     crate::settings::set_opens_at_login(on)
 }
 

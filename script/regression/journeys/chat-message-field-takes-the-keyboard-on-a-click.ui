@@ -1,0 +1,21 @@
+as-person
+openarc open {site}/article.html
+press Mod+B
+click browser.chat.install
+click browser.chat.sign-in
+wait browser.chat.message --ms 5000
+hover page
+openarc open {site}/red.html
+click browser.chat.message
+wait browser.chat.message --state focused
+fill browser.chat.message hello
+expect browser.chat.message --value hello
+click browser.chat.model
+press Escape
+# The field's edge, below its text.
+click browser.chat.message --at 0.02,0.95
+wait browser.chat.message --state focused
+press End
+press Space
+press a
+expect browser.chat.message --value "hello a"

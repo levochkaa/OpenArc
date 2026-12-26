@@ -1,0 +1,22 @@
+openarc open {site}/article.html
+openarc settings set chat-button on
+mark page
+hover window --at 0.999,0.5
+wait browser.chat-panel --ms 3000
+wait --settled
+expect 'browser.chat-panel.title "New Chat"'
+expect 'browser.chat-panel.toggle "Show Chat"'
+expect page --grew 0,0
+press Mod+B
+wait 'browser.chat-panel.toggle "Hide Chat"'
+wait --settled
+press Mod+B
+wait browser.chat-panel --gone
+# The pointer still rests on the edge: nothing opens again until it has left and come back.
+! wait browser.chat-panel --ms 1500
+hover page
+hover window --at 0.999,0.5
+wait browser.chat-panel --ms 3000
+hover page --at 0.2,0.5
+wait browser.chat-panel --gone --ms 3000
+openarc settings set chat-button off

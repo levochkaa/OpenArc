@@ -1,0 +1,14 @@
+openarc open {site}/article.html
+press Mod+Shift+D
+wait --settled
+mark page
+press Mod+B
+wait page --grew -398,0
+wait --settled
+expect browser.chat-panel --inside window
+expect page --left-of browser.chat-panel
+press Mod+B
+wait browser.chat-panel --gone
+wait --settled
+expect page --grew 0,0
+press Mod+Shift+D

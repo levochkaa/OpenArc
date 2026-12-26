@@ -65,7 +65,9 @@ pub(super) fn document(url: &str, fixtures: &Path, opened_by_a_page: bool) -> Do
         };
     }
     let name = file_name(url);
-    let path = fixtures.join(name);
+    // The fixture's folder too: what follows the scheme and the host.
+    let folder = url.splitn(4, '/').nth(3).and_then(|place| place.split(['?', '#']).next()).unwrap_or_default();
+    let path = fixtures.join(folder);
     if name.is_empty() || !path.is_file() {
         return page("", "");
     }

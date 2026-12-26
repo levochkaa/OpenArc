@@ -11677,7 +11677,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:max-instant", "Core/openarc-core/src/web/instant_links.rs"],
+        "macos-gpui": ["parity.py:max-instant", "Core/openarc-core/src/web/instant_links.rs", "script/regression/journeys/chat-instant-links-searches-with-the-chosen-engine.ui"],
         "windows": ["Core/openarc-core/src/web/instant_links.rs"],
         "linux": ["Core/openarc-core/src/web/instant_links.rs"]
       },
@@ -11734,12 +11734,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": [
-          "parity.py:chat-button",
-          "parity.py:chat-button-pressed",
-          "parity.py:chat-show",
-          "Desktop/openarc-shell/src/ui/window/chat_panel.rs"
-        ],
+        "macos-gpui": ["parity.py:chat-button", "parity.py:chat-button-pressed", "parity.py:chat-show", "Desktop/openarc-shell/src/ui/window/chat_panel.rs", "script/regression/journeys/chat-button-is-one-toggle-right-of-the-site-controls.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs", "checks.py:chat-show", "checks.py:chat-hide"],
         "linux": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs", "checks.py:chat-show", "checks.py:chat-hide"]
       },
@@ -11784,10 +11779,11 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/chat-message-field-takes-the-keyboard-on-a-click.ui"],
         "windows": ["checks.py:chat-field-kept"],
         "linux": ["checks.py:chat-field-kept"]
       },
-      "status": {"macos-gpui": "uncovered", "windows": "partly", "linux": "partly"}
+      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "chat-model-menu-lists-current-models-newest-first",
@@ -11836,6 +11832,9 @@
         "windows": ["Core/openarc-core/src/chat/models.rs"],
         "linux": ["Core/openarc-core/src/chat/models.rs"]
       },
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/chat-model-menu-lists-current-models-newest-first.ui"]
+      },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
@@ -11883,7 +11882,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["Core/openarc-core/src/chat/files.rs"],
+        "macos-gpui": ["Core/openarc-core/src/chat/files.rs", "script/regression/journeys/chat-model-and-reasoning-choice-carries-to-new-chats.ui"],
         "windows": ["Core/openarc-core/src/chat/files.rs"],
         "linux": ["Core/openarc-core/src/chat/files.rs"]
       },
@@ -11934,7 +11933,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs"],
+        "macos-gpui": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs", "script/regression/journeys/chat-edge-drags-with-a-handle-line-and-snaps-to-400.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs"]
       },
@@ -11989,7 +11988,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs"],
+        "macos-gpui": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs", "script/regression/journeys/chat-hover-preview-docks-with-the-shortcut.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs"]
       },
@@ -12033,7 +12032,7 @@
         "linux": ["checks.py:chat-answer", "checks.py:chat-question", "checks.py:agent-asked", "checks.py:agent-allowed", "checks.py:agent-heading", "checks.py:agent-handoff"]
       },
       "exercised_by": {
-        "macos-gpui": ["parity.py:agent-consent"]
+        "macos-gpui": ["parity.py:agent-consent", "script/regression/journeys/chat-assistant-acts-in-the-browser-without-an-approval-prompt.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "covered", "linux": "covered"}
     },
@@ -12059,7 +12058,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:settings-*"],
+        "macos-gpui": ["parity.py:settings-*", "script/regression/journeys/chat-max-settings-rows-show-scene-illustrations.ui"],
         "windows": ["checks.py:max-settings-signed-out", "checks.py:settings-*"],
         "linux": ["checks.py:max-settings-signed-out", "checks.py:settings-*"]
       },
@@ -12105,7 +12104,7 @@
       "reported_dates": 2,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:chat-panel", "Desktop/openarc-shell/src/ui/window/chat_panel.rs"],
+        "macos-gpui": ["parity.py:chat-panel", "Desktop/openarc-shell/src/ui/window/chat_panel.rs", "script/regression/journeys/chat-panel-matches-the-toolbar-theme-and-page-corners.ui"],
         "windows": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs"],
         "linux": ["Desktop/openarc-shell/src/ui/window/chat_panel.rs"]
       },
@@ -12140,7 +12139,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:chat-show", "parity.py:chat-hide", "Desktop/openarc-shell/src/ui/window/chat_panel.rs"],
+        "macos-gpui": ["parity.py:chat-show", "parity.py:chat-hide", "Desktop/openarc-shell/src/ui/window/chat_panel.rs", "script/regression/journeys/chat-toggle-slides-the-panel-and-the-page-without-a-border.ui"],
         "windows": ["checks.py:chat-show", "checks.py:chat-hide", "Desktop/openarc-shell/src/ui/window/chat_panel.rs"],
         "linux": ["checks.py:chat-show", "checks.py:chat-hide", "Desktop/openarc-shell/src/ui/window/chat_panel.rs"]
       },
@@ -12182,7 +12181,7 @@
       "reported_dates": 1,
       "automated_by": {"macos-gpui": [], "windows": [], "linux": [], "ios": [], "ipados": []},
       "exercised_by": {
-        "macos-gpui": ["parity.py:settings-*"],
+        "macos-gpui": ["parity.py:settings-*", "script/regression/journeys/chat-settings-explain-the-openai-key-and-link-to-its-page.ui"],
         "windows": ["checks.py:settings-*"],
         "linux": ["checks.py:settings-*"]
       },

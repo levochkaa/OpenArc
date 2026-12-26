@@ -1,0 +1,21 @@
+openarc open {site}/article.html
+openarc settings set chat-button on
+press Mod+Shift+D
+press Mod+B
+wait --settled
+expect browser.chat-panel.history --level-with browser.site-toolbar.url
+expect browser.chat-panel.models --level-with browser.chat-panel.history
+expect browser.chat-panel.new --level-with browser.chat-panel.history
+expect browser.chat-panel.toggle --level-with browser.chat-panel.history
+expect browser.chat-panel.history --left-of browser.chat-panel.models
+expect browser.chat-panel.models --left-of browser.chat-panel.new
+expect browser.chat-panel.new --left-of browser.chat-panel.toggle
+expect page --left-of browser.chat-panel
+press Mod+B
+wait browser.chat-panel --gone
+hover window --at 0.999,0.5
+wait browser.chat-panel --ms 3000
+hover page --at 0.2,0.5
+wait browser.chat-panel --gone --ms 3000
+press Mod+Shift+D
+openarc settings set chat-button off

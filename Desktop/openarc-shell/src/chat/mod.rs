@@ -845,8 +845,6 @@ pub fn sign_in(cx: &mut App) {
         return;
     };
     let (request, cancelled) = prepared;
-    let callback = sign_in_listener::wait_for_callback(cancelled.clone(), t("browser.chat.sign_in_callback_page"));
-    log::info!("chat: signing in, waiting on 127.0.0.1:{}", sign_in::CALLBACK_PORT);
     // Once the person is back, the sign-in tab closes and the tab shown before shows again. It opens once the window
     // that asked, as from its own Settings or panel, is done with this turn.
     let page = Rc::new(std::cell::RefCell::new(None));
@@ -854,44 +852,7 @@ pub fn sign_in(cx: &mut App) {
     let url = request.url.clone();
     cx.defer(move |cx| *opened.borrow_mut() = crate::ui::window::windows::open_sign_in_tab(&url, cx));
     cx.spawn(async move |cx| {
-        let target = callback.recv().await;
-        let result: Result<(Value, Option<String>), Failure> = match target {
-            Err(_) => Err(Failure::InvalidCallback(String::new())),
-            Ok(Err(failure)) => Err(failure),
-            Ok(Ok(target)) => match sign_in::callback(&target, &request.state) {
-                Err(failure) => Err(failure),
-                Ok(callback) => {
-                    let body = sign_in::token_request_body(&callback, &request.verifier);
-                    let url = token_url();
-                    let answer = cx
-                        .background_executor()
-                        .spawn(async move {
-                            openarc_native::request(
-                                "POST",
-                                &url,
-                                &[
-                                    ("Accept", "application/json"),
-                                    ("Content-Type", "application/x-www-form-urlencoded"),
-                                ],
-                                Some(body.as_bytes()),
-                            )
-                        })
-                        .await;
-                    match answer {
-                        None => Err(Failure::Unreachable),
-                        Some((status, body)) if !(200..300).contains(&status) => Err(Failure::TokenRequest {
-                            status,
-                            body: String::from_utf8_lossy(&body[..body.len().min(400)]).into_owned(),
-                        }),
-                        Some((_, body)) => {
-                            let text = String::from_utf8_lossy(&body).into_owned();
-                            sign_in::credential(&text, &callback.client_id, now())
-                                .map(|credential| (credential, sign_in::email(&text)))
-                        }
-                    }
-                }
-            },
-        };
+        let result = credential(cancelled.clone(), &request, cx).await;
         let cancelled = cancelled.load(Ordering::Relaxed);
         let signed_in = result.is_ok();
         match &result {
@@ -923,6 +884,39 @@ pub fn sign_in(cx: &mut App) {
         });
     })
     .detach();
+}
+
+/// The credential OpenAI gives for the callback its page sends, and whose it is.
+async fn credential(
+    cancelled: Arc<AtomicBool>,
+    request: &sign_in::Request,
+    cx: &AsyncApp,
+) -> Result<(Value, Option<String>), Failure> {
+    #[cfg(feature = "ui-check")]
+    if crate::WINDOWLESS {
+        return crate::stand_in_chat::signed_in(now(), &cancelled, cx).await;
+    }
+    let callback = sign_in_listener::wait_for_callback(cancelled, t("browser.chat.sign_in_callback_page"));
+    log::info!("chat: signing in, waiting on 127.0.0.1:{}", sign_in::CALLBACK_PORT);
+    let target = callback.recv().await.map_err(|_| Failure::InvalidCallback(String::new()))??;
+    let callback = sign_in::callback(&target, &request.state)?;
+    let body = sign_in::token_request_body(&callback, &request.verifier);
+    let url = token_url();
+    let answer = cx
+        .background_executor()
+        .spawn(async move {
+            let headers = [("Accept", "application/json"), ("Content-Type", "application/x-www-form-urlencoded")];
+            openarc_native::request("POST", &url, &headers, Some(body.as_bytes()))
+        })
+        .await;
+    let (status, body) = answer.ok_or(Failure::Unreachable)?;
+    if !(200..300).contains(&status) {
+        let body = String::from_utf8_lossy(&body[..body.len().min(400)]).into_owned();
+        return Err(Failure::TokenRequest { status, body });
+    }
+    let text = String::from_utf8_lossy(&body).into_owned();
+    let credential = sign_in::credential(&text, &callback.client_id, now())?;
+    Ok((credential, sign_in::email(&text)))
 }
 
 fn failure_text(failure: &Failure) -> String {
@@ -988,6 +982,12 @@ pub fn install_agent(cx: &mut App) {
         return;
     };
     let (release, root, cancelled) = prepared;
+    #[cfg(feature = "ui-check")]
+    if crate::WINDOWLESS {
+        let result = crate::stand_in_chat::install(&release.executable(&root));
+        update(cx, |chats, _| chats.install = result.map_or_else(InstallState::Failed, |()| InstallState::Installed));
+        return;
+    }
     enum Progress {
         Downloaded(f64),
         Installing,

@@ -1,0 +1,33 @@
+as-person
+openarc open {site}/article.html
+press Mod+B
+click browser.chat.install
+click browser.chat.sign-in
+wait browser.chat.message --ms 5000
+expect browser.chat.model --level-with browser.chat.send
+expect browser.chat.effort --level-with browser.chat.send
+click browser.chat.model
+click 'menuitem "GPT-6.3 Astra"'
+wait 'browser.chat.model "GPT-6.3 Astra"'
+click browser.chat.effort
+wait 'menuitem "Low"'
+expect 'menuitem "Medium"' --state checked
+click 'menuitem "High"'
+wait 'browser.chat.effort "High"'
+fill browser.chat.message "a short question"
+press Enter
+wait 'browser.chat.assistant.* "You wrote **a short question** to gpt-6.3-astra at high."'
+click browser.chat-panel.new
+wait 'browser.chat.user.*' --gone
+expect 'browser.chat.model "GPT-6.3 Astra"'
+expect 'browser.chat.effort "High"'
+relaunch
+press Mod+Shift+O
+wait 'browser.chat.model "GPT-6.3 Astra"' --ms 5000
+expect 'browser.chat.effort "High"'
+click browser.chat-panel.history
+click 'menuitem "a short question"'
+wait 'browser.chat.assistant.* "You wrote **a short question** to gpt-6.3-astra at high."'
+click browser.chat-panel.history
+click 'menuitem "Delete Chat"'
+wait 'browser.chat.assistant.*' --gone

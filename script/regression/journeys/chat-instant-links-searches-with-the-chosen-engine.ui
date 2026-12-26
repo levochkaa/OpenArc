@@ -1,0 +1,16 @@
+openarc open {site}/red.html
+openarc settings set search-engine microsoftBing
+press Mod+,
+click browser.settings.pane.max
+click browser.settings.max.instantLinks
+wait browser.settings.max.instantLinks --state checked
+press Mod+W
+press Mod+T
+wait browser.command.query --state focused
+fill browser.command.query "top 3 hotels in lisbon"
+press Shift+Enter
+wait 'browser.sidebar.tab.* "third.example"' --ms 9000
+expect 'browser.sidebar.tab.* "first.example"' --above 'browser.sidebar.tab.* "second.example"'
+expect 'browser.sidebar.tab.* "second.example"' --above 'browser.sidebar.tab.* "third.example"'
+expect 'browser.sidebar.tab.* "third.example"' --above 'button "Red"'
+openarc settings set search-engine google

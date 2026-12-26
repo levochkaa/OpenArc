@@ -1,0 +1,32 @@
+openarc open {site}/article.html
+openarc settings set chat-button on
+hover browser.sidebar.url
+wait browser.site.chat
+expect browser.site.chat --level-with browser.site.controls
+expect browser.site.controls --left-of browser.site.chat
+expect browser.site.copy-url --left-of browser.site.controls
+press Mod+Shift+D
+wait browser.site-toolbar.url
+expect browser.site.chat --level-with browser.site.controls
+expect browser.site.controls --left-of browser.site.chat
+# Resting on the window's edge shows the chat over the page; the toolbar keeps its button.
+hover window --at 0.999,0.5
+wait browser.chat-panel --ms 3000
+wait --settled
+expect browser.site.chat
+click browser.chat-panel.toggle
+wait --settled
+expect 'browser.chat-panel.toggle "Hide Chat"'
+expect browser.site.chat --gone
+click browser.chat-panel.toggle
+wait browser.chat-panel --gone
+hover browser.site-toolbar.url
+wait browser.site.chat
+openarc settings set chat-button off
+wait browser.site.chat --gone
+press Mod+B
+wait browser.chat-panel
+press Mod+B
+wait browser.chat-panel --gone
+press Mod+Shift+D
+wait browser.site-toolbar.url --gone

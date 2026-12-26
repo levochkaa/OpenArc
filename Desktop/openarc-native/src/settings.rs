@@ -323,6 +323,10 @@ pub fn system_version() -> Option<(u32, u32, u32)> {
 
 /// Whether the app is the system's default browser; true where the shell cannot tell.
 pub fn is_default_browser() -> bool {
+    // The same on every computer.
+    if cfg!(feature = "ui-check") {
+        return false;
+    }
     #[cfg(target_os = "macos")]
     // SAFETY: no arguments.
     return unsafe { ffi::oa_settings_is_default_browser() };

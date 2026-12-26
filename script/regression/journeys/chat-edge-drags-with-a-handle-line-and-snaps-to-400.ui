@@ -1,0 +1,16 @@
+openarc open {site}/white.html
+press Mod+B
+wait --settled
+expect browser.chat-panel.resize --value 400
+drag browser.chat-panel.resize page --at 0.7,0.5
+wait --settled
+! expect browser.chat-panel.resize --value 400 --ms 0
+mark browser.chat-panel.resize
+drag browser.chat-panel.resize page --at 0.05,0.5
+wait browser.chat-panel.resize --value 720
+drag browser.chat-panel.resize window --at 0.98,0.5
+wait browser.chat-panel.resize --value 320
+dblclick browser.chat-panel.resize
+wait browser.chat-panel.resize --value 400
+press Mod+B
+wait browser.chat-panel --gone

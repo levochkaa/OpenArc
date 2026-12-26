@@ -7,6 +7,7 @@ mod page;
 
 use std::{cell::RefCell, collections::HashMap, ffi::c_void, path::PathBuf};
 
+use openarc_core::web::instant_links;
 use serde_json::{Value, json};
 
 use crate::engine::{Download, DownloadState, MediaAction, PageCommand, PageDialogKind, PageEngine, PageEvent, PageId};
@@ -590,6 +591,13 @@ impl PageEngine for Pages {
         if let Some(download) = running {
             self.send(PageEvent::DownloadUpdated(Download { state: DownloadState::Canceled, ..download }));
         }
+    }
+
+    /// Of the shell's own scripts only Instant Links' has an answer: every search finds the same three sites.
+    fn evaluate(&self, _page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        let results = instant_links::results_script(crate::ui::settings::prefs::search_engine());
+        let found = json!(["https://first.example/", "https://second.example/", "https://third.example/"]);
+        done((script == results).then(|| found.to_string()));
     }
 
     fn devtools(&self, page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(Option<String>)>) {

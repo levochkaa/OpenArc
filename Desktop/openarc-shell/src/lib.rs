@@ -31,6 +31,10 @@ mod sandbox;
 pub mod saved_logins;
 pub mod session;
 pub mod share;
+#[cfg(feature = "ui-check")]
+mod stand_in_chat;
+#[cfg(feature = "ui-check")]
+mod stand_in_model;
 #[cfg(any(test, feature = "ui-check"))]
 mod stand_in_pages;
 pub mod sync;

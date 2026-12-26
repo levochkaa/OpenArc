@@ -1,0 +1,7 @@
+press Mod+,
+click browser.settings.pane.chat
+wait browser.settings.chat.installAgent
+expect browser.settings.chat.signIn
+expect browser.settings.chat.create-key
+click browser.settings.chat.create-key
+wait 'browser.sidebar.tab.* "platform.openai.com"' --state selected

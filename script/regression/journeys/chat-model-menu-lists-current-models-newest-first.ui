@@ -1,0 +1,45 @@
+as-person
+openarc open {site}/article.html
+press Mod+B
+click browser.chat.install
+click browser.chat.sign-in
+wait browser.chat.message --ms 5000
+expect 'browser.chat.model "GPT-6.2 Sol"'
+expect 'browser.chat.effort "Medium"'
+expect 'browser.chat.fast "Fast"' --state not-checked
+click browser.chat.model
+wait 'menuitem "GPT-6.3 Astra"' --above 'menuitem "GPT-6.2 Sol"'
+expect 'menuitem "GPT-6.2 Sol"' --state checked
+expect 'menuitem "GPT-6.2 Sol"' --above 'menuitem "GPT-6.1 Terra"'
+expect 'menuitem "o3"' --gone
+expect 'menuitem "GPT-6 Healthcare"' --gone
+press Escape
+click browser.chat-panel.models
+wait 'checkbox "GPT-6.3 Astra"' --state checked
+expect 'checkbox "o3"' --state not-checked
+expect 'checkbox "GPT-6 Cyber"' --state not-checked
+expect 'checkbox "Chat Latest"' --gone
+click 'checkbox "o3"'
+wait 'checkbox "o3"' --state checked
+press Escape
+wait 'checkbox "o3"' --gone
+click browser.chat.model
+wait 'menuitem "o3"'
+expect 'menuitem "GPT-6.1 Terra"' --above 'menuitem "o3"'
+press Escape
+click browser.chat.model
+click 'menuitem "GPT-6.1 Terra"'
+wait 'browser.chat.model "GPT-6.1 Terra"'
+# The catalogue has gained a model by the next launch.
+relaunch
+press Mod+B
+wait 'browser.chat.model "GPT-6.1 Terra"' --ms 5000
+click browser.chat-panel.models
+wait 'checkbox "GPT-6.4 Vega"' --ms 15000 --state not-checked
+expect 'checkbox "o3"' --state checked
+expect 'checkbox "Chat Latest"' --gone
+click browser.chat-panel.models-reset
+wait 'checkbox "o3"' --state not-checked
+expect 'checkbox "GPT-6.3 Astra"' --state checked
+expect 'checkbox "GPT-6.4 Vega"' --state not-checked
+expect 'checkbox "Chat Latest"' --gone
