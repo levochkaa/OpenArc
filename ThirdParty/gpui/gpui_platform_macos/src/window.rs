@@ -440,6 +440,10 @@ unsafe fn build_window_class(name: &CStr, superclass: &AnyClass) -> *const AnyCl
             window_will_enter_fullscreen as extern "C" fn(_, Sel, *mut AnyObject),
         );
         decl.add_method(
+            sel!(windowDidEnterFullScreen:),
+            window_did_enter_fullscreen as extern "C" fn(_, Sel, *mut AnyObject),
+        );
+        decl.add_method(
             sel!(windowDidFailToEnterFullScreen:),
             window_did_fail_to_enter_fullscreen as extern "C" fn(_, Sel, *mut AnyObject),
         );
@@ -710,6 +714,9 @@ struct MacWindowState {
     titlebar_opaque_rect: Option<Bounds<Pixels>>,
     fullscreen_restore_bounds: Bounds<Pixels>,
     is_exiting_fullscreen: bool,
+    // AppKit drops a toggle asked for while its animation runs, so that one waits for the end.
+    is_changing_fullscreen: bool,
+    toggles_fullscreen_next: bool,
     simple_fullscreen_state: Option<SimpleFullscreenState>,
     move_tab_to_new_window_callback: Option<Box<dyn FnMut()>>,
     merge_all_windows_callback: Option<Box<dyn FnMut()>>,
@@ -972,6 +979,32 @@ impl MacWindowState {
         self.native_window()
             .styleMask()
             .contains(NSWindowStyleMask::FullScreen)
+    }
+
+    /// Toggles native fullscreen once AppKit is out of the callback under way, or, while it
+    /// is still entering or leaving, when that has ended.
+    fn toggle_fullscreen(state: &Rc<Mutex<Self>>) {
+        let lock = state.lock();
+        let window = lock.native_window;
+        let closed = lock.closed.clone();
+        let executor = lock.foreground_executor.clone();
+        drop(lock);
+        let state = state.clone();
+        executor
+            .spawn(async move {
+                if_window_not_closed(closed, || {
+                    let mut lock = state.lock();
+                    if lock.is_changing_fullscreen {
+                        lock.toggles_fullscreen_next = !lock.toggles_fullscreen_next;
+                        return;
+                    }
+                    drop(lock);
+                    unsafe {
+                        let _: () = msg_send![window, toggleFullScreen: ptr::null_mut::<AnyObject>()];
+                    }
+                })
+            })
+            .detach();
     }
 
     fn toggle_simple_fullscreen(&mut self) -> Option<SimpleFullscreenPlan> {
@@ -1262,6 +1295,8 @@ impl MacWindow {
                     titlebar_opaque_rect: None,
                     fullscreen_restore_bounds: Bounds::default(),
                     is_exiting_fullscreen: false,
+                    is_changing_fullscreen: false,
+                    toggles_fullscreen_next: false,
                     simple_fullscreen_state: None,
                     move_tab_to_new_window_callback: None,
                     merge_all_windows_callback: None,
@@ -2235,16 +2270,7 @@ impl PlatformWindow for MacWindow {
     }
 
     fn toggle_fullscreen(&self) {
-        let this = self.0.lock();
-        let window = this.native_window;
-        let closed = this.closed.clone();
-        this.foreground_executor
-            .spawn(async move {
-                if_window_not_closed(closed, || unsafe {
-                    let _: () = msg_send![window, toggleFullScreen: ptr::null_mut::<AnyObject>()];
-                })
-            })
-            .detach();
+        MacWindowState::toggle_fullscreen(&self.0);
     }
 
     fn toggle_simple_fullscreen(&self) {
@@ -3574,14 +3600,33 @@ extern "C" fn window_will_enter_fullscreen(this: &AnyObject, _: Sel, _: *mut Any
     let mut lock = window_state.as_ref().lock();
     lock.fullscreen_restore_bounds = lock.bounds();
     lock.is_exiting_fullscreen = false;
+    lock.is_changing_fullscreen = true;
     lock.pre_fullscreen_traffic_light_frames = lock.traffic_light_frames;
     lock.restore_traffic_light();
     lock.apply_fullscreen_titlebar_opacity();
 }
 
+extern "C" fn window_did_enter_fullscreen(this: &AnyObject, _: Sel, _: *mut AnyObject) {
+    // SAFETY: as in `window_did_exit_fullscreen`.
+    fullscreen_change_ended(&unsafe { get_window_state(this) });
+}
+
+/// AppKit takes a toggle again: the one asked for meanwhile goes to it.
+fn fullscreen_change_ended(window_state: &Rc<Mutex<MacWindowState>>) {
+    let mut lock = window_state.lock();
+    lock.is_changing_fullscreen = false;
+    let toggles = mem::take(&mut lock.toggles_fullscreen_next);
+    drop(lock);
+    if toggles {
+        MacWindowState::toggle_fullscreen(window_state);
+    }
+}
+
 extern "C" fn window_did_fail_to_enter_fullscreen(this: &AnyObject, _: Sel, _: *mut AnyObject) {
     let window_state = unsafe { get_window_state(this) };
     let mut lock = window_state.as_ref().lock();
+    lock.is_changing_fullscreen = false;
+    lock.toggles_fullscreen_next = false;
     lock.restore_windowed_titlebar_transparency();
     lock.traffic_light_frames = lock.pre_fullscreen_traffic_light_frames.take();
     lock.move_traffic_light();
@@ -3591,6 +3636,7 @@ extern "C" fn window_will_exit_fullscreen(this: &AnyObject, _: Sel, _: *mut AnyO
     let window_state = unsafe { get_window_state(this) };
     let mut lock = window_state.as_ref().lock();
     lock.is_exiting_fullscreen = true;
+    lock.is_changing_fullscreen = true;
     lock.restore_windowed_titlebar_transparency();
     lock.move_traffic_light();
 }
@@ -3599,6 +3645,8 @@ extern "C" fn window_did_fail_to_exit_fullscreen(this: &AnyObject, _: Sel, _: *m
     let window_state = unsafe { get_window_state(this) };
     let mut lock = window_state.as_ref().lock();
     lock.is_exiting_fullscreen = false;
+    lock.is_changing_fullscreen = false;
+    lock.toggles_fullscreen_next = false;
     if lock.is_fullscreen() {
         lock.apply_fullscreen_titlebar_opacity();
     }
@@ -3615,6 +3663,8 @@ extern "C" fn window_did_exit_fullscreen(this: &AnyObject, _: Sel, _: *mut AnyOb
     // Keep using the native windowed frames when restoring them on the next entry.
     lock.traffic_light_frames = lock.pre_fullscreen_traffic_light_frames.take();
     lock.move_traffic_light();
+    drop(lock);
+    fullscreen_change_ended(&window_state);
 }
 
 pub(crate) fn is_macos_version_at_least(version: NSOperatingSystemVersion) -> bool {
