@@ -31,8 +31,6 @@ final class BrowserMobilePagePanel: UIView {
         let prefersDesktop: Bool
         var canTranslate = true
         var isTranslated = false
-        var canRead = false
-        var isReading = false
         /// A file has no other version of itself to ask for.
         var canRequestSite = true
     }
@@ -85,7 +83,6 @@ final class BrowserMobilePagePanel: UIView {
     var onToggleDesktop: (() -> Void)?
     var onSummarize: (() -> Void)?
     var onTranslate: (() -> Void)?
-    var onReader: (() -> Void)?
     var onAppSettings: (() -> Void)?
     var onManageExtensions: (() -> Void)?
     var onDownloads: (() -> Void)?
@@ -131,7 +128,6 @@ final class BrowserMobilePagePanel: UIView {
     private let zoomDivider = UIView()
     private let desktopRow = BrowserMobilePagePanelRow()
     private let translateRow = BrowserMobilePagePanelRow()
-    private let readerRow = BrowserMobilePagePanelRow()
     private let summaryCard = UIView()
     private let summaryRow = BrowserMobilePagePanelRow()
     private let downloadsCard = UIView()
@@ -154,11 +150,10 @@ final class BrowserMobilePagePanel: UIView {
     /// The rows Display Options open, top to bottom.
     private var optionRows: [BrowserMobilePagePanelRow] { if #available(iOS 18,*) { return [
         translateRow,
-        readerRow,
         zoomRow,
         desktopRow,
     ] }
-    return [readerRow, zoomRow, desktopRow]
+    return [zoomRow, desktopRow]
     }
 
     /// How far the rows can scroll.
@@ -528,13 +523,6 @@ final class BrowserMobilePagePanel: UIView {
                 symbol: "globe.americas.fill", identifier: "browser.translate",
             )
             translateRow.isEnabled = display.canTranslate || display.isTranslated
-            readerRow.configure(
-                title: display.isReading
-                    ? String(mobile: "Hide Reader Mode")
-                    : String(mobile: "Reader Mode"),
-                symbol: display.isReading ? "doc.plaintext.fill" : "doc.plaintext", identifier: "browser.readerMode",
-            )
-            readerRow.isEnabled = display.canRead || display.isReading
         }
         summaryRow.isEnabled = display != nil
         summaryRow.alpha = summaryRow.isEnabled ? 1 : 0.45
@@ -659,7 +647,6 @@ final class BrowserMobilePagePanel: UIView {
         zoomRow.addSubview(zoomStepper)
         desktopRow.addAction(UIAction { [weak self] _ in self?.onToggleDesktop?() }, for: .touchUpInside)
         translateRow.addAction(UIAction { [weak self] _ in self?.onTranslate?() }, for: .touchUpInside)
-        readerRow.addAction(UIAction { [weak self] _ in self?.onReader?() }, for: .touchUpInside)
         displayGroup.rows = optionRows
     }
 

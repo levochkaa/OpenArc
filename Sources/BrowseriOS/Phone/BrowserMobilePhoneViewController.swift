@@ -1724,15 +1724,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pagePanel.onTranslate = { [weak self] in
             if #available(iOS 18,*) { self?.closePanel { self?.toggleTranslation() } }
         }
-        pagePanel.onReader = { [weak self] in
-            guard let self else { return }
-            workspace.isReading.toggle()
-            closePanel()
-        }
-        // Settings open over the menu, which is still there when they close.
+        // Settings and Downloads open over the menu, which is still there when they close.
         pagePanel.onAppSettings = { [weak self] in self?.showSettings() }
         pagePanel.onManageExtensions = { [weak self] in self?.showSettings(opening: .extensions()) }
-        pagePanel.onDownloads = { [weak self] in self?.showSettings(opening: .downloads) }
+        pagePanel.onDownloads = { [weak self] in self?.showDownloadsOverPageMenu() }
         pagePanel.onContentHeightChange = { [weak self] layout in self?.resizePagePanel(layout) }
         NotificationCenter.default
             .publisher(for: UserDefaults.didChangeNotification)
@@ -1769,6 +1764,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self?.closePanel()
             self?.findInPage()
         })
+        // Reader Mode tries any page; one it cannot read stays as it is.
         let isReading = tab?.state.isReading == true
         tiles.append(.init(
             title: isReading
@@ -1821,9 +1817,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     canZoomIn: zoom < Self.zoomSteps[Self.zoomSteps.count - 1] - 0.001,
                     prefersDesktop: workspace.prefersDesktopSite,
                     isTranslated: tab?.state.isTranslated == true || (tab != nil && translationRun?.tabID == tab?.id),
-                    // Reader Mode tries any page; one it cannot read stays as it is.
-                    canRead: isWebPage,
-                    isReading: tab?.state.isReading == true,
                     canRequestSite: isWebPage,
                 )
                 : nil,
@@ -3434,6 +3427,18 @@ final class BrowserMobilePhoneViewController: UIViewController {
         navigation.sheetPresentationController?.preferredCornerRadius = 36
         if let page { controller.show(page, animated: false) }
         presenter.present(navigation, animated: true)
+    }
+
+    /// Downloads in a sheet of their own that looks like the one of Settings. Closing it leads back to the menu.
+    private func showDownloadsOverPageMenu() {
+        guard let downloads = workspace.downloads, presentedViewController == nil else { return }
+        let controller = BrowserMobileDownloadsViewController(downloads: downloads)
+        controller.workspace = workspace
+        controller.didOpenTab = { [weak self] in self?.showTabOpenedOverPanel() }
+        let navigation = UINavigationController(rootViewController: controller)
+        navigation.overrideUserInterfaceStyle = .dark
+        navigation.sheetPresentationController?.preferredCornerRadius = 36
+        present(navigation, animated: true)
     }
 
     /// Shows the tab a sheet opened, over the switcher or the page menu the sheet came from.

@@ -130,7 +130,6 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private val tiles = listOf(find, reader, pin, share)
 
     private val translate = Row(R.string.oa_translate, "globe.americas.fill") { commands.toggleTranslation() }
-    private val readerRow = Row(R.string.oa_reader_mode, "doc.plaintext") { commands.toggleReader() }
     private val zoom = Row(R.string.oa_page_zoom, "textformat.size", null)
     private val smaller = zoomButton("minus", R.string.oa_smaller_text) { changeZoom(isLarger = false) }
     private val larger = zoomButton("plus", R.string.oa_larger_text) { changeZoom(isLarger = true) }
@@ -140,7 +139,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     // iOS has these two in its share sheet.
     private val home = Row(R.string.oa_add_to_home_screen, "plus.square") { commands.addToHome() }
     private val print = Row(R.string.oa_browser_context_print, "printer") { commands.print() }
-    private val displayCard = Expander(R.string.oa_display_options, "doc.richtext", listOf(translate, readerRow, zoom, desktop, home, print))
+    private val displayCard = Expander(R.string.oa_display_options, "doc.richtext", listOf(translate, zoom, desktop, home, print))
 
     private val summary = Row(R.string.oa_summarize, "sparkles") { shell.show(ShellScreen.Summary) }
     private val summaryCard = Card(listOf(summary), hasTopLine = false)
@@ -159,7 +158,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private val extensionsCard = Expander(R.string.oa_extensions, "puzzlepiece.extension", listOf(noExtensions, manage))
 
     /** The browser's own, not the page's, so it stands last and is always on. */
-    private val downloads = Row(R.string.oa_downloads, "folder") { shell.show(ShellScreen.Downloads(inSettings = true)) }
+    private val downloads = Row(R.string.oa_downloads, "folder") { shell.show(ShellScreen.Downloads) }
     private val downloadsCard = Card(listOf(downloads), hasTopLine = false)
 
     private val expanders = mapOf(MenuCard.DISPLAY to displayCard, MenuCard.SITE to siteCard, MenuCard.EXTENSIONS to extensionsCard)
@@ -179,7 +178,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         checkId = "browser.pageMenuPanel"
         for ((view, id) in listOf(
             find to "findInPage", reader to "readerModeTile", pin to "pin", share to "share", displayCard.header to "displayOptions",
-            translate to "translate", readerRow to "readerMode", zoom to "pageZoom", desktop to "desktopSite", summary to "summarize",
+            translate to "translate", zoom to "pageZoom", desktop to "desktopSite", summary to "summarize",
             siteCard.header to "siteSettings", appSettings to "siteSettings.appSettings", extensionsCard.header to "extensions",
             noExtensions to "extensionActions.none", manage to "extensionActions.manage", home to "addToHomeScreen", print to "print",
             downloads to "downloads",
@@ -305,20 +304,20 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         find.setOn(commands.canFind)
         share.setOn(page != null)
         reader.setOn(commands.webPage != null)
-        val isReading = page?.page?.isReading == true
-        val readerTitle = if (isReading) R.string.oa_hide_reader_mode else R.string.oa_reader_mode
-        val readerSymbol = if (isReading) "doc.plaintext.fill" else "doc.plaintext"
         val isPdf = commands.isPdf
-        if (isPdf) reader.set(R.string.oa_downloads_confirm_download, "arrow.down.circle") else reader.set(readerTitle, readerSymbol)
+        when {
+            isPdf -> reader.set(R.string.oa_downloads_confirm_download, "arrow.down.circle")
+            page?.page?.isReading == true -> reader.set(R.string.oa_hide_reader_mode, "doc.plaintext.fill")
+            else -> reader.set(R.string.oa_reader_mode, "doc.plaintext")
+        }
         pin.set(if (commands.isPinned) R.string.oa_unpin else R.string.oa_pin, if (commands.isPinned) "pin.slash" else "pin")
         pin.setOn(commands.canPin)
         displayCard.setOn(page != null)
         summaryCard.isVisible = !isPdf
         translate.isVisible = !isPdf && commands.canTranslate
         zoom.isVisible = !isPdf
-        for (row in listOf(readerRow, desktop)) row.isVisible = !isPdf && commands.webPage != null
+        desktop.isVisible = !isPdf && commands.webPage != null
         translate.set(if (commands.isTranslated) R.string.oa_view_original_site else R.string.oa_translate, "globe.americas.fill")
-        readerRow.set(readerTitle, readerSymbol)
         showZoom()
         val prefersDesktop = commands.prefersDesktop
         desktop.set(

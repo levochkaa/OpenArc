@@ -14763,7 +14763,7 @@
         "android": ["script/regression/journeys/mobile/ios-pagemenu-rows-tiles-copy-and-share.ui"]
       },
       "status": {"ios": "partly", "ipados": "partly", "android": "partly"},
-      "note": "Downloads has no tile in the page menu; it is reached from Settings"
+      "note": "Reader Mode is only a tile, not a row of Display Options. Downloads is the menu's last card and opens a sheet of its own: closing it leads back to the menu, not to Settings"
     },
     {
       "id": "ios-pagemenu-pin-tile-menu",

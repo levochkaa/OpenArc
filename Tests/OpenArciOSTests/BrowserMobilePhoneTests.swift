@@ -694,8 +694,11 @@ private func barHidden(
     #expect(panel.isExpanded, "The card stays open under App Settings")
 
     try #require(descendant(of: panel, "browser.displayOptions", as: UIControl.self)).sendActions(for: .touchUpInside)
-    let options: CGFloat = if #available(iOS 18, *) { 4 } else { 3 }
-    #expect(panel.contentHeight(width: 402) == closed + row * options, "The other card closed")
+    let options: CGFloat = if #available(iOS 18, *) { 3 } else { 2 }
+    #expect(
+        panel.contentHeight(width: 402) == closed + row * options,
+        "The other card closed, and Reader Mode is only a tile",
+    )
 
     // Too tall for its frame, the rows scroll, and only a drag down from their top moves the panel.
     panel.frame.size.height = 300

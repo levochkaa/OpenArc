@@ -924,10 +924,7 @@ class BrowserWindow(
             }
             ShellScreen.Spaces -> sheet(SpacesScreen(activity, this))
             ShellScreen.Archive -> sheet(ArchiveScreen(activity, this))
-            is ShellScreen.Downloads -> {
-                val downloads = DownloadsScreen(activity, this)
-                if (screen.inSettings) sheet(SettingsScreen(activity, this), downloads) else sheet(downloads)
-            }
+            ShellScreen.Downloads -> sheet(DownloadsScreen(activity, this))
             ShellScreen.Account -> sheet(AccountScreen(activity, this))
             ShellScreen.Settings -> sheet(SettingsScreen(activity, this))
             ShellScreen.SiteSettings -> panels.close { panels.openMenu(MenuCard.SITE) }
@@ -1096,7 +1093,7 @@ class BrowserWindow(
 
     fun showDownloads() {
         didOpenSearch = true
-        show(ShellScreen.Downloads())
+        show(ShellScreen.Downloads)
     }
 
     /** The tabs are here: goes where a link asked, or opens search over them as the person set. */

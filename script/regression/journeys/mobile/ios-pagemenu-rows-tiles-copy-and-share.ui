@@ -11,8 +11,18 @@ expect browser.siteSettings
 expect browser.summarize
 click browser.displayOptions
 expect browser.desktopSite
+! expect browser.readerMode
 click browser.displayOptions
 wait browser.desktopSite --state not-covered --gone
+click browser.downloads
+ios: wait browser.downloads.done
+ios: click browser.downloads.done
+ios: wait browser.downloads.done --gone
+android: wait button "Clear Completed"
+android: press Back
+android: wait button "Clear Completed" --gone
+expect browser.siteSettings
+expect browser.downloads
 click browser.displayOptions
 expect browser.desktopSite
 drag browser.pageMenuPanel 0,700
