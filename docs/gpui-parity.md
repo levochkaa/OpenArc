@@ -242,6 +242,9 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 - The regression journeys written as `openarc ui` commands ([regression-journeys.md](regression-journeys.md)) play at
   the end of every platform's scenario in the copy that already runs, a step each (`j-<journey id>`, the area
   `journeys`): the fixture's pinned tabs, favorites and tabs go first, and the steps need nothing from one another.
+  Each starts in one empty Space with the sidebar shown and the toolbar hidden: the scenario's Spaces are deleted. A
+  journey must leave the interface in English.
+  `LEFT_OUT` in `script/gpui_shell/journeys.py` names the ones a system leaves out and the steps that stand in for them.
   On Windows and Linux `--area=person-journeys` plays them once more with the presses and drags of the system's
   pointer (`person-j-<journey id>`); a full run leaves those out, as each press is several calls to the host.
 - Linux: `script/gpui_shell/linux_check.py` plays the scenario's steps on the Linux build host (Xvfb, the Chrome

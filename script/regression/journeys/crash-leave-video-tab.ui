@@ -1,5 +1,5 @@
 openarc open {site}/red.html
-openarc open {site}/video.html
+openarc open {site}/video.html?plays
 wait button "Video playing" --state selected
 click button Red
 wait button Red --state selected

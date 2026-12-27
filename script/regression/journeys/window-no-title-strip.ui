@@ -1,4 +1,5 @@
 openarc open {site}/red.html
+resize 1360x860
 wait --settled
 expect browser.window.control.0 --left-of browser.window.control.1
 expect browser.window.control.2 --left-of browser.sidebar.toggle
@@ -8,3 +9,4 @@ expect browser.site.reload --level-with browser.sidebar.toggle
 expect browser.window.control.0 --above browser.sidebar.url
 expect browser.window.control.0 --level-with browser.sidebar.toggle
 expect page Red --height 840
+resize back

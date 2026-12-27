@@ -4,7 +4,8 @@ press Mod+S
 wait browser.sidebar.url --gone
 wait --settled
 on macos-gpui: expect page --width 1340 --height 840
-on windows linux: expect page --width 1340 --height 810
+on windows: expect page --width 1340 --height 810
+on linux: expect page --width 1340
 press Mod+S
 wait browser.sidebar.url
 resize back

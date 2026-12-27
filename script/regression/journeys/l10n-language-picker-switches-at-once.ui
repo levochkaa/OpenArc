@@ -20,3 +20,8 @@ expect 'browser.sidebar.new-tab "Neuer Tab"'
 rclick 'browser.sidebar.tab.* "Red"'
 wait 'menuitem "Link kopieren"'
 expect 'menuitem "Umbenennen…"'
+press Escape
+# The next file in this copy names controls in English.
+click browser.settings.app-language
+click browser.settings.language.en
+wait button General

@@ -103,11 +103,12 @@ class DesktopScenesTests(unittest.TestCase):
         table = desktop_scenes.SCENARIO
         played, left_out = checks.chosen(steps, checks.choice([]), table)
         self.assertFalse(played & ladybird)
-        pointer = set(journeys.names(journeys.POINTER_STEP))
+        pointer = {journeys.POINTER_STEP + name for name in journeys.names_on("windows")}
         self.assertEqual(set(left_out), ladybird | pointer)
         self.assertEqual(len(played) + len(left_out), len(steps))
         self.assertEqual(checks.chosen(steps, checks.choice(["--ladybird"]), table),
-                         ({name for name, _, _ in steps} - pointer, journeys.names(journeys.POINTER_STEP)))
+                         ({name for name, _, _ in steps} - pointer,
+                          [journeys.POINTER_STEP + name for name in journeys.names_on("windows")]))
         named, _ = checks.chosen(steps, checks.choice(["ladybird-find"]), table)
         self.assertEqual(named, {"window", "ladybird-switch", "ladybird-find-page", "ladybird-find"})
         area, _ = checks.chosen(steps, checks.choice(["--area=ladybird"]), table)

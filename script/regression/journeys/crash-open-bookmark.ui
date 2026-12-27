@@ -22,3 +22,9 @@ click 'browser.bookmarks.item.* "Pages"'
 click 'browser.bookmarks.item.* "Inside"'
 wait 'browser.sidebar.tab.* "Teal"' --state selected
 expect browser.bookmarks.bar --height 28
+rclick 'browser.bookmarks.item.* "Pages"'
+click menuitem Delete
+rclick 'browser.bookmarks.item.* "Red"'
+click menuitem Delete
+wait browser.bookmarks.item.* --gone
+press Mod+Shift+B

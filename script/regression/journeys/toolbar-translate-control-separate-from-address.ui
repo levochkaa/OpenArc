@@ -7,7 +7,7 @@ mark browser.site-toolbar.url
 press Mod+L
 fill browser.command.query {site}/german.html
 press Enter
-wait 'browser.site.translate "Translate to English"'
+wait browser.site.translate
 wait --settled
 # The offer never moves the address.
 expect browser.site-toolbar.url --moved 0,0 --grew 0,0

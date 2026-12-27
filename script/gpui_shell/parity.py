@@ -8311,6 +8311,7 @@ def journey_step(step: dict, copies: tuple[Copy, ...], out: Path) -> dict:
     result: dict = {"name": step["name"], "differs": 0.0}
     for copy in copies:
         copy.control("pref-flag browser.settings.agentAutoApprove 1")
+        journeys.layout_as_new(json.loads(copy.control("state")), copy.control)
         played = journeys.Copy(copy.agent_socket(), str(agent_cli(copy)))
         if problem := journeys.play(played, step["journey"], Pages.url("").rstrip("/")):
             result[f"{copy.kind}_problem"] = problem[:300]

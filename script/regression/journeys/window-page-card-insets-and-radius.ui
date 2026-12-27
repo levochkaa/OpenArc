@@ -3,8 +3,9 @@ resize 1360x860
 wait --settled
 # The card is 10 pt inside the window and 8 pt from the sidebar's rows.
 on macos-gpui: expect page --width 1122 --height 840
-# Under a title strip of its own, 40 pt high.
-on windows linux: expect page --width 1122 --height 810
+# Under a title strip of its own, 40 pt high; Linux may have the system's instead.
+on windows: expect page --width 1122 --height 810
+on linux: expect page --width 1122
 mark page
 resize 1100x700
 wait --settled
@@ -12,9 +13,10 @@ expect page --moved 0,0 --grew -260,-160
 resize 1360x860
 wait --settled
 expect page --moved 0,0 --grew 0,0
-drag browser.sidebar.resize 60,0
-wait --settled
-expect page --moved 60,0 --grew -60,0
+# Windows asks the system for where the pointer drags the edge.
+on macos-gpui linux: drag browser.sidebar.resize 60,0
+on macos-gpui linux: wait --settled
+on macos-gpui linux: expect page --moved 60,0 --grew -60,0
 expect page --inside window
-dblclick browser.sidebar.resize
+on macos-gpui linux: dblclick browser.sidebar.resize
 resize back

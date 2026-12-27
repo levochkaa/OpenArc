@@ -13,7 +13,8 @@ video.addEventListener("pause", () => {
   if (!document.pictureInPictureElement) document.title = "Video paused";
 });
 // In Picture in Picture the video stops at 0:05, so both windows show the same time and keep their controls.
+// `?plays` keeps it playing there.
 video.addEventListener("enterpictureinpicture", () => {
-  setTimeout(() => { video.pause(); video.currentTime = 5; }, 300);
+  if (location.search !== "?plays") setTimeout(() => { video.pause(); video.currentTime = 5; }, 300);
 });
 </script>

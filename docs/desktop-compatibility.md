@@ -1627,3 +1627,27 @@ WebView2, WebKitGTK and Ladybird, whose pages still fill the holder as before.
 | Windows 11 x86_64, 150 %, Chrome engine, Debug, Russian layout | `windows_check.py --split-keys`, with Ctrl+, pressed in the sidebar | 9 of 9. `split-alt-shift-prev` failed before the GPUI patch 0078 |
 
 - Not run: the drop outlines on Windows, Wayland (its pages are part of the shell's own picture), other scales, ARM.
+
+### OpenArc 0.6.9 (57) · 27 December 2026
+
+These checks cover [v0.6.9-57](https://github.com/levochkaa/OpenArc/releases/tag/v0.6.9-57).
+
+| System | Mode | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64, Release, isolated copies | `script/smoke_test.sh`, Chrome | 33 passed, one with notes |
+| macOS 26.7.1 arm64, Release, isolated copies | `script/smoke_test.sh`, WebKit | 24 passed, two with notes, eight skipped |
+| macOS 26.7.1 arm64, Release, isolated copies | `script/smoke_test.sh`, Ladybird | 23 passed. `theme` and `plugins` passed in a copy with a new identity; `notification` did not, as macOS had notifications off for the copy |
+| macOS 26.7.1 arm64, Debug, isolated copies | `script/ui_journeys.py` | 184 of 185 with the changed chat journey |
+| Linux x86_64 under WSL2, Chrome engine, Xvfb, Debug | lanes | 495 of 524; all 29 failures were journeys |
+| Windows 11 x86_64, 150 %, Chrome engine, Debug, Russian system | lanes, driven from the Mac | 493 of 535; all 42 failures were journeys |
+| Linux, the same build | `--area=journeys` with the corrected check | 118 of 118, two only when played again |
+| Windows, the same build | `--area=journeys` with the corrected check | 114 of 114, two only when played again |
+| macOS 26.7.1 arm64, Debug, isolated copies | `parity.py run --area journeys` with the corrected check | 124 of 124 |
+| Windows, the same build | `--split-keys`, and `person-sidebar-edge-…` with the system's pointer | 11 of 11 and 5 of 5 |
+
+- No failure was the app's. The check sent the Mac's own lines to Windows and Linux and left the sidebar hidden, other
+  Spaces, folders and bookmarks for the next journey; the language journey left the copy in German.
+- `LEFT_OUT` in `script/gpui_shell/journeys.py` names the journeys that need the system's own input, with the steps
+  that give it.
+- Not run: `pages-notification-permission-only-after-site-asks` on the Mac, for the notification setting above; a native
+  Intel Mac; Windows and Linux on ARM.

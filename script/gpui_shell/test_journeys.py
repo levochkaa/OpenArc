@@ -75,6 +75,35 @@ class HostTests(unittest.TestCase):
         self.assertLess(script.index("FromBase64String"), script.index("openarc.exe"))
 
 
+class SpaceTests(unittest.TestCase):
+    def test_the_scenario_s_spaces_and_folders_go_and_the_first_space_stays(self):
+        spaces, folders, shown, asked = ["default-space", "TABS", "EMPTY"], ["FOLDER"], [], []
+        controls = lambda: [*(f"browser.sidebar.select-space.{space}" for space in spaces),  # noqa: E731
+                            *(f"browser.sidebar.folder.{folder}" for folder in folders), *asked]
+
+        def call(*arguments):
+            if arguments[:2] == ("space", "select"):
+                shown.append(arguments[2])
+            return Mock(stdout="\n".join(controls()))
+
+        def read(*arguments):
+            if arguments == ("spaces",):
+                return [{"id": space} for space in spaces]
+            if arguments[:2] == ("ui", "rclick"):
+                self.assertIn(arguments[2], controls())
+                shown.append(arguments[2].rpartition(".")[2])
+            elif arguments[-1] == "Delete Space" and shown[-1] == "TABS":
+                asked.append("browser.dialog")
+            elif arguments[-1] in ("Delete Space", "Delete"):
+                asked.clear()
+                (spaces if shown[-1] in spaces else folders).remove(shown[-1])
+            return {}
+
+        journeys.one_space(Mock(call=call, json=read))
+        self.assertEqual((spaces, folders), (["default-space"], []))
+        self.assertEqual(shown, ["TABS", "TABS", "EMPTY", "EMPTY", "default-space", "FOLDER"])
+
+
 class PinnedTests(unittest.TestCase):
     def test_pinned_tabs_and_favorites_go_and_the_others_stay_for_clear(self):
         pinned = {"PIN": True, "FAVORITE": True, "ELSEWHERE": True, "TODAY": False}
@@ -105,13 +134,15 @@ class PinnedTests(unittest.TestCase):
 class StepTests(unittest.TestCase):
     def setUp(self):
         self.driver = Mock(site="pages.localhost:1", agent_cli=lambda *_: "")
+        self.driver.name = "windows"
+        self.driver.state.return_value = {"sidebar": True, "toolbar": False}
         self.steps = checks.journey_steps(self.driver)
 
     def test_only_the_person_steps_press_with_the_system_pointer(self):
         with patch.object(journeys, "play", return_value=None) as play:
             for _, action, _ in self.steps:
                 action()
-        self.assertEqual(len(self.steps), 2 * len(journeys.FILES))
+        self.assertEqual(len(self.steps), 2 * len(journeys.names_on("windows")))
         for (name, _, _), called in zip(self.steps, play.call_args_list):
             self.assertIs(called.args[3], self.driver if name.startswith("person-") else None)
 
@@ -120,10 +151,27 @@ class StepTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "nothing is there"):
                 self.steps[0][1]()
 
+    def test_the_host_s_journeys_and_lines_wherever_the_scenario_runs(self):
+        self.assertIn("window-no-title-strip", journeys.names_on("macos-gpui"))
+        self.assertNotIn("window-no-title-strip", journeys.names_on("windows"))
+        with patch.object(journeys.DriverCopy, "clear"), patch.object(journeys, "let_go", return_value=False), \
+                patch.object(journeys, "one_space"), \
+                patch.object(journeys.ui_journeys, "play", return_value=None) as play:
+            self.steps[0][1]()
+        self.assertEqual(play.call_args.kwargs["system"], "windows")
+
+    def test_each_journey_finds_the_sidebar_shown_and_the_toolbar_hidden(self):
+        self.driver.state.return_value = {"sidebar": False, "toolbar": True}
+        with patch.object(journeys, "play", return_value=None):
+            self.steps[0][1]()
+            self.steps[1][1]()
+        pressed = [call.args[0] for call in self.driver.command.call_args_list if "Toggle" in call.args[0]]
+        self.assertEqual(pressed, ["action openarc::ToggleSiteToolbar", "action openarc::ToggleSidebar"] * 2)
+
     def test_a_full_run_leaves_the_pointer_out_and_its_area_plays_it(self):
         table = desktop_scenes.SCENARIO
         steps = [("window", None, None), *self.steps]
-        pointer = set(journeys.names(journeys.POINTER_STEP))
+        pointer = {name for name, _, _ in self.steps if name.startswith(journeys.POINTER_STEP)}
         played, left_out = checks.chosen(steps, checks.Choice(), table)
         self.assertEqual(set(left_out), pointer)
         self.assertFalse(played & pointer)

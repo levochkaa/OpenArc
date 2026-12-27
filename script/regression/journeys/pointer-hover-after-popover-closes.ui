@@ -21,6 +21,7 @@ press Escape
 wait menu --gone
 press Escape
 wait browser.site-control.more --gone
+wait --settled
 hover browser.sidebar.url
 wait browser.site.controls
 expect browser.site.copy-url

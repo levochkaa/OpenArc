@@ -160,9 +160,15 @@ def shares_a_copy(path: Path) -> bool:
     return not needs(path) and not RELAUNCH.search(path.read_text(encoding="utf-8"))
 
 
-def plays_here(path: Path, platforms: dict[str, list[str]]) -> bool:
+def planned() -> dict[str, list[str]]:
+    """Each journey's systems in the plan."""
+    plan = json.loads((ROOT / "script/regression/journeys.json").read_text(encoding="utf-8"))["journeys"]
+    return {journey["id"]: journey["platforms"] for journey in plan}
+
+
+def plays_here(path: Path, platforms: dict[str, list[str]], system: str | None = None) -> bool:
     """Whether the plan has the journey on this system and its file is for it."""
-    system = this_system()
+    system = system or this_system()
     return system in platforms.get(path.stem, [system]) and system in (systems(path) or [system])
 
 
@@ -262,11 +268,11 @@ def pointer_step(copy: Copy, pointer, line: str) -> bool:
     return True
 
 
-def play_with_pointer(copy: Copy, path: Path, site: str, pointer, again=None) -> str | None:
+def play_with_pointer(copy: Copy, path: Path, site: str, pointer, again=None, system: str | None = None) -> str | None:
     """As `play`, its presses and drags the system's: `pointer.click(place, button, count)` and
     `pointer.drag(start, end)`, a place being what `ui click --where` answers."""
     hovers = False
-    for line in map(str.strip, commands(path, site).splitlines()):
+    for line in map(str.strip, commands(path, site, system).splitlines()):
         if not line or line.startswith("#"):
             continue
         if line == "relaunch":
@@ -282,9 +288,10 @@ def play_with_pointer(copy: Copy, path: Path, site: str, pointer, again=None) ->
     return None
 
 
-def play(copy: Copy, path: Path, site: str, again=None) -> str | None:
-    """Plays one file; what went wrong, or None. `again` quits the copy and starts it on the same data."""
-    first, *others = launches(commands(path, site))
+def play(copy: Copy, path: Path, site: str, again=None, system: str | None = None) -> str | None:
+    """Plays one file; what went wrong, or None. `again` quits the copy and starts it on the same data; `system` is the
+    copy's when it runs on another machine."""
+    first, *others = launches(commands(path, site, system))
     problem = problem_of(copy, first)
     for part in others:
         if problem:
@@ -430,8 +437,7 @@ def main() -> int:
         if unknown:
             parser.error(f"no such journey file: {', '.join(sorted(unknown))}")
         files = [path for path in files if path.stem in options.only]
-    plan = json.loads((ROOT / "script/regression/journeys.json").read_text(encoding="utf-8"))["journeys"]
-    platforms = {journey["id"]: journey["platforms"] for journey in plan}
+    platforms = planned()
     files = [path for path in files if plays_here(path, platforms)]
 
     out = (options.out or Path(tempfile.mkdtemp(prefix="openarc-journeys-"))).resolve()

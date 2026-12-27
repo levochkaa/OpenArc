@@ -1115,6 +1115,23 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
             return problems
         return check
 
+    def drag_sidebar_edge(dx: float):
+        def run():
+            # The handle fills the 8 pt gap before the page.
+            page = driver.state()["page_left"]
+            seen.setdefault("page_left", page)
+            scale = anchor("browser.sidebar.toggle")[4]
+            driver.person_drag((page - 4, 300), (page - 4 + dx, 300), scale)
+            driver.rest(0.5)
+        return run
+
+    def sidebar_wider(by: float):
+        """Than before the first of its drags."""
+        def check(state: dict) -> list[str]:
+            moved = state["page_left"] - seen["page_left"]
+            return [] if abs(moved - by) <= 1 else [f"the sidebar's edge is {moved:+g} from its place, not {by:+g}"]
+        return check
+
     def new_tab(page: str):
         def run():
             seen["tabs"] = len(driver.state().get("tabs") or [])
@@ -1222,6 +1239,12 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         ("person-address-menu", click("browser.sidebar.url", "right"),
          dict(menu=lambda items: bool(items) and len(items) >= 3)),
         ("person-address-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
+        # The sidebar's edge follows the pointer, stops at 228 and 500 pt, and let go near the usual width, takes it.
+        ("person-sidebar-edge-widens", drag_sidebar_edge(100), sidebar_wider(100)),
+        ("person-sidebar-edge-narrows", drag_sidebar_edge(-60), sidebar_wider(40)),
+        ("person-sidebar-edge-least", drag_sidebar_edge(-140), sidebar_wider(0)),
+        ("person-sidebar-edge-most", drag_sidebar_edge(400), sidebar_wider(272)),
+        ("person-sidebar-edge-usual", drag_sidebar_edge(-262), sidebar_wider(0)),
         # The chat's preview: the pointer resting on the window's edge shows it.
         ("person-chat-preview-ready", chat_button(True), dict(chat_presentation="hidden")),
         ("person-chat-preview-reveals", rest_on_chat_edge, dict(chat_presentation="preview")),
@@ -2294,24 +2317,20 @@ def journey_steps(driver: Driver) -> list[Step]:
         # The socket opens a moment after the switch.
         if not wait(lambda: "isn't reachable" not in driver.agent_cli("tabs"), 10):
             raise RuntimeError("openarc does not reach the copy")
-        # The journeys start with the toolbar hidden and the sidebar shown, as a new copy has them.
-        state = driver.state()
-        if state.get("toolbar"):
-            driver.command("action openarc::ToggleSiteToolbar")
-        if not state.get("sidebar"):
-            driver.command("action openarc::ToggleSidebar")
         opened.append(True)
 
     def journey(name: str, pointer: bool):
         def run():
             if not opened:
                 open_socket()
-            if problem := journeys.play(copy, name, f"http://{driver.site}", driver if pointer else None):
+            journeys.layout_as_new(driver.state(), driver.command)
+            if problem := journeys.play(copy, name, f"http://{driver.site}", driver if pointer else None, driver.name):
                 raise RuntimeError(problem)
         return run
 
     return [(prefix + name, journey(name, pointer), dict())
-            for prefix, pointer in ((journeys.STEP, False), (journeys.POINTER_STEP, True)) for name in journeys.FILES]
+            for prefix, pointer in ((journeys.STEP, False), (journeys.POINTER_STEP, True))
+            for name in journeys.names_on(driver.name)]
 
 
 def engine_steps(driver: Driver, open_location, find) -> list[Step]:

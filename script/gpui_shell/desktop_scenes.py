@@ -6,6 +6,8 @@ from __future__ import annotations
 import journeys
 from scenes import parse
 
+# The journeys Windows or Linux has.
+PLAYED = sorted({*journeys.names_on("windows"), *journeys.names_on("linux")})
 SCENARIO = parse("""
 windows window
 tabs favorite-select
@@ -99,8 +101,8 @@ chat chat-show
 max max-signed-in chat-signed-in
 max notify-me-page chat-signed-in
 max describe-boost-sheet chat-signed-in
-""") | {name: ("journeys", ()) for name in journeys.names()} | {
-    name: ("person-journeys", ()) for name in journeys.names(journeys.POINTER_STEP)}
+""") | {journeys.STEP + name: ("journeys", ()) for name in PLAYED} | {
+    journeys.POINTER_STEP + name: ("person-journeys", ()) for name in PLAYED}
 
 # The system's web view (`--engine=webkit`).
 WEB_VIEW = parse("""

@@ -18,6 +18,8 @@ wait browser.command.current-page-query --value {site}/red.html --state focused
 expect browser.command.current-page-query --inside window
 press Escape
 wait browser.command.current-page-query --gone
+# Shown next, the toolbar takes the page's color again.
+openarc settings set toolbar page
 openarc settings set toolbar sidebar
 wait browser.site-toolbar.url --gone
 resize back
