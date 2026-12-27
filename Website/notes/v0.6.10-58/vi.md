@@ -1,0 +1,2 @@
+- Bản tóm tắt trang dùng ngôn ngữ của ứng dụng, không phải của trang.
+- Trợ lý giọng nói nghe và trả lời bằng ngôn ngữ của ứng dụng, không phải của bàn phím.

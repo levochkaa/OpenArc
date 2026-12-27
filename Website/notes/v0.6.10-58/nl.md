@@ -1,0 +1,2 @@
+- Samenvattingen van pagina’s zijn in de taal van de app, niet in die van de pagina.
+- De spraakassistent luistert en antwoordt in de taal van de app, niet in die van het toetsenbord.

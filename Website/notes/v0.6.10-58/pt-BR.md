@@ -1,0 +1,2 @@
+- Os resumos de páginas vêm no idioma do aplicativo, não no da página.
+- O assistente de voz ouve e responde no idioma do aplicativo, não no do teclado.

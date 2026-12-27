@@ -1,0 +1,2 @@
+- Zusammenfassungen von Seiten erscheinen in der Sprache der App, nicht in der der Seite.
+- Der Sprachassistent hört und antwortet in der Sprache der App, nicht in der der Tastatur.

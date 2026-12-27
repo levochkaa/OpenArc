@@ -1,0 +1,2 @@
+- Zhrnutia stránok sú v jazyku aplikácie, nie stránky.
+- Hlasový asistent počúva a odpovedá v jazyku aplikácie, nie klávesnice.

@@ -1,0 +1,2 @@
+- Ringkasan halaman ditulis dalam bahasa aplikasi, bukan bahasa halaman.
+- Asisten suara mendengarkan dan menjawab dalam bahasa aplikasi, bukan bahasa keyboard.

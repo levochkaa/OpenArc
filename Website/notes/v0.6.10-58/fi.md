@@ -1,0 +1,2 @@
+- Sivujen yhteenvedot tulevat sovelluksen kielellä, eivät sivun kielellä.
+- Ääniavustaja kuuntelee ja vastaa sovelluksen kielellä, ei näppäimistön kielellä.

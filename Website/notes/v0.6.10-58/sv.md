@@ -1,0 +1,2 @@
+- Sammanfattningar av sidor är på appens språk, inte sidans.
+- Röstassistenten lyssnar och svarar på appens språk, inte tangentbordets.

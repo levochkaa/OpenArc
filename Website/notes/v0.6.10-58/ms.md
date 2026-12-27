@@ -1,0 +1,2 @@
+- Ringkasan halaman ditulis dalam bahasa apl, bukan bahasa halaman.
+- Pembantu suara mendengar dan menjawab dalam bahasa apl, bukan bahasa papan kekunci.

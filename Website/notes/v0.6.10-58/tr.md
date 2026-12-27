@@ -1,0 +1,2 @@
+- Sayfa özetleri sayfanın değil, uygulamanın dilinde gelir.
+- Sesli asistan klavyenin değil, uygulamanın dilinde dinler ve yanıt verir.

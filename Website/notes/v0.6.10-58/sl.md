@@ -1,0 +1,2 @@
+- Povzetki strani so v jeziku aplikacije, ne strani.
+- Glasovni pomočnik posluša in odgovarja v jeziku aplikacije, ne tipkovnice.

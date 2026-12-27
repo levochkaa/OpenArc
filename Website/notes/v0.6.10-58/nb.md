@@ -1,0 +1,2 @@
+- Sammendrag av sider er på appens språk, ikke sidens.
+- Taleassistenten lytter og svarer på appens språk, ikke tastaturets.

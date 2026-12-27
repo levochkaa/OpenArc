@@ -1,0 +1,2 @@
+- Podsumowania stron są w języku aplikacji, a nie strony.
+- Asystent głosowy słucha i odpowiada w języku aplikacji, a nie klawiatury.

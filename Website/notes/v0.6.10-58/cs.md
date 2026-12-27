@@ -1,0 +1,2 @@
+- Shrnutí stránek jsou v jazyce aplikace, ne v jazyce stránky.
+- Hlasový asistent poslouchá a odpovídá v jazyce aplikace, ne klávesnice.

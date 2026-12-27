@@ -1,0 +1,2 @@
+- Page summaries come in the app’s language, not the page’s.
+- The voice assistant listens and answers in the app’s language, not the keyboard’s.

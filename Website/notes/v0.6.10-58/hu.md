@@ -1,0 +1,2 @@
+- Az oldalak összefoglalói az alkalmazás nyelvén készülnek, nem az oldalén.
+- A hangasszisztens az alkalmazás nyelvén figyel és válaszol, nem a billentyűzetén.

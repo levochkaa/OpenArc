@@ -1,0 +1,2 @@
+- Rezumatele paginilor sunt în limba aplicației, nu în cea a paginii.
+- Asistentul vocal ascultă și răspunde în limba aplicației, nu în cea a tastaturii.

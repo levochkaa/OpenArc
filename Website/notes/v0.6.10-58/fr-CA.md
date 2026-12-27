@@ -1,0 +1,2 @@
+- Les résumés de pages sont rédigés dans la langue de l’application, et non dans celle de la page.
+- L’assistant vocal écoute et répond dans la langue de l’application, et non dans celle du clavier.

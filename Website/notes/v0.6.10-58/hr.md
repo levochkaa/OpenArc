@@ -1,0 +1,2 @@
+- Sažeci stranica dolaze na jeziku aplikacije, a ne na jeziku stranice.
+- Glasovni pomoćnik sluša i odgovara na jeziku aplikacije, a ne tipkovnice.

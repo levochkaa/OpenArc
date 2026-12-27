@@ -1,0 +1,2 @@
+- Resuméer af sider er på appens sprog, ikke sidens.
+- Stemmeassistenten lytter og svarer på appens sprog, ikke tastaturets.

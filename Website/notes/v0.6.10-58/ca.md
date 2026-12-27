@@ -1,0 +1,2 @@
+- Els resums de les pàgines es fan en l’idioma de l’aplicació, no en el de la pàgina.
+- L’assistent de veu escolta i respon en l’idioma de l’aplicació, no en el del teclat.

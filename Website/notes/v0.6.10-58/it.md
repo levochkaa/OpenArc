@@ -1,0 +1,2 @@
+- I riepiloghi delle pagine sono nella lingua dell’app, non in quella della pagina.
+- L’assistente vocale ascolta e risponde nella lingua dell’app, non in quella della tastiera.
