@@ -1,0 +1,1 @@
+- Un link către un site care are aplicație se poate deschide în filă și poate afișa un buton pentru deschiderea aplicației: Setări ▸ Deschide linkurile către aplicații în… ▸ Întreabă.

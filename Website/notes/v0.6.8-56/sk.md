@@ -1,0 +1,1 @@
+- Odkaz na web, ktorý má aplikáciu, sa môže otvoriť na karte a ponúknuť tlačidlo na otvorenie aplikácie: Nastavenia ▸ Otvárať odkazy aplikácií v… ▸ Opýtať sa.

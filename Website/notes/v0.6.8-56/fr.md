@@ -1,0 +1,1 @@
+- Un lien vers un site qui a une application peut s’ouvrir dans l’onglet et proposer l’application avec un bouton : Paramètres ▸ Ouvrir les liens d’applications dans… ▸ Demander.

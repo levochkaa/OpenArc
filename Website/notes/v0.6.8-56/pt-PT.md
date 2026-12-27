@@ -1,0 +1,1 @@
+- Um link para um site que tem aplicação pode abrir no separador e mostrar um botão para abrir a aplicação: Definições ▸ Abrir links de aplicações em… ▸ Perguntar.

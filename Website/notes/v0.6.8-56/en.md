@@ -1,0 +1,1 @@
+- A link to a site that has an app can open in the tab and offer the app with a button: Settings ▸ Open App Links in… ▸ Ask.

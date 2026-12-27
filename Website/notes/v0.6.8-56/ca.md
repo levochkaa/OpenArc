@@ -1,0 +1,1 @@
+- Un enllaç a un lloc web que té aplicació es pot obrir a la pestanya i mostrar un botó per obrir l’aplicació: Configuració ▸ Obre els enllaços d’aplicacions a… ▸ Pregunta.

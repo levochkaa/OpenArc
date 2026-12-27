@@ -1,0 +1,1 @@
+- Linkki sivustoon, jolla on sovellus, voi avautua välilehteen ja näyttää painikkeen sovelluksen avaamiseen: Asetukset ▸ Avaa sovelluslinkit sovelluksessa… ▸ Kysy.

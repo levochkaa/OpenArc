@@ -1,0 +1,1 @@
+- Ha egy webhelynek van alkalmazása, a rá mutató link megnyílhat a lapon, és egy gombbal felajánlhatja az alkalmazást: Beállítások ▸ Alkalmazáslinkek megnyitása itt… ▸ Rákérdezés.

@@ -1,0 +1,1 @@
+- Pautan ke tapak yang mempunyai apl boleh dibuka dalam tab dan memaparkan butang untuk membuka apl itu: Tetapan ▸ Buka Pautan Apl dalam… ▸ Tanya.

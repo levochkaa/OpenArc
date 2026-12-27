@@ -1,0 +1,1 @@
+- En länk till en webbplats som har en app kan öppnas i fliken och visa en knapp för att öppna appen: Inställningar ▸ Öppna applänkar i… ▸ Fråga.

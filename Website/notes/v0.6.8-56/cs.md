@@ -1,0 +1,1 @@
+- Odkaz na web, který má aplikaci, se může otevřít na kartě a nabídnout tlačítko pro otevření aplikace: Nastavení ▸ Otevírat odkazy aplikací v… ▸ Zeptat se.

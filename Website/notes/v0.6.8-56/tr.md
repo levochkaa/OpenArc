@@ -1,0 +1,1 @@
+- Uygulaması olan bir sitenin bağlantısı sekmede açılıp uygulamayı açmak için bir düğme gösterebilir: Ayarlar ▸ Uygulama Bağlantılarını Şurada Aç… ▸ Sor.

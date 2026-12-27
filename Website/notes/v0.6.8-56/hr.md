@@ -1,0 +1,1 @@
+- Veza na web-mjesto koje ima aplikaciju može se otvoriti u kartici i ponuditi gumb za otvaranje aplikacije: Postavke ▸ Otvaraj veze aplikacija u… ▸ Pitaj.

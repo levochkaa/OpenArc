@@ -1,0 +1,1 @@
+- Tautan ke situs yang memiliki aplikasi dapat terbuka di tab dan menampilkan tombol untuk membuka aplikasinya: Pengaturan ▸ Buka Tautan Aplikasi di… ▸ Tanyakan.

@@ -1,0 +1,1 @@
+- Ein Link zu einer Website mit eigener App kann im Tab öffnen und die App per Taste anbieten: Einstellungen ▸ App-Links öffnen in… ▸ Fragen.

@@ -1,0 +1,1 @@
+- Povezava do spletnega mesta, ki ima aplikacijo, se lahko odpre v zavihku in ponudi gumb za odpiranje aplikacije: Nastavitve ▸ Odpiraj povezave aplikacij v … ▸ Vprašaj.

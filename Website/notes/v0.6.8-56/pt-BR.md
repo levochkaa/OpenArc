@@ -1,0 +1,1 @@
+- Um link para um site que tem aplicativo pode abrir na guia e mostrar um botão para abrir o aplicativo: Configurações ▸ Abrir links de aplicativos em… ▸ Perguntar.

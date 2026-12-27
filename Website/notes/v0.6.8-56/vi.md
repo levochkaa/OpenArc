@@ -1,0 +1,1 @@
+- Liên kết đến trang web có ứng dụng có thể mở trong tab và hiện nút để mở ứng dụng: Cài đặt ▸ Mở liên kết ứng dụng trong… ▸ Hỏi.

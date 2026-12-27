@@ -1,0 +1,1 @@
+- Et link til et websted, der har en app, kan åbne i fanen og vise en knap til at åbne appen: Indstillinger ▸ Åbn applinks i… ▸ Spørg.

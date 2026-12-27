@@ -1,0 +1,1 @@
+- Link do witryny, która ma aplikację, może otworzyć się na karcie i pokazać przycisk otwierania aplikacji: Ustawienia ▸ Otwieraj linki aplikacji w… ▸ Pytaj.

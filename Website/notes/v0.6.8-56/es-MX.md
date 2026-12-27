@@ -1,0 +1,1 @@
+- Un enlace a un sitio que tiene aplicación puede abrirse en la pestaña y mostrar un botón para abrir la aplicación: Configuración ▸ Abrir enlaces de aplicaciones en… ▸ Preguntar.

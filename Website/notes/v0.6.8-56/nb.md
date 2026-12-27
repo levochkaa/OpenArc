@@ -1,0 +1,1 @@
+- En lenke til et nettsted som har en app, kan åpnes i fanen og vise en knapp for å åpne appen: Innstillinger ▸ Åpne applenker i… ▸ Spør.

@@ -1,0 +1,1 @@
+- Een link naar een site met een app kan in het tabblad openen en een knop tonen om de app te openen: Instellingen ▸ App-links openen in… ▸ Vragen.

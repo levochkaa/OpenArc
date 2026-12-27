@@ -1,0 +1,1 @@
+- Un link a un sito che ha un’app può aprirsi nella scheda e mostrare un pulsante per aprire l’app: Impostazioni ▸ Apri i collegamenti alle app in… ▸ Chiedi.
