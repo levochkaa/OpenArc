@@ -87,6 +87,7 @@ Each scene's `BrowserWebKitEngine` is one extension window (`BrowserWebKitExtens
 | tab `loadURL`, `reload`, `goBack`, `goForward`, `close`, `setZoomFactor`, `setReaderModeActive`, `takeSnapshot` | the engine's own calls; `close` goes through the workspace like a page closing itself |
 | tab `activate`, `setSelected(true)` | `.activateRequested`, which the workspace turns into `selectTab` |
 | `openNewTabUsing` | `.openInNewTab` through the workspace (persisted, synced), returning the new tab when it exists at once; an extension URL opens in a sheet with the context's `webViewConfiguration`, since tabs hold web pages |
+| `openNewTabUsing`, tab `loadURL` with `chrome://extensions` | Settings › Extensions, with `?id=` on that extension's page: `.extensionSettingsRequested` through the workspace, and no tab |
 | `openNewWindowUsing` | its URLs open as tabs in the focused window; one window per scene |
 | `openOptionsPageFor` | a sheet with the options page |
 | `promptForPermissions`, `…MatchPatterns`, `…ToAccess` | an alert; Allow is saved in the record |

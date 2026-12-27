@@ -142,6 +142,11 @@ import WebKit
         }
     }
 
+    /// Whether the extension with this ID is in the list.
+    func lists(_ id: String) -> Bool {
+        extensions.library.record(id: id).map { $0.source != .chromiumProfile } == true
+    }
+
     private func reload() {
         records = extensions.library.records.filter { $0.source != .chromiumProfile }
         tableView.reloadData()

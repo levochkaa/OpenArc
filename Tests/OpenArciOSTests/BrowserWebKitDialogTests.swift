@@ -387,8 +387,8 @@ extension BrowserMobileUITests {
             guard let self else { return }
             switch event {
             case .state(let id, let state): states[id] = state
-            case .activateRequested,
-                 .closed,
+            case .activateRequested, .closed,
+                 .extensionSettingsRequested,
                  .httpAuthenticationFinished,
                  .httpAuthenticationRequested,
                  .linkWillOpenInNewTab,

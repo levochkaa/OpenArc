@@ -66,6 +66,8 @@ struct BrowserMobileClosedTabs {
     var onPageOpensTab: (() -> Void)?
     /// A link opened in a new tab behind the selected one.
     var onTabOpensInBackground: (() -> Void)?
+    /// An extension sent the person to Settings › Extensions, or to the page there of the one with this ID.
+    var onExtensionSettings: ((String?) -> Void)?
     private(set) var tabs = [BrowserMobileTab]()
     private(set) var selectedTabID: String? {
         didSet {
@@ -1567,6 +1569,8 @@ struct BrowserMobileClosedTabs {
             openLinkInNewTab(url, inBackground: inBackground)
         case .linkWillOpenInNewTab(let url):
             if canEdit, BrowserMobileSession.allowedURL(url.absoluteString) != nil { onPageOpensTab?() }
+        case .extensionSettingsRequested(let id):
+            if canEdit { onExtensionSettings?(id) }
         case .activateRequested(let runtimeID):
             guard let tab = tabs.first(where: { $0.runtimeID == runtimeID }) else { return }
             selectTab(id: tab.id)

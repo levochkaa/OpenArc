@@ -439,6 +439,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         workspace.onChange = { [weak self] in self?.render() }
         workspace.onPageOpensTab = { [weak self] in self?.flyPageIntoStack() }
         workspace.onTabOpensInBackground = { [weak self] in self?.bar.tabStack.fanOutBack() }
+        workspace.onExtensionSettings = { [weak self] id in self?.showExtensionSettings(id: id) }
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -1730,7 +1731,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         // Settings open over the menu, which is still there when they close.
         pagePanel.onAppSettings = { [weak self] in self?.showSettings() }
-        pagePanel.onManageExtensions = { [weak self] in self?.showSettings(opening: .extensions) }
+        pagePanel.onManageExtensions = { [weak self] in self?.showSettings(opening: .extensions()) }
         pagePanel.onDownloads = { [weak self] in self?.showSettings(opening: .downloads) }
         pagePanel.onContentHeightChange = { [weak self] layout in self?.resizePagePanel(layout) }
         NotificationCenter.default
@@ -3403,6 +3404,27 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Settings over the switcher or the page menu; `page` is the one they start on, with Settings behind it.
     private func showSettings(opening page: BrowserMobilePhoneSettingsViewController.Page? = nil) {
         guard presentedViewController == nil else { return }
+        presentSettings(opening: page, from: self)
+    }
+
+    /// Opens Settings on an extension's page, over the extension's own page the link was in. Settings that are open
+    /// already, with the extension's options over them, come back to the front.
+    private func showExtensionSettings(id: String?) {
+        var presenter: UIViewController = self
+        while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
+            presenter = presented
+            let settings = (presented as? UINavigationController)?.viewControllers.first
+            guard let settings = settings as? BrowserMobilePhoneSettingsViewController else { continue }
+            settings.show(.extensions(id: id), animated: false)
+            if presented.presentedViewController != nil { presented.dismiss(animated: true) }
+            return
+        }
+        presentSettings(opening: .extensions(id: id), from: presenter)
+    }
+
+    private func presentSettings(
+        opening page: BrowserMobilePhoneSettingsViewController.Page?, from presenter: UIViewController,
+    ) {
         let controller = BrowserMobilePhoneSettingsViewController(workspace: workspace)
         controller.didRestoreFromArchive = { [weak self] in self?.showTabOpenedOverPanel() }
         // A store link opens its tab over the switcher or the page menu Settings came from.
@@ -3411,7 +3433,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         navigation.overrideUserInterfaceStyle = .dark
         navigation.sheetPresentationController?.preferredCornerRadius = 36
         if let page { controller.show(page, animated: false) }
-        present(navigation, animated: true)
+        presenter.present(navigation, animated: true)
     }
 
     /// Shows the tab a sheet opened, over the switcher or the page menu the sheet came from.

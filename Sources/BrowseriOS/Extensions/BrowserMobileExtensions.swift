@@ -45,6 +45,7 @@ import WebKit
     private var engines = [WeakEngine]()
     private weak var focusedEngine: BrowserWebKitEngine?
     private weak var popupSourceView: UIView?
+    private weak var popup: UIViewController?
     private var hasStarted = false
     private var installsInFlight = Set<String>()
 
@@ -72,6 +73,16 @@ import WebKit
         let alert = UIAlertController(title: title, message: error.localizedDescription, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(mobile: "OK"), style: .default))
         presenter.present(alert, animated: true)
+    }
+
+    /// Whether the address is Chrome's own page of extensions, whose place Settings take here.
+    nonisolated static func isSettings(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "chrome" && url.host?.lowercased() == "extensions"
+    }
+
+    /// The extension Chrome's page shows; nil when it lists them all.
+    nonisolated static func shownExtension(_ url: URL) -> String? {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
     }
 
     private static func unsupported(_ message: String) -> NSError {
@@ -195,6 +206,17 @@ import WebKit
         presenter.present(UINavigationController(rootViewController: page), animated: true)
     }
 
+    /// Shows Settings when an extension opens Chrome's page of extensions; false for any other address.
+    func showSettings(for url: URL, in engine: BrowserWebKitEngine) -> Bool {
+        guard Self.isSettings(url) else { return false }
+        Task {
+            // The popup the link was in goes, as it does when it opens a tab in Chrome.
+            if let popup, popup.presentedViewController == nil { await popup.dismissAsync() }
+            engine.onEvent?(.extensionSettingsRequested(id: Self.shownExtension(url)))
+        }
+        return true
+    }
+
     // MARK: WKWebExtensionControllerDelegate
 
     func webExtensionController(
@@ -235,6 +257,10 @@ import WebKit
             Self.presenter(for: engine.hostView)?.present(
                 UINavigationController(rootViewController: page), animated: true,
             )
+            completionHandler(nil, nil)
+            return
+        }
+        if showSettings(for: url, in: engine) {
             completionHandler(nil, nil)
             return
         }
@@ -355,6 +381,7 @@ import WebKit
             popup.sheetPresentationController?.detents = [.medium(), .large()]
             popup.sheetPresentationController?.prefersGrabberVisible = true
         }
+        self.popup = popup
         presenter.present(popup, animated: true)
         completionHandler(nil)
     }

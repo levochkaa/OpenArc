@@ -60,6 +60,8 @@ enum BrowserMobileEngineEvent {
     case linkWillOpenInNewTab(URL)
     /// An extension asked to show this page's tab.
     case activateRequested(id: String)
+    /// An extension sent the person to the browser's page of extensions, or of the one with this ID.
+    case extensionSettingsRequested(id: String?)
 }
 
 // MARK: - BrowserMobileEngine

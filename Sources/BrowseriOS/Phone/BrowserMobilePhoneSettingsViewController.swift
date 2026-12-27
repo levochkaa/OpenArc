@@ -148,9 +148,10 @@ enum BrowserMobileSupport {
 final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     // MARK: Internal
 
-    /// A page the page menu opens Settings on.
+    /// A page the page menu or an extension opens Settings on.
     enum Page {
-        case extensions
+        /// The installed extensions, or the page of the one with this ID.
+        case extensions(id: String? = nil)
         case downloads
     }
 
@@ -407,17 +408,22 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     /// Opens one of the pages with Settings behind it.
     func show(_ page: Page, animated: Bool) {
         switch page {
-        case .extensions: showExtensions(animated: animated)
+        case .extensions(let id): showExtensions(id: id, animated: animated)
         case .downloads: pushDownloads(animated: animated)
         }
     }
 
-    /// Settings › Extensions; a store link closes Settings and opens in a new tab.
-    func showExtensions(animated: Bool) {
+    /// Settings › Extensions, and over it the page of the extension with this ID, if it is installed; a store link
+    /// closes Settings and opens in a new tab.
+    func showExtensions(id: String? = nil, animated: Bool) {
         guard #available(iOS 18.4,*) else { return }
         let controller = BrowserMobileExtensionsViewController()
         controller.openURL = { [weak self] url in self?.openInNewTab(url) }
-        navigationController?.pushViewController(controller, animated: animated)
+        var pages: [UIViewController] = [self, controller]
+        if let id, controller.lists(id) {
+            pages.append(BrowserMobileExtensionDetailViewController(id: id, extensions: .shared))
+        }
+        navigationController?.setViewControllers(pages, animated: animated)
     }
 
     private func updateSwitches() {
@@ -820,7 +826,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private func openInNewTab(_ url: URL) {
         let workspace = workspace
         let opened = didOpenTab
-        dismiss(animated: true) {
+        // An extension's page may be open under Settings, when its link led here.
+        (navigationController?.view.window?.rootViewController ?? self).dismiss(animated: true) {
             workspace.openLinkInNewTab(url, inBackground: false)
             opened?()
         }

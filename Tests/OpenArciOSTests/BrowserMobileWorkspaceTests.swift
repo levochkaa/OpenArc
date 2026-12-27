@@ -4,6 +4,36 @@ import Foundation
 import Testing
 import UIKit
 
+@MainActor @Test func anExtensionsWayToTheBrowsersPageOfExtensionsLeadsToSettings() async {
+    let f = MobileWorkspaceFixture()
+    defer { f.cleanup() }
+    let engine = MobileWorkspaceEngine()
+    let workspace = BrowserMobileWorkspace(engine: engine, store: BrowserMobileFileSessionStore(fileURL: f.url))
+    var shown = [String?]()
+    workspace.onExtensionSettings = { shown.append($0) }
+    engine.onEvent?(.extensionSettingsRequested(id: "early"))
+    #expect(shown.isEmpty, "Nothing opens before the session is there")
+    await workspace.restore()
+    let tabs = workspace.tabs.map(\.id)
+    engine.onEvent?(.extensionSettingsRequested(id: "abc"))
+    engine.onEvent?(.extensionSettingsRequested(id: nil))
+    #expect(shown == ["abc", nil])
+    #expect(workspace.tabs.map(\.id) == tabs, "Settings take the place of a tab")
+    #expect(await workspace.shutdown())
+}
+
+@available(iOS 18.4, *)
+@Test(arguments: [
+    ("chrome://extensions/?id=abc", true, "abc"), ("chrome://extensions", true, nil),
+    ("chrome://extensions/shortcuts", true, nil), ("chrome://settings/?id=abc", false, "abc"),
+    ("https://extensions/?id=abc", false, "abc"),
+] as [(String, Bool, String?)])
+func chromesPageOfExtensionsIsKnownByItsAddress(address: String, isSettings: Bool, id: String?) throws {
+    let url = try #require(URL(string: address))
+    #expect(BrowserMobileExtensions.isSettings(url) == isSettings)
+    #expect(BrowserMobileExtensions.shownExtension(url) == id)
+}
+
 @MainActor @Test func mobileJavaScriptDialogTokensAreTransientAndStaleCompletionsCannotResolveNewDialog() async throws {
     let f = MobileWorkspaceFixture()
     defer { f.cleanup() }

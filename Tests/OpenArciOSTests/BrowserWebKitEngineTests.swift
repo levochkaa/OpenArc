@@ -1013,7 +1013,7 @@ import WebKit
                 states[id] = state
                 history[id, default: []].append(state)
             case .closed(let id): closedIDs.append(id)
-            case .activateRequested,
+            case .activateRequested, .extensionSettingsRequested,
                  .httpAuthenticationFinished,
                  .httpAuthenticationRequested,
                  .javaScriptDialogFinished,

@@ -110,7 +110,9 @@ import WebKit
     func loadURL(
         _ url: URL, for _: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void,
     ) {
-        engine?.navigate(id: runtimeID, url: url)
+        if let engine, !BrowserMobileExtensions.shared.showSettings(for: url, in: engine) {
+            engine.navigate(id: runtimeID, url: url)
+        }
         completionHandler(nil)
     }
 
