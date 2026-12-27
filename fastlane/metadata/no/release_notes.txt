@@ -1,7 +1,7 @@
 - HTML-, tekst-, PDF- og bildefiler åpnes i en fane, både fra Nedlastinger og fra andre apper.
 - Nedlastinger ligger nederst i sidens meny.
 - Sider kan fylle hele skjermen når du ruller nedover, uten en stripe nederst: Innstillinger ▸ Skjul bunnlinjen helt ved rulling.
-- Du kan støtte OpenArc med driks som et engangsbeløp: Innstillinger ▸ Støtt OpenArc.
+- Du kan støtte OpenArc med et engangsbidrag: Innstillinger ▸ Støtt OpenArc.
 - Sider ruller jevnere.
 - Når «Full bredde» er på, når sidene helt ut til kanten ved siden av kameraet på iPhone Duo.
 - Knappene i nettstedets egen videospiller reagerer der du trykker, i fullskjerm.
