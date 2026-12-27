@@ -151,6 +151,7 @@
 "Failed" = "Epäonnistui";
 "Preparing File…" = "Valmistellaan tiedostoa…";
 "Save to Files" = "Tallenna Tiedostoihin";
+"Add to Wallet" = "Lisää Lompakkoon";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "Latauksia ei voitu ladata. Yritä uudelleen.";
 "downloads.error.destination" = "Tätä latausta ei voitu tallentaa.";

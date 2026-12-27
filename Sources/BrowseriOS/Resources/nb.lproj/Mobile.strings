@@ -151,6 +151,7 @@
 "Failed" = "Mislyktes";
 "Preparing File…" = "Forbereder fil…";
 "Save to Files" = "Lagre i Filer";
+"Add to Wallet" = "Legg til i Lommebok";
 "%@ of %@" = "%@ av %@";
 "downloads.error.load" = "Kunne ikke laste inn nedlastingene. Prøv igjen.";
 "downloads.error.destination" = "Kunne ikke lagre denne nedlastingen.";

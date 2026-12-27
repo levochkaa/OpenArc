@@ -151,6 +151,7 @@
 "Failed" = "Mislukt";
 "Preparing File…" = "Bestand voorbereiden…";
 "Save to Files" = "Bewaren in Bestanden";
+"Add to Wallet" = "Voeg toe aan Wallet";
 "%@ of %@" = "%@ van %@";
 "downloads.error.load" = "Kan downloads niet laden. Probeer het opnieuw.";
 "downloads.error.destination" = "Kan deze download niet opslaan.";

@@ -151,6 +151,7 @@
 "Failed" = "Misslyckades";
 "Preparing File…" = "Förbereder fil…";
 "Save to Files" = "Spara i Filer";
+"Add to Wallet" = "Lägg till i Plånbok";
 "%@ of %@" = "%@ av %@";
 "downloads.error.load" = "Det gick inte att läsa in nedladdningarna. Försök igen.";
 "downloads.error.destination" = "Det gick inte att spara den här nedladdningen.";

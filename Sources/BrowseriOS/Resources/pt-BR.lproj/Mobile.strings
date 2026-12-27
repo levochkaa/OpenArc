@@ -151,6 +151,7 @@
 "Failed" = "Falha";
 "Preparing File…" = "Preparando arquivo…";
 "Save to Files" = "Salvar em Arquivos";
+"Add to Wallet" = "Adicionar ao app Carteira";
 "%@ of %@" = "%@ de %@";
 "downloads.error.load" = "Não foi possível carregar os downloads. Tente novamente.";
 "downloads.error.destination" = "Não foi possível salvar este download.";

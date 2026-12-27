@@ -151,6 +151,7 @@
 "Failed" = "실패";
 "Preparing File…" = "파일 준비 중…";
 "Save to Files" = "파일에 저장";
+"Add to Wallet" = "지갑에 추가";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "다운로드 항목을 로드할 수 없습니다. 다시 시도해 보세요.";
 "downloads.error.destination" = "이 다운로드를 저장할 수 없습니다.";

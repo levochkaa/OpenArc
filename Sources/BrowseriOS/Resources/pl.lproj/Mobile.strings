@@ -151,6 +151,7 @@
 "Failed" = "Nie udało się";
 "Preparing File…" = "Przygotowywanie pliku…";
 "Save to Files" = "Zapisz w Plikach";
+"Add to Wallet" = "Dodaj do Portfela";
 "%@ of %@" = "%@ z %@";
 "downloads.error.load" = "Nie udało się wczytać pobranych plików. Spróbuj ponownie.";
 "downloads.error.destination" = "Nie udało się zapisać pobranego pliku.";

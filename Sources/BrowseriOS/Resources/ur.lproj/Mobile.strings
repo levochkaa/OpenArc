@@ -151,6 +151,7 @@
 "Failed" = "ناکام";
 "Preparing File…" = "فائل تیار ہو رہی ہے…";
 "Save to Files" = "فائلز میں محفوظ کریں";
+"Add to Wallet" = "Wallet میں شامل کریں";
 "%@ of %@" = "%@ از %@";
 "downloads.error.load" = "ڈاؤن لوڈز لوڈ نہیں ہو سکے۔ دوبارہ کوشش کریں۔";
 "downloads.error.destination" = "یہ ڈاؤن لوڈ محفوظ نہیں ہو سکا۔";

@@ -151,6 +151,7 @@
 "Failed" = "Nereușită";
 "Preparing File…" = "Se pregătește fișierul…";
 "Save to Files" = "Salvează în Fișiere";
+"Add to Wallet" = "Adăugați în Portofel";
 "%@ of %@" = "%@ din %@";
 "downloads.error.load" = "Descărcările nu au putut fi încărcate. Încearcă din nou.";
 "downloads.error.destination" = "Această descărcare nu a putut fi salvată.";

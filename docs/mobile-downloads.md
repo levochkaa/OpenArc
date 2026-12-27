@@ -56,13 +56,23 @@ A full-screen child can temporarily detach the list's view without ending its ob
 
 ## Files in a tab
 
-HTML, plain text, PDF and image files open in a tab: a tap on a finished row, Open in its menu, or a file another app hands over (`CFBundleDocumentTypes` in `OpenArciOS-Info.plist`, `SceneDelegate`). Any other type keeps Save to Files on the tap.
+HTML, plain text, PDF and image files open in a tab: a tap on a finished row, Open in its menu, or a file another app hands over (`CFBundleDocumentTypes` in `OpenArciOS-Info.plist`, `SceneDelegate`). Any other type but a pass keeps Save to Files on the tap.
 
 `BrowserMobileOpenedFiles` copies the file into the profile's `OpenedFiles/<uuid>/` folder, and the tab's address is `openarc-file://<uuid>/<name>`. The tab therefore comes back after a launch and without the original. A copy goes once neither a tab nor the Archive has it, and a private tab's goes with the tab. These tabs are not synced, and Pin, Copy Link, Reader Mode, Site Settings and the desktop site are off for them; Share sends the file.
 
 `BrowserMobileOpenedFileLoader` serves the scheme to WebKit. It answers only for the page's own file, so a script in one file reads neither another file nor a site. Text without a declared encoding that is valid UTF-8 is served as UTF-8. The HTTPS-only setting does not apply to the scheme. A download of a private page opens in a private tab.
 
 [BrowserMobileOpenedFilesTests](../Tests/OpenArciOSTests/BrowserMobileOpenedFilesTests.swift) covers the copies, the addresses, cleanup and private tabs.
+
+## Passes for Wallet
+
+A `.pkpass` file or a `.pkpasses` archive, known by its MIME type or its name, is not asked about as a download. It downloads into the profile's folder, `BrowserMobileWallet` hands it to `PKPassLibrary.addPasses`, and the system's alert offers Add to Wallet, Review and Cancel; Review opens `PKAddPassesViewController`. The file and its entry go as soon as the alert has the pass.
+
+A file Wallet cannot read (a wrong signature, an error page under the pass's type) gets the usual download question once it is here. So does a pass larger than 150 MB, before it downloads, and any pass on a device without Wallet. A response that gives no length is cancelled at the same limit.
+
+A pass that is in Downloads already opens the same alert on a tap or with Add to Wallet in its menu. The Files app only previews a pass.
+
+[BrowserMobileWalletTests](../Tests/OpenArciOSTests/BrowserMobileWalletTests.swift) covers names, types and archives, and `BrowserWebKitDownloadsTests` the transfer. No test holds a signed pass, so the alert is checked by hand in a simulator.
 
 ## Verification and remaining scope
 
@@ -80,4 +90,4 @@ Hosted tests inspect real picker configuration, invoke its native delegate callb
 
 Clear Completed passed root and mobile Build/Test gates with 235 declarations / 270 runs and five opt-in HTTP skips on each simulator.
 
-Active-transfer restart/resume, guaranteed background delivery, redownload, custom download authentication and dedicated Wallet handling remain follow-ups. Real Files-provider interaction and device lifecycle behavior need separate verification.
+Active-transfer restart/resume, guaranteed background delivery, redownload and custom download authentication remain follow-ups. Real Files-provider interaction and device lifecycle behavior need separate verification.

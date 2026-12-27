@@ -151,6 +151,7 @@
 "Failed" = "Échec";
 "Preparing File…" = "Préparation du fichier…";
 "Save to Files" = "Enregistrer dans Fichiers";
+"Add to Wallet" = "Ajouter à Cartes";
 "%@ of %@" = "%@ sur %@";
 "downloads.error.load" = "Impossible de charger les téléchargements. Réessayez.";
 "downloads.error.destination" = "Impossible d'enregistrer ce téléchargement.";

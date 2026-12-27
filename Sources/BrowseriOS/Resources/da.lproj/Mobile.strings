@@ -151,6 +151,7 @@
 "Failed" = "Mislykkedes";
 "Preparing File…" = "Forbereder fil…";
 "Save to Files" = "Gem i Filer";
+"Add to Wallet" = "Føj til Wallet";
 "%@ of %@" = "%@ af %@";
 "downloads.error.load" = "Kunne ikke indlæse downloads. Prøv igen.";
 "downloads.error.destination" = "Kunne ikke gemme denne download.";

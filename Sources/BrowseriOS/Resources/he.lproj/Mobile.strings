@@ -151,6 +151,7 @@
 "Failed" = "נכשלה";
 "Preparing File…" = "מכין קובץ…";
 "Save to Files" = "שמור ב״קבצים״";
+"Add to Wallet" = "הוספה ל״ארנק״";
 "%@ of %@" = "%@ מתוך %@";
 "downloads.error.load" = "לא ניתן היה לטעון את ההורדות. נסה שוב.";
 "downloads.error.destination" = "לא ניתן היה לשמור את ההורדה הזו.";

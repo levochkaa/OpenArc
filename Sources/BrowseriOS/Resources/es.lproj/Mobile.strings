@@ -151,6 +151,7 @@
 "Failed" = "Error";
 "Preparing File…" = "Preparando archivo…";
 "Save to Files" = "Guardar en Archivos";
+"Add to Wallet" = "Añadir a Cartera";
 "%@ of %@" = "%@ de %@";
 "downloads.error.load" = "No se pudieron cargar las descargas. Inténtalo de nuevo.";
 "downloads.error.destination" = "No se pudo guardar esta descarga.";

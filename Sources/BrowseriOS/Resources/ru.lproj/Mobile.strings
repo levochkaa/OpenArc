@@ -151,6 +151,7 @@
 "Failed" = "Не загружено";
 "Preparing File…" = "Подготовка файла…";
 "Save to Files" = "Сохранить в «Файлы»";
+"Add to Wallet" = "Добавить в Wallet";
 "%@ of %@" = "%@ из %@";
 "downloads.error.load" = "Не удалось получить список загрузок. Попробуйте ещё раз.";
 "downloads.error.destination" = "Не удалось сохранить загрузку.";

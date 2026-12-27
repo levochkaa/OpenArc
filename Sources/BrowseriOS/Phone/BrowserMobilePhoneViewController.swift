@@ -3745,7 +3745,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
             confirmingDownloads?.questions.remove(ObjectIdentifier(self))
             confirmingDownloads = downloads
             toastDownloadIDs = []
-            downloads?.questions.add(ObjectIdentifier(self)) { [weak self] download, answer in
+            let addPasses: BrowserMobileDownloadQuestions.AddPasses = { [weak self] file in
+                guard let self else { return false }
+                return await BrowserMobileWallet.add(from: file, over: self)
+            }
+            downloads?.questions.add(
+                ObjectIdentifier(self), addPasses: BrowserMobileWallet.isAvailable ? addPasses : nil,
+            ) { [weak self] download, answer in
                 guard let self else { return answer(false) }
                 confirmDownload(download, answer: answer)
             }

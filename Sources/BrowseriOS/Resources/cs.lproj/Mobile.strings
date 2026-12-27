@@ -151,6 +151,7 @@
 "Failed" = "Nezdařilo se";
 "Preparing File…" = "Příprava souboru…";
 "Save to Files" = "Uložit do Souborů";
+"Add to Wallet" = "Přidat do Peněženky";
 "%@ of %@" = "%@ z %@";
 "downloads.error.load" = "Stažené soubory se nepodařilo načíst. Zkuste to znovu.";
 "downloads.error.destination" = "Tento stažený soubor se nepodařilo uložit.";

@@ -151,6 +151,7 @@
 "Failed" = "失败";
 "Preparing File…" = "正在准备文件…";
 "Save to Files" = "存储到“文件”";
+"Add to Wallet" = "添加到钱包";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "无法加载下载内容。请重试。";
 "downloads.error.destination" = "无法保存此下载内容。";

@@ -151,6 +151,7 @@
 "Failed" = "Zlyhalo";
 "Preparing File…" = "Pripravuje sa súbor…";
 "Save to Files" = "Uložiť do Súborov";
+"Add to Wallet" = "Pridať do Peňaženky";
 "%@ of %@" = "%@ z %@";
 "downloads.error.load" = "Stiahnuté súbory sa nepodarilo načítať. Skúste to znova.";
 "downloads.error.destination" = "Tento stiahnutý súbor sa nepodarilo uložiť.";

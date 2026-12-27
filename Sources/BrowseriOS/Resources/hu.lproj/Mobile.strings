@@ -151,6 +151,7 @@
 "Failed" = "Sikertelen";
 "Preparing File…" = "Fájl előkészítése…";
 "Save to Files" = "Mentés a Fájlokba";
+"Add to Wallet" = "Hozzáadás a Tárcához";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "Nem sikerült betölteni a letöltéseket. Próbálja újra.";
 "downloads.error.destination" = "Nem sikerült menteni a letöltést.";

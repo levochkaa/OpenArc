@@ -202,6 +202,8 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         let entry = entries[indexPath.row]
         if canOpen(entry) {
             open(id: entry.id)
+        } else if canAddToWallet(entry) {
+            addToWallet(id: entry.id)
         } else {
             beginExport(id: entry.id)
         }
@@ -241,6 +243,13 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
                     title: Self.localized("Open"), image: UIImage(systemName: "plus.square.on.square"),
                 ) { [weak self] _ in
                     self?.open(id: entry.id)
+                })
+            }
+            if canAddToWallet(entry) {
+                actions.append(UIAction(
+                    title: Self.localized("Add to Wallet"), image: UIImage(systemName: "wallet.pass"),
+                ) { [weak self] _ in
+                    self?.addToWallet(id: entry.id)
                 })
             }
             if entry.status == .completed {
@@ -576,6 +585,37 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
                 workspace.openFile(opened, isPrivate: isPrivate)
                 didOpenTab?()
             }
+        }
+    }
+
+    private func canAddToWallet(_ entry: BrowserMobileDownload) -> Bool {
+        entry.status == .completed && BrowserMobileWallet.isPass(filename: entry.filename)
+            && BrowserMobileWallet.isAvailable
+    }
+
+    private func addToWallet(id: UUID) {
+        guard canStartAction, let entry = downloads.entries.first(where: { $0.id == id }),
+              canAddToWallet(entry) else { return }
+        let attempt = UUID()
+        exportAttempt = attempt
+        exportingID = id
+        interactionError = nil
+        render()
+        exportTask = Task { [weak self, downloads] in
+            var isPass = false
+            if let lease = try? await downloads.acquireExport(id: id) {
+                if let self, exportAttempt == attempt {
+                    isPass = await BrowserMobileWallet.add(from: lease.url, over: self)
+                }
+                lease.finish()
+            }
+            guard let self, exportAttempt == attempt else { return }
+            cancelPendingExport()
+            if !isPass {
+                interactionError = Self.localized("This file can’t be opened.")
+                interactionErrorItemIDs = [id]
+            }
+            render()
         }
     }
 

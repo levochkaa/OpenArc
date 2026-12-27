@@ -151,6 +151,7 @@
 "Failed" = "தோல்வியடைந்தது";
 "Preparing File…" = "கோப்பு தயாராகிறது…";
 "Save to Files" = "Filesஇல் சேமி";
+"Add to Wallet" = "Wallet-இல் சேர்";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "பதிவிறக்கங்களை ஏற்ற முடியவில்லை. மீண்டும் முயலவும்.";
 "downloads.error.destination" = "இந்தப் பதிவிறக்கத்தைச் சேமிக்க முடியவில்லை.";

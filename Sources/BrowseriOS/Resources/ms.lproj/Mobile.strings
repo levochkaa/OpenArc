@@ -151,6 +151,7 @@
 "Failed" = "Gagal";
 "Preparing File…" = "Menyediakan Fail…";
 "Save to Files" = "Simpan ke Fail";
+"Add to Wallet" = "Tambah ke Wallet";
 "%@ of %@" = "%@ daripada %@";
 "downloads.error.load" = "Tidak dapat memuatkan muat turun. Cuba lagi.";
 "downloads.error.destination" = "Tidak dapat menyimpan muat turun ini.";

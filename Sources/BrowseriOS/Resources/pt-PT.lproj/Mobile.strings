@@ -151,6 +151,7 @@
 "Failed" = "Falha";
 "Preparing File…" = "A preparar ficheiro…";
 "Save to Files" = "Guardar em Ficheiros";
+"Add to Wallet" = "Adicionar à aplicação Carteira";
 "%@ of %@" = "%@ de %@";
 "downloads.error.load" = "Não foi possível carregar as transferências. Tente novamente.";
 "downloads.error.destination" = "Não foi possível guardar esta transferência.";

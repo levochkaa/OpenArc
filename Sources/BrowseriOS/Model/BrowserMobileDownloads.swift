@@ -128,18 +128,28 @@ enum BrowserMobileDownloadClearResult: Equatable {
 
     typealias Answer = @MainActor (Bool) -> Void
     typealias Ask = @MainActor (BrowserMobileDownload, _ answer: @escaping Answer) -> Void
+    /// Offers the passes in a file to Wallet. False when the file holds none; the file may go once it answers.
+    typealias AddPasses = @MainActor (URL) async -> Bool
 
     // MARK: Private
 
     /// The one in front is last.
-    private var windows = [(id: ObjectIdentifier, ask: Ask)]()
+    private var windows = [(id: ObjectIdentifier, addPasses: AddPasses?, ask: Ask)]()
     private var open = [UUID: (window: ObjectIdentifier, answer: Answer)]()
     private var hadWindow = false
 
-    func add(_ window: ObjectIdentifier, ask: @escaping Ask) {
+    /// Whether the window in front can offer passes to Wallet.
+    var canAddPasses: Bool { windows.last?.addPasses != nil }
+
+    func add(_ window: ObjectIdentifier, addPasses: AddPasses? = nil, ask: @escaping Ask) {
         hadWindow = true
         windows.removeAll { $0.id == window }
-        windows.append((window, ask))
+        windows.append((window, addPasses, ask))
+    }
+
+    func addPasses(from file: URL) async -> Bool {
+        guard let addPasses = windows.last?.addPasses else { return false }
+        return await addPasses(file)
     }
 
     func bringToFront(_ window: ObjectIdentifier) {
@@ -179,6 +189,9 @@ enum BrowserMobileDownloadClearResult: Equatable {
         let id: UUID
         let download: WKDownload
         let isPrivate: Bool
+        /// Goes to Wallet instead of the list.
+        var isPass = false
+        var file: URL?
 
         init(id: UUID, download: WKDownload, isPrivate: Bool) { self.id = id
             self.download = download
@@ -444,6 +457,14 @@ enum BrowserMobileDownloadClearResult: Equatable {
             prepareDestination(key: key, transfer: transfer, filename: filename, completionHandler: completionHandler)
             return
         }
+        // Wallet asks about a pass itself, once the file is here.
+        if questions.canAddPasses, response.expectedContentLength <= BrowserMobileWallet.maximumBytes,
+           BrowserMobileWallet.isPass(filename: filename, mimeType: response.mimeType)
+        {
+            transfer.isPass = true
+            prepareDestination(key: key, transfer: transfer, filename: filename, completionHandler: completionHandler)
+            return
+        }
         questions.ask(about: entry) { [weak self] accepted in
             guard let self, transfers[key] === transfer else {
                 completionHandler(nil)
@@ -472,10 +493,13 @@ enum BrowserMobileDownloadClearResult: Equatable {
         }
         download.delegate = nil
         stopProgressUpdatesIfIdle()
-        pendingCompletions[entry.id] = entry
-        update(entry.id) { $0.status = .saving }
-        notify()
-        Task { [self, entry] in await commitCompletion(entry) }
+        if transfer.isPass, let file = transfer.file {
+            update(entry.id) { $0.status = .saving }
+            notify()
+            Task { [self, entry] in await addToWallet(entry, file: file) }
+            return
+        }
+        save(entry)
     }
 
     func download(_ download: WKDownload, didFailWithError _: Error, resumeData _: Data?) {
@@ -489,6 +513,34 @@ enum BrowserMobileDownloadClearResult: Equatable {
         } catch {
             reportCleanupFailure(id: id)
         }
+    }
+
+    private func save(_ entry: BrowserMobileDownload) {
+        pendingCompletions[entry.id] = entry
+        update(entry.id) { $0.status = .saving }
+        notify()
+        Task { [self, entry] in await commitCompletion(entry) }
+    }
+
+    /// A pass leaves the list once Wallet has it. A file Wallet cannot read is asked about as any other.
+    private func addToWallet(_ entry: BrowserMobileDownload, file: URL) async {
+        if await questions.addPasses(from: file) {
+            await drop(entry.id)
+            return
+        }
+        questions.ask(about: entry) { [self] accepted in
+            if accepted {
+                save(entry)
+            } else {
+                Task { await drop(entry.id) }
+            }
+        }
+    }
+
+    private func drop(_ id: UUID) async {
+        entries.removeAll { $0.id == id }
+        notify()
+        await discardIncompleteDownload(id: id)
     }
 
     private func prepareDestination(
@@ -509,6 +561,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
                 await discardIncompleteDownload(id: transfer.id)
                 return
             }
+            transfer.file = url
             completionHandler(url)
         }
     }
@@ -615,6 +668,12 @@ enum BrowserMobileDownloadClearResult: Equatable {
                 }
                 if changed {
                     notify()
+                }
+                // Nobody was asked about these bytes, so a response without a length stops at the limit too.
+                for transfer in Array(transfers.values) where transfer.isPass
+                    && transfer.download.progress.completedUnitCount > BrowserMobileWallet.maximumBytes
+                {
+                    cancel(id: transfer.id)
                 }
             }
         }

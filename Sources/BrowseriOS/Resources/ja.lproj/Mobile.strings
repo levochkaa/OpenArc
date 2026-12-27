@@ -151,6 +151,7 @@
 "Failed" = "失敗";
 "Preparing File…" = "ファイルを準備中…";
 "Save to Files" = "ファイルに保存";
+"Add to Wallet" = "ウォレットに追加";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "ダウンロードを読み込めませんでした。もう一度やり直してください。";
 "downloads.error.destination" = "このダウンロードを保存できませんでした。";

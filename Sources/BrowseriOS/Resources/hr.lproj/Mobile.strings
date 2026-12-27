@@ -151,6 +151,7 @@
 "Failed" = "Nije uspjelo";
 "Preparing File…" = "Priprema datoteke…";
 "Save to Files" = "Spremi u Datoteke";
+"Add to Wallet" = "Dodaj u Novčanik";
 "%@ of %@" = "%@ od %@";
 "downloads.error.load" = "Nije moguće učitati preuzimanja. Pokušajte ponovno.";
 "downloads.error.destination" = "Nije moguće spremiti ovo preuzimanje.";

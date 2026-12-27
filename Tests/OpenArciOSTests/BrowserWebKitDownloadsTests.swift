@@ -276,6 +276,54 @@ import WebKit
         }
     }
 
+    @Test func passGoesToWalletWithoutAQuestionAndLeavesNoDownload() async throws {
+        try await withDownloadWebKit { f in
+            let window = NSObject()
+            var offered = [Data]()
+            var asked = 0
+            f.downloads.questions.add(ObjectIdentifier(window), addPasses: { file in
+                if let data = try? Data(contentsOf: file) { offered.append(data) }
+                return true
+            }, ask: { _, answer in
+                asked += 1
+                answer(true)
+            })
+            let runtime = try #require(f.workspace.selectedTab?.runtimeID)
+            let view = try #require(f.engine.webView(for: runtime))
+            _ = try await view.evaluateJavaScript("document.getElementById('pass').click()")
+            try await downloadWait { offered.count == 1 && f.downloads.entries.isEmpty }
+            #expect(offered == [DownloadHTTPFixture.bytes] && asked == 0)
+            #expect(f.workspace.selectedTab?.urlString == f.sourceURL.absoluteString)
+            await f.downloads.load()
+            #expect(f.downloads.entries.isEmpty && f.downloads.error == nil)
+            let left = try FileManager.default.contentsOfDirectory(atPath: f.downloadDirectory.path)
+            #expect(left.allSatisfy { UUID(uuidString: $0) == nil })
+        }
+    }
+
+    @Test(arguments: [false, true]) func passWalletCannotReadIsAskedAboutAsAnyFile(accepts: Bool) async throws {
+        try await withDownloadWebKit { f in
+            let window = NSObject()
+            var asked = [String]()
+            f.downloads.questions.add(ObjectIdentifier(window), addPasses: { _ in false }, ask: { entry, answer in
+                asked.append(entry.filename)
+                answer(accepts)
+            })
+            let runtime = try #require(f.workspace.selectedTab?.runtimeID)
+            let view = try #require(f.engine.webView(for: runtime))
+            _ = try await view.evaluateJavaScript("document.getElementById('pass').click()")
+            try await downloadWait {
+                asked.count == 1
+                    && (accepts ? f.downloads.entries.first?.status == .completed : f.downloads.entries.isEmpty)
+            }
+            #expect(asked == ["ticket.pkpass"])
+            if accepts {
+                let entry = try #require(f.downloads.entries.first)
+                #expect(try await Data(contentsOf: f.downloads.exportURL(id: entry.id)) == DownloadHTTPFixture.bytes)
+            }
+        }
+    }
+
     @Test func finishedFileSurvivesManifestFailureAndCoordinatorRetryPublishesItExactlyOnce() async throws {
         try await withDownloadWebKit { f in
             let manifest = f.downloadDirectory.appendingPathComponent("downloads.json", isDirectory: true)
@@ -612,6 +660,7 @@ import WebKit
             <a id='attachment' href='/attachment'>Attachment</a>
             <a id='redirect' href='/redirect'>Redirect</a>
             <a id='unknown' href='/unknown'>Unknown MIME</a>
+            <a id='pass' href='/pass'>Pass</a>
             <a id='slow' href='/slow'>Slow</a><a id='broken' href='/broken'>Broken</a>
             <form method='post' action='/post'><input name='value' value='cookie and post'><button id='post'>Post</button></form>
             """
@@ -641,6 +690,11 @@ import WebKit
                 : "Content-Disposition: attachment; filename=\"same.bin\"\r\n"
             // Unknown MIME has no disposition; its URL supplies the fallback name.
             response(body, type: type, extra: disposition, on: connection)
+        case "/pass":
+            response(
+                Self.bytes, type: "application/vnd.apple.pkpass",
+                extra: "Content-Disposition: attachment; filename=\"ticket.pkpass\"\r\n", on: connection,
+            )
         case "/slow":
             let header = downloadHeader(length: Self.slowBytes.count)
             slowConnections.append(connection)

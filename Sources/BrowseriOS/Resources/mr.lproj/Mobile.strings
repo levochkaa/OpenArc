@@ -151,6 +151,7 @@
 "Failed" = "अयशस्वी झाले";
 "Preparing File…" = "फाइल तयार करत आहे…";
 "Save to Files" = "Files मध्ये सेव्ह करा";
+"Add to Wallet" = "Wallet मध्ये जोडा";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "डाउनलोड लोड करता आले नाहीत. पुन्हा प्रयत्न करा.";
 "downloads.error.destination" = "हे डाउनलोड सेव्ह करता आले नाही.";

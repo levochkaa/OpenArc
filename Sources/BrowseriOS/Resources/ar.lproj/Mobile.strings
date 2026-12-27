@@ -151,6 +151,7 @@
 "Failed" = "فشل";
 "Preparing File…" = "جارٍ تجهيز الملف…";
 "Save to Files" = "حفظ في \"الملفات\"";
+"Add to Wallet" = "إضافة إلى المحفظة";
 "%@ of %@" = "%@ من %@";
 "downloads.error.load" = "تعذر تحميل قائمة التنزيلات. حاول مرة أخرى.";
 "downloads.error.destination" = "تعذر حفظ هذا التنزيل.";

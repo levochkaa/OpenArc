@@ -151,6 +151,7 @@
 "Failed" = "Gagal";
 "Preparing File…" = "Menyiapkan File…";
 "Save to Files" = "Simpan ke File";
+"Add to Wallet" = "Tambahkan ke Dompet";
 "%@ of %@" = "%@ dari %@";
 "downloads.error.load" = "Tidak dapat memuat unduhan. Coba lagi.";
 "downloads.error.destination" = "Tidak dapat menyimpan unduhan ini.";

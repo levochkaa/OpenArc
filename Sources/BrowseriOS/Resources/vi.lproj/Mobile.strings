@@ -151,6 +151,7 @@
 "Failed" = "Không thành công";
 "Preparing File…" = "Đang chuẩn bị tệp…";
 "Save to Files" = "Lưu vào Tệp";
+"Add to Wallet" = "Thêm vào Ví";
 "%@ of %@" = "%@/%@";
 "downloads.error.load" = "Không thể tải danh sách tải xuống. Hãy thử lại.";
 "downloads.error.destination" = "Không thể lưu mục tải xuống này.";

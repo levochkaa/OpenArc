@@ -151,6 +151,7 @@
 "Failed" = "Ni uspelo";
 "Preparing File…" = "Priprava datoteke …";
 "Save to Files" = "Shrani v Datoteke";
+"Add to Wallet" = "Dodaj v Denarnico";
 "%@ of %@" = "%@ od %@";
 "downloads.error.load" = "Prenosov ni bilo mogoče naložiti. Poskusite znova.";
 "downloads.error.destination" = "Tega prenosa ni bilo mogoče shraniti.";
