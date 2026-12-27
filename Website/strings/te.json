@@ -161,6 +161,7 @@
   "Reports you send": "మీరు పంపే నివేదికలు",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "Androidలో మీరు అసిస్టెంట్ ఇచ్చిన సమాధానాన్ని నివేదించవచ్చు. నివేదికలో ఆ సమాధానం, మోడల్ పేరు, యాప్ వెర్షన్, మీ కారణం, మీ వ్యాఖ్య ఉంటాయి, మీరు పంపే ముందు యాప్ వాటిని చూపిస్తుంది. మీ ప్రశ్న, పేజీ చిరునామా అందులో ఉండవు. కంప్యూటర్‌లో మీరు సమస్యను మీ సొంత మాటల్లో నివేదించి, సెషన్ లాగ్‌ను జోడించవచ్చు.",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "నివేదికలు మా సర్వర్ ద్వారా, ఇమెయిల్ డెలివరీ సేవ సాయంతో మా సపోర్ట్ మెయిల్‌బాక్స్‌కు వెళ్తాయి. వాటిలో ఏ ఖాతా వివరమూ ఉండదు, మీరు నివేదించిన విషయాన్ని పరిశీలించడానికి మాత్రమే వాటిని ఉపయోగిస్తాము.",
+  "If you add your email address, we use it only to answer your report.": "మీరు మీ ఇమెయిల్ చిరునామాను జోడిస్తే, మీ నివేదికకు సమాధానం ఇవ్వడానికి మాత్రమే దాన్ని ఉపయోగిస్తాము.",
   "The Android app": "Android యాప్",
   "On your device, the Android app stores:": "మీ పరికరంలో Android యాప్ నిల్వ చేసేవి:",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "మీ స్పేస్‌లు, ట్యాబ్‌లు, ఆర్కైవ్, ప్రతి ట్యాబ్‌లో వెనక్కి, ముందుకు వెళ్లిన చరిత్ర, తెరిచి ఉన్న ట్యాబ్‌ల చిన్న చిత్రాలు.",

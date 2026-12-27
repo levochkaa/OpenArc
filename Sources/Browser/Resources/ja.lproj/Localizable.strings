@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc が%@に更新されました。新機能をご覧ください。";
 "browser.whats_new.card_close" = "閉じる";
 "browser.menu.report_issue" = "問題を報告";
+"browser.report.email" = "返信用メールアドレス（任意）";
 "browser.report.attach" = "診断ログを添付";
 "browser.report.sent" = "報告を送信しました";
 "browser.report.failed" = "送信できませんでした。もう一度試すか、メールでお問い合わせください。";

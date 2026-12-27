@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc 已更新至 %@。查看新功能。";
 "browser.whats_new.card_close" = "关闭";
 "browser.menu.report_issue" = "报告问题";
+"browser.report.email" = "接收回复的电子邮件（可选）";
 "browser.report.attach" = "附加诊断日志";
 "browser.report.sent" = "报告已发送";
 "browser.report.failed" = "无法发送报告。请重试或发送电子邮件联系支持团队。";

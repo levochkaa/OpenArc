@@ -108,6 +108,13 @@ pub fn sign_in_email(email: &str) -> Option<String> {
     email.graphemes(true).any(|character| character == "@").then(|| email.to_owned())
 }
 
+/// The address a person leaves for a reply to a report, trimmed; `None` when the server would refuse it.
+pub fn reply_email(email: &str) -> Option<String> {
+    let email = f::trim(email);
+    (email.len() <= openarc_sync_protocol::EMAIL_LIMIT && openarc_sync_protocol::is_email(email))
+        .then(|| email.to_owned())
+}
+
 /// The six digits of an emailed code; codes pasted from the email may carry spaces. A digit with a mark on it
 /// is not ASCII, as Swift's `Character.isASCII` reads it.
 pub fn sign_in_code(code: &str) -> Option<String> {
@@ -156,6 +163,11 @@ pub fn account_web_sign_in_code(callback_url: String) -> Result<String, CoreWebS
 #[uniffi::export(name = "core_account_sign_in_email")]
 pub fn account_sign_in_email(email: String) -> Option<String> {
     sign_in_email(&email)
+}
+
+#[uniffi::export(name = "core_account_reply_email")]
+pub fn account_reply_email(email: String) -> Option<String> {
+    reply_email(&email)
 }
 
 #[uniffi::export(name = "core_account_sign_in_code")]

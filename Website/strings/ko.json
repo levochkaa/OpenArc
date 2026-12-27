@@ -161,6 +161,7 @@
   "Reports you send": "사용자가 보내는 신고",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "Android에서는 어시스턴트의 답변을 신고할 수 있습니다. 신고에는 답변, 모델 이름, 앱 버전, 신고 사유, 의견이 포함되며, 앱은 보내기 전에 이 내용을 보여 줍니다. 사용자의 질문과 페이지 주소는 포함되지 않습니다. 컴퓨터에서는 문제를 직접 설명하여 신고하고 세션 로그를 첨부할 수 있습니다.",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "신고는 저희 서버를 거쳐 이메일 전송 서비스를 통해 저희 지원 메일함으로 전달됩니다. 신고에는 계정이 포함되지 않으며, 저희는 신고된 내용을 조사하는 데에만 사용합니다.",
+  "If you add your email address, we use it only to answer your report.": "이메일 주소를 입력하면 신고에 답장하는 데에만 사용합니다.",
   "The Android app": "Android 앱",
   "On your device, the Android app stores:": "Android 앱은 사용자의 기기에 다음 정보를 저장합니다.",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "공간, 탭, 아카이브, 각 탭의 뒤로 및 앞으로 이동 기록, 열린 탭의 작은 이미지.",

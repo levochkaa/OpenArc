@@ -161,6 +161,7 @@
   "Reports you send": "Hlásenia, ktoré odošlete",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "V Androide môžete nahlásiť odpoveď asistenta. Hlásenie obsahuje odpoveď, názov modelu, verziu aplikácie, váš dôvod a váš komentár a aplikácia ich pred odoslaním zobrazí. Vašu otázku ani adresu stránky neobsahuje. Na počítači môžete problém opísať vlastnými slovami a priložiť záznam relácie.",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "Hlásenia prechádzajú cez náš server do našej schránky podpory prostredníctvom služby na doručovanie e-mailov. Neobsahujú žiadny účet a používame ich iba na prešetrenie toho, čo ste nahlásili.",
+  "If you add your email address, we use it only to answer your report.": "Ak pridáte svoju e-mailovú adresu, použijeme ju iba na odpoveď na vaše hlásenie.",
   "The Android app": "Aplikácia pre Android",
   "On your device, the Android app stores:": "Aplikácia pre Android ukladá vo vašom zariadení:",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "Vaše priestory, karty a archív, históriu prechodov späť a dopredu na každej karte a malé obrázky otvorených kariet.",

@@ -94,7 +94,7 @@ Compatibility guards preserve the folder tree:
 
 ## Reporting a browser problem
 
-`POST /v1/issues` accepts a message and an optional UTF-8 session log (up to 10 MiB) as multipart form fields `message` and `diagnostics`. The server fixes the attachment name to `OpenArc-session.log`. Clients without a log and older clients can still post JSON. SMTP sends it to `support@openarcbrowser.app`. You can send a report without signing in. The client cannot set recipients or mail headers. The server stores no reports in PostgreSQL and returns 202 only after SMTP accepts the message. Each IP can send three reports per hour.
+`POST /v1/issues` accepts a message and an optional UTF-8 session log (up to 10 MiB) as multipart form fields `message` and `diagnostics`, and an optional address for a reply as `email`. The server fixes the attachment name to `OpenArc-session.log`. Clients without a log and older clients can still post JSON. SMTP sends it to `support@openarcbrowser.app`. You can send a report without signing in. The address becomes the message's `Reply-To` and its first line; the client cannot set recipients or other mail headers. A server older than this field refuses a report that has it, so deploy the server before the apps. The server stores no reports in PostgreSQL and returns 202 only after SMTP accepts the message. Each IP can send three reports per hour.
 
 ## Conditional expiry (v5)
 

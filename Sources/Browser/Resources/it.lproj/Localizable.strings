@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc aggiornato a %@. Scopri le novità.";
 "browser.whats_new.card_close" = "Chiudi";
 "browser.menu.report_issue" = "Segnala un problema";
+"browser.report.email" = "Email per la risposta (facoltativa)";
 "browser.report.attach" = "Allega il registro di diagnostica";
 "browser.report.sent" = "Segnalazione inviata";
 "browser.report.failed" = "Invio non riuscito. Riprova o scrivi all’assistenza.";

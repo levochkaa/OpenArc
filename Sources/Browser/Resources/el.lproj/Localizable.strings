@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "Το OpenArc ενημερώθηκε στην έκδοση %@. Δείτε τι νέο υπάρχει.";
 "browser.whats_new.card_close" = "Κλείσιμο";
 "browser.menu.report_issue" = "Αναφορά προβλήματος";
+"browser.report.email" = "Email για απάντηση (προαιρετικό)";
 "browser.report.attach" = "Επισύναψη αρχείου διαγνωστικών";
 "browser.report.sent" = "Η αναφορά στάλθηκε";
 "browser.report.failed" = "Δεν ήταν δυνατή η αποστολή της αναφοράς. Δοκιμάστε ξανά ή στείλτε email στην υποστήριξη.";

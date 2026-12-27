@@ -222,6 +222,30 @@ export function registerSignInTests(context: Context) {
       assert.equal(emails.length, count + 2);
       assert.match(emails.at(-1)!.text, /OpenArc-diagnostics.txt/);
       assert.match(emails.at(-1)!.text, /renderer-exited/);
+      assert.equal(emails.at(-1)?.headers.get("reply-to"), undefined);
+    });
+
+    it("answers a report to the address in it, and to no other", async () => {
+      const count = emails.length;
+      for (const email of ["", "nobody", "a@example", "a@example.test\r\nBcc: b@example.test", "a@example.test, b@example.test", 1]) {
+        assert.equal((await postJSON("/v1/issues", { message: "Tab froze", email })).status, 400);
+      }
+      assert.equal(emails.length, count);
+      assert.equal((await postJSON("/v1/issues", { message: "Tab froze", email: " Reader@example.test " })).status, 202);
+      const form = new FormData();
+      form.set("message", "Video stopped");
+      form.set("email", "reader@example.test");
+      form.set("diagnostics", new Blob(["OpenArc 1.0 (1)\n"]), "session.log");
+      assert.equal((await call("/v1/issues", { method: "POST", body: form })).status, 202);
+      for (const [index, text] of [[-2, "Tab froze"], [-1, "Video stopped"]] as const) {
+        const mail = emails.at(index)!;
+        assert.deepEqual(mail.to, ["support@openarcbrowser.app"]);
+        assert.equal(mail.headers.get("reply-to"), "reader@example.test");
+        assert.match(mail.text, new RegExp(`Reply to: reader@example.test\\s+${text}`));
+      }
+      form.append("email", "other@example.test");
+      assert.equal((await call("/v1/issues", { method: "POST", body: form })).status, 400);
+      assert.equal(emails.length, count + 2);
     });
 
     it("mails the complete 10 MiB session file and rejects malformed or extra parts", async () => {

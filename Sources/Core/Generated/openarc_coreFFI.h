@@ -1855,6 +1855,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_account_random_verifier(RustCallStat
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_ACCOUNT_REPLY_EMAIL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_ACCOUNT_REPLY_EMAIL
+RustBuffer uniffi_openarc_core_fn_func_core_account_reply_email(RustBuffer email, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_ACCOUNT_SIGN_IN_CODE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_ACCOUNT_SIGN_IN_CODE
 RustBuffer uniffi_openarc_core_fn_func_core_account_sign_in_code(RustBuffer code, RustCallStatus *_Nonnull out_status
@@ -5926,6 +5931,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_account_challenge(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_ACCOUNT_RANDOM_VERIFIER
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_ACCOUNT_RANDOM_VERIFIER
 uint16_t uniffi_openarc_core_checksum_func_core_account_random_verifier(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_ACCOUNT_REPLY_EMAIL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_ACCOUNT_REPLY_EMAIL
+uint16_t uniffi_openarc_core_checksum_func_core_account_reply_email(void
     
 );
 #endif

@@ -48,9 +48,67 @@ pub fn is_expiry_interval(seconds: u64) -> bool {
     EXPIRY_INTERVALS.contains(&seconds)
 }
 
+/// The longest email address the server takes, in bytes.
+pub const EMAIL_LIMIT: usize = 254;
+
+/// Whether the server takes `email` as an address: Zod's practical check.
+pub fn is_email(email: &str) -> bool {
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    let labels: Vec<&str> = domain.split('.').collect();
+    let (Some((top, names)), false) = (labels.split_last(), local.ends_with(['.', '\''])) else {
+        return false;
+    };
+    !local.is_empty()
+        && !local.starts_with('.')
+        && !local.contains("..")
+        && local.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_'+-.".contains(&byte))
+        && !names.is_empty()
+        && names.iter().all(|name| {
+            name.starts_with(|first: char| first.is_ascii_alphanumeric())
+                && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
+        && top.len() >= 2
+        && top.bytes().all(|byte| byte.is_ascii_alphabetic())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn takes_only_practical_email_addresses() {
+        for email in ["local@example.test", "a.b+c@sub.example.com", "o'neil_-@ex-ample.io", "A@B.CO", "a@b-.co"] {
+            assert!(is_email(email), "{email}");
+        }
+        for email in [
+            "",
+            "@",
+            "a",
+            "a@",
+            "@example.com",
+            ".a@example.com",
+            "a..b@example.com",
+            "a.@example.com",
+            "a'@example.com",
+            "a@example",
+            "a@example.c",
+            "a@example.c0m",
+            "a@example.com.",
+            "a@.com",
+            "a@-b.com",
+            "a@b..com",
+            "a@b@example.com",
+            "a b@example.com",
+            "a@exa mple.com",
+            "a@example.com\r\nBcc: b@example.com",
+            "имя@example.com",
+            "a@пример.рф",
+        ] {
+            assert!(!is_email(email), "{email}");
+        }
+    }
 
     #[test]
     fn knows_only_the_listed_expiry_intervals() {

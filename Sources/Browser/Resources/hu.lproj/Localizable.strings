@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "Az OpenArc frissült, új verzió: %@. Nézze meg az újdonságokat.";
 "browser.whats_new.card_close" = "Bezárás";
 "browser.menu.report_issue" = "Probléma bejelentése";
+"browser.report.email" = "E-mail a válaszhoz (nem kötelező)";
 "browser.report.attach" = "Diagnosztikai napló csatolása";
 "browser.report.sent" = "Jelentés elküldve";
 "browser.report.failed" = "Nem sikerült elküldeni a jelentést. Próbálja újra, vagy írjon e-mailt az ügyfélszolgálatnak.";

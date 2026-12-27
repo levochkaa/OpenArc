@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc actualitzat a %@. Mira què hi ha de nou.";
 "browser.whats_new.card_close" = "Tanca";
 "browser.menu.report_issue" = "Informa d'un problema";
+"browser.report.email" = "Correu per a la resposta (opcional)";
 "browser.report.attach" = "Adjunta el registre de diagnòstic";
 "browser.report.sent" = "Informe enviat";
 "browser.report.failed" = "No s’ha pogut enviar. Torna-ho a provar o escriu al suport.";

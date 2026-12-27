@@ -5,9 +5,9 @@ use crate::config::Config;
 use crate::error::{ApiError, ApiResult};
 use jsonwebtoken::jwk::{Jwk, JwkSet};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, decode_header, encode};
-use regex::Regex;
+use openarc_sync_protocol::is_email;
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
 
@@ -265,15 +265,6 @@ fn expired_at_now(exp: Option<u64>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Zod's practical email check.
-pub fn is_email(email: &str) -> bool {
-    static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$")
-            .expect("valid regex")
-    });
-    !email.starts_with('.') && !email.contains("..") && EMAIL.is_match(email)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,15 +308,5 @@ mod tests {
         let mut valid = base;
         valid["exp"] = (now + 60).into();
         assert_eq!(auth.verify_access_token(&sign(valid)).unwrap(), "u");
-    }
-
-    #[test]
-    fn email_check_follows_zod() {
-        assert!(is_email("local@example.test"));
-        assert!(is_email("a.b+c@sub.example.com"));
-        assert!(!is_email(".a@example.com"));
-        assert!(!is_email("a..b@example.com"));
-        assert!(!is_email("a.@example.com"));
-        assert!(!is_email("a@example"));
     }
 }

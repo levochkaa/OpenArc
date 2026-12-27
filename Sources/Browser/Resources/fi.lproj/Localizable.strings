@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc päivitetty versioon %@. Katso, mitä uutta.";
 "browser.whats_new.card_close" = "Sulje";
 "browser.menu.report_issue" = "Ilmoita ongelmasta";
+"browser.report.email" = "Sähköposti vastausta varten (valinnainen)";
 "browser.report.attach" = "Liitä diagnostiikkaloki";
 "browser.report.sent" = "Raportti lähetetty";
 "browser.report.failed" = "Raportin lähetys epäonnistui. Yritä uudelleen tai lähetä sähköpostia tukeen.";

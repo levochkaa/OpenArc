@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc a fost actualizat la versiunea %@. Vezi ce este nou.";
 "browser.whats_new.card_close" = "Închide";
 "browser.menu.report_issue" = "Raportează o problemă";
+"browser.report.email" = "E-mail pentru răspuns (opțional)";
 "browser.report.attach" = "Atașează jurnalul de diagnosticare";
 "browser.report.sent" = "Raport trimis";
 "browser.report.failed" = "Raportul nu a putut fi trimis. Încearcă din nou sau scrie echipei de asistență.";

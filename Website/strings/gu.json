@@ -161,6 +161,7 @@
   "Reports you send": "તમે મોકલો તે રિપોર્ટ",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "Android પર તમે સહાયકના જવાબની જાણ કરી શકો છો. રિપોર્ટમાં જવાબ, મૉડલનું નામ, ઍપનું વર્ઝન, તમારું કારણ અને તમારી ટિપ્પણી હોય છે, અને તમે મોકલો તે પહેલાં ઍપ તે બતાવે છે. તેમાં તમારો પ્રશ્ન અને પેજનું સરનામું હોતાં નથી. કમ્પ્યુટર પર તમે તમારા પોતાના શબ્દોમાં સમસ્યાની જાણ કરી શકો છો અને સેશનનો લૉગ જોડી શકો છો.",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "રિપોર્ટ અમારા સર્વરમાંથી પસાર થઈને ઇમેઇલ ડિલિવરી સેવા દ્વારા અમારા સહાયતા મેઇલબૉક્સમાં જાય છે. તેમાં કોઈ એકાઉન્ટ હોતું નથી, અને અમે તેનો ઉપયોગ ફક્ત તમે જેની જાણ કરી હોય તે તપાસવા માટે કરીએ છીએ.",
+  "If you add your email address, we use it only to answer your report.": "જો તમે તમારું ઇમેઇલ સરનામું ઉમેરો, તો અમે તેનો ઉપયોગ ફક્ત તમારા રિપોર્ટનો જવાબ આપવા માટે કરીએ છીએ.",
   "The Android app": "Android ઍપ",
   "On your device, the Android app stores:": "તમારા ઉપકરણ પર Android ઍપ આ સ્ટોર કરે છે:",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "તમારી સ્પેસ, ટૅબ અને આર્કાઇવ, દરેક ટૅબનો આગળ-પાછળ જવાનો ઇતિહાસ, અને ખુલ્લા ટૅબનાં નાનાં ચિત્રો.",

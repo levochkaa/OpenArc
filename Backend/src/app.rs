@@ -195,12 +195,14 @@ async fn read_report(request: Request) -> ApiResult<(Value, Option<Vec<u8>>)> {
         |e: axum::extract::multipart::MultipartError| ApiError::Status(e.status(), "Invalid issue report".into());
     let mut form = Multipart::from_request(request, &()).await.map_err(|_| invalid())?;
     let mut message = None;
+    let mut email = None;
     let mut log = None;
     // A refused report is still read to its end, up to the route's limit: a
     // connection closed during the upload would hide the answer.
     let mut refusal = None;
     while let Some(field) = form.next_field().await.map_err(field_error)? {
         let is_message = field.name() == Some("message") && field.file_name().is_none();
+        let is_email = field.name() == Some("email") && field.file_name().is_none();
         let is_log = field.name() == Some("diagnostics") && field.file_name().is_some();
         let bytes = field.bytes().await.map_err(field_error)?;
         if refusal.is_some() {
@@ -210,6 +212,11 @@ async fn read_report(request: Request) -> ApiResult<(Value, Option<Vec<u8>>)> {
             match std::str::from_utf8(&bytes) {
                 Ok(text) if bytes.len() <= 32000 => message = Some(text.to_owned()),
                 _ => refusal = Some(invalid()),
+            }
+        } else if is_email && email.is_none() {
+            match std::str::from_utf8(&bytes) {
+                Ok(text) => email = Some(text.to_owned()),
+                Err(_) => refusal = Some(invalid()),
             }
         } else if is_log && log.is_none() {
             if bytes.len() > LOG_LIMIT {
@@ -226,7 +233,11 @@ async fn read_report(request: Request) -> ApiResult<(Value, Option<Vec<u8>>)> {
     if let Some(refusal) = refusal {
         return Err(refusal);
     }
-    Ok((parse(&ISSUE_REPORT, Some(json!({"message":message})))?, log))
+    let mut body = json!({"message":message});
+    if let Some(email) = email {
+        body["email"] = email.into();
+    }
+    Ok((parse(&ISSUE_REPORT, Some(body))?, log))
 }
 
 async fn report_issue(State(state): State<AppState>, request: Request) -> ApiResult<Response> {

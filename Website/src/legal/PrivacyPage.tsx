@@ -5,7 +5,7 @@ export function PrivacyPage() {
   const { t } = useSite();
   const marks = useMarks();
   return (
-    <TextPage title={t("Privacy Policy")} effective="2026-12-26">
+    <TextPage title={t("Privacy Policy")} effective="2026-12-27">
       <p>
         {rich(t(`OpenArc is an open-source browser created by Lev Poznyakov. This policy covers the OpenArc apps for Mac,
             Windows, Linux, iPhone, iPad and Android, the sync and update service at api.openarcbrowser.app, and this
@@ -158,7 +158,8 @@ export function PrivacyPage() {
       </p>
       <p>
         {t(`Reports go through our server to our support mailbox by the email delivery service. They carry no account,
-            and we use them only to look into what you reported.`)}
+            and we use them only to look into what you reported.`)}{" "}
+        {t("If you add your email address, we use it only to answer your report.")}
       </p>
 
       <h2>{t("The Android app")}</h2>

@@ -161,6 +161,7 @@
   "Reports you send": "البلاغات التي ترسلها",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "على Android يمكنك الإبلاغ عن إجابة من إجابات المساعد. يتضمن البلاغ الإجابة واسم النموذج وإصدار التطبيق والسبب الذي اخترته وتعليقك، ويعرضها لك التطبيق قبل الإرسال. ولا يتضمن سؤالك ولا عنوان الصفحة. على الكمبيوتر يمكنك الإبلاغ عن مشكلة بكلماتك الخاصة وإرفاق سجل بالجلسة.",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "تمر البلاغات عبر خادمنا إلى صندوق بريد الدعم لدينا بواسطة خدمة توصيل البريد الإلكتروني. لا تحمل البلاغات أي حساب، ولا نستخدمها إلا للنظر فيما أبلغت عنه.",
+  "If you add your email address, we use it only to answer your report.": "إذا أضفت بريدك الإلكتروني، فلن نستخدمه إلا للرد على بلاغك.",
   "The Android app": "تطبيق Android",
   "On your device, the Android app stores:": "يخزّن تطبيق Android على جهازك ما يلي:",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "مساحاتك وعلامات تبويبك وأرشيفك، وسجل الرجوع والتقدم لكل علامة تبويب، وصورًا صغيرة لعلامات التبويب المفتوحة.",

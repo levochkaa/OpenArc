@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc aktualizován na %@. Podívejte se, co je nového.";
 "browser.whats_new.card_close" = "Zavřít";
 "browser.menu.report_issue" = "Nahlásit problém";
+"browser.report.email" = "E-mail pro odpověď (nepovinný)";
 "browser.report.attach" = "Přiložit diagnostický protokol";
 "browser.report.sent" = "Hlášení odesláno";
 "browser.report.failed" = "Odeslání se nezdařilo. Zkuste to znovu nebo napište podpoře.";

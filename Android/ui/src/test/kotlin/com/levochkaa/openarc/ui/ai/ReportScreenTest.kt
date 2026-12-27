@@ -55,6 +55,8 @@ class ReportScreenTest {
 
     private fun label(text: String) = views().filterIsInstance<TextView>().lastOrNull { it.text.toString() == text }
 
+    private fun field(hint: Int) = views().filterIsInstance<EditText>().single { it.hint == activity.getString(hint) }
+
     private fun press(id: Int) {
         val label = checkNotNull(label(activity.getString(id))) { activity.getString(id) }
         generateSequence<View>(label) { it.parent as? View }.first { it.isClickable }.performClick()
@@ -84,11 +86,18 @@ class ReportScreenTest {
 
         press(R.string.oa_dangerous_or_harmful)
         assertTrue(screen.actions.single().isEnabled)
-        views().filterIsInstance<EditText>().single().setText("Poison")
+        field(R.string.oa_comment_optional).setText("Poison")
+        field(R.string.oa_browser_report_email).setText("reader@example")
+        press(R.string.oa_browser_chat_send)
+        assertTrue(label(activity.getString(R.string.oa_browser_sync_account_invalid_email)) != null)
+        press(R.string.oa_ok)
+        assertEquals(0, sent.size)
+        field(R.string.oa_browser_report_email).setText("reader@example.com")
         press(R.string.oa_browser_chat_send)
         waitFor { label(activity.getString(R.string.oa_browser_report_failed)) != null }
         press(R.string.oa_ok)
-        assertEquals("Poison", views().filterIsInstance<EditText>().single().text.toString())
+        assertEquals("Poison", field(R.string.oa_comment_optional).text.toString())
+        assertEquals("reader@example.com", field(R.string.oa_browser_report_email).text.toString())
 
         status = 202
         press(R.string.oa_browser_chat_send)
@@ -98,5 +107,6 @@ class ReportScreenTest {
         assertEquals(2, sent.size)
         assertEquals(1, sent.toSet().size)
         assertTrue("Reason: dangerous or harmful" in sent[0] && "Comment: Poison" in sent[0] && "Drink it." in sent[0])
+        assertTrue("\"email\":\"reader@example.com\"" in sent[0])
     }
 }

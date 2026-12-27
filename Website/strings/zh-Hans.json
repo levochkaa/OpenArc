@@ -161,6 +161,7 @@
   "Reports you send": "您发送的报告",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "在 Android 上，您可以举报助手的回答。举报包含该回答、模型名称、应用版本、您的理由和备注，应用会在您发送前显示这些内容。其中不包含您的提问和页面地址。在计算机上，您可以用自己的话报告问题，并附上本次会话的日志。",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "举报和报告会经过我们的服务器，由邮件投递服务发送到我们的支持邮箱。它们不包含任何账户信息，我们仅用其调查您报告的问题。",
+  "If you add your email address, we use it only to answer your report.": "如果你填写电子邮件地址，我们只会用它来回复你的报告。",
   "The Android app": "Android 应用",
   "On your device, the Android app stores:": "Android 应用会在您的设备上存储：",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "您的空间、标签页和存档，每个标签页的后退和前进记录，以及已打开标签页的小图片。",

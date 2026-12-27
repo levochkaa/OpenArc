@@ -161,6 +161,7 @@
   "Reports you send": "Izvješća koja šaljete",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "Na Androidu možete prijaviti odgovor pomoćnika. Izvješće sadrži odgovor, naziv modela, verziju aplikacije, vaš razlog i vaš komentar, a aplikacija vam ih prikazuje prije slanja. Ne sadrži vaše pitanje ni adresu stranice. Na računalu možete prijaviti problem svojim riječima i priložiti zapisnik sesije.",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "Izvješća putem našeg poslužitelja i usluge za dostavu e-pošte stižu u naš sandučić za podršku. Ne sadrže podatke o računu i koristimo ih samo da bismo ispitali ono što ste prijavili.",
+  "If you add your email address, we use it only to answer your report.": "Ako dodate svoju adresu e-pošte, koristimo je samo za odgovor na vašu prijavu.",
   "The Android app": "Aplikacija za Android",
   "On your device, the Android app stores:": "Aplikacija za Android na vašem uređaju pohranjuje:",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "Vaše prostore, kartice i arhivu, povijest kretanja naprijed i natrag za svaku karticu te male slike otvorenih kartica.",

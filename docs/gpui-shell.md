@@ -393,7 +393,8 @@ Help ▸ Support OpenArc, the last row of Settings ▸ General and the command b
 
 Help ▸ Report an Issue and the command bar (try `bug report` or `отправить баг`) open the same form. Each
 browser window has its own draft. A switch includes or leaves out the diagnostic attachment.
-Describe the steps to reproduce the problem and what happened. Include a contact address if you want a reply.
+Describe the steps to reproduce the problem and what happened. Add an email address if you want a reply:
+the server makes it the message's `Reply-To`. The form checks it with the rule the server uses.
 
 The first regular window starts a log for the browser process. All regular windows share one file in
 the session directory, `Diagnostics/session-<unix-nanoseconds>-<pid>.log`. The browser keeps the last
@@ -409,15 +410,16 @@ windows record nothing. No event accepts an address, title, user input, browsing
 With diagnostics on, each Send drains the queued events and snapshots the open file for this launch.
 The browser checks the header, size and event fields again and refuses to upload unexpected content.
 The API receives the file and message as multipart form data and attaches the file as `OpenArc-session.log`.
-With the switch off or in a private window, only the description goes out as JSON.
-Return adds a line, Command-Return (Ctrl-Enter on Windows and Linux) sends, and Escape closes the form.
+With the switch off or in a private window, only the description and the email address, when there is one, go out as JSON.
+Return adds a line in the description and sends from the email field, Tab moves between the two, Command-Return
+(Ctrl-Enter on Windows and Linux) sends, and Escape closes the form.
 
 Send posts to `https://api.openarcbrowser.app/v1/issues` without account credentials. The server mails
 `support@openarcbrowser.app` and acknowledges the report after SMTP accepts it. After a failure the draft
 remains open for retry. For an isolated check, set a runtime suffix and `OPENARC_SYNC_BASE_URL` to a test
 server at `http://127.0.0.1:<port>`. Return 503 once and then 202 with `{"accepted":true}`. Verify the same description and the latest file
 on retry, then check that both a report with diagnostics off and one from a private window contain
-only `message`. Never send a test ticket to the live mailbox.
+only `message`, and `email` when the field is filled in. Never send a test ticket to the live mailbox.
 
 On macOS, Help ▸ Troubleshooting ▸ Record Trace… saves Chromium performance events locally. Reports never
 include trace files or the panic log.

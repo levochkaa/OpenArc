@@ -53,6 +53,16 @@ class AnswerReportsTest {
         assertEquals(null, request.headers["Cookie"])
     }
 
+    @Test(timeout = 10_000)
+    fun `an address for a reply goes beside the message`() = runBlocking {
+        server.enqueue(reply(202, """{"accepted":true}"""))
+        assertEquals(Result.SENT, reports.send(report(), AnswerReports.replyEmail(" reader@example.com ")))
+        val sent = parseObject(server.takeRequest().body!!.utf8())!!
+        assertEquals(setOf("message", "email"), sent.keys)
+        assertEquals(JsonPrimitive("reader@example.com"), sent["email"])
+        for (wrong in listOf("", " ", "reader", "reader@example", "a@example.com, b@example.com")) assertEquals(null, AnswerReports.replyEmail(wrong))
+    }
+
     @Test
     fun `a long answer is cut to what the server takes, and the report shows the cut one`() {
         val whole = report("a".repeat(7000))

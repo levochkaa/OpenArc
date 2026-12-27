@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc opdateret til %@. Se, hvad der er nyt.";
 "browser.whats_new.card_close" = "Luk";
 "browser.menu.report_issue" = "Rapporter et problem";
+"browser.report.email" = "E-mail til svar (valgfri)";
 "browser.report.attach" = "Vedhæft diagnoselog";
 "browser.report.sent" = "Rapport sendt";
 "browser.report.failed" = "Rapporten kunne ikke sendes. Prøv igen, eller skriv til support.";

@@ -161,6 +161,7 @@
   "Reports you send": "דיווחים ששלחת",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "ב‑Android אפשר לדווח על תשובה של העוזר. הדיווח כולל את התשובה, שם המודל, גרסת האפליקציה, הסיבה וההערה שלך, והאפליקציה מציגה אותם לפני השליחה. הוא לא כולל את השאלה שלך ואת כתובת הדף. במחשב אפשר לדווח על בעיה במילים שלך ולצרף יומן של ההפעלה.",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "הדיווחים עוברים דרך השרת שלנו אל תיבת הדואר של התמיכה באמצעות שירות משלוח האימייל. הם לא כוללים שום חשבון, ואנחנו משתמשים בהם רק כדי לבדוק את מה שדיווחת עליו.",
+  "If you add your email address, we use it only to answer your report.": "כתובת אימייל שתתווסף לדיווח תשמש רק כדי להשיב לך עליו.",
   "The Android app": "אפליקציית Android",
   "On your device, the Android app stores:": "אפליקציית Android שומרת במכשיר שלך:",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "את המרחבים, הכרטיסיות והארכיון שלך, את היסטוריית הניווט אחורה וקדימה של כל כרטיסייה, ותמונות קטנות של כרטיסיות פתוחות.",

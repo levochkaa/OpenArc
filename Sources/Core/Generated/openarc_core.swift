@@ -47635,6 +47635,14 @@ public func coreAccountRandomVerifier() -> String  {
     )
 })
 }
+public func coreAccountReplyEmail(email: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_account_reply_email(
+        FfiConverterString.lower(email),uniffiCallStatus
+    )
+})
+}
 public func coreAccountSignInCode(code: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -56092,6 +56100,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_account_random_verifier() != 43957) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_account_reply_email() != 36920) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_account_sign_in_code() != 59516) {

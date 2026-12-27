@@ -67,6 +67,7 @@ pub static LINK_APPLE_REQUEST: LazyLock<Schema> = LazyLock::new(|| {
 pub static ISSUE_REPORT: LazyLock<Schema> = LazyLock::new(|| {
     strict(vec![
         ("message", string_between(Some(1), Some(8000))),
+        ("email", optional(string_between(Some(3), Some(254)))),
         ("diagnostics", optional(string_between(Some(1), Some(8192)))),
     ])
 });

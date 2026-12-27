@@ -161,6 +161,7 @@
   "Reports you send": "Rapporter du skickar",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "På Android kan du rapportera ett svar från assistenten. Rapporten innehåller svaret, modellens namn, appens version, din anledning och din kommentar, och appen visar dem innan du skickar. Din fråga och sidans adress ingår inte. På en dator kan du rapportera ett problem med egna ord och bifoga en logg över sessionen.",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "Rapporter går genom vår server till vår supportbrevlåda via e-posttjänsten. De innehåller inget konto, och vi använder dem bara för att undersöka det du har rapporterat.",
+  "If you add your email address, we use it only to answer your report.": "Om du lägger till din e-postadress använder vi den bara för att svara på din rapport.",
   "The Android app": "Android-appen",
   "On your device, the Android app stores:": "På din enhet lagrar Android-appen:",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "Dina utrymmen, flikar och ditt arkiv, varje fliks bakåt- och framåthistorik och små bilder av öppna flikar.",

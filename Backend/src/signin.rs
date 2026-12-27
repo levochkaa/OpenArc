@@ -10,7 +10,7 @@
 //! verifier.
 
 use crate::account::{AppleGrant, AppleTokens, store_apple_grant};
-use crate::auth::{ACCESS_TOKEN_SECONDS, AuthService, is_email};
+use crate::auth::{ACCESS_TOKEN_SECONDS, AuthService};
 use crate::config::{Config, OAuthClient, SmtpConfig, SmtpSecurity};
 use crate::error::{ApiError, ApiResult};
 use crate::sync::serialize_device;
@@ -24,6 +24,7 @@ use lettre::message::{
 };
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+use openarc_sync_protocol::{EMAIL_LIMIT, is_email};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -457,19 +458,35 @@ impl SignInService {
         Ok(session)
     }
 
-    /// The client controls only plain text. Destination, subject, sender,
-    /// attachment name and type all belong to the server.
+    /// The client controls only plain text and the address a reply goes to.
+    /// Destination, subject, sender, attachment name and type all belong to
+    /// the server.
     pub async fn report_issue(&self, body: &Value, session: Option<Vec<u8>>) -> ApiResult<()> {
         let message = text(body, "message").trim();
         if message.is_empty() || message.contains('\0') {
             return Err(ApiError::BadRequest("Describe the problem".into()));
         }
+        let reply_to: Option<Mailbox> = match body["email"].as_str() {
+            Some(email) => {
+                let address = normalized_email(email).and_then(|email| email.parse().ok());
+                Some(address.ok_or_else(|| ApiError::BadRequest("Invalid email".into()))?)
+            }
+            None => None,
+        };
+        // Also in the text: a mailbox that writes to itself may answer itself whatever the header says.
+        let message = match &reply_to {
+            Some(address) => format!("Reply to: {address}\n\n{message}"),
+            None => message.to_owned(),
+        };
         let mail = self.mail.as_ref().ok_or_else(|| ApiError::status(503, "Support mail is not configured"))?;
         let sent = async {
-            let builder = Message::builder()
+            let mut builder = Message::builder()
                 .from(mail.from.clone())
                 .to(crate::config::SUPPORT_ADDRESS.parse()?)
                 .subject("OpenArc issue report");
+            if let Some(address) = reply_to {
+                builder = builder.reply_to(address);
+            }
             let attachment = match session {
                 Some(bytes) => {
                     // Preserve file bytes and bound mail size even for long runs of non-ASCII text.
@@ -482,9 +499,10 @@ impl SignInService {
                 }),
             };
             let email = match attachment {
-                Some(file) => builder
-                    .multipart(MultiPart::mixed().singlepart(SinglePart::plain(message.to_owned())).singlepart(file))?,
-                None => builder.header(ContentType::TEXT_PLAIN).body(message.to_owned())?,
+                Some(file) => {
+                    builder.multipart(MultiPart::mixed().singlepart(SinglePart::plain(message)).singlepart(file))?
+                }
+                None => builder.header(ContentType::TEXT_PLAIN).body(message)?,
             };
             mail.transport.send(email).await?;
             Ok::<_, anyhow::Error>(())
@@ -924,7 +942,7 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 
 fn normalized_email(text: &str) -> Option<String> {
     let email = text.trim().to_lowercase();
-    (email.len() <= 254 && is_email(&email)).then_some(email)
+    (email.len() <= EMAIL_LIMIT && is_email(&email)).then_some(email)
 }
 
 /// The claims of a JWT, without checking its signature.

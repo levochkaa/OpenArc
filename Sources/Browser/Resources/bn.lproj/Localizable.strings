@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc %@-এ আপডেট হয়েছে। নতুন কী আছে দেখুন।";
 "browser.whats_new.card_close" = "বন্ধ করুন";
 "browser.menu.report_issue" = "একটি সমস্যা রিপোর্ট করুন";
+"browser.report.email" = "উত্তরের জন্য ইমেল (ঐচ্ছিক)";
 "browser.report.attach" = "ডায়াগনস্টিক লগ সংযুক্ত করুন";
 "browser.report.sent" = "রিপোর্ট পাঠানো হয়েছে";
 "browser.report.failed" = "রিপোর্ট পাঠানো যায়নি। আবার চেষ্টা করুন বা সহায়তা টিমকে ইমেল করুন।";

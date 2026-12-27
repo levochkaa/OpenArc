@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc가 %@(으)로 업데이트되었습니다. 새로운 기능을 확인하세요.";
 "browser.whats_new.card_close" = "닫기";
 "browser.menu.report_issue" = "문제 신고";
+"browser.report.email" = "답장받을 이메일(선택 사항)";
 "browser.report.attach" = "진단 로그 첨부";
 "browser.report.sent" = "신고를 보냈습니다";
 "browser.report.failed" = "전송하지 못했습니다. 다시 시도하거나 이메일로 문의하세요.";

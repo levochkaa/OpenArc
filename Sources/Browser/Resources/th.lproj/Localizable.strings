@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc อัปเดตเป็น %@ แล้ว ดูว่ามีอะไรใหม่";
 "browser.whats_new.card_close" = "ปิด";
 "browser.menu.report_issue" = "รายงานปัญหา";
+"browser.report.email" = "อีเมลสำหรับตอบกลับ (ไม่บังคับ)";
 "browser.report.attach" = "แนบบันทึกการวินิจฉัย";
 "browser.report.sent" = "ส่งรายงานแล้ว";
 "browser.report.failed" = "ส่งรายงานไม่ได้ ลองอีกครั้งหรือส่งอีเมลถึงฝ่ายสนับสนุน";

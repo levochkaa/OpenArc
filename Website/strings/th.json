@@ -161,6 +161,7 @@
   "Reports you send": "รายงานที่คุณส่ง",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "บน Android คุณรายงานคำตอบของผู้ช่วยได้ รายงานประกอบด้วยคำตอบ ชื่อโมเดล เวอร์ชันของแอป เหตุผลและความคิดเห็นของคุณ และแอปจะแสดงข้อมูลเหล่านี้ให้คุณดูก่อนส่ง รายงานจะไม่รวมคำถามของคุณและที่อยู่ของหน้า บนคอมพิวเตอร์ คุณรายงานปัญหาด้วยคำพูดของคุณเองและแนบบันทึกของเซสชันได้",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "รายงานจะส่งผ่านเซิร์ฟเวอร์ของเราไปยังกล่องอีเมลฝ่ายสนับสนุนของเราโดยบริการส่งอีเมล รายงานไม่มีข้อมูลบัญชี และเราใช้เพื่อตรวจสอบสิ่งที่คุณรายงานเท่านั้น",
+  "If you add your email address, we use it only to answer your report.": "หากคุณเพิ่มที่อยู่อีเมล เราจะใช้เพื่อตอบกลับรายงานของคุณเท่านั้น",
   "The Android app": "แอป Android",
   "On your device, the Android app stores:": "แอป Android จัดเก็บข้อมูลต่อไปนี้บนอุปกรณ์ของคุณ:",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "พื้นที่ แท็บ และที่เก็บถาวรของคุณ ประวัติการย้อนกลับและไปข้างหน้าของแต่ละแท็บ และภาพขนาดเล็กของแท็บที่เปิดอยู่",

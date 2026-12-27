@@ -1059,6 +1059,7 @@
 "browser.whats_new.card_label" = "OpenArc đã cập nhật lên %@. Xem điểm mới.";
 "browser.whats_new.card_close" = "Đóng";
 "browser.menu.report_issue" = "Báo cáo sự cố";
+"browser.report.email" = "Email để nhận trả lời (không bắt buộc)";
 "browser.report.attach" = "Đính kèm nhật ký chẩn đoán";
 "browser.report.sent" = "Đã gửi báo cáo";
 "browser.report.failed" = "Không thể gửi báo cáo. Hãy thử lại hoặc gửi email cho bộ phận hỗ trợ.";

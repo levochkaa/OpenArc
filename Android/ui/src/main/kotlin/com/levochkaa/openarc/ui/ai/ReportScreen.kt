@@ -34,7 +34,8 @@ import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.window
 import kotlinx.coroutines.launch
 
-/** Tells the team about a bad answer. It shows all that goes out: the reason, the comment, the answer and its model. */
+/** Tells the team about a bad answer. It shows all that goes out: the reason, the comment, the email address, the
+ * answer and its model. */
 internal class ReportScreen(
     context: Context,
     private val reports: AnswerReports,
@@ -57,27 +58,35 @@ internal class ReportScreen(
     /** A long comment leaves less room for the answer, and the text shows what is left of it. */
     private val sent = context.text(TextStyle.SUBHEADLINE) { it.secondaryLabel }.alongRow().apply { padding(dp(16), dp(12)) }
 
-    private val field = EditText(context).apply {
+    private val field = field(R.string.oa_comment_optional).apply {
+        // One paragraph on as many lines as it takes: Return ends it.
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        setHorizontallyScrolling(false)
+        maxLines = 6
+        filters = arrayOf(InputFilter.LengthFilter(AnswerReport.COMMENT_LIMIT))
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        doAfterTextChanged {
+            comment = it.toString()
+            showSent()
+        }
+    }
+
+    private val email = field(R.string.oa_browser_report_email).apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS)
+    }
+
+    private fun field(hint: Int) = EditText(context).apply {
         background = null
         textStyle(TextStyle.BODY)
         themed {
             setTextColor(it.label)
             setHintTextColor(it.placeholder)
         }
-        hint = context.getString(R.string.oa_comment_optional)
-        // One paragraph on as many lines as it takes: Return ends it.
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        setHorizontallyScrolling(false)
-        maxLines = 6
+        setHint(hint)
         imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-        filters = arrayOf(InputFilter.LengthFilter(AnswerReport.COMMENT_LIMIT))
-        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         minimumHeight = dp(48)
         padding(dp(16), dp(12))
-        doAfterTextChanged {
-            comment = it.toString()
-            showSent()
-        }
         setOnEditorActionListener { _, _, _ ->
             context.window.hideKeyboard()
             true
@@ -123,6 +132,9 @@ internal class ReportScreen(
         section("comment", footer = context.getString(R.string.oa_openarc_gets_the_reason_your_comment_the_answer_below_and_the_models_nam)) {
             add(ListRow.Custom("comment") { field })
         }
+        section("email", footer = context.getString(R.string.oa_if_you_add_your_email_address_we_use_it_only_to_answer_your_report)) {
+            add(ListRow.Custom("email") { email })
+        }
         section("answer") {
             add(
                 ListRow.Item(
@@ -144,12 +156,15 @@ internal class ReportScreen(
 
     private fun send() {
         if (reason == null || isSending) return
+        val written = email.text.toString()
+        val address = AnswerReports.replyEmail(written)
+        if (address == null && written.isNotBlank()) return tell(context.getString(R.string.oa_browser_sync_account_invalid_email))
         val report = report()
         isSending = true
         updateBar()
         context.window.hideKeyboard()
         context.activity.lifecycleScope.launch {
-            val result = reports.send(report)
+            val result = reports.send(report, address)
             isSending = false
             updateBar()
             val text = context.getString(
@@ -162,12 +177,14 @@ internal class ReportScreen(
             when {
                 result == AnswerReports.Result.SENT -> if (isShown) dismiss { toast(text, "checkmark") } else toast(text, "checkmark")
                 // All that was written stays for another try.
-                isShown -> Alert(
-                    context, null, text, actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.CANCEL)),
-                ).show()
+                isShown -> tell(text)
                 else -> toast(text, "exclamationmark.triangle")
             }
         }
+    }
+
+    private fun tell(text: String) {
+        Alert(context, null, text, actions = listOf(AlertAction(context.getString(R.string.oa_ok), AlertAction.Role.CANCEL))).show()
     }
 
     companion object {

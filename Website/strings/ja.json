@@ -161,6 +161,7 @@
   "Reports you send": "お客様が送信する報告",
   "On Android you can report an answer of the assistant. The report holds the answer, the model's name, the app's version, your reason and your comment, and the app shows them before you send. It leaves out your question and the page's address. On a computer you can report a problem in your own words and attach a log of the session.": "Android では、アシスタントの回答を報告できます。報告には、回答、モデルの名前、アプリのバージョン、報告の理由、コメントが含まれ、アプリは送信前にこれらを表示します。質問とページのアドレスは含まれません。コンピュータでは、問題をご自身の言葉で報告し、セッションのログを添付できます。",
   "Reports go through our server to our support mailbox by the email delivery service. They carry no account, and we use them only to look into what you reported.": "報告は当方のサーバーを経由し、メール配信サービスによって当方のサポート用メールボックスに届きます。アカウントの情報は含まれず、報告された内容を調べるためにのみ使用します。",
+  "If you add your email address, we use it only to answer your report.": "メールアドレスを入力した場合、報告への返信にのみ使用します。",
   "The Android app": "Android アプリ",
   "On your device, the Android app stores:": "Android アプリは、お使いのデバイスに次の情報を保存します。",
   "Your Spaces, tabs and archive, each tab's back and forward history, and small pictures of open tabs.": "スペース、タブ、アーカイブ、各タブの「戻る」「進む」の履歴、開いているタブの小さな画像。",

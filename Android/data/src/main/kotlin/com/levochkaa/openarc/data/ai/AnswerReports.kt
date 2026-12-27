@@ -10,6 +10,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import uniffi.openarc_core.coreAccountReplyEmail
 
 /** What a person says about an answer. The team reads it in English, so the parts are named in it. */
 class AnswerReport(
@@ -59,9 +60,14 @@ class AnswerReports(client: OkHttpClient, val version: String, private val addre
 
     private val client = client.newBuilder().callTimeout(30, TimeUnit.SECONDS).build()
 
-    suspend fun send(report: AnswerReport): Result {
+    /** [email] is where a reply goes, as [replyEmail] gives it. */
+    suspend fun send(report: AnswerReport, email: String? = null): Result {
         val server = withContext(Dispatchers.IO) { address() }
-        val body = buildJsonObject { put("message", report.message) }.toBody()
+        val body = buildJsonObject {
+            put("message", report.message)
+            // Only when there is one: the server refuses a field it does not know.
+            if (email != null) put("email", email)
+        }.toBody()
         val reply = try {
             client.send(Request.Builder().url("$server/v1/issues").post(body).build())
         } catch (_: AiException) {
@@ -72,5 +78,10 @@ class AnswerReports(client: OkHttpClient, val version: String, private val addre
             reply.status == 429 -> Result.TOO_MANY
             else -> Result.FAILED
         }
+    }
+
+    companion object {
+        /** The address as the server takes it; null when it would refuse it. */
+        fun replyEmail(text: String): String? = coreAccountReplyEmail(text)
     }
 }
