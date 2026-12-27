@@ -49,7 +49,7 @@ Internal testers are App Store Connect users of the team; each one gets an email
 
 Settings ▸ Support OpenArc sells four consumables, `openarc.tip.small`, `medium`, `large` and `huge` (`BrowserMobileTipJar`). They unlock nothing. App Store Connect has their prices, their names in every language of the app and the review screenshot; the app shows the store's prices and names of its own, since the store's come in the system's language and not the one chosen for the app.
 
-- Apple reviews the first in-app purchases only together with an app version: on the version's page, add all four under In-App Purchases and Subscriptions before submitting it. Until they are approved, only TestFlight and development builds get them, and the App Store's build says that tips are not available.
+- Apple reviews the first in-app purchases only together with an app version: put all four into its review submission (`reviewSubmissionItems` with `inAppPurchaseVersion`, or In-App Purchases and Subscriptions on the version's page). Until they are approved, only TestFlight and development builds get them, and the App Store's build says that tips are not available.
 - They need the Paid Apps agreement, with a bank account and tax forms, active in App Store Connect > Business.
 - Call them tips. Guideline 3.1.1 allows tipping the developer through in-app purchase, while a donation reads as charity fundraising, which has rules of its own.
 - A simulator gets the products from the App Store without signing in; buying needs a Sandbox account. The tests buy from `Tests/OpenArciOSTests/Tips.storekit`.
