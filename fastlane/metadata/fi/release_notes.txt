@@ -1,3 +1,10 @@
+- HTML-, teksti-, PDF- ja kuvatiedostot avautuvat välilehteen sekä kohdasta ”Lataukset” että muista sovelluksista.
+- ”Lataukset” on sivun valikon alareunassa.
+- Sivu voi täyttää koko näytön, kun vierität alas, eikä alareunaan jää kaistaletta: Asetukset ▸ Piilota alapalkki kokonaan vieritettäessä.
+- Voit tukea OpenArcia kertaluonteisella tipillä: Asetukset ▸ Tue OpenArcia.
+- Sivut vierivät sulavammin.
+- Kun ”Täysleveys” on päällä, sivut ulottuvat iPhone Duon kameran viereiseen reunaan asti.
+- Sivuston oman videosoittimen painikkeet reagoivat koko näytön tilassa siihen kohtaan, jota napautat.
 - Sivuston asetukset ja laajennukset avautuvat suoraan sivuvalikossa.
 - Kiinnitä sivu minkä tahansa tilan kansioon.
 - Lisää sivu Koti-valikkoon Jaa-toiminnolla.

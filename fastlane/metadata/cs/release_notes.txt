@@ -1,3 +1,10 @@
+- Soubory HTML, textové soubory, PDF a obrázky se otevírají v panelu, ze sekce „Stahování“ i z jiných aplikací.
+- „Stahování“ najdete dole v nabídce stránky.
+- Stránka může při posouvání dolů zabrat celou obrazovku, bez pruhu dole: Nastavení ▸ Při posouvání úplně skrýt spodní lištu.
+- OpenArc můžete podpořit jednorázovým spropitným: Nastavení ▸ Podpořit OpenArc.
+- Stránky se posouvají plynuleji.
+- Se zapnutou volbou „Celá šířka“ sahá stránka až k okraji vedle fotoaparátu iPhonu Duo.
+- Tlačítka videopřehrávače webu na celé obrazovce reagují tam, kde klepnete.
 - Nastavení webu a rozšíření se otevírají přímo v nabídce stránky.
 - Připněte stránku do složky v kterémkoli prostoru.
 - Přidejte stránku na plochu z nabídky Sdílet.

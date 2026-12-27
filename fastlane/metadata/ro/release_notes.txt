@@ -1,3 +1,10 @@
+- Fișierele HTML, text, PDF și imaginile se deschid într-o filă, din „Descărcări” și din alte aplicații.
+- „Descărcări” se află în partea de jos a meniului paginii.
+- Paginile pot ocupa tot ecranul când derulezi în jos, fără nicio bandă în partea de jos: Setări ▸ Ascunde complet bara de jos la derulare.
+- Poți susține OpenArc cu un bacșiș unic: Setări ▸ Susține OpenArc.
+- Paginile se derulează mai fluid.
+- Cu „Lățime completă” activat, paginile ajung până la marginea de lângă camera iPhone-ului Duo.
+- Butoanele playerului video al unui site răspund acolo unde atingi, pe ecran complet.
 - Setările site-ului și extensiile se deschid direct în meniul paginii.
 - Fixați o pagină într-un dosar din orice spațiu.
 - Adăugați o pagină pe ecranul principal din Distribuie.

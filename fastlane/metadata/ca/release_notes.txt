@@ -1,3 +1,10 @@
+- Els fitxers HTML, de text, PDF i d’imatge s’obren en una pestanya, des de «Baixades» i des d’altres aplicacions.
+- «Baixades» és a la part inferior del menú de la pàgina.
+- Les pàgines poden ocupar tota la pantalla quan us desplaceu cap avall, sense cap franja a baix: Configuració ▸ Amaga del tot la barra inferior en desplaçar-se.
+- Podeu donar suport a l’OpenArc amb una propina única: Configuració ▸ Dona suport a l’OpenArc.
+- Les pàgines es desplacen amb més fluïdesa.
+- Amb «Amplada completa» activat, les pàgines arriben fins a la vora del costat de la càmera de l’iPhone Duo.
+- Els botons del reproductor de vídeo del lloc responen on toqueu a pantalla completa.
 - La configuració del lloc i les extensions s'obren directament al menú de la pàgina.
 - Fixeu una pàgina en una carpeta de qualsevol espai.
 - Afegiu una pàgina a la pantalla d'inici des de Comparteix.

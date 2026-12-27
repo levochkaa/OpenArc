@@ -1,3 +1,10 @@
+- HTML-, tekst-, pdf- en afbeeldingsbestanden openen in een tabblad, vanuit Downloads en vanuit andere apps.
+- Downloads staat onder aan het paginamenu.
+- Pagina’s kunnen het hele scherm vullen als je naar beneden scrolt, zonder strook onderaan: Instellingen ▸ Onderste balk volledig verbergen bij scrollen.
+- Je kunt OpenArc steunen met een eenmalige fooi: Instellingen ▸ OpenArc steunen.
+- Pagina’s scrollen vloeiender.
+- Met ‘Volledige breedte’ aan lopen pagina’s door tot de rand naast de camera van iPhone Duo.
+- Knoppen van de eigen videospeler van een site reageren in volledig scherm waar je tikt.
 - Site-instellingen en extensies openen direct in het paginamenu.
 - Zet een pagina vast in een map in elke ruimte.
 - Zet een pagina op je beginscherm via Delen.

@@ -1,3 +1,10 @@
+- HTML-, text-, PDF- och bildfiler öppnas i en flik, både från Nedladdningar och från andra appar.
+- Nedladdningar finns längst ner i sidans meny.
+- Sidor kan fylla hela skärmen när du rullar nedåt, utan någon remsa längst ned: Inställningar ▸ Dölj nedre fältet helt vid rullning.
+- Du kan stödja OpenArc med dricks som en engångssumma: Inställningar ▸ Stöd OpenArc.
+- Sidor rullar mjukare.
+- När ”Full bredd” är på når sidorna ända ut till kanten bredvid kameran på iPhone Duo.
+- Knapparna i en webbplats egen videospelare reagerar där du trycker i helskärm.
 - Webbplatsinställningar och tillägg öppnas direkt i sidmenyn.
 - Fäst en sida i en mapp i valfritt utrymme.
 - Lägg till en sida på hemskärmen från Dela.

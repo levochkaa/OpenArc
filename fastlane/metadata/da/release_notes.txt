@@ -1,3 +1,10 @@
+- HTML-, tekst-, PDF- og billedfiler åbnes i en fane, både fra Downloads og fra andre apps.
+- Downloads ligger nederst i sidens menu.
+- Sider kan fylde hele skærmen, når du ruller ned, uden en stribe i bunden: Indstillinger ▸ Skjul bundlinjen helt ved rulning.
+- Du kan støtte OpenArc med drikkepenge som et engangsbeløb: Indstillinger ▸ Støt OpenArc.
+- Sider ruller mere jævnt.
+- Når “Fuld bredde” er slået til, når siderne helt ud til kanten ved siden af kameraet på iPhone Duo.
+- Knapperne i et websteds egen videoafspiller reagerer der, hvor du trykker, i fuld skærm.
 - Webstedsindstillinger og udvidelser åbnes direkte i sidemenuen.
 - Fastgør en side i en mappe i et hvilket som helst rum.
 - Føj en side til hjemmeskærmen fra Del.

@@ -1,3 +1,10 @@
+- Arquivos HTML, de texto, PDF e de imagem abrem em uma guia, em “Downloads” e a partir de outros apps.
+- “Downloads” fica no fim do menu da página.
+- As páginas podem ocupar a tela inteira quando você rola para baixo, sem faixa na parte inferior: Configurações ▸ Ocultar totalmente a barra inferior ao rolar.
+- Você pode apoiar o OpenArc com uma gorjeta única: Configurações ▸ Apoiar o OpenArc.
+- As páginas rolam com mais suavidade.
+- Com “Largura total” ativado, as páginas chegam até a borda ao lado da câmera do iPhone Duo.
+- Os botões do player de vídeo de um site respondem onde você toca em tela cheia.
 - As configurações do site e as extensões abrem direto no menu da página.
 - Fixe uma página em uma pasta de qualquer espaço.
 - Adicione uma página à Tela de Início em Compartilhar.

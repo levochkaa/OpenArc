@@ -1,3 +1,10 @@
+- Fail HTML, teks, PDF dan imej dibuka dalam tab, daripada Muat turun dan daripada apl lain.
+- Muat turun berada di bahagian bawah menu halaman.
+- Halaman boleh memenuhi seluruh skrin semasa anda menatal ke bawah, tanpa jalur yang tinggal di bawah: Tetapan ▸ Sembunyikan Bar Bawah Sepenuhnya Semasa Menatal.
+- Anda boleh menyokong OpenArc dengan tip sekali sahaja: Tetapan ▸ Sokong OpenArc.
+- Halaman menatal dengan lebih lancar.
+- Apabila “Lebar Penuh” dihidupkan, halaman sampai ke tepi di sebelah kamera iPhone Duo.
+- Butang pemain video laman bertindak balas di tempat anda mengetik dalam skrin penuh.
 - Tetapan tapak dan sambungan dibuka terus dalam menu halaman.
 - Semat halaman pada folder dalam mana-mana Ruang.
 - Tambahkan halaman pada Skrin Utama daripada Kongsi.

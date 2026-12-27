@@ -1,3 +1,10 @@
+- HTML, tekstne, PDF i slikovne datoteke otvaraju se u kartici, iz odjeljka „Preuzimanja“ i iz drugih aplikacija.
+- „Preuzimanja“ je na dnu izbornika stranice.
+- Stranice mogu zauzeti cijeli zaslon dok se pomičete prema dolje, bez trake pri dnu: Postavke ▸ Potpuno sakrij donju traku pri pomicanju.
+- OpenArc možete podržati jednokratnom napojnicom: Postavke ▸ Podrži OpenArc.
+- Stranice se pomiču glađe.
+- Kad je uključena opcija „Puna širina“, stranice sežu do ruba pokraj kamere uređaja iPhone Duo.
+- Gumbi videoplayera web-lokacije na cijelom zaslonu reagiraju ondje gdje dodirnete.
 - Postavke web-mjesta i proširenja otvaraju se izravno u izborniku stranice.
 - Prikvačite stranicu u mapu u bilo kojem prostoru.
 - Dodajte stranicu na početni zaslon iz izbornika Podijeli.

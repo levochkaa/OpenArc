@@ -1,3 +1,10 @@
+- I file HTML, di testo, PDF e le immagini si aprono in un pannello, da “Download” e da altre app.
+- “Download” è in fondo al menu della pagina.
+- Le pagine possono occupare tutto lo schermo quando scorri verso il basso, senza strisce in fondo: Impostazioni ▸ Nascondi del tutto la barra inferiore durante lo scorrimento.
+- Puoi sostenere OpenArc con una mancia una tantum: Impostazioni ▸ Sostieni OpenArc.
+- Le pagine scorrono in modo più fluido.
+- Con “Larghezza completa” attivo, le pagine arrivano fino al bordo accanto alla fotocamera di iPhone Duo.
+- I pulsanti del lettore video di un sito rispondono dove tocchi a schermo intero.
 - Le impostazioni del sito e le estensioni si aprono direttamente nel menu della pagina.
 - Fissa una pagina in una cartella di qualsiasi spazio.
 - Aggiungi una pagina alla schermata Home da Condividi.

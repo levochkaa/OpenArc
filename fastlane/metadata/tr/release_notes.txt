@@ -1,3 +1,10 @@
+- HTML, metin, PDF ve görüntü dosyaları sekmede açılır: hem “İndirilenler” bölümünden hem de diğer uygulamalardan.
+- “İndirilenler” sayfa menüsünün en altında.
+- Aşağı kaydırırken sayfalar altta şerit kalmadan tüm ekranı kaplayabilir: Ayarlar ▸ Kaydırırken Alt Çubuğu Tamamen Gizle.
+- OpenArc’ı tek seferlik bir bahşişle destekleyebilirsiniz: Ayarlar ▸ OpenArc’ı Destekle.
+- Sayfalar daha akıcı kayar.
+- “Tam Genişlik” açıkken sayfalar iPhone Duo kamerasının yanındaki kenara kadar uzanır.
+- Sitenin kendi video oynatıcısındaki düğmeler tam ekranda dokunduğunuz yerde yanıt verir.
 - Site ayarları ve uzantılar doğrudan sayfa menüsünde açılır.
 - Bir sayfayı istediğiniz Alandaki bir klasöre sabitleyin.
 - Paylaş menüsünden bir sayfayı Ana Ekrana ekleyin.

@@ -1,3 +1,10 @@
+- Pliki HTML, tekstowe, PDF i obrazy otwierają się w karcie, z sekcji „Pobrane” i z innych aplikacji.
+- „Pobrane” są na dole menu strony.
+- Strony mogą zajmować cały ekran podczas przewijania w dół, bez paska pozostającego na dole: Ustawienia ▸ Całkowicie ukrywaj dolny pasek podczas przewijania.
+- Możesz wesprzeć OpenArc jednorazowym napiwkiem: Ustawienia ▸ Wesprzyj OpenArc.
+- Strony przewijają się płynniej.
+- Po włączeniu opcji „Pełna szerokość” strony sięgają krawędzi obok aparatu iPhone’a Duo.
+- Przyciski odtwarzacza wideo witryny reagują na pełnym ekranie tam, gdzie stukasz.
 - Ustawienia witryny i rozszerzenia otwierają się bezpośrednio w menu strony.
 - Przypnij stronę do folderu w dowolnej przestrzeni.
 - Dodaj stronę do ekranu początkowego z menu Udostępnij.
