@@ -2,6 +2,7 @@
 - « Téléchargements » se trouve au bas du menu de la page.
 - Les pages peuvent occuper tout l’écran quand vous faites défiler vers le bas, sans bande en bas : Paramètres ▸ Masquer entièrement la barre inférieure au défilement.
 - Vous pouvez soutenir OpenArc par un pourboire ponctuel : Paramètres ▸ Soutenir OpenArc.
+- Les résumés de pages sont rédigés dans la langue de l’application, et non dans celle de la page.
 - Les pages défilent de façon plus fluide.
 - Avec « Pleine largeur » activé, les pages vont jusqu’au bord à côté de la caméra de l’iPhone Duo.
 - Les boutons du lecteur vidéo d’un site réagissent là où vous touchez en plein écran.

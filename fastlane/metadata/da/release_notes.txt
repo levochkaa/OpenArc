@@ -2,6 +2,7 @@
 - Downloads ligger nederst i sidens menu.
 - Sider kan fylde hele skærmen, når du ruller ned, uden en stribe i bunden: Indstillinger ▸ Skjul bundlinjen helt ved rulning.
 - Du kan støtte OpenArc med et engangsbidrag: Indstillinger ▸ Støt OpenArc.
+- Resuméer af sider er på appens sprog, ikke sidens.
 - Sider ruller mere jævnt.
 - Når “Fuld bredde” er slået til, når siderne helt ud til kanten ved siden af kameraet på iPhone Duo.
 - Knapperne i et websteds egen videoafspiller reagerer der, hvor du trykker, i fuld skærm.

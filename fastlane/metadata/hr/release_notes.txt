@@ -2,6 +2,7 @@
 - „Preuzimanja“ je na dnu izbornika stranice.
 - Stranice mogu zauzeti cijeli zaslon dok se pomičete prema dolje, bez trake pri dnu: Postavke ▸ Potpuno sakrij donju traku pri pomicanju.
 - OpenArc možete podržati jednokratnom napojnicom: Postavke ▸ Podrži OpenArc.
+- Sažeci stranica dolaze na jeziku aplikacije, a ne na jeziku stranice.
 - Stranice se pomiču glađe.
 - Kad je uključena opcija „Puna širina“, stranice sežu do ruba pokraj kamere uređaja iPhone Duo.
 - Gumbi videoplayera web-lokacije na cijelom zaslonu reagiraju ondje gdje dodirnete.

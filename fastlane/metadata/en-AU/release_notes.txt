@@ -2,6 +2,7 @@
 - Downloads is at the bottom of the page menu.
 - Pages can take the whole screen as you scroll down, with no strip left at the bottom: Settings ▸ Fully Hide Bottom Bar on Scroll.
 - You can support OpenArc with a one-time tip: Settings ▸ Support OpenArc.
+- Page summaries come in the app’s language, not the page’s.
 - Pages scroll more smoothly.
 - With Full Width on, pages reach the edge beside iPhone Duo’s camera.
 - Buttons of a site’s own video player answer where you tap in full screen.

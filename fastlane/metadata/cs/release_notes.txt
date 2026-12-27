@@ -2,6 +2,7 @@
 - „Stahování“ najdete dole v nabídce stránky.
 - Stránka může při posouvání dolů zabrat celou obrazovku, bez pruhu dole: Nastavení ▸ Při posouvání úplně skrýt spodní lištu.
 - OpenArc můžete podpořit jednorázovým spropitným: Nastavení ▸ Podpořit OpenArc.
+- Shrnutí stránek jsou v jazyce aplikace, ne v jazyce stránky.
 - Stránky se posouvají plynuleji.
 - Se zapnutou volbou „Celá šířka“ sahá stránka až k okraji vedle fotoaparátu iPhonu Duo.
 - Tlačítka videopřehrávače webu na celé obrazovce reagují tam, kde klepnete.

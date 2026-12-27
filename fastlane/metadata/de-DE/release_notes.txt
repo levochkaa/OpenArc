@@ -2,6 +2,7 @@
 - „Downloads“ steht unten im Seitenmenü.
 - Seiten können beim Herunterscrollen den ganzen Bildschirm füllen, ohne Streifen am unteren Rand: Einstellungen ▸ Untere Leiste beim Scrollen ganz ausblenden.
 - Du kannst OpenArc mit einem einmaligen Trinkgeld unterstützen: Einstellungen ▸ OpenArc unterstützen.
+- Zusammenfassungen von Seiten erscheinen in der Sprache der App, nicht in der der Seite.
 - Seiten scrollen flüssiger.
 - Ist „Volle Breite“ eingeschaltet, reichen Seiten bis an den Rand neben der Kamera des iPhone Duo.
 - Tasten im Videoplayer einer Website reagieren im Vollbild dort, wo du tippst.

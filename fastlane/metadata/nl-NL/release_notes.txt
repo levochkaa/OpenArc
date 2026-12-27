@@ -2,6 +2,7 @@
 - Downloads staat onder aan het paginamenu.
 - Pagina’s kunnen het hele scherm vullen als je naar beneden scrolt, zonder strook onderaan: Instellingen ▸ Onderste balk volledig verbergen bij scrollen.
 - Je kunt OpenArc steunen met een eenmalige fooi: Instellingen ▸ OpenArc steunen.
+- Samenvattingen van pagina’s zijn in de taal van de app, niet in die van de pagina.
 - Pagina’s scrollen vloeiender.
 - Met ‘Volledige breedte’ aan lopen pagina’s door tot de rand naast de camera van iPhone Duo.
 - Knoppen van de eigen videospeler van een site reageren in volledig scherm waar je tikt.

@@ -2,6 +2,7 @@
 - „Pobrane” są na dole menu strony.
 - Strony mogą zajmować cały ekran podczas przewijania w dół, bez paska pozostającego na dole: Ustawienia ▸ Całkowicie ukrywaj dolny pasek podczas przewijania.
 - Możesz wesprzeć OpenArc jednorazowym napiwkiem: Ustawienia ▸ Wesprzyj OpenArc.
+- Podsumowania stron są w języku aplikacji, a nie strony.
 - Strony przewijają się płynniej.
 - Po włączeniu opcji „Pełna szerokość” strony sięgają krawędzi obok aparatu iPhone’a Duo.
 - Przyciski odtwarzacza wideo witryny reagują na pełnym ekranie tam, gdzie stukasz.

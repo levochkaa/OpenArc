@@ -2,6 +2,7 @@
 - A „Letöltések” az oldal menüjének alján van.
 - Az oldal lefelé görgetéskor a teljes képernyőt kitöltheti, alul nem marad sáv: Beállítások ▸ Alsó sáv teljes elrejtése görgetéskor.
 - Egyszeri borravalóval támogathatod az OpenArcot: Beállítások ▸ Az OpenArc támogatása.
+- Az oldalak összefoglalói az alkalmazás nyelvén készülnek, nem az oldalén.
 - Az oldalak simábban görgethetők.
 - Ha a „Teljes szélesség” be van kapcsolva, az oldalak az iPhone Duo kamerája melletti szélig érnek.
 - A webhely saját videólejátszójának gombjai teljes képernyőn ott reagálnak, ahol megkoppintod őket.

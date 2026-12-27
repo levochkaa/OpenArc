@@ -2,6 +2,7 @@
 - Muat turun berada di bahagian bawah menu halaman.
 - Halaman boleh memenuhi seluruh skrin semasa anda menatal ke bawah, tanpa jalur yang tinggal di bawah: Tetapan ▸ Sembunyikan Bar Bawah Sepenuhnya Semasa Menatal.
 - Anda boleh menyokong OpenArc dengan tip sekali sahaja: Tetapan ▸ Sokong OpenArc.
+- Ringkasan halaman ditulis dalam bahasa apl, bukan bahasa halaman.
 - Halaman menatal dengan lebih lancar.
 - Apabila “Lebar Penuh” dihidupkan, halaman sampai ke tepi di sebelah kamera iPhone Duo.
 - Butang pemain video laman bertindak balas di tempat anda mengetik dalam skrin penuh.

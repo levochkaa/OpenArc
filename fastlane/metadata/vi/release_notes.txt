@@ -2,6 +2,7 @@
 - “Tải xuống” nằm ở cuối menu trang.
 - Trang có thể chiếm toàn bộ màn hình khi bạn cuộn xuống, không còn dải nào ở dưới cùng: Cài đặt ▸ Ẩn hoàn toàn thanh dưới cùng khi cuộn.
 - Bạn có thể ủng hộ OpenArc bằng tiền tip một lần: Cài đặt ▸ Ủng hộ OpenArc.
+- Bản tóm tắt trang dùng ngôn ngữ của ứng dụng, không phải của trang.
 - Trang cuộn mượt hơn.
 - Khi bật “Toàn chiều rộng”, trang hiển thị đến tận mép cạnh camera của iPhone Duo.
 - Các nút trong trình phát video của trang web phản hồi đúng chỗ bạn chạm khi xem toàn màn hình.

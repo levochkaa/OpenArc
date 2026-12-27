@@ -2,6 +2,7 @@
 - «Descargas» está al final del menú de la página.
 - Las páginas pueden ocupar toda la pantalla al desplazarte hacia abajo, sin franja en la parte inferior: Configuración ▸ Ocultar del todo la barra inferior al desplazarse.
 - Puedes apoyar OpenArc con una propina única: Configuración ▸ Apoyar OpenArc.
+- Los resúmenes de páginas aparecen en el idioma de la aplicación, no en el de la página.
 - Las páginas se desplazan con más fluidez.
 - Con «Ancho completo» activado, las páginas llegan hasta el borde junto a la cámara del iPhone Duo.
 - Los botones del reproductor de vídeo de un sitio responden donde tocas en pantalla completa.

@@ -2,6 +2,7 @@
 - »Prenosi« so na dnu menija strani.
 - Strani lahko med drsenjem navzdol zavzamejo ves zaslon, brez traku na dnu: Nastavitve ▸ Med drsenjem povsem skrij spodnjo vrstico.
 - OpenArc lahko podprete z enkratno napitnino: Nastavitve ▸ Podpri OpenArc.
+- Povzetki strani so v jeziku aplikacije, ne strani.
 - Strani se pomikajo bolj tekoče.
 - Ko je vklopljena možnost »Polna širina«, strani segajo do roba ob kameri iPhona Duo.
 - Gumbi videopredvajalnika spletnega mesta se na celotnem zaslonu odzivajo tam, kjer tapnete.
