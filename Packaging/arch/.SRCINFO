@@ -1,6 +1,6 @@
 pkgbase = openarc-browser-bin
 	pkgdesc = Web browser with a sidebar of Spaces and tabs
-	pkgver = 0.6.2.48
+	pkgver = 0.6.9.57
 	pkgrel = 1
 	url = https://openarcbrowser.app
 	arch = x86_64
@@ -48,10 +48,10 @@ pkgbase = openarc-browser-bin
 	conflicts = openarc
 	conflicts = openarc-git
 	conflicts = openarc-legacy
-	noextract = openarc_0.6.2.48-1_amd64.deb
+	noextract = openarc_0.6.9.57-1_amd64.deb
 	options = !debug
 	options = !strip
-	source = https://github.com/levochkaa/OpenArc/releases/download/v0.6.2-48/openarc_0.6.2.48-1_amd64.deb
-	sha256sums = ad6715a7d4bd8830bb2c0bc2484bb6fbb4dce366992d9fad9df1e60168c708e5
+	source = https://github.com/levochkaa/OpenArc/releases/download/v0.6.9-57/openarc_0.6.9.57-1_amd64.deb
+	sha256sums = 9fca9acfb6fd2fa1fcc32d7438d1cddc31537cbb1ec9fe0c6caa8ff918766dd3
 
 pkgname = openarc-browser-bin
