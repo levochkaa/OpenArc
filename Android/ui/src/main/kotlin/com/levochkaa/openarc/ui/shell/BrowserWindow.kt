@@ -131,6 +131,7 @@ class BrowserWindow(
             field = value
             view.keepsFocus = value == Mode.SEARCH
             workspace.engine.setDialogsAllowed(value == Mode.BROWSING)
+            if (value != Mode.BROWSING) hideAppToast()
             fadeLogo()
             downloads.place()
             updateBack()
@@ -294,6 +295,8 @@ class BrowserWindow(
 
             override fun onPasskeyRefused() = explainPasskey()
 
+            override fun onAppLink(pageId: String, app: String, open: () -> Unit) = offerApp(pageId, app, open)
+
             override fun onFullscreen(pageId: String, isFullscreen: Boolean) = setFullscreen(isFullscreen)
 
             override fun onScroll(pageId: String, scroll: PageScroll) = motion.scrolled(scroll)
@@ -455,6 +458,7 @@ class BrowserWindow(
             passwordToast?.hide()
             passwordToast = null
         }
+        if (tab?.pageId != appLink?.first) hideAppToast()
         val error = tab?.page?.error
         val isBlank = tab == null || tab.isBlank
         val home = state.isReady && error == null && isBlank
@@ -1018,6 +1022,26 @@ class BrowserWindow(
         if (mode != Mode.BROWSING || !canAct) return
         val text = activity.getString(R.string.oa_your_password_manager_offered_no_passkey_it_may_not_know_openarc_yet_sig)
         show(ToastView(activity, text, "lock.fill", action = null, stay = 9_000))
+    }
+
+    /** Leaves together with its page. */
+    private var appToast: ToastView? = null
+
+    /** The page and the app [appToast] speaks of. */
+    private var appLink: Pair<String, String>? = null
+
+    /** The link loads in the tab meanwhile. A redirect to the same app's other host keeps the toast that is up. */
+    private fun offerApp(pageId: String, app: String, open: () -> Unit) {
+        if (appLink == pageId to app && toast === appToast && appToast?.isAttachedToWindow == true) return
+        val text = activity.getString(R.string.oa_open_this_page_in_arg, app)
+        toast(text, "arrow.up.forward.app.fill", ToastAction(activity.getString(R.string.oa_open), open))
+        appToast = toast
+        appLink = pageId to app
+    }
+
+    private fun hideAppToast() {
+        appToast?.hide()
+        appToast = null
     }
 
     private var isNewsPlanned = false

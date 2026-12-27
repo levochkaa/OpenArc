@@ -16,6 +16,7 @@ import com.levochkaa.openarc.data.sync.ProcessGlue
 import com.levochkaa.openarc.data.updates.AppUpdates
 import com.levochkaa.openarc.deviceai.GeminiNano
 import com.levochkaa.openarc.deviceai.MlKitTranslation
+import com.levochkaa.openarc.engine.AppLinks
 import com.levochkaa.openarc.engine.BrowserEngine
 import com.levochkaa.openarc.engine.page.PageTexts
 import com.levochkaa.openarc.playbilling.PlayTipJar
@@ -73,7 +74,7 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
         services.updates.start()
         tips.start()
         Appearance.start(settings, scope)
-        scope.launch { settings.opensAppLinksInApps.flow.collect(engine::setAppLinksAllowed) }
+        scope.launch { settings.appLinks.flow.collect { engine.setAppLinks(AppLinks.of(it)) } }
         ProcessGlue(app, account).start()
         WindowsAway(app) {
             thumbnails.trimMemory(isAlmostOut = false)

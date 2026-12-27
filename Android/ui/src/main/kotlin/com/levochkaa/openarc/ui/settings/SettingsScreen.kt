@@ -12,6 +12,7 @@ import com.levochkaa.openarc.data.downloads.DownloadApps
 import com.levochkaa.openarc.data.search.AiSearch
 import com.levochkaa.openarc.data.search.SearchEngine
 import com.levochkaa.openarc.data.system.isFromGooglePlay
+import com.levochkaa.openarc.engine.AppLinks
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.ShellScreen
@@ -224,8 +225,13 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
         add(
             menuRow(
                 "appLinks", context.getString(R.string.oa_open_app_links_in), "arrow.up.forward.app.fill", palette.blue,
-                listOf(true to context.getString(R.string.oa_native_app), false to "OpenArc"), settings.opensAppLinksInApps.value,
-            ) { settings.opensAppLinksInApps.value = it },
+                listOf(
+                    AppLinks.OPEN_APP to context.getString(R.string.oa_native_app),
+                    AppLinks.ASK to context.getString(R.string.oa_browser_site_setting_ask),
+                    AppLinks.STAY to "OpenArc",
+                ),
+                AppLinks.of(settings.appLinks.value),
+            ) { settings.appLinks.value = it.id },
         )
         page(
             "downloadApp", R.string.oa_download_with, "arrow.down.circle.fill", palette.green,

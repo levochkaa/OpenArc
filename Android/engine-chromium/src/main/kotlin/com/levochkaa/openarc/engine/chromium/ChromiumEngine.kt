@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Context
 import com.levochkaa.openarc.core.RequestFilter
 import com.levochkaa.openarc.engine.AdaptiveDarkMode
+import com.levochkaa.openarc.engine.AppLinks
 import com.levochkaa.openarc.engine.BrowserEngine
 import com.levochkaa.openarc.engine.ContentBlockingRules
 import com.levochkaa.openarc.engine.EngineCapability
@@ -49,7 +50,7 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
     internal val sleepingPages = SleepingPages(this.context) { pageEngines.flatMap { it.livePages } }
     internal val scripts = PageScripts(this.context.assets)
     internal val rules by lazy { BlockerRules(RequestFilter.blocker) }
-    internal var opensAppLinks = true
+    internal var appLinks = AppLinks.OPEN_APP
         private set
     internal var opensPrivately: (String) -> Boolean = { false }
         private set
@@ -154,8 +155,8 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
     private fun setPopups(profile: Profile, site: String, setting: Int) =
         WebsitePreferenceBridge.setContentSettingCustomScope(profile, ContentSettingsType.POPUPS, "[*.]$site", "", setting)
 
-    override fun setAppLinksAllowed(allowed: Boolean) {
-        opensAppLinks = allowed
+    override fun setAppLinks(choice: AppLinks) {
+        appLinks = choice
     }
 
     override fun setPrivateSites(matches: (url: String) -> Boolean) {

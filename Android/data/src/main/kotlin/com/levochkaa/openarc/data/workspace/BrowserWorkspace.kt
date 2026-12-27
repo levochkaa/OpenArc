@@ -816,6 +816,10 @@ class BrowserWorkspace internal constructor(
             if (isOnScreen(pageId)) listener?.onPasskeyRefused()
         }
 
+        override fun onAppLink(pageId: String, app: String, open: () -> Unit) {
+            if (isOnScreen(pageId)) listener?.onAppLink(pageId, app, open)
+        }
+
         override fun onFullscreen(pageId: String, isFullscreen: Boolean) {
             listener?.onFullscreen(pageId, isFullscreen)
         }

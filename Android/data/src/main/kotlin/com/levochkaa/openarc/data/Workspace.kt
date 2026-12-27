@@ -191,6 +191,9 @@ interface Workspace {
         /** The selected page's site asked for a passkey, and no password manager offered one. */
         fun onPasskeyRefused() {}
 
+        /** The selected page follows a link [app] claims too; [open] hands it over. */
+        fun onAppLink(pageId: String, app: String, open: () -> Unit) {}
+
         fun onFullscreen(pageId: String, isFullscreen: Boolean) {}
 
         fun onScroll(pageId: String, scroll: PageScroll) {}

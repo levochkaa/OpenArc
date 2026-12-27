@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
+import com.levochkaa.openarc.engine.AppLinks
 import com.levochkaa.openarc.engine.PageDialog
 import com.levochkaa.openarc.engine.PageDialogResponse
 import com.levochkaa.openarc.engine.PageEngine
@@ -31,14 +32,17 @@ class OtherAppsTest {
     private val dialogs = mutableListOf<PageDialog>()
     private val loaded = mutableListOf<String>()
     private var selectedId = "a"
-    private var isOn = true
+    private var choice = AppLinks.OPEN_APP
+    private val offers = mutableListOf<Pair<String, () -> Unit>>()
 
     private val questions = PageQuestions(activity, texts, object : PageQuestions.Owner {
         override val listener = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(PageEngine.Listener::class.java)) { _, method, args ->
             if (method.name == "onDialog") dialogs += args[0] as PageDialog
+            @Suppress("UNCHECKED_CAST")
+            if (method.name == "onAppLink") offers += args[1] as String to args[2] as () -> Unit
             null
         } as PageEngine.Listener
-        override val opensAppLinks get() = isOn
+        override val appLinks get() = choice
         override fun isSelected(pageId: String) = pageId == selectedId
         override fun follow(id: String, url: String) {
             loaded += url
@@ -150,7 +154,7 @@ class OtherAppsTest {
         assertNull(started)
         install("Tube", "https", "tube.com")
         shadowOf(activity.packageManager).setShouldShowActivityChooser(false)
-        isOn = false
+        choice = AppLinks.STAY
         assertFalse(questions.openLinkInApp("a", "https://a.com/", "https://tube.com/1", isUserAction = true, isMainFrame = true))
     }
 
@@ -161,6 +165,25 @@ class OtherAppsTest {
         assertTrue(questions.openLinkInApp("a", "https://a.com/", "https://tube.com/1", isUserAction = true, isMainFrame = true))
         val expected = Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT or Intent.FLAG_ACTIVITY_NEW_TASK
         assertEquals(expected, checkNotNull(started).flags)
+    }
+
+    @Test
+    fun `asked each time, the site opens and its app is offered by name`() {
+        choice = AppLinks.ASK
+        install("Browser", "https")
+        fun follows(url: String, isUserAction: Boolean = true) =
+            questions.openLinkInApp("a", "https://a.com/", url, isUserAction, isMainFrame = true)
+        assertFalse(follows("https://b.com/"))
+        assertTrue("a browser is no site's app", offers.isEmpty())
+        install("Tube", "https", "tube.com")
+        shadowOf(activity.packageManager).setShouldShowActivityChooser(false)
+        assertFalse(follows("https://tube.com/1", isUserAction = false))
+        assertTrue(offers.isEmpty())
+        assertFalse(follows("https://tube.com/1"))
+        assertNull(started)
+        assertEquals("Tube", offers.single().first)
+        offers.single().second()
+        assertEquals("https://tube.com/1", started?.dataString)
     }
 
     @Test

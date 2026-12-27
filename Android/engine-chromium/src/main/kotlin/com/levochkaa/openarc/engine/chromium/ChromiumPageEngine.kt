@@ -71,7 +71,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         engine.texts,
         object : PageQuestions.Owner {
             override val listener get() = this@ChromiumPageEngine.listener
-            override val opensAppLinks get() = engine.opensAppLinks
+            override val appLinks get() = engine.appLinks
 
             override fun isSelected(pageId: String) = selected?.id == pageId
 

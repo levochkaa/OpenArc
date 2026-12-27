@@ -51,12 +51,21 @@ class OtherApps(private val context: Context, private val texts: PageTexts) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             intent.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT)
         } else {
-            val app = resolve(intent)?.activityInfo?.packageName
-            // A browser takes any host.
-            val browsers = packages.queryIntentActivities(view("https:"), PackageManager.MATCH_ALL).map { it.activityInfo.packageName }
-            if (app == null || app == "android" || app in browsers) return false
+            if (claimant(intent) == null) return false
         }
         return start(intent)
+    }
+
+    /** The name of the app [openWebLink] opens the address in, or null. */
+    fun webLinkApp(url: String): String? = claimant(view(url))?.loadLabel(packages)?.toString()?.ifBlank { null }
+
+    /** The one app that takes a web address, unless it is a browser or the system's list to choose from. */
+    private fun claimant(intent: Intent): ResolveInfo? {
+        val app = resolve(intent) ?: return null
+        fun takes(intent: Intent, flags: Int) =
+            packages.queryIntentActivities(intent, flags).any { it.activityInfo.packageName == app.activityInfo.packageName }
+        // The list is no app that takes the address, and a browser takes any host.
+        return app.takeIf { takes(intent, PackageManager.MATCH_DEFAULT_ONLY) && !takes(view("https:"), PackageManager.MATCH_ALL) }
     }
 
     private fun start(intent: Intent): Boolean = try {

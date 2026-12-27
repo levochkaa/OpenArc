@@ -47,6 +47,9 @@ interface PageEngine {
         /** The site asked for a passkey, and no password manager offered one or asked the person anything. */
         fun onPasskeyRefused(pageId: String) {}
 
+        /** A tapped link loads in the page, and [app] claims it too; [open] hands it over. See [AppLinks.ASK]. */
+        fun onAppLink(pageId: String, app: String, open: () -> Unit) {}
+
         fun onPermissionRequest(request: PagePermissionRequest)
 
         fun onPermissionRequestGone(id: String)

@@ -6,6 +6,19 @@ import android.net.Uri
 import android.view.View
 import kotlinx.coroutines.flow.StateFlow
 
+/** What a tapped link to another site does when an app claims it. */
+enum class AppLinks(val id: String) {
+    OPEN_APP("app"),
+
+    /** The site opens in the tab and [PageEngine.Listener.onAppLink] offers the app. */
+    ASK("ask"),
+    STAY("browser");
+
+    companion object {
+        fun of(id: String): AppLinks = entries.firstOrNull { it.id == id } ?: OPEN_APP
+    }
+}
+
 /** The process's engine: what all windows share. */
 interface BrowserEngine {
     val capabilities: Set<EngineCapability>
@@ -34,8 +47,8 @@ interface BrowserEngine {
     /** Refuses the windows a page opens without a tap, but not on [allowedSites] and their subdomains. */
     fun setPopupsBlocked(isOn: Boolean, allowedSites: Set<String>) {}
 
-    /** Whether a tapped link to another site opens in the app that claims it. A private page's never does. */
-    fun setAppLinksAllowed(allowed: Boolean) {}
+    /** A private page's links always stay. */
+    fun setAppLinks(choice: AppLinks) {}
 
     /**
      * Sites that open in private tabs alone. An ordinary page's own GET of one goes to

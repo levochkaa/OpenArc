@@ -11,6 +11,7 @@ import android.webkit.WebView
 import androidx.core.net.toUri
 import androidx.webkit.WebViewCompat
 import com.levochkaa.openarc.engine.AdaptiveDarkMode
+import com.levochkaa.openarc.engine.AppLinks
 import com.levochkaa.openarc.engine.BrowserEngine
 import com.levochkaa.openarc.engine.ContentBlockingRules
 import com.levochkaa.openarc.engine.EngineCapability
@@ -43,7 +44,7 @@ class WebViewEngine(
         private set
     private var blocksPopups = true
     private var popupSites = emptySet<String>()
-    internal var opensAppLinks = true
+    internal var appLinks = AppLinks.OPEN_APP
         private set
     internal val userAgents by lazy { UserAgents(WebSettings.getDefaultUserAgent(this.context)) }
 
@@ -96,8 +97,8 @@ class WebViewEngine(
         pageEngines.forEach { it.applySettings() }
     }
 
-    override fun setAppLinksAllowed(allowed: Boolean) {
-        opensAppLinks = allowed
+    override fun setAppLinks(choice: AppLinks) {
+        appLinks = choice
     }
 
     override fun clearWebsiteData(completion: () -> Unit) = clearWebsiteData(WebsiteDataKind.entries.toSet(), completion)

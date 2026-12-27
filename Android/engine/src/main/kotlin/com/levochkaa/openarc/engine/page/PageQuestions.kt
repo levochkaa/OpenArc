@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.engine.page
 
 import android.app.Activity
+import com.levochkaa.openarc.engine.AppLinks
 import com.levochkaa.openarc.engine.PageAuthentication
 import com.levochkaa.openarc.engine.PageAuthenticationResponse
 import com.levochkaa.openarc.engine.PageDialog
@@ -20,8 +21,7 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
     interface Owner {
         val listener: PageEngine.Listener?
 
-        /** [com.levochkaa.openarc.engine.BrowserEngine.setAppLinksAllowed] */
-        val opensAppLinks: Boolean
+        val appLinks: AppLinks
 
         fun isSelected(pageId: String): Boolean
 
@@ -143,10 +143,14 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
         ask(pageId, PageDialog.Kind.OpenApp, displayOrigin(pageUrl), otherApps.question(url), listOf(url)) {}
     }
 
-    /** True when a tapped web link went to the app that claims it, without a question; the page stays as it is then. */
-    fun openLinkInApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean, isMainFrame: Boolean): Boolean =
-        owner.opensAppLinks && canAsk(pageId) && OtherApps.mayLeave(url, pageUrl, isUserAction, isMainFrame) &&
-            otherApps.openWebLink(url)
+    /** True when a tapped web link went to the app that claims it; the page stays as it is then. */
+    fun openLinkInApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean, isMainFrame: Boolean): Boolean {
+        val choice = owner.appLinks
+        if (choice == AppLinks.STAY || !canAsk(pageId) || !OtherApps.mayLeave(url, pageUrl, isUserAction, isMainFrame)) return false
+        if (choice == AppLinks.OPEN_APP) return otherApps.openWebLink(url)
+        otherApps.webLinkApp(url)?.let { app -> owner.listener?.onAppLink(pageId, app) { otherApps.openWebLink(url) } }
+        return false
+    }
 
     private fun openFirst(pageId: String, urls: List<String>) {
         if (urls.any(otherApps::open)) return

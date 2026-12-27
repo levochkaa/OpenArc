@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.levochkaa.openarc.data.downloads.DownloadApps
+import com.levochkaa.openarc.engine.AppLinks
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +17,12 @@ class Settings(context: Context) {
     val aiSearch = text("BrowserMobileSettings.aiSearch", "googleAI")
     val askAIFirst = flag("BrowserMobileSettings.askAIFirst", false)
     val autoOpenKeyboard = flag("BrowserMobileSettings.autoOpenKeyboard", true)
-    val opensAppLinksInApps = flag("BrowserMobileSettings.opensAppLinksInApps", true)
+
+    /** An [AppLinks] by its id. Until 0.6.7 it was a flag, as iOS has it. */
+    val appLinks = text(
+        "BrowserMobileSettings.appLinks",
+        (if (preferences.getBoolean("BrowserMobileSettings.opensAppLinksInApps", true)) AppLinks.OPEN_APP else AppLinks.STAY).id,
+    )
 
     /** Android's own: the app that gets a download, as [DownloadApps] names it. */
     val downloadApp = text("BrowserMobileSettings.downloadApp", DownloadApps.OPENARC)
