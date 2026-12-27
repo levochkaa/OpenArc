@@ -38,6 +38,12 @@ import WebKit
         #expect(BrowserSearchEngine.engine(ofResultsPage: "https://en.wikipedia.org/wiki/Tide") == nil)
     }
 
+    @Test func summariesComeInTheAppsLanguage() {
+        #expect(BrowserPageSummary.instructions(language: "Turkish")
+            .hasSuffix("answer in Turkish, whatever language the page is in."))
+        #expect(BrowserPageSummary.instructions(language: nil).hasSuffix("answer in the page's language."))
+    }
+
     @Test func summariesLoseTheModelsLeadIn() {
         #expect(BrowserPageSummary.cleaned("**Here is a summary of the page:**\n\nThe Hoba meteorite weighs 60 tonnes.")
             == "The Hoba meteorite weighs 60 tonnes.")

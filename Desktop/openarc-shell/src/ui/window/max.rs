@@ -26,7 +26,7 @@ use crate::{
     ui::{
         command_bar::Suggestion,
         motion::{Animated, Curve},
-        settings::{max_feature_enabled, strings::t, strings::tf},
+        settings::{max_feature_enabled, strings::current_language, strings::t, strings::tf},
         symbols::{Weight, symbol},
         theme::{self, Theme},
     },
@@ -165,7 +165,8 @@ pub(crate) struct MaxState {
     preview_anchor: Option<Point<Pixels>>,
     preview_bounds: Option<Bounds<Pixels>>,
     preview_fade: Option<Animated>,
-    preview_cache: VecDeque<(String, Option<String>, LinkSummary)>,
+    /// By address and the app's language, which the summaries come in.
+    preview_cache: VecDeque<((String, &'static str), Option<String>, LinkSummary)>,
     instant_links: Option<Task<()>>,
 }
 
@@ -879,7 +880,8 @@ impl BrowserWindow {
             fade.set(1., Curve::EaseInOut(0.16));
             self.max.preview_fade = Some(fade);
         }
-        if let Some((_, title, summary)) = self.max.preview_cache.iter().find(|(cached, ..)| *cached == url) {
+        let key = (url.clone(), current_language().0);
+        if let Some((_, title, summary)) = self.max.preview_cache.iter().find(|(cached, ..)| *cached == key) {
             self.max.preview =
                 Some(LinkPreview { url, title: title.clone(), phase: PreviewPhase::Ready(summary.clone()) });
             cx.notify();
@@ -924,8 +926,9 @@ impl BrowserWindow {
     fn finish_preview(&mut self, url: &str, summary: Option<LinkSummary>, cx: &mut Context<Self>) {
         let summary = summary.filter(|summary| !summary.headline.is_empty());
         if let Some(summary) = &summary {
-            self.max.preview_cache.retain(|(cached, ..)| cached != url);
-            self.max.preview_cache.push_back((url.to_owned(), summary.title.clone(), summary.clone()));
+            let key = (url.to_owned(), current_language().0);
+            self.max.preview_cache.retain(|(cached, ..)| *cached != key);
+            self.max.preview_cache.push_back((key, summary.title.clone(), summary.clone()));
             if self.max.preview_cache.len() > PREVIEW_CACHE {
                 self.max.preview_cache.pop_front();
             }

@@ -345,7 +345,7 @@ private class ScriptedEars : VoiceInput {
 
 /** Takes the time the words would. */
 private class SilentVoice : VoiceOutput {
-    override suspend fun speak(text: String, language: String?) = delay(4000)
+    override suspend fun speak(text: String, language: String) = delay(4000)
 
     override fun release() {}
 }

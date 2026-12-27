@@ -17,8 +17,10 @@ import org.junit.Test
 class VoiceTest {
     private class FakeInput : VoiceInput {
         var listener: VoiceInput.Listener? = null
+        var language: String? = null
 
         override fun start(language: String?, listener: VoiceInput.Listener) {
+            this.language = language
             this.listener = listener
         }
         override fun finish() = Unit
@@ -29,10 +31,12 @@ class VoiceTest {
 
     private class FakeOutput : VoiceOutput {
         val said = mutableListOf<String>()
+        val languages = mutableListOf<String>()
         var end = CompletableDeferred<Unit>()
 
-        override suspend fun speak(text: String, language: String?) {
+        override suspend fun speak(text: String, language: String) {
             said += text
+            languages += language
             end.await()
         }
         override fun release() = Unit
@@ -77,7 +81,7 @@ class VoiceTest {
     @Test(timeout = 10_000)
     fun `it answers aloud about the page and listens again`() = runTest {
         val device = FakeProvider(AiProviderKind.ON_DEVICE, 1000, "Yes.", Reason.BLOCKED)
-        assistant(device, FakeProvider()).start(page, null, "Sorry.", log)
+        assistant(device, FakeProvider()).start(page, "en-US", "Sorry.", log)
         say("Is it?")
         assertEquals(listOf("LISTENING", "Is it?", "THINKING", "Yes.", "SPEAKING"), log.events)
         assertEquals(page, device.requests.single().page)
@@ -92,15 +96,26 @@ class VoiceTest {
     }
 
     @Test(timeout = 10_000)
+    fun `it is told to answer in the language it listens and speaks in`() = runTest {
+        val device = FakeProvider(AiProviderKind.ON_DEVICE, 1000, "Evet.")
+        assistant(device, FakeProvider()).start(page, "tr-TR", "", log)
+        assertEquals("tr-TR", input.language)
+        say("Bu ne?")
+        val instructions = device.requests.single().instructions
+        assertTrue(instructions, "Always answer in Turkish (" in instructions)
+        assertEquals(listOf("tr-TR"), output.languages)
+    }
+
+    @Test(timeout = 10_000)
     fun `a cloud provider hears the question but not the page, and nothing from a private tab`() = runTest {
         val device = FakeProvider(AiProviderKind.ON_DEVICE).apply { ready = false }
         val cloud = FakeProvider(answers = arrayOf("Yes."))
-        assistant(device, cloud).start(page, null, "", log)
+        assistant(device, cloud).start(page, "en-US", "", log)
         say("Is it?")
         assertNull(cloud.requests.single().page)
 
         val private = Log()
-        assistant(device, cloud).start(page.copy(isPrivate = true), null, "", private)
+        assistant(device, cloud).start(page.copy(isPrivate = true), "en-US", "", private)
         say("Is it?")
         assertEquals("search Is it?", private.events.last())
         assertEquals(1, cloud.requests.size)
@@ -109,7 +124,7 @@ class VoiceTest {
     @Test(timeout = 10_000)
     fun `a question waits for 1200 ms of silence and takes 6000 characters of the page`() = runTest {
         val device = FakeProvider(AiProviderKind.ON_DEVICE, 9000, "Yes.")
-        assistant(device, FakeProvider()).start(page.copy(text = "a".repeat(7000)), null, "", log)
+        assistant(device, FakeProvider()).start(page.copy(text = "a".repeat(7000)), "en-US", "", log)
         input.listener!!.onText("Is")
         advanceTimeBy(1000)
         input.listener!!.onText("Is it?")
@@ -122,12 +137,12 @@ class VoiceTest {
 
     @Test(timeout = 10_000)
     fun `silence ends it`() = runTest {
-        assistant(FakeProvider(), FakeProvider()).start(null, null, "", log)
+        assistant(FakeProvider(), FakeProvider()).start(null, "en-US", "", log)
         input.listener!!.onEnd(null)
         assertEquals("finish", log.events.last())
 
         val refused = Log()
-        assistant(FakeProvider(), FakeProvider()).start(null, null, "", refused)
+        assistant(FakeProvider(), FakeProvider()).start(null, "en-US", "", refused)
         input.listener!!.onEnd(AiFailure(Reason.WRONG_KEY))
         assertEquals("finish WRONG_KEY", refused.events.last())
     }

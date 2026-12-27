@@ -20,7 +20,10 @@ use serde_json::Value;
 
 pub use openarc_native::intelligence::{InputEvent, StreamEvent, shift_down, watch_input};
 
-use crate::ui::settings::{prefs, strings::t};
+use crate::ui::settings::{
+    prefs,
+    strings::{current_language, t},
+};
 
 /// Which model Max uses on the Mac (`apple` or `chatGPT`); Windows and Linux have only ChatGPT.
 pub const PROVIDER_KEY: &str = "browser.settings.maxProvider";
@@ -265,7 +268,7 @@ pub fn boost_outline_script() -> Option<String> {
     }
 }
 
-/// Streams the summary of a page's `text` (Summarize). Call it on the main thread.
+/// Streams the summary of a page's `text` in the app's language (Summarize). Call it on the main thread.
 pub fn stream_summary(
     title: Option<&str>,
     text: &str,
@@ -273,9 +276,10 @@ pub fn stream_summary(
     cx: &App,
 ) -> Option<Stream> {
     let mut written = String::new();
+    let (code, language) = current_language();
     stream(
         "summary",
-        serde_json::json!({ "title": title, "text": text }),
+        serde_json::json!({ "title": title, "text": text, "language": language, "languageCode": code }),
         move |next| {
             match &next {
                 StreamEvent::Partial(text) => written.clone_from(text),
@@ -351,7 +355,9 @@ pub struct LinkSummary {
 }
 
 pub async fn link_summary(url: &str, html: &str) -> Result<LinkSummary, Option<String>> {
-    let answer = ask("linkSummary", &serde_json::json!({ "url": url, "html": html })).await?;
+    let (code, language) = current_language();
+    let request = serde_json::json!({ "url": url, "html": html, "language": language, "languageCode": code });
+    let answer = ask("linkSummary", &request).await?;
     let text = |value: &Value| value.as_str().map(str::to_owned);
     Ok(LinkSummary {
         title: answer.get("title").and_then(text).filter(|title| !title.is_empty()),

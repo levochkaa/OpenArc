@@ -18,8 +18,8 @@ import kotlin.coroutines.resume
 
 /** Reads answers aloud. */
 interface VoiceOutput {
-    /** Returns when the text is said, or at once when nothing can say it. Cancelling stops the voice. */
-    suspend fun speak(text: String, language: String?)
+    /** Returns when the text is said, or at once when nothing can say it in the BCP 47 [language]. Cancelling stops the voice. */
+    suspend fun speak(text: String, language: String)
 
     fun release()
 }
@@ -59,7 +59,7 @@ class VoiceAssistant internal constructor(
 
     private var listener: Listener? = null
     private var phase = Phase.LISTENING
-    private var language: String? = null
+    private var language = ""
     private var apology = ""
     private var page: AiPage? = null
     private var talk = emptyList<AiMessage>()
@@ -68,10 +68,10 @@ class VoiceAssistant internal constructor(
     private var answer: Job? = null
 
     /**
-     * Starts listening in a BCP 47 [language], or the system's. [page] is the page on screen, null for none; [apology]
+     * Starts listening and answering in a BCP 47 [language]. [page] is the page on screen, null for none; [apology]
      * is said when the model fails ("Sorry, I can’t answer that.").
      */
-    fun start(page: AiPage?, language: String?, apology: String, listener: Listener) {
+    fun start(page: AiPage?, language: String, apology: String, listener: Listener) {
         if (this.listener != null) return
         this.listener = listener
         this.page = page
@@ -138,7 +138,8 @@ class VoiceAssistant internal constructor(
             var text = ""
             var isAnswer = true
             try {
-                provider.answer(AiRequest(INSTRUCTIONS, messages, page.takeIf { isLocal }?.trimmed(PAGE_LIMIT))).collect { text = it }
+                val request = AiRequest(instructions(language), messages, page.takeIf { isLocal }?.trimmed(PAGE_LIMIT))
+                provider.answer(request).collect { text = it }
                 talk = messages + AiMessage(false, text)
             } catch (_: AiException) {
                 ensureActive()
@@ -170,9 +171,11 @@ class VoiceAssistant internal constructor(
         /** How long the words have to stop before the question counts as asked. */
         const val SILENCE = 1200L
         const val PAGE_LIMIT = 6000
-        const val INSTRUCTIONS = "You are the voice assistant of the OpenArc web browser. Your answers are read aloud, " +
-            "so answer in one to three short spoken sentences, without lists, markdown, links or emoji, in the language " +
-            "the user speaks. If there is a web page, it is the one the user is looking at: answer questions about it " +
+
+        /** They name the language: next to an English page a small model does not keep to the question's. */
+        fun instructions(language: String) = "You are the voice assistant of the OpenArc web browser. Your answers are read aloud, " +
+            "so answer in one to three short spoken sentences, without lists, markdown, links or emoji. Always answer in " +
+            "${languageName(language)}, whatever language the page is in. If there is a web page, it is the one the user is looking at: answer questions about it " +
             "from its text."
     }
 }
@@ -189,10 +192,11 @@ internal class SystemVoice(private val context: Context) : VoiceOutput {
         .build()
     private var engine: TextToSpeech? = null
 
-    override suspend fun speak(text: String, language: String?) {
+    override suspend fun speak(text: String, language: String) {
         val engine = engine ?: connect() ?: return
         engine.setAudioAttributes(attributes)
-        engine.language = language?.let(Locale::forLanguageTag) ?: Locale.getDefault()
+        // Without a voice for the language the last one would read it. The answer stays on screen instead.
+        if (engine.setLanguage(Locale.forLanguageTag(language)) < TextToSpeech.LANG_AVAILABLE) return
         audio.requestAudioFocus(focus)
         try {
             suspendCancellableCoroutine { continuation ->

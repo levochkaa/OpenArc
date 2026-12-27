@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.data.ai
 
 import java.security.SecureRandom
+import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.Serializable
@@ -85,6 +86,9 @@ data class AiRequest(val instructions: String, val messages: List<AiMessage>, va
         else -> null
     }
 }
+
+/** A language as a prompt names it to a model: "Turkish (Türkiye)". */
+internal fun languageName(tag: String): String = Locale.forLanguageTag(tag).getDisplayName(Locale.ENGLISH)
 
 internal fun AiPage.trimmed(limit: Int) = copy(text = coreMaxTrimmed(text, limit.toUInt()))
 

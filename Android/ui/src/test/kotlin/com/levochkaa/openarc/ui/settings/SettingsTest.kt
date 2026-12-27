@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import com.levochkaa.openarc.ui.R
+import com.levochkaa.openarc.ui.ai.Microphone
 import java.io.File
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -43,6 +44,12 @@ class SettingsTest {
             "pt-BR" to "pt-BR", "es-MX" to "es-MX", "es-ES" to "es", "ru-RU" to "ru", "fr-CA" to "fr-CA", "is-IS" to "is-IS",
         )
         assertEquals(expected, expected.mapValues { (tag, _) -> AppLanguage.known(Locale.forLanguageTag(tag)) })
+    }
+
+    @Test
+    fun `the voice assistant names its language with a region`() {
+        val expected = mapOf("ru" to "ru-RU", "tr-TR" to "tr-TR", "zh-Hans" to "zh-CN", "zh-Hant" to "zh-TW", "en-GB" to "en-GB")
+        assertEquals(expected, expected.mapValues { (tag, _) -> Microphone.withRegion(Locale.forLanguageTag(tag)) })
     }
 
     @Test

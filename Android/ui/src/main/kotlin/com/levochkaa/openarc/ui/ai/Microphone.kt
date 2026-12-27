@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.icu.util.ULocale
 import android.net.Uri
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.result.ActivityResultLauncher
@@ -15,6 +16,8 @@ import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.onWindowFocus
+import com.levochkaa.openarc.ui.settings.locale
+import java.util.Locale
 
 internal object Microphone {
     /** Asks on first use and tells whether the app may listen. Once Android no longer asks, the way to its settings shows. */
@@ -54,8 +57,23 @@ internal object Microphone {
 
     /** The language chosen for Voice Search, else the keyboard's, else null for the system's. */
     fun language(context: Context, settings: Settings): String? {
-        settings.preferences.getString("browser.settings.voiceSearchLanguage", null)?.takeIf { it.isNotEmpty() }?.let { return it }
+        chosen(settings)?.let { return it }
         val keyboard = context.getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype
         return keyboard?.languageTag?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * The language the voice assistant listens and answers in: the one chosen for Voice Search, else the app's. The
+     * keyboard, which nobody sees there, is often left in English.
+     */
+    fun assistantLanguage(context: Context, settings: Settings): String = chosen(settings) ?: withRegion(context.locale)
+
+    private fun chosen(settings: Settings) =
+        settings.preferences.getString("browser.settings.voiceSearchLanguage", null)?.takeIf { it.isNotEmpty() }
+
+    /** `ru-RU` for `ru` and `zh-CN` for `zh-Hans`: speech recognizers name their languages by region. */
+    internal fun withRegion(locale: Locale): String {
+        val full = ULocale.addLikelySubtags(ULocale.forLocale(locale))
+        return if (full.country.isEmpty()) locale.toLanguageTag() else "${full.language}-${full.country}"
     }
 }

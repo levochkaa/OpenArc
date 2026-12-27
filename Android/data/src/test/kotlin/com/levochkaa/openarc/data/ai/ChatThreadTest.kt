@@ -171,6 +171,20 @@ class ChatThreadTest {
     }
 
     @Test(timeout = 10_000)
+    fun `a summary comes in the app's language and is written again in a new one`() = runTest {
+        val cloud = FakeProvider(answers = arrayOf("Главное", "Ana fikir"))
+        var language = "ru"
+        val summaries = PageSummaries(FakeProvider(AiProviderKind.ON_DEVICE), { language }) { cloud }
+        assertEquals("Главное", summaries.summarize(page).last())
+        language = "tr"
+        assertEquals("Ana fikir", summaries.summarize(page).last())
+        assertEquals(
+            listOf("Russian", "Turkish"),
+            cloud.requests.map { it.messages.single().text.substringAfter("answer in ").substringBefore(',') },
+        )
+    }
+
+    @Test(timeout = 10_000)
     fun `a page is summarized once, a private one always, and only on the device`() = runTest {
         val device = FakeProvider(AiProviderKind.ON_DEVICE, 1000, "Private one", "Private two")
         val cloud = FakeProvider(answers = arrayOf("Lead\n## Point\nMore"))

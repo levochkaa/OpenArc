@@ -10,12 +10,15 @@ pub(crate) const PREFERENCE: &str = "browser.settings.appLanguage";
 macro_rules! catalogs {
     ($($code:literal => $name:literal, $english:literal),+ $(,)?) => {
         pub(super) const LANGUAGES: &[(&str, &str)] = &[$(($code, $name)),+];
-        pub(super) fn matches_language(code: &str, name: &str, query: &str) -> bool {
-            let english = match code {
+        /// A language's English name.
+        fn english_name(code: &str) -> &'static str {
+            match code {
                 $($code => $english,)+
                 _ => "",
-            };
-            [code, name, english].iter().any(|text| text.to_lowercase().contains(query))
+            }
+        }
+        pub(super) fn matches_language(code: &str, name: &str, query: &str) -> bool {
+            [code, name, english_name(code)].iter().any(|text| text.to_lowercase().contains(query))
         }
         fn catalog(code: &str) -> &'static str {
             match code {
@@ -135,8 +138,9 @@ fn name_app_data(table: &mut Table, folder: &str) {
     }
 }
 
-fn table() -> &'static RwLock<Table> {
-    static TABLE: OnceLock<RwLock<Table>> = OnceLock::new();
+/// The language's code and its texts.
+fn table() -> &'static RwLock<(&'static str, Table)> {
+    static TABLE: OnceLock<RwLock<(&'static str, Table)>> = OnceLock::new();
     TABLE.get_or_init(|| {
         let codes = if cfg!(test) {
             vec!["en".to_owned()]
@@ -145,14 +149,22 @@ fn table() -> &'static RwLock<Table> {
                 .map(|code| vec![code])
                 .unwrap_or_else(openarc_native::page_tools::preferred_languages)
         };
-        RwLock::new(translations(preferred(&codes)))
+        let code = preferred(&codes);
+        RwLock::new((code, translations(code)))
     })
 }
 
 pub(super) fn apply_language(code: &str) {
-    let code = if code.is_empty() { preferred(&openarc_native::page_tools::system_languages()) } else { code };
-    let next = translations(code);
+    let code = if code.is_empty() { openarc_native::page_tools::system_languages() } else { vec![code.to_owned()] };
+    let code = preferred(&code);
+    let next = (code, translations(code));
     *table().write().expect("language table") = next;
+}
+
+/// The language the interface shows now: its code, and its English name, as a prompt names it to a model.
+pub(crate) fn current_language() -> (&'static str, &'static str) {
+    let code = table().read().expect("language table").0;
+    (code, english_name(code))
 }
 
 /// A `.strings` file's `"key" = "value";` lines; comments and blank lines skipped.
@@ -194,7 +206,7 @@ fn quoted(rest: &mut &str) -> Option<String> {
 /// The text of `key`, or the key itself when the table lacks it. On Windows and Linux a `key.windows` or `key.linux`
 /// beside it (a text that names macOS or the Mac) is read instead.
 pub fn t(key: &str) -> String {
-    let table = table().read().expect("language table");
+    let (_, table) = &*table().read().expect("language table");
     SYSTEM
         .and_then(|system| table.get(&format!("{key}.{system}")))
         .or_else(|| table.get(key))
@@ -309,6 +321,8 @@ mod tests {
         assert!(matches_language("de", "Deutsch", "germ"));
         assert!(matches_language("fr-CA", "Français (Canada)", "fr-ca"));
         assert!(!matches_language("fr", "Français", "fr-ca"));
+        assert_eq!(current_language(), ("en", "English"));
+        assert_eq!(english_name(preferred(&["ru-RU".to_owned()])), "Russian");
     }
 
     #[test]

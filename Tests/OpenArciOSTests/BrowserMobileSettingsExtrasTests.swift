@@ -647,6 +647,18 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(Service.cacheKey(url: url, text: "page", cloud: false, isPrivate: true) == nil)
 }
 
+@MainActor @Test func summariesComeInTheAppsLanguage() {
+    typealias Service = BrowserMobileSummaries
+    #expect(BrowserAppLanguage.options.contains(BrowserAppLanguage.code))
+    #expect(BrowserAppLanguage.englishName("ru") == "Russian")
+    #expect(Service.instructions(language: "Russian").hasSuffix("in Russian, whatever language the page is in."))
+    #expect(Service.instructions(language: nil).hasSuffix("answer in the page's language."))
+    let keys = ["en", "ru"].map {
+        Service.cacheKey(url: "https://example.com", text: "page", cloud: true, isPrivate: false, language: $0)
+    }
+    #expect(keys[0] != keys[1], "A new language writes the summary again")
+}
+
 @MainActor @Test func gridScrollKeepsCardContentCoordinatesAndMovesHitTargets() throws {
     let view = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
     view.setGrid(true, animated: false)

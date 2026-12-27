@@ -1,6 +1,7 @@
 // BrowserAppLanguage.swift
 
 import Foundation
+import FoundationModels
 import os
 
 // MARK: - BrowserAppLanguage
@@ -24,6 +25,13 @@ enum BrowserAppLanguage {
     private static let resources = BrowserMutex(Bundle.main)
 
     static var bundle: Bundle { resources.withLock { $0 } }
+
+    /// The code of the language the interface shows now.
+    static var code: String {
+        let bundle = bundle
+        guard bundle.bundleURL.pathExtension == "lproj" else { return bundle.preferredLocalizations.first ?? "en" }
+        return bundle.bundleURL.deletingPathExtension().lastPathComponent
+    }
 
     static var title: String {
         localized("browser.settings.app_language", comment: "Language of the browser interface")
@@ -71,6 +79,25 @@ enum BrowserAppLanguage {
         }
         let locale = Locale(identifier: code)
         return (locale.localizedString(forIdentifier: code) ?? code).capitalized(with: locale)
+    }
+
+    /// A language as a prompt names it to a model, such as "Russian".
+    static func englishName(_ code: String) -> String {
+        Locale(identifier: "en").localizedString(forIdentifier: code) ?? code
+    }
+
+    /// The English name of a language Apple's on-device model writes, or nil:
+    /// in the others its text is broken or never ends.
+    @available(iOS 26, macOS 26, *) static func onDeviceName(_ code: String) -> String? {
+        SystemLanguageModel.default.supportsLocale(Locale(identifier: code)) ? englishName(code) : nil
+    }
+
+    /// Ends a prompt whose answer comes in `language`, such as "Turkish"; nil
+    /// keeps the page's. Said earlier, a small model forgets it over a long
+    /// page in another language.
+    static func answerInstruction(_ language: String?) -> String {
+        guard let language else { return "Write every word of the answer in the page's language." }
+        return "Write every word of the answer in \(language), whatever language the page is in."
     }
 
     static func selected(_ defaults: UserDefaults) -> String {

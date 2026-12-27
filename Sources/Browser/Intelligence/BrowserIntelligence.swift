@@ -141,8 +141,13 @@ enum BrowserIntelligenceError: Error, Equatable {
         }
     }
 
-    /// Plain text as the model writes it: each element is the whole answer so far.
-    nonisolated static func stream(instructions: String, prompt: String) -> AsyncThrowingStream<String, Error> {
+    /// Plain text as the model writes it: each element is the whole answer so far. In some languages the model
+    /// now and then repeats itself without end, so an answer stops at `maximumTokens`.
+    nonisolated static func stream(
+        instructions: String,
+        prompt: String,
+        maximumTokens: Int = 700,
+    ) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -151,7 +156,8 @@ enum BrowserIntelligenceError: Error, Equatable {
                     }
                     let model = try availableModel(useCase: .general)
                     let session = LanguageModelSession(model: model, instructions: instructions)
-                    for try await partial in session.streamResponse(to: prompt) {
+                    let options = GenerationOptions(maximumResponseTokens: maximumTokens)
+                    for try await partial in session.streamResponse(to: prompt, options: options) {
                         continuation.yield(partial.content)
                     }
                     continuation.finish()

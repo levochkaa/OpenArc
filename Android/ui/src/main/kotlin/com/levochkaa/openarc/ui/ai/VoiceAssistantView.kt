@@ -124,7 +124,7 @@ class VoiceAssistantView(context: Context, private val shell: Shell) : FrameLayo
     private fun listen(page: AiPage?) {
         if (isOver) return
         val apology = context.getString(R.string.oa_sorry_i_cant_answer_that)
-        assistant.start(page, Microphone.language(context, shell.services.settings), apology, object : VoiceAssistant.Listener {
+        assistant.start(page, Microphone.assistantLanguage(context, shell.services.settings), apology, object : VoiceAssistant.Listener {
             override fun onPhase(phase: VoiceAssistant.Phase) {
                 bars.phase = phase
                 if (phase == VoiceAssistant.Phase.THINKING) report.isVisible = false

@@ -64,6 +64,12 @@ import Speech
     private var isRunning = false
     private var language: String?
 
+    /// The language the answers are read in: `language`, or the system voice's.
+    private var spokenLanguage: String {
+        language.flatMap { (Locale(identifier: $0) as NSLocale).languageCode }
+            ?? AVSpeechSynthesisVoice.currentLanguageCode()
+    }
+
     override init() {
         super.init()
         synthesizer.delegate = self
@@ -78,14 +84,19 @@ import Speech
     }
 
     /// The instructions the model answers by, with the page it starts on.
-    nonisolated static func instructions(page: Page?) -> String {
+    /// They name the `language` of the voice, such as "Turkish": next to an
+    /// English page the model does not always keep to the question's. Nil for
+    /// one the model does not write.
+    nonisolated static func instructions(page: Page?, language: String?) -> String {
         var lines = [
             "You are the voice assistant of the OpenArc web browser.",
             "Your answers are read aloud, so answer in one to three short spoken sentences,",
-            "without lists, markdown, links or emoji, in the language the user speaks.",
+            "without lists, markdown, links or emoji.",
+            "Always answer in \(language ?? "the language the user speaks").",
         ]
         if let page {
             lines.append("The user is looking at the web page \"\(page.title)\" at \(page.url).")
+            lines.append("Its language does not change the language you answer in.")
             if !page.text.isEmpty {
                 lines.append("Answer questions about it from its text, which begins:")
                 lines.append(String(page.text.prefix(pageTextLimit)))
@@ -167,7 +178,10 @@ import Speech
             return
         }
         let session = session as? LanguageModelSession ??
-            LanguageModelSession(instructions: Self.instructions(page: page))
+            LanguageModelSession(instructions: Self.instructions(
+                page: page,
+                language: BrowserAppLanguage.onDeviceName(spokenLanguage),
+            ))
         self.session = session
         answerTask = Task { [weak self] in
             let answer: String
@@ -188,8 +202,7 @@ import Speech
         try? audio.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
         try? audio.setActive(true)
         let utterance = AVSpeechUtterance(string: answer)
-        let spoken = language.flatMap { (Locale(identifier: $0) as NSLocale).languageCode }
-        utterance.voice = AVSpeechSynthesisVoice(language: spoken ?? AVSpeechSynthesisVoice.currentLanguageCode())
+        utterance.voice = AVSpeechSynthesisVoice(language: spokenLanguage)
         #if DEBUG
             if Self.checkQuestion != nil { utterance.volume = 0 }
         #endif

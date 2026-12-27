@@ -1205,11 +1205,15 @@ private func barHidden(
 @Test func voiceAssistantInstructionsCarryThePageAndKeepAnswersShort() {
     typealias Assistant = BrowserMobileVoiceAssistant
     let long = String(repeating: "a", count: Assistant.pageTextLimit + 500)
-    let text = Assistant.instructions(page: .init(title: "Linden", url: "https://example.com/linden", text: long))
+    let text = Assistant.instructions(
+        page: .init(title: "Linden", url: "https://example.com/linden", text: long),
+        language: "Turkish",
+    )
+    #expect(text.contains("Always answer in Turkish."))
     #expect(text.contains("\"Linden\" at https://example.com/linden"))
     #expect(text.contains("short spoken sentences"))
     #expect(!text.contains(String(repeating: "a", count: Assistant.pageTextLimit + 1)), "The page text is cut")
-    #expect(!Assistant.instructions(page: nil).contains("web page"), "No page, no page context")
+    #expect(!Assistant.instructions(page: nil, language: nil).contains("web page"), "No page, no page context")
 }
 
 @Test func dictationLevelMapsSilenceToZeroAndFullScaleToOne() throws {

@@ -142,7 +142,11 @@ import Foundation
             let input = try decoder.decode(LinkSummaryRequest.self, from: request)
             guard let url = URL(string: input.url) else { throw BrowserGPUIIntelligenceFailure(message: nil) }
             let page = BrowserMaxText.pageContent(fromHTML: input.html, baseURL: url)
-            let summary = try await BrowserMaxTasks.linkSummary(page, url: url)
+            let summary = try await BrowserMaxTasks.linkSummary(
+                page,
+                url: url,
+                language: summaryLanguage(input.languageCode),
+            )
             return try encoded(LinkSummaryAnswer(title: page.title, headline: summary.headline, points: summary.points))
         case "instantLinks":
             let input = try decoder.decode(InstantLinksRequest.self, from: request)
@@ -176,7 +180,7 @@ import Foundation
         switch task {
         case "summary":
             return (
-                BrowserPageSummary.instructions,
+                BrowserPageSummary.instructions(language: summaryLanguage(input.languageCode)),
                 BrowserPageSummary.prompt(title: input.title, text: input.text),
                 { BrowserPageSummary.cleaned($0) },
             )
@@ -189,6 +193,12 @@ import Foundation
         default:
             throw BrowserGPUIIntelligenceFailure(message: nil)
         }
+    }
+
+    /// The app's language as a summary's prompt names it, or nil when Apple's model does not write it.
+    private static func summaryLanguage(_ code: String?) -> String? {
+        guard #available(macOS 26, *), let code else { return nil }
+        return BrowserAppLanguage.onDeviceName(code)
     }
 
     private static func encoded(_ value: some Encodable) throws -> String {
@@ -288,6 +298,7 @@ private struct TidyDownloadRequest: Decodable {
 private struct LinkSummaryRequest: Decodable {
     var url: String
     var html: String
+    var languageCode: String?
 }
 
 // MARK: - LinkSummaryAnswer
@@ -319,4 +330,5 @@ private struct PageTextRequest: Decodable {
     var title: String?
     var text: String
     var question: String?
+    var languageCode: String?
 }
