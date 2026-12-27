@@ -3246,6 +3246,7 @@ enum TabMenuAction {
     SetPinnedUrl(Option<String>),
     /// Rename… on a Favorite, whose tile has no field: the title the alert gave (`None` when cancelled).
     RenameFavorite(Option<String>),
+    Pin,
     RemovePin,
     RemoveFavorite,
     Duplicate,
@@ -3458,6 +3459,15 @@ impl BrowserWindow {
                 TabMenuAction::RemoveFavorite,
             ));
         } else {
+            // An incognito or blank window's tabs go with it: there is nothing to pin them to.
+            if !self.is_spaceless() {
+                let mut pin = MenuItem::new(ts("browser.menu.pin_tab"), true);
+                if selected {
+                    pin.shortcut = crate::ui::settings::shortcuts::menu_shortcut("togglePinTab");
+                    pin.own_shortcut = true;
+                }
+                items.push((pin, TabMenuAction::Pin));
+            }
             let mut archive = MenuItem::new(ts("browser.tab.archive_action"), true);
             if selected {
                 archive = archive.shortcut("w", modifiers::COMMAND);
@@ -3776,6 +3786,12 @@ impl BrowserWindow {
             }
             TabMenuAction::Rename => {
                 self.begin_rename(tab_id, window, cx);
+                return;
+            }
+            TabMenuAction::Pin => {
+                if !tab.is_pinned() {
+                    self.agent_toggle_pin(tab_id, window, cx);
+                }
                 return;
             }
             TabMenuAction::RemovePin => {

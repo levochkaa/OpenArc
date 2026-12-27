@@ -3,13 +3,29 @@ openarc open {site}/red.html
 click button Orange
 rclick button Orange
 expect menuitem "Copy Link"
+expect menuitem "Pin Tab"
 expect menuitem "Archive Tab"
 press Escape
 wait menuitem "Copy Link" --gone
 rclick button Red
 expect menuitem "Copy Link"
+expect menuitem "Pin Tab"
 expect menuitem "Archive Tab"
 coverage
+# A tab in the background is pinned without being shown; its menu then takes the pin away.
+click menuitem "Pin Tab"
+wait menuitem "Pin Tab" --gone
+wait --settled
+expect button Orange --state selected
+rclick button Red
+expect menuitem "Remove Pin"
+expect menuitem "Pin Tab" --gone
+expect menuitem "Archive Tab" --gone
+click menuitem "Remove Pin"
+wait --settled
+expect button Orange --state selected
+rclick button Red
+expect menuitem "Pin Tab"
 click menuitem "Archive Tab"
 wait button Red --gone
 expect button Orange --state selected

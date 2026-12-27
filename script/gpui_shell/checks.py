@@ -3407,7 +3407,7 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
          menu_has("Open Image in New Tab", "Save Image As…", "Capture Image…", "Copy Image", "Copy Image Address")),
         ("page-menu-capture-image", lambda: choose_in_menu("Capture Image…"), dict(menu=None, capture_card=True)),
         ("page-menu-capture-closed", lambda: driver.key("Escape"), dict(capture_card=False)),
-        ("row-menu", right_click_row("Orange"), menu_has("Copy Link", "Archive Tab")),
+        ("row-menu", right_click_row("Orange"), menu_has("Copy Link", "Pin Tab", "Archive Tab")),
         ("row-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
         ("restore-choices", lambda: driver.command("action openarc::RestoreData"), dict(dialog="Restore Data")),
         ("restore-confirm", lambda: driver.command("dialog-press Restore"),

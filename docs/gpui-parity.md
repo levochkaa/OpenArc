@@ -1264,7 +1264,7 @@ earlier builds. The Mac now runs only GPUI. See [the remaining differences](gpui
   steps capture with the screen around them).
 - Row context menus. GPUI: a tab row shows AppKit's menu, item for item, as the system menu on the Mac (Copy Link
   with its shortcut, Share, New Folder, Rename…, Replace Pinned URL with Current, Duplicate, Move to with the Spaces'
-  icons, Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and
+  icons, Pin Tab or Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and
   categories, Icon of symbols, from the core's `icon_catalog` as the AppKit picker's are; a hand beside the search
   field picks a skin tone among six, which the people and hands take, `emoji_with_skin_tone` with Unicode's
   Emoji_Modifier_Base, kept in `browser.settings.emojiSkinTone`) under an arrow at the

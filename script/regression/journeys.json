@@ -4528,6 +4528,10 @@
         {"do": "key", "target": "menu", "detail": "Escape"},
         {"do": "right-click", "target": "Row of the tab Red", "detail": "read the menu's items"},
         {"do": "key", "target": "menu", "detail": "Escape"},
+        {"do": "right-click", "target": "Row of the tab Red", "detail": ""},
+        {"do": "click", "target": "Pin Tab in the menu", "detail": ""},
+        {"do": "right-click", "target": "Row of the tab Red, now pinned", "detail": "read the menu's items"},
+        {"do": "click", "target": "Remove Pin in the menu", "detail": ""},
         {"do": "right-click", "target": "Row of the pinned tab Blue", "detail": "read the menu's items"},
         {"do": "click", "target": "New Folder in the menu", "detail": ""},
         {"do": "right-click", "target": "Tile of the Favorite Teal", "detail": "read the menu's items"},
@@ -4536,7 +4540,9 @@
       "expect": [
         "Each right-click opens the menu at the pointer (state `menu` lists its items) and Escape closes it (state `menu` null)",
         "Orange's menu shows Copy Link with the Copy URL shortcut (Shift+Cmd+C on macOS, Alt+Shift+C on Windows and Linux) and Archive Tab with Cmd+W (Ctrl+W)",
-        "Red's menu has the same items with no shortcut beside Copy Link and Archive Tab",
+        "Orange's menu has Pin Tab with Cmd+D (Ctrl+D), or the shortcut set for it, right above Archive Tab",
+        "Red's menu has the same items with no shortcut beside Copy Link, Pin Tab and Archive Tab",
+        "Pin Tab in Red's menu moves Red to the pinned section and leaves Orange shown; Red's menu then has Remove Pin and no Pin Tab",
         "The pinned tab's menu contains New Folder; choosing it puts Blue into a new folder in the pinned section (state `pinned` gains a folder row)",
         "The Favorite's menu lists Close Tab and, directly after it, Remove Favorite"
       ],
