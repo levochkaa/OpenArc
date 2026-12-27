@@ -23,7 +23,7 @@ class PageToolsTest {
 
     @Test
     fun scriptsReportOnTheirChannel() {
-        assertTrue("openArcPageTools.postMessage(JSON.stringify(message))" in scripts.document)
+        assertTrue("openArcPageTools.postMessage(JSON.stringify(reported(message)))" in scripts.document)
         assertFalse("window.webkit" in scripts.document)
     }
 

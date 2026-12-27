@@ -240,6 +240,9 @@
     return null;
   }
 
+  /// A pinned layer lower than this is no header but a line over one: a site's own loading bar, which comes and goes.
+  const THINNEST_HEADER = 10;
+
   /// The color right under the status bar when the first layer with a color
   /// across the page's top edge belongs to a fixed or sticky element.
   function topColor() {
@@ -251,7 +254,7 @@
       if (!color) continue;
       const rect = element.getBoundingClientRect();
       // A logo or button covers only part of the edge.
-      if (rect.left > width * 0.05 || rect.right < width * 0.95) continue;
+      if (rect.left > width * 0.05 || rect.right < width * 0.95 || rect.height < THINNEST_HEADER) continue;
       const pinned = isPinned(element);
       if (color[3] < 0.99) {
         // A layer dimming the whole page leaves the header under it to decide.

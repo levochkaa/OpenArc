@@ -19,12 +19,12 @@ class PageScripts(private val reportsColors: Boolean = true, private val read: (
             .joinToString("\n;\n")
         check(WEBKIT_POST in tools) { "The page tools changed how they report" }
         val parts = listOfNotNull(
-            tools.replace(WEBKIT_POST, "$CHANNEL.postMessage(JSON.stringify(message))"),
+            tools.replace(WEBKIT_POST, "$CHANNEL.postMessage(JSON.stringify(reported(message)))"),
             "window.__openArcPageTools.Readability = Readability;",
             TEXT_WIDTH,
             OBSERVER.takeIf { reportsColors },
         )
-        "(function () {\nif (window.__openArcPageTools) return;\n${parts.joinToString("\n;\n")}\n})"
+        "(function () {\nif (window.__openArcPageTools) return;\nlet reported = (message) => message;\n${parts.joinToString("\n;\n")}\n})"
     }
 
     companion object {
@@ -124,10 +124,17 @@ class PageScripts(private val reportsColors: Boolean = true, private val read: (
   }
   let last = "";
   let timer = 0;
+  let wasDarkened = isDarkened();
+  // The page tools read the header at the page's top from the same computed styles.
+  reported = (message) =>
+    "topColor" in message && isDarkened() ? { topColor: darkened(message.topColor) } : message;
   function send() {
     timer = 0;
     const colors = { themeColor: themeColor(), backgroundColor: background() };
-    if (isDarkened()) for (const name in colors) colors[name] = darkened(colors[name]);
+    const isDark = isDarkened();
+    if (isDark) for (const name in colors) colors[name] = darkened(colors[name]);
+    if (isDark !== wasDarkened) window.__openArcPageTools.refreshTopColor();
+    wasDarkened = isDark;
     colors.forbidsZoom = forbidsZoom();
     const key = JSON.stringify(colors);
     if (key !== last) post(colors);
