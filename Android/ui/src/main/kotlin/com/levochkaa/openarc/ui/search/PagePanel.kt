@@ -146,6 +146,10 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
     private val controls = SiteControls(context, shell)
     private val controlRows = HashMap<String, Row>()
+    private val sections = mapOf(
+        SiteControls.Section.BLOCKING to Section(R.string.oa_blocking, "checkmark.shield"),
+        SiteControls.Section.PERMISSIONS to Section(R.string.oa_permissions, "lock.fill"),
+    )
     private val appSettings = Row(R.string.oa_app_settings, "gearshape") { shell.show(ShellScreen.Settings) }
     private val siteCard = Expander(R.string.oa_site_settings, "gear", listOf(appSettings))
 
@@ -181,7 +185,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             translate to "translate", zoom to "pageZoom", desktop to "desktopSite", summary to "summarize",
             siteCard.header to "siteSettings", appSettings to "siteSettings.appSettings", extensionsCard.header to "extensions",
             noExtensions to "extensionActions.none", manage to "extensionActions.manage", home to "addToHomeScreen", print to "print",
-            downloads to "downloads",
+            downloads to "downloads", sections.getValue(SiteControls.Section.BLOCKING).header to "siteSettings.blocking",
+            sections.getValue(SiteControls.Section.PERMISSIONS).header to "siteSettings.permissions",
         )) view.checkId = "browser.$id"
         capsule.addView(address, frame())
         for (view in listOf(smaller, zoomLine, larger)) stepper.addView(view)
@@ -222,7 +227,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         body.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val bars = context.window.edges.bars.bottom
         // The cards count as they will be, not as they pass by.
-        val toCome = expanders.values.filter { it.isVisible }.sumOf { (it.openHeight * (it.target - it.share)).toDouble() }
+        val toCome = expanders.values.filter { it.isVisible }
+            .sumOf { ((it.openHeight + it.card.toCome) * it.target - it.openHeight * it.share).toDouble() }
         return scrollTop + body.measuredHeight + toCome.roundToInt() + bottomRoom() - bars
     }
 
@@ -339,7 +345,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
     private fun showControls() {
         val url = commands.webPage?.url ?: return
-        val rows = controls.of(url).map { control ->
+        val rows = controls.of(url).groupBy({ it.section }) { control ->
             controlRows.getOrPut(control.id) { Row { }.apply { checkId = "browser.siteSettings.${control.id}" } }.apply {
                 set(control.title, control.symbol)
                 when (control) {
@@ -363,7 +369,11 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
                 }
             }
         }
-        siteCard.card.setRows(rows + appSettings)
+        for ((kind, section) in sections) section.setRows(rows[kind].orEmpty())
+        val blocking = sections.getValue(SiteControls.Section.BLOCKING)
+        val permissions = sections.getValue(SiteControls.Section.PERMISSIONS)
+        siteCard.card.setRows(blocking.all + rows[null].orEmpty() + permissions.all + appSettings)
+        siteCard.card.updateLines()
     }
 
     private fun showActions() {
@@ -400,6 +410,14 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         val open = opens
         opens = null
         for ((card, expander) in expanders) expander.setExpanded(card == open, isAnimated = false)
+        for (section in sections.values) section.setOpen(false, isAnimated = false)
+    }
+
+    /** Opens or closes the rows of [section] in place. */
+    private fun toggle(section: Section) {
+        opening = siteCard.takeIf { !section.isOpen }
+        section.setOpen(!section.isOpen, isAnimated = true)
+        onHeightChange?.invoke()
     }
 
     /** Opens or closes a card in place. One is open at a time. */
@@ -407,6 +425,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         val chosen = expanders.getValue(card)
         val isExpanded = chosen.target == 0f
         opening = chosen.takeIf { isExpanded }
+        if (chosen === siteCard && isExpanded) for (section in sections.values) section.setOpen(false, isAnimated = false)
         for (expander in expanders.values) {
             val target = expander === chosen && isExpanded
             if (target || expander.target == 1f) expander.setExpanded(target, isAnimated = true)
@@ -532,6 +551,24 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
         /** A picture keeps its colors. */
         private var picture: Drawable? = null
+        private var chevron: ImageView? = null
+
+        /** How much of its height it takes, under the row of its section that opens it. */
+        var fold = 1f
+            set(value) {
+                field = value
+                updateFold()
+            }
+        var foldTarget = 1f
+            set(value) {
+                field = value
+                updateFold()
+            }
+
+        /** Its height once open, as last measured. */
+        var fullHeight = 0
+            private set
+        private var isOn = true
 
         constructor(title: Int, symbol: String, onClick: (() -> Unit)?) : this(onClick) {
             set(title, symbol)
@@ -656,10 +693,33 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
         fun setOn(isOn: Boolean) {
             isEnabled = isOn
-            alpha = if (isOn) 1f else 0.45f
+            this.isOn = isOn
+            updateFold()
+        }
+
+        private fun updateFold() {
+            isVisible = fold > 0f || foldTarget > 0f
+            alpha = (if (isOn) 1f else 0.45f) * fold.coerceIn(0f, 1f)
+            requestLayout()
+        }
+
+        /** A row under another one stands in. */
+        fun setIndent(size: Int) {
+            (icon.layoutParams as LayoutParams).marginStart = dp(14) + size
+        }
+
+        /** [share]: how far the rows this one opens are open. */
+        fun setChevron(share: Float) {
+            val view = chevron ?: chevronView().also {
+                chevron = it
+                addView(it, linear(dp(50), dp(ROW)))
+                applyInk()
+            }
+            view.rotation = 90 * share * if (isRtl) -1 else 1
         }
 
         fun applyInk() {
+            chevron?.imageTintList = tintOf(alpha(ink.glyph, 0.7f))
             icon.imageTintList = if (picture == null) tintOf(ink.glyph) else null
             label.setTextColor(ink.glyph)
             detail?.setTextColor(ink.secondary)
@@ -671,6 +731,74 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
             minimumHeight = rowHeight
             super.onMeasure(widthSpec, heightSpec)
+            fullHeight = measuredHeight
+            if (fold != 1f) setMeasuredDimension(measuredWidth, (fullHeight * fold.coerceAtLeast(0f)).roundToInt())
+        }
+    }
+
+    private fun chevronView() = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER
+        setImageDrawable(Symbols.drawable(context, "chevron.right", 15f, SymbolWeight.SEMIBOLD))
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    /** Tells a screen reader that a tap on [header] opens or closes what is under it. */
+    private fun describe(header: View, isExpanded: Boolean) {
+        ViewCompat.setAccessibilityDelegate(header, object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = android.widget.Button::class.java.name
+                info.addAction(
+                    if (isExpanded) AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_COLLAPSE
+                    else AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_EXPAND,
+                )
+            }
+
+            override fun performAccessibilityAction(host: View, action: Int, args: android.os.Bundle?): Boolean {
+                val isToggle = action == AccessibilityNodeInfoCompat.ACTION_EXPAND || action == AccessibilityNodeInfoCompat.ACTION_COLLAPSE
+                return if (isToggle) host.performClick() else super.performAccessibilityAction(host, action, args)
+            }
+        })
+    }
+
+    /** Rows of a card that open in place under a row of their own. */
+    private inner class Section(title: Int, symbol: String) {
+        val header: Row = Row(title, symbol) { toggle(this) }
+        var isOpen = false
+            private set
+        private var rows: List<Row> = emptyList()
+        private var share = 0f
+
+        /** Nothing without rows to open. */
+        val all: List<Row> get() = if (rows.isEmpty()) emptyList() else listOf(header) + rows
+
+        private val motion = SpringValue(0f) { value ->
+            share = value
+            header.setChevron(value)
+            for (row in rows) row.fold = value
+            siteCard.card.updateLines()
+        }
+
+        fun setRows(rows: List<Row>) {
+            if (rows == this.rows) return
+            this.rows = rows
+            for (row in rows) {
+                row.setIndent(dp(18))
+                row.foldTarget = if (isOpen) 1f else 0f
+                row.fold = share
+            }
+        }
+
+        fun setOpen(isOpen: Boolean, isAnimated: Boolean) {
+            this.isOpen = isOpen
+            val target = if (isOpen) 1f else 0f
+            for (row in rows) row.foldTarget = target
+            if (isAnimated) {
+                motion.animateTo(target, Spring(0.25f), threshold = 0.002f) { if (opening === siteCard) post { opening = null } }
+            } else {
+                motion.snapTo(target)
+            }
+            describe(header, isOpen)
         }
     }
 
@@ -679,6 +807,9 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         var rows: List<Row> = emptyList()
             private set
         private var lines: List<View> = emptyList()
+
+        /** The height that rows on their way open or closed still gain. */
+        val toCome: Float get() = rows.filter { it.isVisible }.sumOf { (it.fullHeight * (it.foldTarget - it.fold)).toDouble() }.toFloat()
 
         init {
             orientation = VERTICAL
@@ -719,11 +850,6 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         // The panel gives its header something to do.
         val header = Row(title, symbol) { }
         val card = Card(rows, hasTopLine = true)
-        private val chevron = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.CENTER
-            setImageDrawable(Symbols.drawable(context, "chevron.right", 15f, SymbolWeight.SEMIBOLD))
-            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
         var target = 0f
             private set
 
@@ -737,12 +863,12 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             get() {
                 if (target == 0f || !isVisible || width == 0) return 0
                 card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-                return card.measuredHeight
+                return card.measuredHeight + card.toCome.roundToInt()
             }
 
         private val motion = SpringValue(0f) {
             share = it
-            chevron.rotation = 90 * it * if (isRtl) -1 else 1
+            header.setChevron(it)
             card.alpha = it.coerceIn(0f, 1f)
             card.isVisible = it > 0f || target > 0f
             requestLayout()
@@ -750,7 +876,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
         init {
             roundCorners(dp(RADIUS))
-            header.addView(chevron, linear(dp(50), dp(ROW)))
+            header.setChevron(0f)
             addView(header)
             addView(card)
         }
@@ -764,21 +890,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             }
             card.importantForAccessibility =
                 if (isExpanded) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            ViewCompat.setAccessibilityDelegate(header, object : AccessibilityDelegateCompat() {
-                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.className = android.widget.Button::class.java.name
-                    info.addAction(
-                        if (isExpanded) AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_COLLAPSE
-                        else AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_EXPAND,
-                    )
-                }
-
-                override fun performAccessibilityAction(host: View, action: Int, args: android.os.Bundle?): Boolean {
-                    val isToggle = action == AccessibilityNodeInfoCompat.ACTION_EXPAND || action == AccessibilityNodeInfoCompat.ACTION_COLLAPSE
-                    return if (isToggle) host.performClick() else super.performAccessibilityAction(host, action, args)
-                }
-            })
+            describe(header, isExpanded)
         }
 
         /** Keeps its size on a page it does not apply to, dimmed. */
@@ -790,7 +902,6 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         fun applyInk() {
             header.applyInk()
             card.applyInk()
-            chevron.imageTintList = tintOf(alpha(ink.glyph, 0.7f))
         }
 
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {

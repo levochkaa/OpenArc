@@ -14,6 +14,18 @@ expect browser.desktopSite
 ! expect browser.readerMode
 click browser.displayOptions
 wait browser.desktopSite --state not-covered --gone
+click browser.siteSettings
+expect browser.siteSettings.blocking
+wait browser.siteSettings.block.ads --gone
+click browser.siteSettings.blocking
+wait browser.siteSettings.block.ads
+expect browser.siteSettings.block.popups
+click browser.siteSettings.blocking
+wait browser.siteSettings.block.ads --gone
+android: click browser.siteSettings.permissions
+android: wait browser.siteSettings.permission.camera
+click browser.siteSettings
+wait browser.siteSettings.blocking --state not-covered --gone
 click browser.downloads
 ios: wait browser.downloads.done
 ios: click browser.downloads.done

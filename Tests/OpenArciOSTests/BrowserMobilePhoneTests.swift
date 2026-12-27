@@ -732,6 +732,37 @@ private func barHidden(
     }
 }
 
+@MainActor @Test func blockingSwitchesOpenUnderARowOfTheirOwn() throws {
+    let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 900))
+    let site = [("block1", true), ("block2", true), ("dark", false)].map { identifier, isBlocking in
+        BrowserMobilePagePanel.Switch(
+            title: identifier, symbol: "gear", identifier: identifier, isOn: true, isBlocking: isBlocking,
+        ) { _ in }
+    }
+    panel.update(
+        host: "example.com", canGoBack: false, canGoForward: false, isLoading: false, canCopy: true, canReload: true,
+        tiles: [], display: nil, siteSettings: site,
+    )
+    let closed = panel.contentHeight(width: 402)
+    let row = BrowserMobilePagePanel.optionHeight
+    let header = try #require(descendant(of: panel, "browser.siteSettings", as: UIControl.self))
+    header.sendActions(for: .touchUpInside)
+    #expect(panel.contentHeight(width: 402) == closed + row * 3, "Blocking, the dark mode and App Settings")
+    let blocked = try #require(descendant(of: panel, "block1.row", as: UIControl.self))
+    #expect(blocked.alpha == 0)
+    let blocking = try #require(descendant(of: panel, "browser.siteSettings.blocking", as: UIControl.self))
+    blocking.sendActions(for: .touchUpInside)
+    #expect(panel.contentHeight(width: 402) == closed + row * 5)
+    #expect(blocked.alpha == 1)
+    let dark = try #require(descendant(of: panel, "dark.row", as: UIControl.self))
+    #expect(dark.frame.minY == blocking.frame.maxY + row * 2, "The switches stand between them")
+
+    // The card opens with them closed, however it was left.
+    header.sendActions(for: .touchUpInside)
+    header.sendActions(for: .touchUpInside)
+    #expect(panel.contentHeight(width: 402) == closed + row * 3)
+}
+
 @MainActor @Test func siteSwitchesOfThePageMenuChangeOnlyTheirSite() throws {
     let suite = "PageMenuSiteSwitches.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))

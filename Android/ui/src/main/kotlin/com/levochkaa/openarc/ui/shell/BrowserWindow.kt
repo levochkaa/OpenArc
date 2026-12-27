@@ -935,9 +935,12 @@ class BrowserWindow(
             ShellScreen.Voice -> startVoice()
             ShellScreen.Onboarding -> Onboarding.show(activity, this)
             is ShellScreen.Extensions -> workspace.extensions?.let { extensions ->
+                val list = ExtensionsScreen(activity, this, extensions)
+                // From the page menu Back leads to it; an extension's own page opens over Settings.
+                if (screen.id == null && mode == Mode.PAGE_MENU) return sheet(list)
                 val one = screen.id?.takeIf { id -> extensions.installed.value.any { it.id == id } }
                 sheet(
-                    SettingsScreen(activity, this), ExtensionsScreen(activity, this, extensions),
+                    SettingsScreen(activity, this), list,
                     *listOfNotNull(one?.let { ExtensionScreen(activity, this, extensions, it) }).toTypedArray(),
                 )
             }

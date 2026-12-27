@@ -417,11 +417,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         guard #available(iOS 18.4,*) else { return }
         let controller = BrowserMobileExtensionsViewController()
         controller.openURL = { [weak self] url in self?.openInNewTab(url) }
-        var pages: [UIViewController] = [self, controller]
-        if let id, controller.lists(id) {
-            pages.append(BrowserMobileExtensionDetailViewController(id: id, extensions: .shared))
-        }
-        navigationController?.setViewControllers(pages, animated: animated)
+        navigationController?.setViewControllers([self, controller], animated: animated && id == nil)
+        if id != nil { controller.show(id: id, animated: animated) }
     }
 
     private func updateSwitches() {

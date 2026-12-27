@@ -32,7 +32,7 @@ enum BrowserMobileSiteSettings {
             BrowserMobilePagePanel.Switch(
                 title: kind.mobileTitle, symbol: kind.mobileSymbol,
                 identifier: "browser.siteSettings.block.\(kind.rawValue)",
-                isOn: blocked.contains(kind), isEnabled: settings.blocks(kind),
+                isOn: blocked.contains(kind), isEnabled: settings.blocks(kind), isBlocking: true,
             ) { isOn in
                 BrowserMobileContentBlocking.setBlocks(kind, isOn, onPage: page, defaults: defaults)
                 didChangeBlocking()
@@ -43,6 +43,7 @@ enum BrowserMobileSiteSettings {
             title: BrowserMobileFilter.annoyances.title, symbol: "macwindow",
             identifier: "browser.siteSettings.block.annoyances",
             isOn: hidesAnnoyances && settings.blocksAnnoyances(urlString: page), isEnabled: hidesAnnoyances,
+            isBlocking: true,
         ) { isOn in
             BrowserMobileContentBlocking.update(defaults) { $0.setAnnoyancesAllowed(!isOn, urlString: page) }
             didChangeBlocking()
@@ -52,6 +53,7 @@ enum BrowserMobileSiteSettings {
             identifier: "browser.siteSettings.block.popups",
             isOn: !BrowserMobileContentBlocking.opensWindows(onPage: page, defaults: defaults),
             isEnabled: BrowserMobilePrivacy.enabled(BrowserMobilePrivacy.popups, defaults: defaults),
+            isBlocking: true,
         ) { isOn in
             BrowserMobileContentBlocking.update(defaults) { $0.setPopupsAllowed(!isOn, urlString: page) }
             didChangeBlocking()

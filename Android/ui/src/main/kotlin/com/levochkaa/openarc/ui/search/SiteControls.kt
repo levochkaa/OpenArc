@@ -15,15 +15,20 @@ import kotlinx.coroutines.flow.merge
 
 /** What the page menu's Site Settings card offers for the site of the open page. */
 internal class SiteControls(private val context: Context, private val shell: Shell) {
+    /** The rows of one kind, which open together under a row of their own. */
+    enum class Section { BLOCKING, PERMISSIONS }
+
     /** [id] is what checks call it, after `browser.siteSettings.`. */
-    sealed class Control(val id: String, val title: String, val symbol: String)
+    sealed class Control(val id: String, val title: String, val symbol: String, val section: Section?)
 
     class Switch(
-        id: String, title: String, symbol: String, val isOn: Boolean, val isEnabled: Boolean = true, val set: (Boolean) -> Unit,
-    ) : Control(id, title, symbol)
+        id: String, title: String, symbol: String, val isOn: Boolean, val isEnabled: Boolean = true, section: Section? = null,
+        val set: (Boolean) -> Unit,
+    ) : Control(id, title, symbol, section)
 
     /** The answer the site gets when it asks for something; null asks the person. */
-    class Answer(id: String, title: String, symbol: String, val isAllowed: Boolean?, val set: (Boolean?) -> Unit) : Control(id, title, symbol)
+    class Answer(id: String, title: String, symbol: String, val isAllowed: Boolean?, val set: (Boolean?) -> Unit) :
+        Control(id, title, symbol, Section.PERMISSIONS)
 
     private val privacy = shell.services.privacy
     private val sites = shell.services.sites
@@ -41,7 +46,8 @@ internal class SiteControls(private val context: Context, private val shell: She
     fun of(url: String): List<Control> = buildList {
         for (kind in siteKinds) {
             // Turned off in Settings, it is off everywhere.
-            add(Switch("block." + name(kind), context.blockTitle(kind), symbol(kind), privacy.blocks(kind, url), privacy.blocks(kind)) {
+            val id = "block." + name(kind)
+            add(Switch(id, context.blockTitle(kind), symbol(kind), privacy.blocks(kind, url), privacy.blocks(kind), Section.BLOCKING) {
                 privacy.setBlocks(kind, it, url)
             })
         }
