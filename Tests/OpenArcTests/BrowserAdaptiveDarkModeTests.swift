@@ -300,6 +300,28 @@ import WebKit
         #expect(media == #"["screen"]"#, "Every sheet of the mode is for the screen only")
     }
 
+    /// From the start of the document the page stays hidden until its late sheet is recolored, then shows dark.
+    @Test func bootHidesAPageUntilItsColorsAreDark() async throws {
+        let light = "body { background: #fff; color: #222; } header { background: #fafafa; }"
+        let looks = try await looks(of: LateSheetPage(css: light))
+        #expect(looks.first == "hidden", "The page waits for its sheet")
+        #expect(looks.count == 2, "Then it shows once, in its final colors: \(looks)")
+        #expect(!looks.contains("rgb(250, 250, 250)"))
+        #expect(looks.last != "hidden")
+    }
+
+    /// A page whose late sheet brings a dark theme shows with its own colors.
+    @Test func bootShowsAPageThatTurnsOutDarkAsItIs() async throws {
+        let dark = "html { color-scheme: dark; } body { background: #101418; color: #eee; } header { background: #1a2633; }"
+        #expect(try await looks(of: LateSheetPage(css: dark)) == ["hidden", "rgb(26, 38, 51)"])
+    }
+
+    /// A sheet that never loads does not keep the page hidden.
+    @Test func bootShowsAPageWhoseSheetFails() async throws {
+        let looks = try await looks(of: LateSheetPage(css: nil))
+        #expect(looks.last != "hidden")
+    }
+
     @Test func bootStartsOnlyForSitesItIsOnFor() throws {
         let defaults = UserDefaults(suiteName: "BrowserAdaptiveDarkModeTests.\(UUID().uuidString)") ?? .standard
         let darkMode = BrowserSiteDarkMode(defaults: defaults)
@@ -312,6 +334,40 @@ import WebKit
         #expect(configuration["enabled"] as? Bool == true)
         #expect(configuration["dark"] as? Bool == true)
         #expect(configuration["excludedHosts"] as? [String] == ["example.com"])
+    }
+
+    /// What a person sees of the page's header while it loads, each look once: "hidden" or its color.
+    private func looks(of source: LateSheetPage) async throws -> [String] {
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(source, forURLScheme: LateSheetPage.scheme)
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: BrowserPageToolsScript.adaptiveDarkMode + """
+            ;
+            window.__openArcAdaptiveDarkMode.boot({ enabled: true, dark: true, excludedHosts: [] });
+            window.looks = [];
+            (function look() {
+              const header = document.querySelector("header");
+              if (header) {
+                const hidden = getComputedStyle(document.body).opacity === "0";
+                const seen = hidden ? "hidden" : getComputedStyle(header).backgroundColor;
+                if (window.looks.at(-1) !== seen) window.looks.push(seen);
+              }
+              setTimeout(look, 4);
+            })();
+            """,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world,
+        ))
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
+        webView.appearance = NSAppearance(named: .darkAqua)
+        try webView.load(URLRequest(url: #require(URL(string: "\(LateSheetPage.scheme)://late.example/"))))
+        try await waitUntil(
+            "document.readyState === 'complete' && window.looks?.length && window.looks.at(-1) !== 'hidden'",
+            in: webView,
+        )
+        try await waitUntil("window.__openArcAdaptiveDarkMode.isSettled()", in: webView)
+        try await Task.sleep(for: .milliseconds(200))
+        let text = try #require(try await read("window.looks", in: webView))
+        return try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String])
     }
 
     private func page(_ body: String, head: String = "", doctype: Bool = true) async throws -> WKWebView {
@@ -366,5 +422,51 @@ import WebKit
     private func numbers(_ expression: String, in webView: WKWebView) async throws -> [Double] {
         let text = try #require(try await read(expression, in: webView))
         return try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Double])
+    }
+}
+
+// MARK: - LateSheetPage
+
+/// A page with a header whose style sheet arrives 0.3 s after the document, or fails when it has none.
+@MainActor private final class LateSheetPage: NSObject, WKURLSchemeHandler {
+    static let scheme = "late-sheet"
+
+    // MARK: Private
+
+    private let css: String?
+
+    init(css: String?) {
+        self.css = css
+    }
+
+    // MARK: Internal
+
+    func webView(_: WKWebView, start task: any WKURLSchemeTask) {
+        guard let url = task.request.url else { return }
+        guard url.path == "/late.css" else {
+            let html = """
+            <!doctype html><html><head><link rel="stylesheet" href="/late.css"></head>
+            <body><header>Header</header><p>Text</p></body></html>
+            """
+            return answer(task, url: url, type: "text/html", body: html)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let css else { return task.didFailWithError(URLError(.cannotConnectToHost)) }
+            answer(task, url: url, type: "text/css", body: css)
+        }
+    }
+
+    func webView(_: WKWebView, stop _: any WKURLSchemeTask) {}
+
+    // MARK: Private
+
+    private func answer(_ task: any WKURLSchemeTask, url: URL, type: String, body: String) {
+        let data = Data(body.utf8)
+        task.didReceive(URLResponse(
+            url: url, mimeType: type, expectedContentLength: data.count, textEncodingName: "utf-8",
+        ))
+        task.didReceive(data)
+        task.didFinish()
     }
 }

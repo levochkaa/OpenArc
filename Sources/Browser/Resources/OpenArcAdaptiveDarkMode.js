@@ -23,11 +23,12 @@
 //
 // `__openArcAdaptiveDarkMode.set(true|false)` turns it on or off and answers "on", "off", "supports-dark",
 // "light-only", "dark-already" or "media-document". On WebKit, `boot(configuration)` runs it from the start of each document,
-// and each frame posts "ready" to the `openArcAdaptiveDarkMode` handler as it starts and "settled" once a change has
-// reached every element, so the app can read the page's colors again.
+// and each frame posts "ready" to the `openArcAdaptiveDarkMode` handler as it starts, "shown" once the page shows in its
+// final colors, dark or its own, and "settled" once a change has reached every element, so the app can read the page's
+// colors again. Until "shown" a light page is an empty dark one: its own colors never draw.
 (function () {
   "use strict";
-  const VERSION = 2;
+  const VERSION = 3;
   if (window.__openArcAdaptiveDarkMode && window.__openArcAdaptiveDarkMode.version === VERSION) return;
   const api = (window.__openArcAdaptiveDarkMode = { version: VERSION });
 
@@ -374,6 +375,7 @@
 
   /// The sheet's rules; a sheet from another origin is read from its text once fetched, or null until then.
   const fetchedRules = new Map();
+  const fetching = new Set();
   function readRules(sheet) {
     try {
       return sheet.cssRules;
@@ -382,6 +384,7 @@
       if (!href) return null;
       if (!fetchedRules.has(href)) {
         fetchedRules.set(href, null);
+        fetching.add(href);
         fetch(href, { mode: "cors", credentials: "omit" })
           .then((response) => (response.ok ? response.text() : Promise.reject()))
           .then((css) => {
@@ -395,7 +398,11 @@
             fetchedRules.set(href, copy.cssRules);
             scheduleRules();
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            fetching.delete(href);
+            lift();
+          });
       }
       return fetchedRules.get(href);
     }
@@ -448,6 +455,15 @@
   }
 
   const BASE_CSS = ":root { color-scheme: dark !important; }";
+  /// Over a page whose own light colors would draw before their dark copies are ready: an empty dark page. A frame
+  /// shows the page around it instead.
+  const VEIL_CSS =
+    (window === window.top ? ":root { background: rgb(30, 30, 30) !important; } " : "") +
+    "body { opacity: 0 !important; transition: none !important; }";
+  /// The longest the veil stays after the last style sheet came, and waits for the elements once all are copied,
+  /// in milliseconds.
+  const VEIL_LIMIT = 3000;
+  const VEIL_ELEMENTS_LIMIT = 250;
   const FIX_CSS =
     "[data-oa-adm-img] { filter: invert(0.88) hue-rotate(180deg) !important; }\n" +
     "[data-oa-adm-blend] { mix-blend-mode: normal !important; }\n";
@@ -456,15 +472,24 @@
     wanted: false,
     verdict: "off",
     base: null,
+    veil: null,
+    veilTimer: 0,
+    veilLimit: 0,
     fixes: null,
     /// Each root's copy of its rules, by root.
     copies: new Map(),
     observers: [],
+    /// Links whose sheet has loaded or failed.
+    sheetsDone: new WeakSet(),
     fixClasses: new Map(),
     fixedElements: new Set(),
     ruleCounts: "",
     timer: 0,
-    rulesPending: 0,
+    /// Cancels the next copy of the rules, while one waits.
+    rulesPending: null,
+    /// When the rules were last copied, and how long it took.
+    rulesBuilt: -Infinity,
+    rulesCost: 0,
     elementsPending: 0,
     queue: [],
     head: 0,
@@ -484,7 +509,7 @@
     } catch (e) {}
   }
 
-  const ownSheets = () => [state.base, state.fixes, ...state.copies.values()].filter(Boolean);
+  const ownSheets = () => [state.base, state.veil, state.fixes, ...state.copies.values()].filter(Boolean);
 
   /// Runs `body` with the page as it is without this script's styles.
   function withoutOwnStyles(body) {
@@ -627,7 +652,9 @@
     const on =
       !!configuration.enabled && !!configuration.dark && !!host && !(configuration.excludedHosts || []).includes(host);
     post("ready");
-    if (!on) return;
+    // Kept by the engine as it was left, a document comes back without starting again.
+    window.addEventListener("pageshow", (event) => event.persisted && post("shown"));
+    if (!on) return post("shown");
     if (document.body) {
       api.set(true);
     } else {
@@ -655,6 +682,9 @@
     if (!state.base) state.base = makeSheet(document, BASE_CSS);
     state.verdict = "on";
     if (document.body) return;
+    state.veil = makeSheet(document, VEIL_CSS);
+    // A sheet's rules can apply a moment before its event, and the copies start with the event.
+    for (const type of ["load", "error"]) document.addEventListener(type, sheetArrived, true);
     const observer = new MutationObserver(() => {
       if (!document.body) return;
       observer.disconnect();
@@ -665,14 +695,65 @@
     document.addEventListener("DOMContentLoaded", settle, { once: true });
   }
 
+  /// Shows the page once its colors are dark: its sheets are copied and its elements fixed, or have had long enough.
+  function lift(force) {
+    if (!state.veil) return;
+    if (!force) {
+      if (!state.fixes || state.rulesPending || waitsForSheets()) return;
+      if (state.head < state.queue.length) {
+        if (!state.veilTimer) state.veilTimer = setTimeout(() => lift(true), VEIL_ELEMENTS_LIMIT);
+        return;
+      }
+    }
+    clearTimeout(state.veilTimer);
+    clearTimeout(state.veilLimit);
+    state.veilTimer = 0;
+    state.veilLimit = 0;
+    // Its sheets are here now: a page that turned out to have a dark theme shows as itself from the start.
+    const verdict = decide();
+    if (verdict !== "on") {
+      stop();
+      state.verdict = verdict;
+      post("shown");
+      return;
+    }
+    state.veil.remove();
+    state.veil = null;
+    post("shown");
+  }
+
+  function limitVeil() {
+    clearTimeout(state.veilLimit);
+    state.veilLimit = state.veil ? setTimeout(() => lift(true), VEIL_LIMIT) : 0;
+  }
+
+  function sheetArrived(event) {
+    if (!event.target || event.target.nodeName !== "LINK") return;
+    state.sheetsDone.add(event.target);
+    if (state.veilLimit) limitVeil();
+    if (event.type === "error") lift();
+  }
+
+  /// Whether a sheet the engine holds the first drawing for has not arrived, or its copy is still being fetched.
+  function waitsForSheets() {
+    for (const link of document.querySelectorAll('head link[rel~="stylesheet" i][href]')) {
+      if (link.disabled || /\balternate\b/i.test(link.rel) || state.sheetsDone.has(link)) continue;
+      if ((link.media && !matchMedia(link.media).matches) || (link.type && !/^text\/css\b/i.test(link.type))) continue;
+      return true;
+    }
+    return fetching.size > 0;
+  }
+
   /// Decides once there is a body, and again when the page has loaded and drawn its content.
   function settle() {
     if (!state.wanted || state.fixes) return;
     state.verdict = decide();
     if (state.verdict !== "on") {
       stop();
+      post("shown");
       return;
     }
+    limitVeil();
     apply();
   }
 
@@ -707,13 +788,18 @@
     state.observers = [];
     clearInterval(state.timer);
     clearTimeout(state.elementsPending);
-    clearTimeout(state.rulesPending);
+    if (state.rulesPending) state.rulesPending();
     state.timer = 0;
     state.elementsPending = 0;
-    state.rulesPending = 0;
+    clearTimeout(state.veilTimer);
+    clearTimeout(state.veilLimit);
+    state.veilTimer = 0;
+    state.veilLimit = 0;
+    for (const type of ["load", "error"]) document.removeEventListener(type, sheetArrived, true);
     ownSheets().forEach((own) => own.remove());
     for (const own of state.copies.values()) own.remove();
     state.base = null;
+    state.veil = null;
     state.fixes = null;
     state.copies = new Map();
     state.fixClasses = new Map();
@@ -799,14 +885,31 @@
     state.ruleCounts = counts.join(",");
   }
 
+  /// Copies the rules again before the next frame draws the page's own light colors. Copies that take long, or
+  /// come one after another, are spaced out, so a page adding sheets stays responsive.
   function scheduleRules() {
     if (state.rulesPending || !state.fixes) return;
-    state.rulesPending = setTimeout(() => {
-      state.rulesPending = 0;
+    let frame = 0;
+    let timer = 0;
+    const cancel = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      state.rulesPending = null;
+    };
+    const run = () => {
+      cancel();
       if (!state.fixes) return;
+      const started = performance.now();
       buildRules();
+      state.rulesBuilt = performance.now();
+      state.rulesCost = state.rulesBuilt - started;
       enqueue(document.documentElement);
-    }, 120);
+    };
+    const wait = Math.min(state.rulesCost * 8, 120) - (performance.now() - state.rulesBuilt);
+    if (wait <= 0) frame = requestAnimationFrame(run);
+    // A page out of sight draws no frames.
+    timer = setTimeout(run, wait <= 0 ? 120 : wait);
+    state.rulesPending = cancel;
   }
 
   /// Sheets that frameworks fill through CSSOM, and pages that replace `adoptedStyleSheets`, change without a
@@ -916,7 +1019,9 @@
     } else {
       state.queue = [];
       state.head = 0;
-      if (!state.notified) {
+      lift();
+      // Under the veil the page's sheets are still to come, and another pass with them.
+      if (!state.notified && !state.veil) {
         state.notified = true;
         post("settled");
       }

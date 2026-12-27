@@ -147,6 +147,9 @@ import WebKit
         var committedURL: URL?
         /// The page's frames whose Adaptive Dark Mode started, so a change reaches each of them.
         var adaptiveDarkModeFrames = [WKFrameInfo]()
+        /// Adaptive Dark Mode has yet to say that the document shows in its final colors: the ones it has now are
+        /// the site's light ones, which nobody sees.
+        var awaitsDarkColors = false
         // Weak keys retain generation information while WebKit can deliver that
         // navigation, without an ever-growing set of canceled navigation IDs.
         let navigationGenerations = NSMapTable<WKNavigation, NSNumber>.weakToStrongObjects()
@@ -194,8 +197,11 @@ import WebKit
     static let pageToolsMessageName = "openArcPageTools"
     /// Adaptive Dark Mode's world: the page sees its styles, not its globals.
     static let adaptiveDarkModeWorld = WKContentWorld.world(name: "OpenArcAdaptiveDarkMode")
-    /// Each frame's Adaptive Dark Mode posts "ready" as it starts and "settled" once a change reached the page.
+    /// Each frame's Adaptive Dark Mode posts "ready" as it starts, "shown" once the page shows in its final colors
+    /// and "settled" once a change reached the page.
     static let adaptiveDarkModeMessageName = "openArcAdaptiveDarkMode"
+    /// What the script shows in place of a light page until its dark colors are ready.
+    static let darkCanvas = UIColor(white: 30 / 255, alpha: 1)
 
     /// `OpenArcAdaptiveDarkMode.js`, the Mac's WebKit and Ladybird script, read once from the app.
     static let adaptiveDarkModeSource: String = {
@@ -1033,9 +1039,13 @@ import WebKit
             } else if record.adaptiveDarkModeFrames.count < 64 {
                 record.adaptiveDarkModeFrames.append(message.frameInfo)
             }
-        case "settled":
+        case "settled", "shown":
             // The page's colors changed: the color under the status bar is read again.
             guard message.frameInfo.isMainFrame else { return }
+            if record.awaitsDarkColors {
+                record.awaitsDarkColors = false
+                refresh(record)
+            }
             webView.evaluateJavaScript(
                 "window.__openArcPageTools && window.__openArcPageTools.refreshTopColor && "
                     + "window.__openArcPageTools.refreshTopColor()",
@@ -1055,7 +1065,7 @@ import WebKit
         }
         if body.keys.contains("topColor") {
             // Only the page now shown reports; an earlier document's color went with its commit.
-            guard message.frameInfo.isMainFrame, record.allowsPageMetadata else { return }
+            guard message.frameInfo.isMainFrame, record.allowsPageMetadata, !record.awaitsDarkColors else { return }
             let color = Self.color(rgb: body["topColor"])
             // Pulled down past its top, the page's pinned header no longer reads as
             // pinned; the bar above keeps its color, as Safari's does, until the
@@ -1065,6 +1075,20 @@ import WebKit
             }
         }
         emit(record)
+    }
+
+    /// A document no script runs in, such as a PDF, never says that it shows: once loaded it has its final colors.
+    private func endWaitWithoutDarkMode(_ record: Record) {
+        guard record.awaitsDarkColors, let webView = record.webView else { return }
+        let url = record.committedURL
+        webView.evaluateJavaScript(
+            "!!window.__openArcAdaptiveDarkMode", in: nil, in: Self.adaptiveDarkModeWorld,
+        ) { [weak self, weak record] result in
+            guard let self, let record, record.awaitsDarkColors, record.committedURL == url,
+                  (try? result.get()) as? Bool != true else { return }
+            record.awaitsDarkColors = false
+            refresh(record)
+        }
     }
 
     /// A popup whose page never arrived has nothing to reload: asks for its
@@ -1535,8 +1559,13 @@ import WebKit
         }
         record.state.canGoBack = webView.canGoBack
         record.state.canGoForward = webView.canGoForward
-        record.state.themeColor = webView.themeColor
+        record.state.themeColor = record.awaitsDarkColors ? nil : webView.themeColor
         record.state.backgroundColor = webView.underPageBackgroundColor
+        if record.awaitsDarkColors, let color = webView.underPageBackgroundColor,
+           BrowserMobileBackdrop.luminance(of: color).map(BrowserMobileBackdrop.isDark) == false
+        {
+            record.state.backgroundColor = Self.darkCanvas
+        }
         if record.allowsPageMetadata {
             record.committedState = record.state
             record.committedRetryLoad = record.retryLoad
@@ -1985,6 +2014,8 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             record.state.topColor = nil
         }
         record.committedURL = webView.url
+        record.awaitsDarkColors = !Self.adaptiveDarkModeSource.isEmpty
+            && webView.url.map { BrowserSiteDarkMode.shared.showsDark(forURLString: $0.absoluteString) } == true
         record.state.isOpeningPopup = false
         record.state.canRead = false
         record.state.isReading = false
@@ -1998,6 +2029,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         record.state.isLoading = false
         record.state.progress = 1
         refresh(record)
+        endWaitWithoutDarkMode(record)
         checkReaderable(record, webView: webView)
     }
 

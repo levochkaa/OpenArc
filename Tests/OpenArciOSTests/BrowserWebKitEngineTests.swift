@@ -396,6 +396,15 @@ import WebKit
         #expect(unpinned.topColor == nil, "A header that scrolls away is not pinned")
         #expect(unpinned.statusColor.map(rgb) == [64, 64, 64])
 
+        try engine.navigate(id: "one", url: fixture.url(path: "line"))
+        #expect(await eventually {
+            recorder.finished("one", title: "Line") && recorder.states["one"]?.themeColor != nil
+        })
+        try? await Task.sleep(for: .milliseconds(400))
+        let line = try #require(recorder.states["one"])
+        #expect(line.topColor == nil, "A loading bar along the top edge is not a header")
+        #expect(line.statusColor.map(rgb) == [64, 64, 64])
+
         for (path, title, expected) in [("translucent", "Translucent", 0), ("faint", "Faint", 153)] {
             try engine.navigate(id: "one", url: fixture.url(path: path))
             #expect(await eventually {
@@ -502,6 +511,62 @@ import WebKit
             "Loading the same page again keeps the header's black",
         )
         #expect(recorder.states["one"]?.statusColor.map(rgb) == [0, 0, 0])
+    }
+
+    /// A light page never shows before it is dark: until its late style sheet is
+    /// recolored it stays hidden, and its light colors do not reach the status bar.
+    @Test func adaptiveDarkModeNeverShowsTheLightPageFirst() async throws {
+        let darkMode = BrowserSiteDarkMode.shared
+        let wasEnabled = darkMode.isEnabled
+        let appearance = darkMode.isAppearanceDark
+        darkMode.isAppearanceDark = { true }
+        darkMode.isEnabled = true
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer {
+            darkMode.isEnabled = wasEnabled
+            darkMode.isAppearanceDark = appearance
+            engine.shutdown()
+            fixture.stop()
+        }
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        window.overrideUserInterfaceStyle = .dark
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        try engine.createTab(id: "one", url: fixture.url(path: "late"))
+        engine.selectTab(id: "one")
+        let view = try #require(engine.webView(for: "one"))
+        // What a person would see at each moment: nothing while the body is hidden, else the header's color.
+        let look = """
+        (() => {
+          const header = document.querySelector("header");
+          if (!header || getComputedStyle(document.body).opacity === "0") return "hidden";
+          return getComputedStyle(header).backgroundColor;
+        })()
+        """
+        var looks = [String]()
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(8))
+        while clock.now < deadline {
+            if let seen = try? await view.evaluateJavaScript(look) as? String, looks.last != seen {
+                looks.append(seen)
+            }
+            if recorder.finished("one", title: "Late"), recorder.states["one"]?.topColor != nil {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(looks.contains("hidden"), "The page waits for its sheet")
+        #expect(!looks.contains("rgb(250, 250, 250)"), "The header never shows light: \(looks)")
+        let states = recorder.history["one"] ?? []
+        let light = states.flatMap { [$0.topColor, $0.themeColor] }.compactMap(\.self).map(rgb).filter { $0[1] > 100 }
+        #expect(light.isEmpty, "No light color for the status bar: \(light)")
+        #expect(states.last?.topColor != nil)
     }
 
     /// Adaptive Dark Mode, the Mac's script, turns a light page dark from the
@@ -1071,12 +1136,14 @@ private func tallPageHTML(title: String, viewport: String) -> String {
     """
 }
 
-private func headerPageHTML(title: String, position: String, color: String = "#000") -> String {
+private func headerPageHTML(
+    title: String, position: String, color: String = "#000", height: Int = 55,
+) -> String {
     """
     <html><head><title>\(title)</title><meta name="viewport" content="width=device-width">
     <meta name="theme-color" content="#404040"><style>
     body { margin: 55px 0 0; background: #fff; }
-    header { position: \(position); top: 0; left: 0; right: 0; height: 55px; background: \(color); }
+    header { position: \(position); top: 0; left: 0; right: 0; height: \(height)px; background: \(color); }
     header a { display: inline-block; margin: 10px; padding: 8px; background: #c33; color: #fff; }
     </style></head><body><header><a href="/first">Logo</a></header><p>Page</p></body></html>
     """
@@ -1089,6 +1156,18 @@ private let lightPageHTML = """
 body { margin: 55px 0 0; background: #fff; color: #222; }
 header { position: fixed; top: 0; left: 0; right: 0; height: 55px; background: #fafafa; }
 </style></head><body><header>Header</header><p>Page</p></body></html>
+"""
+
+/// The same page with its styles in a sheet that arrives after the document.
+private let lateStylesPageHTML = """
+<html><head><title>Late</title><meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#f8f8f8"><link rel="stylesheet" href="/late.css">
+</head><body><header>Header</header><p>Page</p></body></html>
+"""
+
+private let lateStyles = """
+body { margin: 55px 0 0; background: #fff; color: #222; }
+header { position: fixed; top: 0; left: 0; right: 0; height: 55px; background: #fafafa; }
 """
 
 /// An article long enough to read in Reader Mode, with code and an untranslatable name.
@@ -1161,12 +1240,19 @@ private let mobileArticleHTML = """
                         case "/cover": tallPageHTML(title: "Cover", viewport: "width=device-width, viewport-fit=cover")
                         case "/tall": tallPageHTML(title: "Tall", viewport: "width=device-width")
                         case "/unpinned": headerPageHTML(title: "Unpinned", position: "absolute")
+                        case "/line": headerPageHTML(title: "Line", position: "fixed", color: "#06f", height: 3)
+                        case "/late": lateStylesPageHTML
+                        case "/late.css": lateStyles
                         default: "<html><head><title>\(title)</title></head><body>\(title)<a id='next' href='/second'>Next</a></body></html>"
                         }
-                    let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
-                    connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in
-                        connection.cancel()
-                    })
+                    let isSheet = path?.hasSuffix(".css") == true
+                    let type = isSheet ? "text/css" : "text/html"
+                    let response = "HTTP/1.1 200 OK\r\nContent-Type: \(type); charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (isSheet ? 0.4 : 0)) {
+                        connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in
+                            connection.cancel()
+                        })
+                    }
                 }
             }
             listener.start(queue: .main)
