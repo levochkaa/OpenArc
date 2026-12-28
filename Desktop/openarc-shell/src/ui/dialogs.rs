@@ -15,7 +15,6 @@
 
 use gpui::AsyncWindowContext;
 pub(crate) mod card;
-#[cfg(not(target_os = "macos"))]
 pub(crate) mod paths;
 
 use crate::ui::settings::{t, ts};
@@ -710,9 +709,10 @@ pub fn save_path(
 }
 
 /// Asks for files to open, several when `multiple`: on macOS an open panel as a sheet over `window` taking `panel`'s
-/// types, as the Mac app's `NSOpenPanel.beginSheetModal(for:)`; on Windows and Linux the system's open dialog.
+/// types, as the Mac app's `NSOpenPanel.beginSheetModal(for:)`; on Windows and Linux the system's open dialog, or a
+/// typed path where a Linux desktop has none.
 pub fn open_paths(
-    window: &gpui::Window,
+    window: &mut gpui::Window,
     cx: &mut gpui::App,
     multiple: bool,
     panel: &FilePanel,
@@ -728,10 +728,11 @@ pub fn open_paths(
         };
         return Box::pin(async move { receiver.recv().await.ok().flatten() });
     }
-    let _ = (window, panel);
-    let chosen =
-        cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple, prompt: None });
-    Box::pin(async move { chosen.await.ok().and_then(Result::ok).flatten() })
+    let options = gpui::PathPromptOptions { files: true, directories: false, multiple, prompt: None };
+    let title =
+        if panel.title.is_empty() { t("browser.menu.file") } else { panel.title.trim_end_matches('…').to_owned() };
+    let message = panel.message.to_owned();
+    Box::pin(window.spawn(cx, async move |cx| paths::choose(cx, options, &title, &message).await))
 }
 
 /// Routes GPUI's `Window::prompt` to the shell's dialogs (Windows, Linux).

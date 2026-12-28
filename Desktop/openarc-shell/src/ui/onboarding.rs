@@ -32,6 +32,10 @@ const RESULT_WIDTH: f32 = 680.;
 const RESULT_FONT_SIZE: f32 = 13.;
 const RESULT_WEIGHT: FontWeight = FontWeight::MEDIUM;
 const IMPORT_GAP: f32 = 24.;
+/// How to export from Safari, over what to import from it.
+const HINT_WIDTH: f32 = 600.;
+const HINT_FONT_SIZE: f32 = 13.;
+const BUTTON_HEIGHT: f32 = 36.;
 /// The picture cards: two or three of them across the 724 pt between the margins.
 const CARD_GAP: f32 = 16.;
 const LOOK_CARD: f32 = 354.;
@@ -177,7 +181,7 @@ fn open(
                 if let Some(source) = source
                     && onboarding.import != ImportState::Running
                 {
-                    onboarding.select_source(source, cx);
+                    onboarding.select_source(source, window, cx);
                 }
                 window.activate_window();
                 true
@@ -191,10 +195,11 @@ fn open(
         .as_ref()
         .map(|display| display.visible_bounds())
         .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
-    let profiles = detected();
+    let profiles = detected(source);
     // The import step opens on its browser, whose items it is as tall as.
     let selected = initial_selection(&profiles, source).map(|index| &profiles[index]);
-    let height = Onboarding::height_for(if import_only { Step::Import } else { Step::Welcome }, &profiles, selected);
+    let height =
+        Onboarding::height_for(if import_only { Step::Import } else { Step::Welcome }, &profiles, selected, 0.);
     let window_size = size(px(WIDTH), px(height));
     // `NSWindow.center`: centered across, a quarter of the free height above it, on whole points.
     let origin = crate::ui::window::windows::centered_in(visible, window_size).origin;
@@ -224,7 +229,13 @@ fn open(
     }) {
         Ok(handle) => {
             cx.set_global(OpenWindow(Some(handle)));
-            handle.update(cx, |_, window, _| openarc_native::settings::light_window(window_view(window))).ok();
+            handle
+                .update(cx, |onboarding, window, _| {
+                    openarc_native::settings::light_window(window_view(window));
+                    // Safari's hint is measured in the window.
+                    onboarding.fit(window);
+                })
+                .ok();
         }
         Err(error) => {
             log::error!("cannot open the welcome: {error:#}");
@@ -255,14 +266,16 @@ fn window_view(window: &Window) -> *mut std::ffi::c_void {
     crate::platform::native_view(window).unwrap_or(std::ptr::null_mut())
 }
 
-/// Every supported browser installed or with a profile here, most recently used first (`BrowserProfileImporter.detected`).
-fn detected() -> Vec<CoreDetectedImport> {
+/// Every supported browser installed or with a profile here, most recently used first (`BrowserProfileImporter.detected`),
+/// and Safari when Settings `asked` for it: its export can come from another device, so Windows and Linux take it too.
+fn detected(asked: Option<CoreImportSource>) -> Vec<CoreDetectedImport> {
     let installed: Vec<CoreImportSource> = CoreImportSource::ALL
         .into_iter()
         // A check has the browsers of its own home and none of this machine's.
         .filter(|source| {
-            !crate::WINDOWLESS
-                && openarc_native::settings::installed_app_icon_png(source.bundle_identifiers(), 1., 1.).is_some()
+            asked == Some(*source) && source.engine() == CoreImportEngine::Safari
+                || !crate::WINDOWLESS
+                    && openarc_native::settings::installed_app_icon_png(source.bundle_identifiers(), 1., 1.).is_some()
         })
         .collect();
     openarc_core::import::sources::import_detect(super::settings::import_locations(), installed)
@@ -376,8 +389,14 @@ impl Onboarding {
         self.steps[self.index]
     }
 
-    /// The window's content height for a step: at least the first step's, growing with the browsers found.
-    fn height_for(step: Step, profiles: &[CoreDetectedImport], selected: Option<&CoreDetectedImport>) -> f32 {
+    /// The window's content height for a step: at least the first step's, growing with the browsers found. `safari` is
+    /// the height of Safari's own row ([`Self::safari_height`]).
+    fn height_for(
+        step: Step,
+        profiles: &[CoreDetectedImport],
+        selected: Option<&CoreDetectedImport>,
+        safari: f32,
+    ) -> f32 {
         if step == Step::Look {
             // The toolbar's row, and with tabs along the top the one with their width.
             let rows = if prefs::tabs_on_top() { 2. } else { 1. };
@@ -395,7 +414,25 @@ impl Onboarding {
             24. + 16. + 10. + rows * 18. + (rows - 1.).max(0.) * 10.
         });
         let header: f32 = 15. + 6. + 36. + 8. + 16.;
-        (64. + header + 28. + tiles + 24. + profiles_block + checks + 24. + 36. + 32.).max(MINIMUM_HEIGHT).ceil()
+        (64. + header + 28. + tiles + 24. + safari + profiles_block + checks + 24. + 36. + 32.)
+            .max(MINIMUM_HEIGHT)
+            .ceil()
+    }
+
+    /// What Safari's row over the items takes, with the gap under it: how to export, or the chosen ZIP beside its
+    /// button; nothing for another browser.
+    fn safari_height(&self, window: &mut Window) -> f32 {
+        let safari =
+            self.selected.is_some_and(|index| self.profiles[index].source.engine() == CoreImportEngine::Safari);
+        if !safari {
+            return 0.;
+        }
+        if self.safari_archive.is_some() {
+            return BUTTON_HEIGHT + IMPORT_GAP;
+        }
+        let hint = t("browser.onboarding.safari_export_hint");
+        let lines = theme::text_lines(&hint, HINT_FONT_SIZE, FontWeight::NORMAL, HINT_WIDTH, window);
+        lines as f32 * super::settings::controls::line_height(HINT_FONT_SIZE) + IMPORT_GAP
     }
 
     fn advance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -416,8 +453,9 @@ impl Onboarding {
 
     /// The window keeps its width and its top edge, and takes the step's height.
     fn fit(&self, window: &mut Window) {
+        let safari = self.safari_height(window);
         let mut height =
-            Self::height_for(self.step(), &self.profiles, self.selected.map(|index| &self.profiles[index]));
+            Self::height_for(self.step(), &self.profiles, self.selected.map(|index| &self.profiles[index]), safari);
         if self.step() == Step::Import
             && let ImportState::Finished(result) = &self.import
         {
@@ -547,7 +585,7 @@ fn button(
         .accessibility_id("browser.onboarding.button")
         .aria_label(SharedString::from(title.clone()))
         .flex_none()
-        .h(px(36.))
+        .h(px(BUTTON_HEIGHT))
         .min_w(px(if style == ButtonStyle::Primary { 120. } else { 64. }))
         .px(px(18.))
         .rounded(px(9.))
@@ -847,8 +885,8 @@ impl Onboarding {
                 body = body.child(match &self.safari_archive {
                     None => {
                         let hint = t("browser.onboarding.safari_export_hint");
-                        let shown = label(hint.clone(), 13., FontWeight::NORMAL, palette::INK);
-                        spoken("hint", &hint, div().max_w(px(600.)).child(shown))
+                        let shown = label(hint.clone(), HINT_FONT_SIZE, FontWeight::NORMAL, palette::INK);
+                        spoken("hint", &hint, div().max_w(px(HINT_WIDTH)).child(shown))
                     }
                     Some(archive) => {
                         let name =
@@ -1099,24 +1137,27 @@ impl Onboarding {
     }
 
     /// Chooses the browser Settings named, unless an import runs (`BrowserOnboardingWindow.select(source:)`).
-    fn select_source(&mut self, source: CoreImportSource, cx: &mut Context<Self>) {
+    fn select_source(&mut self, source: CoreImportSource, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.import, ImportState::Running) {
             return;
+        }
+        if source.engine() == CoreImportEngine::Safari && !self.profiles.iter().any(|found| found.source == source) {
+            self.profiles = detected(Some(source));
         }
         if let Some(index) = self.profiles.iter().position(|found| found.source == source) {
             self.selected = Some(index);
             self.import = ImportState::Choosing;
+            self.fit(window);
             cx.notify();
         }
     }
 
-    /// Imports what the person ticked from the chosen browser (`ui::settings::import::run`), showing the progress
-    /// line meanwhile and the result after.
     /// Asks for the ZIP Safari exported, which then stands in for its profile (`chooseArchive`).
     fn choose_safari_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A ZIP, with how to export one, in a sheet on the welcome on macOS.
+        let title = t("browser.onboarding.choose_safari_export");
         let message = t("browser.onboarding.safari_export_hint");
-        let panel = crate::ui::dialogs::FilePanel { types: &["public.zip-archive"], title: "", message: &message };
+        let panel = crate::ui::dialogs::FilePanel { types: &["public.zip-archive"], title: &title, message: &message };
         let paths = crate::ui::dialogs::open_paths(window, cx, false, &panel);
         let handle = window.window_handle();
         cx.spawn(async move |this, cx| {
@@ -1197,6 +1238,8 @@ impl Onboarding {
         }
     }
 
+    /// Imports what the person ticked from the chosen browser (`ui::settings::import::run`), showing the progress
+    /// line meanwhile and the result after.
     fn run_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.import, ImportState::Running) {
             return;

@@ -9340,6 +9340,33 @@
       "note": "Open on Windows as of 2026-12-18: where Chrome's own pinned and open tabs should land is not settled."
     },
     {
+      "id": "onboarding-safari-export-comes-from-another-device",
+      "area": "onboarding",
+      "title": "Settings imports Safari's export where Safari isn't installed, on Windows and Linux too",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p1",
+      "preconditions": ["A computer without Safari", "A ZIP Safari exported on an iPhone or a Mac"],
+      "steps": [
+        {"do": "click", "target": "Settings ▸ Advanced ▸ `Import` of Safari", "detail": ""},
+        {"do": "click", "target": "`Choose Safari Export…`", "detail": "pick the ZIP"},
+        {"do": "click", "target": "`Import from Safari`", "detail": ""}
+      ],
+      "expect": [
+        "The import window opens with the `Safari` tile chosen, and Bookmarks, Passwords and History ticked",
+        "A Linux desktop without a file portal asks for the file's path instead",
+        "The result line counts bookmarks, history and passwords"
+      ],
+      "needs": ["unit"],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/onboarding-safari-export-comes-from-another-device.ui"],
+        "windows": ["Core/openarc-core/src/import/safari.rs"],
+        "linux": ["script/regression/journeys/onboarding-safari-export-comes-from-another-device.ui"]
+      },
+      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
+    },
+    {
       "id": "onboarding-safari-import-reads-the-export-file",
       "area": "onboarding",
       "title": "Import from Safari reads Safari's export ZIP without Full Disk Access and keeps folders and the Reading List",

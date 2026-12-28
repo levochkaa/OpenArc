@@ -2718,7 +2718,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   service's, as AppKit's `BrowserFaviconCache` falls back). Safari's import asks for the ZIP Safari's File ▸ Export
   Browsing Data to File saves (Choose Safari Export…, then the file's name with Choose Another…) and reads its
   bookmarks, history and passwords through the core's `safari` reader; the file panel takes any file, where AppKit's
-  takes ZIPs only. Left: passwords and sign-ins are checked with unit tests
+  takes ZIPs only. Settings opens it on Windows and Linux too, for an export made on another device; a Linux desktop
+  without a file portal asks for the path (`dialogs::paths::choose`). Left: passwords and sign-ins are checked with unit tests
   only, as reading another browser's key asks the person (the parity step unticks them). A new step fades in over the one left in
   0.25 s, as AppKit's do (none with reduced motion).
 - The task manager (`BrowserTaskManagerWindow`): Help ▸ Troubleshooting ▸ Open Task Manager opens

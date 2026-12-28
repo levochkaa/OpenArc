@@ -1,0 +1,13 @@
+welcome
+press Mod+W
+wait browser.onboarding --gone
+press Escape
+press Mod+,
+click browser.settings.pane.advanced
+click browser.settings.import-safari
+wait browser.onboarding.browser.safari --state checked
+wait 'button "Choose Safari Export…"'
+expect browser.onboarding.item.passwords --state checked
+press Mod+W
+wait browser.onboarding --gone
+coverage

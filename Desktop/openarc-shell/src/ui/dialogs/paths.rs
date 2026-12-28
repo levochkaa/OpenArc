@@ -27,8 +27,8 @@ pub(crate) async fn choose(
 /// Whether GPUI's file dialog can show: a desktop session whose bus offers the desktop portal's file chooser. Outside
 /// one (a bare X server) the portal has no display to show its dialog on, and the request would wait forever.
 fn file_portal_available() -> bool {
-    // Windows always has its file dialog.
-    if cfg!(windows) {
+    // Windows and macOS always have their file dialog.
+    if !cfg!(target_os = "linux") {
         return true;
     }
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
