@@ -3,6 +3,9 @@
 - Paginile pot ocupa tot ecranul când derulezi în jos, fără nicio bandă în partea de jos: Setări ▸ Ascunde complet bara de jos la derulare.
 - Poți susține OpenArc cu un bacșiș unic: Setări ▸ Susține OpenArc.
 - Rezumatele paginilor sunt în limba aplicației, nu în cea a paginii.
+- Paginile deschise la culoare nu mai clipesc alb înainte ca „Modul întunecat adaptiv” să le întunece.
+- Bara de stare nu mai preia culoarea barei de încărcare a unui site.
+- Adăugați bilete și carduri de pe site-uri în Apple Wallet.
 - Paginile se derulează mai fluid.
 - Cu „Lățime completă” activat, paginile ajung până la marginea de lângă camera iPhone-ului Duo.
 - Butoanele playerului video al unui site răspund acolo unde atingi, pe ecran complet.

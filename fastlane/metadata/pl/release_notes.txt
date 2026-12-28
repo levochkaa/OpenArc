@@ -3,6 +3,9 @@
 - Strony mogą zajmować cały ekran podczas przewijania w dół, bez paska pozostającego na dole: Ustawienia ▸ Całkowicie ukrywaj dolny pasek podczas przewijania.
 - Możesz wesprzeć OpenArc jednorazowym napiwkiem: Ustawienia ▸ Wesprzyj OpenArc.
 - Podsumowania stron są w języku aplikacji, a nie strony.
+- Jasne strony nie błyskają już na biało, zanim „Adaptacyjny tryb ciemny” je przyciemni.
+- Pasek stanu nie przejmuje już koloru paska ładowania witryny.
+- Dodawaj bilety i karty z witryn do Apple Wallet.
 - Strony przewijają się płynniej.
 - Po włączeniu opcji „Pełna szerokość” strony sięgają krawędzi obok aparatu iPhone’a Duo.
 - Przyciski odtwarzacza wideo witryny reagują na pełnym ekranie tam, gdzie stukasz.

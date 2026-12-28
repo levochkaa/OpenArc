@@ -3,6 +3,9 @@
 - As páginas podem ocupar o ecrã inteiro quando desloca para baixo, sem faixa na parte inferior: Definições ▸ Ocultar totalmente a barra inferior ao deslocar.
 - Pode apoiar o OpenArc com uma gorjeta única: Definições ▸ Apoiar o OpenArc.
 - Os resumos de páginas surgem no idioma da aplicação e não no da página.
+- As páginas claras já não piscam a branco antes de o «Modo escuro adaptável» as escurecer.
+- A barra de estado já não assume a cor da barra de carregamento de um site.
+- Adicione bilhetes e cartões de sites ao Apple Wallet.
 - As páginas deslocam-se com mais suavidade.
 - Com “Largura total” ativado, as páginas chegam até à margem ao lado da câmara do iPhone Duo.
 - Os botões do leitor de vídeo de um site respondem onde toca em ecrã inteiro.

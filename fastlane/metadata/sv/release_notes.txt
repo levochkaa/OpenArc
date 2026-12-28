@@ -3,6 +3,9 @@
 - Sidor kan fylla hela skärmen när du rullar nedåt, utan någon remsa längst ned: Inställningar ▸ Dölj nedre fältet helt vid rullning.
 - Du kan stödja OpenArc med engångsdricks: Inställningar ▸ Stöd OpenArc.
 - Sammanfattningar av sidor är på appens språk, inte sidans.
+- Ljusa sidor blinkar inte längre vitt innan ”Adaptivt mörkt läge” gör dem mörka.
+- Statusfältet får inte längre samma färg som en webbplats laddningsfält.
+- Lägg till biljetter och kort från webbplatser i Apple Wallet.
 - Sidor rullar mjukare.
 - När ”Full bredd” är på når sidorna ända ut till kanten bredvid kameran på iPhone Duo.
 - Knapparna i en webbplats egen videospelare reagerar där du trycker i helskärm.

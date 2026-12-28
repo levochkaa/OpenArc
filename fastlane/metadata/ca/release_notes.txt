@@ -3,6 +3,9 @@
 - Les pàgines poden ocupar tota la pantalla quan us desplaceu cap avall, sense cap franja a baix: Configuració ▸ Amaga del tot la barra inferior en desplaçar-se.
 - Podeu donar suport a l’OpenArc amb una propina única: Configuració ▸ Dona suport a l’OpenArc.
 - Els resums de les pàgines es fan en l’idioma de l’aplicació, no en el de la pàgina.
+- Les pàgines clares ja no fan un flaix blanc abans que «Mode fosc adaptatiu» les enfosqueixi.
+- La barra d’estat ja no agafa el color de la barra de càrrega d’un lloc web.
+- Afegiu entrades i targetes dels llocs web a l’Apple Wallet.
 - Les pàgines es desplacen amb més fluïdesa.
 - Amb «Amplada completa» activat, les pàgines arriben fins a la vora del costat de la càmera de l’iPhone Duo.
 - Els botons del reproductor de vídeo del lloc responen on toqueu a pantalla completa.

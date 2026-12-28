@@ -3,6 +3,9 @@
 - Sider kan fylle hele skjermen når du ruller nedover, uten en stripe nederst: Innstillinger ▸ Skjul bunnlinjen helt ved rulling.
 - Du kan støtte OpenArc med et engangsbidrag: Innstillinger ▸ Støtt OpenArc.
 - Sammendrag av sider er på appens språk, ikke sidens.
+- Lyse sider blinker ikke lenger hvitt før «Adaptiv mørk modus» gjør dem mørke.
+- Statuslinjen får ikke lenger fargen til lastelinjen på et nettsted.
+- Legg til billetter og kort fra nettsteder i Apple Wallet.
 - Sider ruller jevnere.
 - Når «Full bredde» er på, når sidene helt ut til kanten ved siden av kameraet på iPhone Duo.
 - Knappene i nettstedets egen videospiller reagerer der du trykker, i fullskjerm.

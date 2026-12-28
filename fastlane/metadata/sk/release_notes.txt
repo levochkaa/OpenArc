@@ -3,6 +3,9 @@
 - Stránka môže pri posúvaní nadol zabrať celú obrazovku, bez pruhu dole: Nastavenia ▸ Pri posúvaní úplne skryť spodnú lištu.
 - OpenArc môžete podporiť jednorazovým sprepitným: Nastavenia ▸ Podporiť OpenArc.
 - Zhrnutia stránok sú v jazyku aplikácie, nie stránky.
+- Svetlé stránky už nebliknú nabielo, kým ich „Adaptívny tmavý režim“ stmaví.
+- Stavový riadok už nepreberá farbu ukazovateľa načítania webu.
+- Pridávajte vstupenky a karty z webov do Apple Wallet.
 - Stránky sa posúvajú plynulejšie.
 - So zapnutou voľbou „Celá šírka“ siaha stránka až k okraju vedľa fotoaparátu iPhonu Duo.
 - Tlačidlá videoprehrávača webu na celej obrazovke reagujú tam, kde klepnete.

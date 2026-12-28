@@ -3,6 +3,9 @@
 - Aşağı kaydırırken sayfalar altta şerit kalmadan tüm ekranı kaplayabilir: Ayarlar ▸ Kaydırırken Alt Çubuğu Tamamen Gizle.
 - OpenArc’ı tek seferlik bir bahşişle destekleyebilirsiniz: Ayarlar ▸ OpenArc’ı Destekle.
 - Sayfa özetleri sayfanın değil, uygulamanın dilinde gelir.
+- Açık renkli sayfalar, “Uyarlanabilir Koyu Mod” onları koyulaştırmadan önce artık beyaz parlamıyor.
+- Durum çubuğu artık sitenin yükleme çubuğunun rengini almıyor.
+- Web sitelerindeki biletleri ve kartları Apple Wallet’a ekleyin.
 - Sayfalar daha akıcı kayar.
 - “Tam Genişlik” açıkken sayfalar iPhone Duo kamerasının yanındaki kenara kadar uzanır.
 - Sitenin kendi video oynatıcısındaki düğmeler tam ekranda dokunduğunuz yerde yanıt verir.

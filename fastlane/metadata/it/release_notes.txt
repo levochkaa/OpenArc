@@ -3,6 +3,9 @@
 - Le pagine possono occupare tutto lo schermo quando scorri verso il basso, senza strisce in fondo: Impostazioni ▸ Nascondi del tutto la barra inferiore durante lo scorrimento.
 - Puoi sostenere OpenArc con una mancia una tantum: Impostazioni ▸ Sostieni OpenArc.
 - I riepiloghi delle pagine sono nella lingua dell’app, non in quella della pagina.
+- Le pagine chiare non lampeggiano più in bianco prima che «Modalità scura adattiva» le scurisca.
+- La barra di stato non prende più il colore della barra di caricamento di un sito.
+- Aggiungi biglietti e tessere dai siti web ad Apple Wallet.
 - Le pagine scorrono in modo più fluido.
 - Con “Larghezza completa” attivo, le pagine arrivano fino al bordo accanto alla fotocamera di iPhone Duo.
 - I pulsanti del lettore video di un sito rispondono dove tocchi a schermo intero.

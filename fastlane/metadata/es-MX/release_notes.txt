@@ -3,6 +3,9 @@
 - Las páginas pueden ocupar toda la pantalla al desplazarte hacia abajo, sin franja en la parte inferior: Configuración ▸ Ocultar por completo la barra inferior al desplazarse.
 - Puedes apoyar a OpenArc con una propina única: Configuración ▸ Apoyar a OpenArc.
 - Los resúmenes de páginas aparecen en el idioma de la aplicación, no en el de la página.
+- Las páginas claras ya no muestran un destello blanco antes de que “Modo oscuro adaptativo” las oscurezca.
+- La barra de estado ya no toma el color de la barra de carga de un sitio.
+- Agrega boletos y tarjetas de sitios web a Apple Wallet.
 - Las páginas se desplazan con más fluidez.
 - Con “Ancho completo” activado, las páginas llegan hasta el borde junto a la cámara del iPhone Duo.
 - Los botones del reproductor de video de un sitio responden donde tocas en pantalla completa.

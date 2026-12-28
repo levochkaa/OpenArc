@@ -3,6 +3,9 @@
 - Stranice mogu zauzeti cijeli zaslon dok se pomičete prema dolje, bez trake pri dnu: Postavke ▸ Potpuno sakrij donju traku pri pomicanju.
 - OpenArc možete podržati jednokratnom napojnicom: Postavke ▸ Podrži OpenArc.
 - Sažeci stranica dolaze na jeziku aplikacije, a ne na jeziku stranice.
+- Svijetle stranice više ne bljesnu bijelo prije nego što ih „Prilagodljivi tamni način rada” zatamni.
+- Traka stanja više ne preuzima boju trake učitavanja web-lokacije.
+- Dodajte ulaznice i kartice s web-lokacija u Apple Wallet.
 - Stranice se pomiču glađe.
 - Kad je uključena opcija „Puna širina“, stranice sežu do ruba pokraj kamere uređaja iPhone Duo.
 - Gumbi videoplayera web-lokacije na cijelom zaslonu reagiraju ondje gdje dodirnete.

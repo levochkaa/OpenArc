@@ -3,6 +3,9 @@
 - Halaman dapat memenuhi seluruh layar saat Anda menggulir ke bawah, tanpa sisa strip di bagian bawah: Pengaturan ▸ Sembunyikan Bilah Bawah Sepenuhnya Saat Menggulir.
 - Anda dapat mendukung OpenArc dengan tip sekali bayar: Pengaturan ▸ Dukung OpenArc.
 - Ringkasan halaman ditulis dalam bahasa aplikasi, bukan bahasa halaman.
+- Halaman terang tidak lagi berkedip putih sebelum digelapkan oleh “Mode Gelap Adaptif”.
+- Bilah status tidak lagi mengikuti warna bilah pemuatan situs.
+- Tambahkan tiket dan kartu dari situs web ke Apple Wallet.
 - Halaman bergulir lebih mulus.
 - Saat “Lebar Penuh” aktif, halaman mencapai tepi di samping kamera iPhone Duo.
 - Tombol pemutar video milik situs merespons di tempat Anda mengetuk dalam layar penuh.
