@@ -1,5 +1,6 @@
 - Os ficheiros HTML, de texto, PDF e de imagem abrem num separador, a partir de “Transferências” e de outras aplicações.
 - “Transferências” está no fundo do menu da página.
+- Guarde imagens e vídeos de “Transferências” em Fotografias.
 - As páginas podem ocupar o ecrã inteiro quando desloca para baixo, sem faixa na parte inferior: Definições ▸ Ocultar totalmente a barra inferior ao deslocar.
 - Pode apoiar o OpenArc com uma gorjeta única: Definições ▸ Apoiar o OpenArc.
 - Os resumos de páginas surgem no idioma da aplicação e não no da página.

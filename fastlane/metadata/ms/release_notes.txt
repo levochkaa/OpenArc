@@ -1,5 +1,6 @@
 - Fail HTML, teks, PDF dan imej dibuka dalam tab, daripada Muat turun dan daripada apl lain.
 - Muat turun berada di bahagian bawah menu halaman.
+- Simpan imej dan video daripada Muat turun ke Foto.
 - Halaman boleh memenuhi seluruh skrin semasa anda menatal ke bawah, tanpa jalur yang tinggal di bawah: Tetapan ▸ Sembunyikan Bar Bawah Sepenuhnya Semasa Menatal.
 - Anda boleh menyokong OpenArc dengan tip sekali sahaja: Tetapan ▸ Sokong OpenArc.
 - Ringkasan halaman ditulis dalam bahasa apl, bukan bahasa halaman.

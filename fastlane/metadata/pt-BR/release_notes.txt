@@ -1,5 +1,6 @@
 - Arquivos HTML, de texto, PDF e de imagem abrem em uma guia, em “Downloads” e a partir de outros apps.
 - “Downloads” fica no fim do menu da página.
+- Salve imagens e vídeos de “Downloads” em Fotos.
 - As páginas podem ocupar a tela inteira quando você rola para baixo, sem faixa na parte inferior: Configurações ▸ Ocultar totalmente a barra inferior ao rolar.
 - Você pode apoiar o OpenArc com uma gorjeta única: Configurações ▸ Apoiar o OpenArc.
 - Os resumos de páginas vêm no idioma do aplicativo, não no da página.

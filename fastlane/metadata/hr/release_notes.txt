@@ -1,5 +1,6 @@
 - HTML, tekstne, PDF i slikovne datoteke otvaraju se u kartici, iz odjeljka „Preuzimanja“ i iz drugih aplikacija.
 - „Preuzimanja“ je na dnu izbornika stranice.
+- Spremajte slike i videozapise iz „Preuzimanja“ u Foto.
 - Stranice mogu zauzeti cijeli zaslon dok se pomičete prema dolje, bez trake pri dnu: Postavke ▸ Potpuno sakrij donju traku pri pomicanju.
 - OpenArc možete podržati jednokratnom napojnicom: Postavke ▸ Podrži OpenArc.
 - Sažeci stranica dolaze na jeziku aplikacije, a ne na jeziku stranice.

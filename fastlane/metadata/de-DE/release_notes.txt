@@ -1,5 +1,6 @@
 - HTML-, Text-, PDF- und Bilddateien öffnen sich in einem Tab, aus „Downloads“ und aus anderen Apps.
 - „Downloads“ steht unten im Seitenmenü.
+- Sichern Sie Bilder und Videos aus „Downloads“ in „Fotos“.
 - Seiten können beim Herunterscrollen den ganzen Bildschirm füllen, ohne Streifen am unteren Rand: Einstellungen ▸ Untere Leiste beim Scrollen ganz ausblenden.
 - Du kannst OpenArc mit einem einmaligen Trinkgeld unterstützen: Einstellungen ▸ OpenArc unterstützen.
 - Zusammenfassungen von Seiten erscheinen in der Sprache der App, nicht in der der Seite.

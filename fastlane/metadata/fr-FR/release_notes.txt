@@ -1,5 +1,6 @@
 - Les fichiers HTML, texte, PDF et image s’ouvrent dans un onglet, depuis « Téléchargements » et depuis d’autres applications.
 - « Téléchargements » se trouve en bas du menu de la page.
+- Enregistrez des images et des vidéos de « Téléchargements » dans Photos.
 - Les pages peuvent occuper tout l’écran quand vous faites défiler vers le bas, sans bande en bas : Paramètres ▸ Masquer entièrement la barre inférieure au défilement.
 - Vous pouvez soutenir OpenArc par un pourboire ponctuel : Paramètres ▸ Soutenir OpenArc.
 - Les résumés de pages sont rédigés dans la langue de l’application, et non dans celle de la page.

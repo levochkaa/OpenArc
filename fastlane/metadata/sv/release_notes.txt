@@ -1,5 +1,6 @@
 - HTML-, text-, PDF- och bildfiler öppnas i en flik, både från Nedladdningar och från andra appar.
 - Nedladdningar finns längst ner i sidans meny.
+- Spara bilder och videor från Nedladdningar i Bilder.
 - Sidor kan fylla hela skärmen när du rullar nedåt, utan någon remsa längst ned: Inställningar ▸ Dölj nedre fältet helt vid rullning.
 - Du kan stödja OpenArc med engångsdricks: Inställningar ▸ Stöd OpenArc.
 - Sammanfattningar av sidor är på appens språk, inte sidans.

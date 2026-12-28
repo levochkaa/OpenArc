@@ -1,5 +1,6 @@
 - HTML-, tekst-, PDF- og bildefiler åpnes i en fane, både fra Nedlastinger og fra andre apper.
 - Nedlastinger ligger nederst i sidens meny.
+- Lagre bilder og videoer fra Nedlastinger i Bilder.
 - Sider kan fylle hele skjermen når du ruller nedover, uten en stripe nederst: Innstillinger ▸ Skjul bunnlinjen helt ved rulling.
 - Du kan støtte OpenArc med et engangsbidrag: Innstillinger ▸ Støtt OpenArc.
 - Sammendrag av sider er på appens språk, ikke sidens.

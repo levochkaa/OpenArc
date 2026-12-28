@@ -1,5 +1,6 @@
 - HTML, metin, PDF ve görüntü dosyaları sekmede açılır: hem “İndirilenler” bölümünden hem de diğer uygulamalardan.
 - “İndirilenler” sayfa menüsünün en altında.
+- “İndirilenler”deki görselleri ve videoları Fotoğraflar’a kaydedin.
 - Aşağı kaydırırken sayfalar altta şerit kalmadan tüm ekranı kaplayabilir: Ayarlar ▸ Kaydırırken Alt Çubuğu Tamamen Gizle.
 - OpenArc’ı tek seferlik bir bahşişle destekleyebilirsiniz: Ayarlar ▸ OpenArc’ı Destekle.
 - Sayfa özetleri sayfanın değil, uygulamanın dilinde gelir.

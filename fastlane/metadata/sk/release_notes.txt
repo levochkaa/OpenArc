@@ -1,5 +1,6 @@
 - Súbory HTML, textové súbory, PDF a obrázky sa otvárajú na karte, zo sekcie „Sťahovanie“ aj z iných aplikácií.
 - „Sťahovanie“ nájdete dole v ponuke stránky.
+- Ukladajte obrázky a videá zo „Sťahovania“ do Fotiek.
 - Stránka môže pri posúvaní nadol zabrať celú obrazovku, bez pruhu dole: Nastavenia ▸ Pri posúvaní úplne skryť spodnú lištu.
 - OpenArc môžete podporiť jednorazovým sprepitným: Nastavenia ▸ Podporiť OpenArc.
 - Zhrnutia stránok sú v jazyku aplikácie, nie stránky.

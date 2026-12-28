@@ -1,5 +1,6 @@
 - Fișierele HTML, text, PDF și imaginile se deschid într-o filă, din „Descărcări” și din alte aplicații.
 - „Descărcări” se află în partea de jos a meniului paginii.
+- Salvați imagini și videoclipuri din „Descărcări” în Poze.
 - Paginile pot ocupa tot ecranul când derulezi în jos, fără nicio bandă în partea de jos: Setări ▸ Ascunde complet bara de jos la derulare.
 - Poți susține OpenArc cu un bacșiș unic: Setări ▸ Susține OpenArc.
 - Rezumatele paginilor sunt în limba aplicației, nu în cea a paginii.

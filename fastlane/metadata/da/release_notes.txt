@@ -1,5 +1,6 @@
 - HTML-, tekst-, PDF- og billedfiler åbnes i en fane, både fra Downloads og fra andre apps.
 - Downloads ligger nederst i sidens menu.
+- Gem billeder og videoer fra Downloads i Fotos.
 - Sider kan fylde hele skærmen, når du ruller ned, uden en stribe i bunden: Indstillinger ▸ Skjul bundlinjen helt ved rulning.
 - Du kan støtte OpenArc med et engangsbidrag: Indstillinger ▸ Støt OpenArc.
 - Resuméer af sider er på appens sprog, ikke sidens.

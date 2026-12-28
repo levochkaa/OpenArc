@@ -1,5 +1,6 @@
 - A HTML-, szöveg-, PDF- és képfájlok lapon nyílnak meg, a „Letöltések” közül és más alkalmazásokból is.
 - A „Letöltések” az oldal menüjének alján van.
+- Mentsen képeket és videókat a „Letöltésekből” a Fotókba.
 - Az oldal lefelé görgetéskor a teljes képernyőt kitöltheti, alul nem marad sáv: Beállítások ▸ Alsó sáv teljes elrejtése görgetéskor.
 - Egyszeri borravalóval támogathatod az OpenArcot: Beállítások ▸ Az OpenArc támogatása.
 - Az oldalak összefoglalói az alkalmazás nyelvén készülnek, nem az oldalén.

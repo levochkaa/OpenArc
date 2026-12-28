@@ -1,5 +1,6 @@
 - Soubory HTML, textové soubory, PDF a obrázky se otevírají v panelu, ze sekce „Stahování“ i z jiných aplikací.
 - „Stahování“ najdete dole v nabídce stránky.
+- Ukládejte obrázky a videa ze „Stahování“ do Fotek.
 - Stránka může při posouvání dolů zabrat celou obrazovku, bez pruhu dole: Nastavení ▸ Při posouvání úplně skrýt spodní lištu.
 - OpenArc můžete podpořit jednorázovým spropitným: Nastavení ▸ Podpořit OpenArc.
 - Shrnutí stránek jsou v jazyce aplikace, ne v jazyce stránky.

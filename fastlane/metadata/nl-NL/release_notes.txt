@@ -1,5 +1,6 @@
 - HTML-, tekst-, pdf- en afbeeldingsbestanden openen in een tabblad, vanuit Downloads en vanuit andere apps.
 - Downloads staat onder aan het paginamenu.
+- Bewaar afbeeldingen en video’s uit Downloads in Foto’s.
 - Pagina’s kunnen het hele scherm vullen als je naar beneden scrolt, zonder strook onderaan: Instellingen ▸ Onderste balk volledig verbergen bij scrollen.
 - Je kunt OpenArc steunen met een eenmalige fooi: Instellingen ▸ OpenArc steunen.
 - Samenvattingen van pagina’s zijn in de taal van de app, niet in die van de pagina.

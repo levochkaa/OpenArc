@@ -1,5 +1,6 @@
 - HTML, text, PDF and image files open in a tab, from Downloads and from other apps.
 - Downloads is at the bottom of the page menu.
+- Save images and videos from Downloads to Photos.
 - Pages can take the whole screen as you scroll down, with no strip left at the bottom: Settings ▸ Fully Hide Bottom Bar on Scroll.
 - You can support OpenArc with a one-time tip: Settings ▸ Support OpenArc.
 - Page summaries come in the app’s language, not the page’s.

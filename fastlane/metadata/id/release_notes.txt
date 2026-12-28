@@ -1,5 +1,6 @@
 - File HTML, teks, PDF, dan gambar terbuka di tab, dari Unduhan dan dari aplikasi lain.
 - Unduhan ada di bagian bawah menu halaman.
+- Simpan gambar dan video dari Unduhan ke Foto.
 - Halaman dapat memenuhi seluruh layar saat Anda menggulir ke bawah, tanpa sisa strip di bagian bawah: Pengaturan ▸ Sembunyikan Bilah Bawah Sepenuhnya Saat Menggulir.
 - Anda dapat mendukung OpenArc dengan tip sekali bayar: Pengaturan ▸ Dukung OpenArc.
 - Ringkasan halaman ditulis dalam bahasa aplikasi, bukan bahasa halaman.

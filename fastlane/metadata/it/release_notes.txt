@@ -1,5 +1,6 @@
 - I file HTML, di testo, PDF e le immagini si aprono in un pannello, da “Download” e da altre app.
 - “Download” è in fondo al menu della pagina.
+- Salva immagini e video da “Download” su Foto.
 - Le pagine possono occupare tutto lo schermo quando scorri verso il basso, senza strisce in fondo: Impostazioni ▸ Nascondi del tutto la barra inferiore durante lo scorrimento.
 - Puoi sostenere OpenArc con una mancia una tantum: Impostazioni ▸ Sostieni OpenArc.
 - I riepiloghi delle pagine sono nella lingua dell’app, non in quella della pagina.

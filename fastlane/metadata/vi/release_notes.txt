@@ -1,5 +1,6 @@
 - Tệp HTML, văn bản, PDF và hình ảnh mở trong thẻ, từ “Tải xuống” và từ các ứng dụng khác.
 - “Tải xuống” nằm ở cuối menu trang.
+- Lưu hình ảnh và video từ “Tải xuống” vào Ảnh.
 - Trang có thể chiếm toàn bộ màn hình khi bạn cuộn xuống, không còn dải nào ở dưới cùng: Cài đặt ▸ Ẩn hoàn toàn thanh dưới cùng khi cuộn.
 - Bạn có thể ủng hộ OpenArc bằng tiền tip một lần: Cài đặt ▸ Ủng hộ OpenArc.
 - Bản tóm tắt trang dùng ngôn ngữ của ứng dụng, không phải của trang.
