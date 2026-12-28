@@ -4079,9 +4079,15 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let velocity = pan.velocity(in: view)
         if pan === surfacePan {
             guard mode == .search || mode == .pageMenu, abs(velocity.y) > abs(velocity.x) else { return false }
+            // Where the finger came down: a flick is already some way off by now.
+            func start(in panel: UIView) -> CGPoint {
+                let point = pan.location(in: panel)
+                let moved = pan.translation(in: panel)
+                return CGPoint(x: point.x - moved.x, y: point.y - moved.y)
+            }
             return mode == .pageMenu
-                ? pagePanel.dragMovesPanel(at: pan.location(in: pagePanel), downward: velocity.y > 0)
-                : searchPanel.dragMovesPanel(at: pan.location(in: searchPanel), downward: velocity.y > 0)
+                ? pagePanel.dragMovesPanel(at: start(in: pagePanel), downward: velocity.y > 0)
+                : searchPanel.dragMovesPanel(at: start(in: searchPanel), downward: velocity.y > 0)
         }
         if mode == .switcher {
             return !isAnimatingSwitcher && swipe == nil && surface == nil && velocity.y < -abs(velocity.x)
