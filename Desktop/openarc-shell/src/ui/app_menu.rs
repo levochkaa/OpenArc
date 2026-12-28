@@ -93,6 +93,7 @@ pub struct Unavailable(pub &'static str);
 pub struct MenuState {
     pub sidebar_visible: bool,
     pub sidebar_on_right: bool,
+    pub sidebar_rail: bool,
     pub pinned_collapsed: bool,
     /// The shown tab is pinned: Tabs offers Unpin Tab instead of Pin Tab.
     pub shown_pinned: bool,
@@ -422,6 +423,14 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action(
                     if state.sidebar_visible { t("browser.menu.hide_sidebar") } else { t("browser.menu.show_sidebar") },
                     ToggleSidebar,
+                ),
+                MenuItem::action(
+                    if state.sidebar_rail {
+                        t("browser.menu.show_sidebar_titles")
+                    } else {
+                        t("browser.menu.show_only_sidebar_icons")
+                    },
+                    super::window::sidebar_width::ToggleSidebarRail,
                 ),
                 MenuItem::action(
                     if state.sidebar_on_right {

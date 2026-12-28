@@ -5,7 +5,7 @@ a person takes to see it, and the result that must show. A journey is played wit
 pointer, real keys, a finger) on every platform it applies to. A fix is done when its journey passes there; a check
 that calls the handler and reads the model back does not count for a journey that needs the pointer.
 
-The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 364 journeys that cover 832
+The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 365 journeys that cover 833
 reports from April to December 2026. Its fields, the validator and the naming of check steps are in
 [`script/regression/README.md`](../script/regression/README.md). This page has the coverage, the first-priority list,
 what today's checks cannot see, and the order in which to automate.
@@ -51,7 +51,7 @@ platform:
 ./build.sh build && ./build.sh test                          # Swift unit tests of what the shell calls on the Mac
 script/gpui_shell.sh test                                    # the shell's Rust tests (logic; no view is drawn)
 script/ui_journeys.py --windowless                           # the journeys written as `openarc ui` commands, in memory, 10 s (Linux too)
-script/ui_journeys.py                                        # 188 of the 221 in a copy of the app, 17 min
+script/ui_journeys.py                                        # 189 of the 222 in a copy of the app, 17 min
 script/ui_journeys.py --pointer                              # their presses as system events, in the background
 script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app            # engines, through pages and AX
 script/gpui_shell/parity.py prepare .build/xcode/Build/Products/Debug/OpenArc.app
@@ -152,7 +152,7 @@ table and the next).
 
 | Area | Journeys | Mac | Windows | Linux | iOS | iPadOS | Android | web |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `window` | 43 | 3/35/5 | 0/11/23 | 1/25/8 |  |  |  |  |
+| `window` | 44 | 3/36/5 | 0/11/24 | 1/26/8 |  |  |  |  |
 | `tabs` | 41 | 3/38/0 | 0/26/15 | 3/36/2 |  |  |  |  |
 | `pointer` | 17 | 0/16/1 | 0/12/2 | 0/14/0 |  |  |  |  |
 | `menus` | 24 | 1/22/0 | 0/10/11 | 1/17/2 |  |  |  |  |
@@ -177,9 +177,9 @@ table and the next).
 | `crash` | 12 | 1/7/4 | 0/7/5 | 1/8/3 |  |  |  |  |
 | `ios` | 46 | 0/1/0 | 0/1/0 | 0/1/0 | 0/39/7 | 0/35/2 | 0/11/0 |  |
 | `web` | 8 |  |  |  |  |  |  | 2/3/3 |
-| **all** | 364 | 23/255/31 | 6/181/105 | 23/228/38 | 0/45/10 | 0/41/5 | 0/11/0 | 5/5/3 |
+| **all** | 365 | 23/256/31 | 6/181/106 | 23/229/38 | 0/45/10 | 0/41/5 | 0/11/0 | 5/5/3 |
 
-Read with the classes below: 104 of 291 journeys have no check on Windows, 37 of 288 on Linux and 31 of 308 on the
+Read with the classes below: 105 of 292 journeys have no check on Windows, 37 of 289 on Linux and 31 of 309 on the
 Mac. Most of the others are `partly`: their file shows that the interface does the right thing with a click given
 inside the app, not that a real click arrives. The files are played in memory on the Mac and on Linux; Windows has
 them only in its scenario run, and the table does not count them there.
@@ -191,7 +191,7 @@ journey does not apply there. Three are covered, on the Mac and Linux.
 
 | Journey | Behaviour | Needs | Mac | Windows | Linux | iOS | iPadOS | Android | web |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `window-sidebar-resize-limits` | The sidebar opens 228 pt wide and its edge drags between 228 pt and 500 pt | real-pointer, geometry | p | **u** | p |  |  |  |  |
+| `window-sidebar-resize-limits` | The sidebar opens 228 pt wide and its edge drags between its least width (169 pt on the Mac, 152 pt elsewhere) and 500 pt | real-pointer, geometry | p | **u** | p |  |  |  |  |
 | `window-sidebar-resize-follows-pointer` | The sidebar edge, the page and the bars follow the pointer live in both directions of a resize drag | real-pointer, screenshot, geometry | p | **u** | p |  |  |  |  |
 | `window-sidebar-resize-handle-line-on-hover` | The sidebar resize line shows only after the pointer rests on the gap; a drag starts at once, follows the pointer and freezes row hover | real-pointer, screenshot, geometry | p | **u** | p |  |  |  |  |
 | `window-sidebar-toggle-button-hides-and-shows` | The sidebar button hides the sidebar on a real click and pins it back from the floating sidebar | real-pointer, geometry | p | p | p |  |  |  |  |

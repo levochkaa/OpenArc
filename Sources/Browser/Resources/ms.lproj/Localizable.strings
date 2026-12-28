@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Kanan";
 "browser.menu.move_sidebar_right" = "Alihkan Bar Sisi ke Kanan";
 "browser.menu.move_sidebar_left" = "Alihkan Bar Sisi ke Kiri";
+"browser.menu.show_only_sidebar_icons" = "Tunjukkan Ikon Sahaja dalam Bar Sisi";
+"browser.menu.show_sidebar_titles" = "Tunjukkan Tajuk dalam Bar Sisi";
 "browser.menu.show_toolbar" = "Tunjukkan Bar Alat";
 "browser.menu.hide_toolbar" = "Sembunyikan Bar Alat";
 "browser.menu.open_location" = "Buka Bar Perintah";

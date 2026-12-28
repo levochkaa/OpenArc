@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Δεξιά";
 "browser.menu.move_sidebar_right" = "Μετακίνηση πλαϊνής γραμμής στα δεξιά";
 "browser.menu.move_sidebar_left" = "Μετακίνηση πλαϊνής γραμμής στα αριστερά";
+"browser.menu.show_only_sidebar_icons" = "Εμφάνιση μόνο εικονιδίων στην πλαϊνή γραμμή";
+"browser.menu.show_sidebar_titles" = "Εμφάνιση τίτλων στην πλαϊνή γραμμή";
 "browser.menu.show_toolbar" = "Εμφάνιση γραμμής εργαλείων";
 "browser.menu.hide_toolbar" = "Απόκρυψη γραμμής εργαλείων";
 "browser.menu.open_location" = "Άνοιγμα μπάρας εντολών";

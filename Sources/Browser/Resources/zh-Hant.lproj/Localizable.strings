@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "右";
 "browser.menu.move_sidebar_right" = "將側邊欄移至右側";
 "browser.menu.move_sidebar_left" = "將側邊欄移至左側";
+"browser.menu.show_only_sidebar_icons" = "側邊欄僅顯示圖像";
+"browser.menu.show_sidebar_titles" = "側邊欄顯示標題";
 "browser.menu.show_toolbar" = "顯示工具列";
 "browser.menu.hide_toolbar" = "隱藏工具列";
 "browser.menu.open_location" = "開啟指令面板";

@@ -12,11 +12,24 @@ use openarc_core::sidebar::CoreSidebarItem;
 
 use crate::session::TabId;
 use crate::ui::motion::{Animated, Curve};
+use crate::ui::theme::{self, SIDEBAR_RAIL_ROW_WIDTH};
 
 /// Up to four tiles a row, two rows, 8 pt apart, as `BrowserSidebarAppTabGridLayout`.
 pub(super) const COLUMNS: usize = 4;
 pub(super) const ROWS: usize = 2;
 pub(super) const SPACING: f32 = 8.;
+const RAIL_SPACING: f32 = 4.;
+/// The tiles in one row and the space between them: the rail's stand in as many columns as its width takes.
+fn columns(width: f32) -> (usize, f32) {
+    if width > f32::from(SIDEBAR_RAIL_ROW_WIDTH) {
+        (COLUMNS, SPACING)
+    } else if width >= 60. {
+        (2, RAIL_SPACING)
+    } else {
+        (1, RAIL_SPACING)
+    }
+}
+
 /// How far from a slot's middle a point between slots still reaches it, as the list's gaps.
 const SNAP_DISTANCE: f32 = 36. * 0.62;
 /// With no Favorites, the guide a tab carried up shows under the header's 8 pt gap, as AppKit's `emptyAppGuide`
@@ -30,15 +43,16 @@ pub(super) const ENTRY_HEIGHT: f32 = GUIDE_GAP + GUIDE_HEIGHT;
 pub(super) fn tile_frames(count: usize, width: f32) -> Vec<Bounds<Pixels>> {
     let count = count.min(COLUMNS * ROWS);
     let side = tile_side(width);
+    let (columns, spacing) = columns(width);
     let mut frames = Vec::with_capacity(count);
     let mut remaining = count;
     let mut row = 0;
-    while remaining > 0 && row < ROWS {
-        let in_row = remaining.min(COLUMNS);
-        let tile_width = (width - SPACING * (in_row - 1) as f32) / in_row as f32;
+    while remaining > 0 {
+        let in_row = remaining.min(columns);
+        let tile_width = (width - spacing * (in_row - 1) as f32) / in_row as f32;
         for column in 0..in_row {
             frames.push(Bounds::new(
-                point(px((tile_width + SPACING) * column as f32), px((side + SPACING) * row as f32)),
+                point(px((tile_width + spacing) * column as f32), px((side + spacing) * row as f32)),
                 size(px(tile_width), px(side)),
             ));
         }
@@ -49,16 +63,21 @@ pub(super) fn tile_frames(count: usize, width: f32) -> Vec<Bounds<Pixels>> {
 }
 
 fn tile_side(width: f32) -> f32 {
-    ((width - SPACING * (COLUMNS - 1) as f32) / COLUMNS as f32).max(0.)
+    let (columns, spacing) = columns(width);
+    if columns == 1 {
+        return f32::from(theme::row_height());
+    }
+    ((width - spacing * (columns - 1) as f32) / columns as f32).max(0.)
 }
 
 /// The grid's height for `count` Favorites.
 pub(super) fn grid_height(count: usize, width: f32) -> f32 {
-    let rows = count.div_ceil(COLUMNS).min(ROWS);
+    let (columns, spacing) = columns(width);
+    let rows = count.min(COLUMNS * ROWS).div_ceil(columns);
     if rows == 0 {
         return 0.;
     }
-    tile_side(width) * rows as f32 + SPACING * (rows - 1) as f32
+    tile_side(width) * rows as f32 + spacing * (rows - 1) as f32
 }
 
 /// Where in the Favorites a drop would go: before `before`, or last; `slot` is the place among the tiles left.
@@ -95,7 +114,7 @@ pub(super) fn grid_slot(
         }
     }
     if original_count > 0
-        && original_count.is_multiple_of(COLUMNS)
+        && original_count.is_multiple_of(columns(width).0)
         && remaining.len() == original_count
         && frames.len() > original_count
     {
@@ -345,6 +364,18 @@ mod tests {
         assert_eq!(f32::from(frames[4].origin.y), 64.);
         assert_eq!(grid_height(5, 248.), 120.);
         assert_eq!(grid_height(9, 248.), 120.);
+    }
+
+    #[test]
+    fn the_rail_stacks_its_tiles() {
+        assert_eq!(columns(60.), (2, RAIL_SPACING));
+        assert_eq!(columns(44.), (1, RAIL_SPACING));
+        let width = f32::from(SIDEBAR_RAIL_ROW_WIDTH);
+        let frames = tile_frames(8, width);
+        assert_eq!(frames.len(), 8);
+        assert!(frames.iter().all(|frame| frame.right() <= SIDEBAR_RAIL_ROW_WIDTH));
+        assert_eq!(f32::from(frames[7].bottom()), grid_height(8, width));
+        assert!(frames[7].top() > frames[0].top());
     }
 
     #[test]

@@ -561,6 +561,7 @@ mod sidebar;
 mod sidebar_drag;
 mod sidebar_drop;
 mod sidebar_pick;
+pub(crate) mod sidebar_width;
 pub(crate) mod site_controls;
 mod site_toolbar;
 mod space_wheel;
@@ -979,7 +980,9 @@ pub struct BrowserWindow {
     theme_fade: Animated,
     /// A page in fullscreen through the Fullscreen API fills the window alone.
     page_fullscreen: page_fullscreen::PageFullscreen,
+    /// The sidebar's width this frame (`window/sidebar_width.rs`).
     sidebar_width: Pixels,
+    sidebar_sizing: sidebar_width::SidebarSizing,
     /// The sidebar stands at the window's right edge (Settings ▸ Appearance ▸ Sidebar Position), as of the last render.
     sidebar_on_right: bool,
     /// When each loading tab started loading: Stop replaces Reload after a moment.
@@ -1269,6 +1272,7 @@ impl BrowserWindow {
             theme_fade: Animated::new(1.),
             page_fullscreen: Default::default(),
             sidebar_width: theme::SIDEBAR_WIDTH,
+            sidebar_sizing: sidebar_width::SidebarSizing::new(sidebar_width::SidebarSize::load()),
             sidebar_on_right: crate::ui::settings::prefs::sidebar_on_right(),
             loading_since: HashMap::new(),
             hovered_row: None,
@@ -3370,6 +3374,7 @@ impl BrowserWindow {
         super::app_menu::MenuState {
             sidebar_visible: self.sidebar_shows(),
             sidebar_on_right: self.sidebar_on_right,
+            sidebar_rail: self.sidebar_sizing.size.rail,
             pinned_collapsed: space.is_pinned_section_collapsed,
             shown_pinned: self.session.shown_tab().is_some_and(|tab| tab.is_pinned()),
             spaces: self.session.spaces().iter().map(|space| space.title.clone()).collect(),
@@ -3730,6 +3735,9 @@ impl BrowserWindow {
         let floating = self.hover_sidebar.value();
         self.drop_hover_sidebar();
         self.sidebar_pin = None;
+        if self.sidebar_visible {
+            self.restore_sidebar_size();
+        }
         if self.sidebar_visible && floating > 0. {
             // Pinned while it floats out over the page, it moves from there into its place at once, keeping the
             // floating look on the way while its border fades (AppKit's `isSidebarOverlayPinning`), and the page
@@ -5272,11 +5280,12 @@ impl BrowserWindow {
                 MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
                     if event.click_count == 2 {
-                        this.sidebar_width = theme::SIDEBAR_WIDTH;
+                        this.reset_sidebar_width();
                     } else {
                         this.sidebar_handle = ResizeHandle::default();
                         this.resizing_sidebar = true;
                         this.resize_grab = Some((event.position.x, this.sidebar_width));
+                        this.begin_sidebar_drag();
                     }
                     window.refresh();
                     cx.notify();
@@ -5298,7 +5307,7 @@ impl BrowserWindow {
     /// The page's left edge and width at rest, beside the sidebar where it stands.
     pub(super) fn page_frame_at_rest(&self, window_width: Pixels) -> (Pixels, Pixels) {
         let inset = self.content_edge();
-        let leading = if self.sidebar_docked() { self.sidebar_width } else { inset };
+        let leading = if self.sidebar_docked() { self.sidebar_rest_width() } else { inset };
         let width = window_width - leading - inset;
         let left = self.from_sidebar_edge(leading, width, window_width);
         let chat = if self.is_page_fullscreen() { px(0.) } else { self.chat_reserve() };
@@ -5452,9 +5461,10 @@ impl Render for BrowserWindow {
         if self.theme_generation != theme_generation {
             self.theme_generation = theme_generation;
             if let Some(width) = crate::ui::interface_theme::current().and_then(|theme| theme.sidebar_width) {
-                self.sidebar_width = px(width as f32).clamp(theme::SIDEBAR_WIDTH, theme::SIDEBAR_MAX_WIDTH);
+                self.set_sidebar_full_width(px(width as f32));
             }
         }
+        self.track_sidebar_width(window);
         // The front window's state sets the menus; a window behind it leaves them, Edit's undo names included.
         if self.is_front_window(cx) {
             let menus = self.menu_state(window, cx);
@@ -5789,6 +5799,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::next_space))
             .on_action(cx.listener(Self::previous_space))
             .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::toggle_sidebar_rail))
             .on_action(cx.listener(Self::quit))
             .on_action(cx.listener(Self::find_in_page))
             .on_action(cx.listener(Self::view_downloads))
@@ -6231,9 +6242,7 @@ impl Render for BrowserWindow {
                             let Some((grab, width)) = this.resize_grab else { return };
                             let moved = event.position.x - grab;
                             let x = width + if this.sidebar_on_right { -moved } else { moved };
-                            // The floating sidebar does not hide below the width that hides the docked one.
-                            let floating = !this.sidebar_docked();
-                            if x < theme::SIDEBAR_COLLAPSE_DRAG_WIDTH && !floating {
+                            if this.drag_sidebar_edge(x) {
                                 // Dragged far enough in, the sidebar hides.
                                 this.resizing_sidebar = false;
                                 if this.sidebar_visible {
@@ -6247,11 +6256,6 @@ impl Render for BrowserWindow {
                                         cx,
                                     );
                                 }
-                            } else {
-                                this.sidebar_width = this
-                                    .sidebar_handle
-                                    .snap_width(x, theme::SIDEBAR_WIDTH)
-                                    .clamp(theme::SIDEBAR_WIDTH, theme::SIDEBAR_MAX_WIDTH);
                             }
                             cx.notify();
                         }))
@@ -6259,6 +6263,7 @@ impl Render for BrowserWindow {
                             MouseButton::Left,
                             cx.listener(|this, _, _, cx| {
                                 this.resizing_sidebar = false;
+                                this.end_sidebar_drag();
                                 cx.notify();
                             }),
                         ),

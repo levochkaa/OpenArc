@@ -422,6 +422,11 @@ enum BrowserStrings {
         comment: "Sidebar position option: the right window edge.",
     ) }
 
+    static var menuShowOnlySidebarIcons: String { BrowserAppLanguage.localized(
+        "browser.menu.show_only_sidebar_icons",
+        comment: "View menu and command title that narrows the sidebar to icons without titles.",
+    ) }
+
     static var menuMoveSidebarRight: String { BrowserAppLanguage.localized(
         "browser.menu.move_sidebar_right",
         comment: "View menu and command title that moves the sidebar to the right window edge.",

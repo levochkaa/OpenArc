@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Rechts";
 "browser.menu.move_sidebar_right" = "Seitenleiste nach rechts verschieben";
 "browser.menu.move_sidebar_left" = "Seitenleiste nach links verschieben";
+"browser.menu.show_only_sidebar_icons" = "Nur Symbole in der Seitenleiste anzeigen";
+"browser.menu.show_sidebar_titles" = "Titel in der Seitenleiste anzeigen";
 "browser.menu.show_toolbar" = "Symbolleiste anzeigen";
 "browser.menu.hide_toolbar" = "Symbolleiste ausblenden";
 "browser.menu.open_location" = "Befehlsleiste öffnen";

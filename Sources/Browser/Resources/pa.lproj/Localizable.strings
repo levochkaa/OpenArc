@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "ਸੱਜੇ";
 "browser.menu.move_sidebar_right" = "ਸਾਈਡਬਾਰ ਨੂੰ ਸੱਜੇ ਪਾਸੇ ਲਿਜਾਓ";
 "browser.menu.move_sidebar_left" = "ਸਾਈਡਬਾਰ ਨੂੰ ਖੱਬੇ ਪਾਸੇ ਲਿਜਾਓ";
+"browser.menu.show_only_sidebar_icons" = "ਸਾਈਡਬਾਰ ਵਿੱਚ ਸਿਰਫ਼ ਆਈਕਨ ਦਿਖਾਓ";
+"browser.menu.show_sidebar_titles" = "ਸਾਈਡਬਾਰ ਵਿੱਚ ਸਿਰਲੇਖ ਦਿਖਾਓ";
 "browser.menu.show_toolbar" = "ਟੂਲਬਾਰ ਦਿਖਾਓ";
 "browser.menu.hide_toolbar" = "ਟੂਲਬਾਰ ਲੁਕਾਓ";
 "browser.menu.open_location" = "ਕਮਾਂਡ ਬਾਰ ਖੋਲ੍ਹੋ";

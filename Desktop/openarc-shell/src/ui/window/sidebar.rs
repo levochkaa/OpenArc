@@ -15,6 +15,7 @@ use super::{
     folder_preview::PreviewSource,
     scroll_gestures::rubber_band,
     sidebar_drop::{self, DropFeedback, DropProposal, DropRow},
+    sidebar_width::RowPlan,
     window_drag::{self, BarPress},
 };
 use crate::ui::settings::ts;
@@ -29,7 +30,7 @@ use crate::{
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
-        tooltip::{self, TooltipContent, TooltipTarget},
+        tooltip::{self, TooltipContent},
     },
 };
 
@@ -37,10 +38,17 @@ actions!(sidebar, [CancelRename]);
 
 /// The close button of a pane's chip in a split's row.
 const CHIP_CLOSE_SIZE: Pixels = px(20.);
+/// A pane's chip in a split's row, and the space around it.
+const SPLIT_CHIP: Pixels = px(28.);
+const SPLIT_GAP: Pixels = px(4.);
 
 const RENAME_CONTEXT: &str = "SidebarRename";
 /// The speaker of a tab with sound.
 const MUTE_BUTTON_SIZE: Pixels = px(26.);
+/// The same in the rail, at the icon's top corner.
+const RAIL_MUTE_BUTTON_SIZE: Pixels = px(18.);
+/// How many Spaces' icons the rail shows before they scroll.
+const RAIL_DOCK_ICONS: usize = 4;
 /// The Peek badge of a tab with a Peek card: a circle 20 pt across, centered where the close button's middle is.
 const PEEK_BADGE_SIZE: Pixels = px(20.);
 /// From the close button's leading edge to the badge's: half the close button less half the badge.
@@ -217,6 +225,8 @@ struct RowLook {
     /// Under the title, as far as it has come (0 to 1): the title rises 7.5 pt to make room.
     caption: Option<(SharedString, f32)>,
     caption_color: gpui::Rgba,
+    /// The rail shows the icon alone, in the row's middle.
+    plan: RowPlan,
 }
 
 /// The selected developer tab's dashed edge, inset by one point so both strokes stay inside the row.
@@ -268,14 +278,15 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels, cx: &App) -> gpui::Statef
     // Keep the resting layout and hit targets. Scale all painted children together,
     // including controls appended by the caller, so glyphs keep their rasterisation.
     let height = theme::row_height();
-    let icon_x = look.indent + (theme::row_leading_column() - look.icon_size.width) / 2.;
+    let titled = !look.plan.rail;
+    let icon_x = look.indent + look.plan.shift + (theme::row_leading_column() - look.icon_size.width) / 2.;
     let surface_left = look.fill_left.unwrap_or(look.indent);
     let caption_progress = look.caption.as_ref().map_or(0., |(_, progress)| *progress);
-    let title_left = look.title_x;
+    let title_left = look.title_x + look.plan.shift;
     let title_right = width - look.trailing;
     // The title's width at rest, where it is cut: to `trailing`, less the 2 pt a label keeps inside its frame's end
     // as at its start.
-    let title_width = look.trailing - look.title_x - px(2.);
+    let title_width = (look.trailing - title_left - px(2.)).max(px(0.));
     let content = div()
         .absolute()
         .inset_0()
@@ -284,7 +295,7 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels, cx: &App) -> gpui::Statef
                 div().absolute().left(surface_left).right_0().top_0().bottom_0().rounded(theme::row_radius()).bg(fill),
             )
         })
-        .when_some(look.icon_fill, |row, (fill, reaches_title)| {
+        .when_some(look.icon_fill.filter(|_| titled), |row, (fill, reaches_title)| {
             // The icon's column, 36 pt; on the tab shown it reaches on under the title.
             // One shape: the second half of a column reaching on has square corners, as AppKit's path.
             let column = theme::row_height();
@@ -307,7 +318,7 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels, cx: &App) -> gpui::Statef
                 div().absolute().left(icon_x).top((height - icon_height) / 2.).w(icon_width).h(icon_height).child(icon),
             )
         })
-        .when_some(look.slash, |row, color| {
+        .when_some(look.slash.filter(|_| titled), |row, color| {
             // The slash sits 6 pt after the icon.
             let slash = symbol("drawn.slash", 15., Weight::Regular);
             let x = icon_x + look.icon_size.width + px(6.) - px(2.);
@@ -322,7 +333,7 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels, cx: &App) -> gpui::Statef
                     .text_color(color),
             )
         })
-        .when_some(look.caption, |row, (caption, progress)| {
+        .when_some(look.caption.filter(|_| titled), |row, (caption, progress)| {
             row.child(
                 div()
                     .absolute()
@@ -338,7 +349,7 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels, cx: &App) -> gpui::Statef
                     .child(super::row_title::row_title(caption, title_width, px(13.))),
             )
         })
-        .child(
+        .children(titled.then(|| {
             div()
                 .absolute()
                 .left(title_left)
@@ -362,14 +373,24 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels, cx: &App) -> gpui::Statef
                         title_width,
                         px(17.),
                     )),
-                }),
-        );
+                })
+        }));
     div().scale_content(scale).id(look.id).relative().flex_none().w_full().h(height).child(content)
 }
 
+/// How far a row stands in from its list's edge: not at all in the rail, whose icons share one column.
+fn row_indent(depth: usize, plan: RowPlan) -> Pixels {
+    if plan.rail { px(0.) } else { theme::FOLDER_INDENT * depth as f32 }
+}
+
+/// The height of a Split View's row: the rail stacks its panes.
+fn split_row_height(panes: usize, plan: RowPlan) -> Pixels {
+    if plan.rail { SPLIT_CHIP * panes as f32 + SPLIT_GAP * (panes + 1) as f32 } else { theme::row_height() }
+}
+
 /// A closed tab's row as it showed, without its controls, while it fades out.
-fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme, cx: &App) -> AnyElement {
-    let indent = theme::FOLDER_INDENT * ghost.depth as f32;
+fn ghost_row(ghost: &RowGhost, key: &str, plan: RowPlan, width: Pixels, theme: &Theme, cx: &App) -> AnyElement {
+    let indent = row_indent(ghost.depth, plan);
     row_frame(
         RowLook {
             id: SharedString::from(format!("ghost/{key}")),
@@ -397,6 +418,7 @@ fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme, cx: &App
             fill_left: None,
             caption: None,
             caption_color: theme.secondary_text,
+            plan,
         },
         1.,
         width,
@@ -614,14 +636,17 @@ impl BrowserWindow {
         }
         // The downloads tray over the list's bottom while the Library button is hovered, the list fading out above
         // it: the list itself turns transparent, as AppKit's mask over it does, so the sidebar shows through.
-        let list_fade = self.library_tray_list_fade(window);
+        let rail = self.sidebar_rail();
+        let list_fade = if rail { None } else { self.library_tray_list_fade(window) };
         let list_width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
-        let tray = self.render_library_tray(list_width, theme, window, cx);
+        // The rail has no room for the downloads' names.
+        let tray = if rail { None } else { self.render_library_tray(list_width, theme, window, cx) };
         // The mini players stand over the dock and the list ends above their collapsed rows; the tray covers them,
         // and they fade with the list behind it.
         let players = self.mini_player_items();
         let reserved = Self::mini_players_reserved(&players);
-        let players_opacity = 1. - self.library_tray_fade().map_or(0., |(strength, _)| strength);
+        let players_opacity =
+            if rail { 1. } else { 1. - self.library_tray_fade().map_or(0., |(strength, _)| strength) };
         let players = self.render_mini_players(players, list_width, players_opacity, theme, window, cx);
         // A mouse's sideways scrolling anywhere over the sidebar goes through the Spaces before its lists see it.
         let browser = cx.entity().downgrade();
@@ -733,7 +758,13 @@ impl BrowserWindow {
             return None;
         }
         let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
-        Some(px(favorites_drag::grid_height(count, f32::from(width))))
+        Some(px(favorites_drag::grid_height(count, self.favorites_width(width))))
+    }
+
+    /// The width the Favorites' tiles are laid out in: the rail's own from the moment the sidebar turns into it.
+    fn favorites_width(&self, width: Pixels) -> f32 {
+        let rail = theme::SIDEBAR_RAIL_ROW_WIDTH;
+        f32::from(if self.sidebar_rail() { rail } else { width.max(rail + px(1.)) })
     }
 
     /// Favorites: tiles above the Spaces' pages, as AppKit's `BrowserSidebarAppTabGridLayout` lays them out: up to
@@ -742,7 +773,8 @@ impl BrowserWindow {
     /// dragged over them makes room for itself where it would land (`window/favorites_drag.rs`).
     fn render_favorites(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let favorites: Vec<String> = self.session.favorites().into_iter().take(COLUMNS * ROWS).collect();
-        let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let width = px(self.favorites_width(self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.));
+        let rail = self.sidebar_rail();
         let dragging = cx.has_active_drag();
         if !dragging {
             self.favorites_motion.projection = None;
@@ -803,8 +835,8 @@ impl BrowserWindow {
             let select_id = tab_id.clone();
             let click_id = tab_id.clone();
             let preview_tab = tab_id.clone();
-            let meeting = self.calendar_next_of(&tab_id);
-            let mut tip = TooltipContent::new(title.clone());
+            let meeting = if rail { None } else { self.calendar_next_of(&tab_id) };
+            let (mut tip, tip_target) = self.row_tip(title.clone());
             let mut label = title.clone();
             let caption = meeting.as_ref().map(|next| {
                 let name = super::calendar::meeting_title(&next.event);
@@ -831,7 +863,7 @@ impl BrowserWindow {
                 source: cx.entity_id(),
                 title: title.clone(),
                 url: tab.url().to_owned(),
-                width,
+                width: self.full_row_width(),
                 tile: Some(frame.size),
             };
             let landing_here = landing.as_ref().filter(|(tab, _)| *tab == tab_id).map(|(_, to)| to.clone());
@@ -893,7 +925,7 @@ impl BrowserWindow {
                     .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
                     .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                         this.set_hovered_row(&hover_id, *hovered, cx);
-                        tooltip::hover(this, hover_id.clone(), TooltipTarget::Row, tip.clone(), *hovered, window, cx);
+                        tooltip::hover(this, hover_id.clone(), tip_target, tip.clone(), *hovered, window, cx);
                         if this.has_recent_pages_preview(&preview_tab) {
                             this.link_preview_hover(
                                 PreviewSource::RecentPages(preview_tab.clone()),
@@ -1007,6 +1039,7 @@ impl BrowserWindow {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let titled = !self.sidebar_rail();
         let guide = room.guide.then(|| {
             div()
                 .absolute()
@@ -1022,7 +1055,7 @@ impl BrowserWindow {
                 .items_center()
                 .justify_center()
                 .overflow_hidden()
-                .child(
+                .children(titled.then(|| {
                     div()
                         .px(px(7.))
                         .text_size(px(12.))
@@ -1030,8 +1063,8 @@ impl BrowserWindow {
                         .text_color(theme.sidebar_dim_text)
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .child(crate::ui::settings::strings::t("browser.sidebar.drag_to_add_favorites")),
-                )
+                        .child(crate::ui::settings::strings::t("browser.sidebar.drag_to_add_favorites"))
+                }))
         });
         let grid = (!tiles.is_empty() || grid_height > 0.).then(|| {
             div()
@@ -1317,6 +1350,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let plan = self.row_plan();
         let (rows, has_pinned) = self.session.visible_rows(&space);
         let space_id: SharedString = format!("browser.sidebar.space-header.{}", space.id).into();
         let hovered_space = self.row_hovered(&space_id, window);
@@ -1332,7 +1366,10 @@ impl BrowserWindow {
             .or_insert_with(|| (motion::Animated::new(if collapsed { 0. } else { 1. }), motion::Animated::new(0.)));
         disclosure.set(if collapsed { 0. } else { 1. }, Curve::DISCLOSURE);
         let turn = disclosure.value();
-        let iconless = space.system_image_name == openarc_core::sync::model::default_space_icon();
+        // The rail shows a Space without its own icon as the dock does: a dot.
+        let default_icon = space.system_image_name == openarc_core::sync::model::default_space_icon();
+        let iconless = default_icon && !plan.rail;
+        let space_symbol = if default_icon { "space.dot" } else { space.system_image_name.as_str() };
         let hovered = hovered_space && has_pinned && !renaming_space;
         if iconless && has_pinned && !renaming_space {
             reveal.set(if hovered { 1. } else { 0. }, Curve::EaseInOut(0.1));
@@ -1350,9 +1387,7 @@ impl BrowserWindow {
         let space_icon = if shows_chevron {
             Some(symbol(&theme::themed_symbol("chevron.right"), theme::SPACE_SYMBOL_SIZE, Weight::Regular))
         } else {
-            (!iconless).then(|| {
-                symbol(&theme::themed_symbol(&space.system_image_name), theme::SPACE_SYMBOL_SIZE, Weight::Regular)
-            })
+            (!iconless).then(|| symbol(&theme::themed_symbol(space_symbol), theme::SPACE_SYMBOL_SIZE, Weight::Regular))
         };
         let space_field = self
             .renaming
@@ -1426,18 +1461,26 @@ impl BrowserWindow {
                 fill_left: None,
                 caption: None,
                 caption_color: theme.secondary_text,
+                plan,
             },
             1.,
             width,
             cx,
         )
+        .when(plan.rail, |row| row.child(tooltip::anchor(&self.tooltips.anchors, space_id.clone())))
         .role(Role::Button)
         .accessibility_id(space_id.clone())
         .aria_label(space.title.clone())
         .when(has_pinned, |row| row.aria_expanded(!collapsed))
         .on_hover({
             let space_id = space_id.clone();
-            cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&space_id, *hovered, cx))
+            let (tip, tip_target) = self.row_tip(space.title.clone().into());
+            cx.listener(move |this, hovered: &bool, window, cx| {
+                this.set_hovered_row(&space_id, *hovered, cx);
+                if plan.rail {
+                    tooltip::hover(this, space_id.clone(), tip_target, tip.clone(), *hovered, window, cx);
+                }
+            })
         })
         .on_mouse_down(MouseButton::Right, {
             let menu_space = space.id.clone();
@@ -1502,7 +1545,7 @@ impl BrowserWindow {
                     this.session.toggle_pinned_section(&toggled);
                     this.schedule_save(cx);
                     cx.notify();
-                } else {
+                } else if !this.sidebar_rail() {
                     this.begin_rename_space(&toggled, window, cx);
                 }
             })
@@ -1515,7 +1558,7 @@ impl BrowserWindow {
         // panes show in it.
         let mut placed_splits = std::collections::HashSet::new();
         // An incognito or Blank Window has no Spaces: its tabs go under a heading of their own.
-        if self.is_spaceless() {
+        if self.is_spaceless() && !plan.rail {
             let title = if self.is_incognito() {
                 ts("browser.incognito.tabs.title")
             } else {
@@ -1529,7 +1572,7 @@ impl BrowserWindow {
                     Some(members) if !placed_splits.insert(members.clone()) => continue,
                     Some(members) => (
                         format!("split:{}", members[0]),
-                        theme::row_height(),
+                        split_row_height(members.len(), plan),
                         self.render_split_row(&members, *depth, width, theme, window, cx),
                     ),
                     None => (
@@ -1566,7 +1609,7 @@ impl BrowserWindow {
                     Some(members) if !placed_splits.insert(members.clone()) => continue,
                     Some(members) => (
                         format!("split:{}", members[0]),
-                        theme::row_height(),
+                        split_row_height(members.len(), plan),
                         self.render_split_row(&members, indent, width, theme, window, cx),
                     ),
                     None => (
@@ -1582,7 +1625,7 @@ impl BrowserWindow {
                 ),
                 TodayRow::Heading { id, title, run } => (
                     format!("heading:{id}:{run}"),
-                    TODAY_HEADING_HEIGHT,
+                    if plan.rail { theme::DIVIDER_HEIGHT } else { TODAY_HEADING_HEIGHT },
                     self.render_today_heading(&id, &title, width, theme, cx),
                 ),
             });
@@ -1728,7 +1771,7 @@ impl BrowserWindow {
                     .top(px(place.y.value()))
                     .h(theme::row_height())
                     .opacity(place.opacity.value())
-                    .child(ghost_row(&ghost, key, width, theme, cx)),
+                    .child(ghost_row(&ghost, key, plan, width, theme, cx)),
             );
         }
         for key in gone {
@@ -2202,12 +2245,14 @@ impl BrowserWindow {
         let hovered = self.row_hovered(&id, window);
         let title: SharedString = tab.display_title().into();
         // A pinned calendar shows its meeting on or next in its title, and when under it (`calendarNext`).
-        let meeting = if tab.is_pinned() { self.calendar_next_of(tab_id) } else { None };
+        let plan = self.row_plan();
+        let meeting = if tab.is_pinned() && !plan.rail { self.calendar_next_of(tab_id) } else { None };
         let shown_title: SharedString =
             meeting.as_ref().map_or_else(|| title.clone(), |next| super::calendar::meeting_title(&next.event).into());
         let meeting_caption = meeting.as_ref().map(BrowserWindow::calendar_caption);
-        let indent = theme::FOLDER_INDENT * depth as f32;
-        let away = tab.is_away_from_pinned();
+        let indent = row_indent(depth, plan);
+        // The rail's icon is the whole row: a press shows the tab, and Back to Pinned URL stays in its menu.
+        let away = tab.is_away_from_pinned() && !plan.rail;
         let join_x = width - theme::ROW_TRAILING_PADDING - JOIN_WIDTH;
         let close_x = if meeting.as_ref().is_some_and(|next| next.joinable) {
             join_x - px(4.) - theme::CLOSE_BUTTON_SIZE
@@ -2241,7 +2286,7 @@ impl BrowserWindow {
         // A row being renamed shows no close button, as AppKit's.
         let renaming_this =
             self.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id);
-        let close = (hovered && !renaming_this).then(|| {
+        let close = (hovered && !renaming_this && !plan.rail).then(|| {
             let close_id = tab_id.to_owned();
             let remove_pin = self.session.sidebar_removes_pin(tab_id);
             let mut tip = TooltipContent::new(t(if tab.is_pinned() {
@@ -2290,7 +2335,7 @@ impl BrowserWindow {
         // While another tab is shared in a call, the row offers to be shared in its place: where the close button
         // goes, and before it while the row is hovered, as AppKit's row (`window/tab_share.rs`).
         let share_x = if close.is_some() { close_x - theme::CLOSE_BUTTON_SIZE - px(2.) } else { close_x };
-        let share = (!renaming_this && self.share_recipient_page(tab_id).is_some()).then(|| {
+        let share = (!renaming_this && !plan.rail && self.share_recipient_page(tab_id).is_some()).then(|| {
             let share_tab = tab_id.to_owned();
             let share_tip_id: SharedString = format!("browser.sidebar.share-tab-instead.{tab_id}").into();
             let label = crate::ui::settings::strings::t("browser.screen_share.share_tab_instead");
@@ -2320,7 +2365,7 @@ impl BrowserWindow {
         });
         // A tab with a Peek card, shown or put away, shows the card's site in a badge where its close button goes,
         // while that does not show.
-        let peek_badge = (close.is_none() && share.is_none() && join.is_none() && !renaming_this)
+        let peek_badge = (close.is_none() && share.is_none() && join.is_none() && !renaming_this && !plan.rail)
             .then(|| self.peek_page(tab_id).map(str::to_owned))
             .flatten();
         // The title ends at Share This Tab Instead, the close button, 4 pt before the badge, or at the row's padding.
@@ -2371,10 +2416,13 @@ impl BrowserWindow {
         let speaker = ((muted || self.audible.contains(tab_id)) && !renaming_here).then(|| {
             let speaker_id = tab_id.to_owned();
             let name = if muted { "unmute" } else { "mute" };
+            let close = ButtonStyle::sidebar_close(theme);
+            let (size, symbol_size) =
+                if plan.rail { (RAIL_MUTE_BUTTON_SIZE, 9.) } else { (MUTE_BUTTON_SIZE, close.symbol_size) };
             chrome_button(
                 SharedString::from(format!("browser.sidebar.{name}-tab.{tab_id}")),
                 if muted { "speaker.slash.fill" } else { "speaker.wave.2.fill" },
-                ButtonStyle { size: MUTE_BUTTON_SIZE, swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
+                ButtonStyle { size, symbol_size, swallows_press: true, ..close },
                 PressEffect::None,
                 true,
                 theme,
@@ -2385,8 +2433,13 @@ impl BrowserWindow {
             .accessibility_id(format!("browser.sidebar.{name}-tab.{tab_id}"))
             .aria_label(if muted { ts("browser.tab.unmute_action") } else { ts("browser.tab.mute_action") })
             .absolute()
-            .left(label_x - px(1.))
-            .top((theme::row_height() - MUTE_BUTTON_SIZE) / 2.)
+            .map(|button| {
+                if plan.rail {
+                    button.right(px(0.)).top(px(0.))
+                } else {
+                    button.left(label_x - px(1.)).top((theme::row_height() - size) / 2.)
+                }
+            })
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.set_tab_muted(&speaker_id, !muted, cx);
@@ -2406,7 +2459,7 @@ impl BrowserWindow {
             source: cx.entity_id(),
             title: title.clone(),
             url: tab.url().to_owned(),
-            width,
+            width: self.full_row_width(),
             tile: None,
         };
         row_frame(
@@ -2465,6 +2518,7 @@ impl BrowserWindow {
                     (text, caption_progress)
                 }),
                 caption_color: theme.secondary_text,
+                plan,
             },
             scale,
             width,
@@ -2475,7 +2529,7 @@ impl BrowserWindow {
         .aria_label(title)
         .when(selected || picked, |row| row.aria_selected(true))
         .when(selected && developer_host.is_some(), |row| row.child(developer_border(width, indent)))
-        .children(sweep.map(|progress| {
+        .children(sweep.filter(|_| !plan.rail).map(|progress| {
             let title_left = label_x + px(2.) + if speaker.is_some() { MUTE_BUTTON_SIZE - px(1.) } else { px(0.) };
             Self::render_sweep(progress, title_left, width - trailing)
         }))
@@ -2575,18 +2629,18 @@ impl BrowserWindow {
         }))
         .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
         .on_hover(cx.listener({
-            let tip = {
-                let mut content = TooltipContent::new(title_for_tip.clone());
+            let (tip, tip_target) = {
+                let (mut content, target) = self.row_tip(title_for_tip.clone());
                 // The tab shown renames on a click: its tooltip says how.
-                if selected {
+                if selected && !plan.rail {
                     content.caption = Some(t("browser.tab.rename_tooltip_caption").into());
                 }
-                content
+                (content, target)
             };
             let preview_tab = tab_id.to_owned();
             move |this, hovered: &bool, window, cx| {
                 this.set_hovered_row(&hover_id, *hovered, cx);
-                tooltip::hover(this, hover_id.clone(), TooltipTarget::Row, tip.clone(), *hovered, window, cx);
+                tooltip::hover(this, hover_id.clone(), tip_target, tip.clone(), *hovered, window, cx);
                 if this.has_recent_pages_preview(&preview_tab) {
                     this.link_preview_hover(
                         PreviewSource::RecentPages(preview_tab.clone()),
@@ -2633,7 +2687,9 @@ impl BrowserWindow {
                 return;
             }
             let shown = !this.opens_new_tab() && this.session.shown_tab().is_some_and(|shown| shown.id() == select_id);
-            if shown {
+            if shown && this.sidebar_rail() {
+                this.focus_page(window, cx);
+            } else if shown {
                 this.begin_rename(&select_id, window, cx);
             } else {
                 this.finish_rename(true, window, cx);
@@ -2726,7 +2782,8 @@ impl BrowserWindow {
     ) -> AnyElement {
         let row_id: SharedString = format!("browser.sidebar.folder.{id}").into();
         let hovered = self.row_hovered(&row_id, window);
-        let indent = theme::FOLDER_INDENT * depth as f32;
+        let plan = self.row_plan();
+        let indent = row_indent(depth, plan);
         let folder = id.to_owned();
         let hover_id = row_id.clone();
         let open = self.folder_openness(id, expanded, window);
@@ -2783,6 +2840,7 @@ impl BrowserWindow {
                 fill_left: None,
                 caption: None,
                 caption_color: theme.secondary_text,
+                plan,
             },
             1.,
             width,
@@ -2798,6 +2856,7 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
         .on_hover(cx.listener({
             let preview_folder = id.to_owned();
+            let (tip, tip_target) = self.row_tip(title.to_owned().into());
             move |this, hovered: &bool, window, cx| {
                 this.set_hovered_row(&hover_id, *hovered, cx);
                 // A collapsed folder lists its tabs; an open one shows them already.
@@ -2810,6 +2869,12 @@ impl BrowserWindow {
                     window,
                     cx,
                 );
+                if plan.rail {
+                    // The preview names a closed folder; one without a preview has the tooltip too.
+                    let source = PreviewSource::Folder(preview_folder.clone());
+                    let shows = *hovered && (!collapsed || this.preview_items(&source).is_empty());
+                    tooltip::hover(this, hover_id.clone(), tip_target, tip.clone(), shows, window, cx);
+                }
             }
         }))
         .on_mouse_down(MouseButton::Right, {
@@ -2831,7 +2896,8 @@ impl BrowserWindow {
         }))
         // A pinned folder drags with everything in it, the page shown staying. Today's folders are Tidy Tabs' own.
         .when(!id.starts_with(TODAY_FOLDER_PREFIX), |row| {
-            let dragged = DraggedFolder { folder: id.to_owned(), title: title.to_owned().into(), width };
+            let dragged =
+                DraggedFolder { folder: id.to_owned(), title: title.to_owned().into(), width: self.full_row_width() };
             let browser = cx.entity().downgrade();
             row.on_drag(dragged, move |dragged, _, _, cx| {
                 browser.update(cx, |this, cx| this.dismiss_link_preview(cx)).ok();
@@ -2857,6 +2923,8 @@ impl BrowserWindow {
         let (motion, scale) = row_press(&key, window, cx);
         let hover_id = key.clone();
         let selected = self.opens_new_tab();
+        let plan = self.row_plan();
+        let (tip, tip_target) = self.row_tip(crate::ui::settings::strings::t("browser.sidebar.new_tab").into());
         // Where the row of the Space shown is, for the checks that press it with the pointer.
         let shown = space_id == self.session.selected_space().id;
         let place = shown.then(|| tooltip::anchor(&self.tooltips.anchors, id.clone()));
@@ -2879,6 +2947,7 @@ impl BrowserWindow {
                 fill_left: None,
                 caption: None,
                 caption_color: theme.secondary_text,
+                plan,
             },
             scale,
             width,
@@ -2889,7 +2958,12 @@ impl BrowserWindow {
         .when(selected, |row| row.aria_selected(true))
         .accessibility_id(id)
         .aria_label(crate::ui::settings::strings::t("browser.dock_menu.new_tab"))
-        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+        .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+            this.set_hovered_row(&hover_id, *hovered, cx);
+            if plan.rail {
+                tooltip::hover(this, "browser.sidebar.new-tab".into(), tip_target, tip.clone(), *hovered, window, cx);
+            }
+        }))
         .on_mouse_down(MouseButton::Left, {
             let motion = motion.clone();
             move |_, _, cx| set_press(&motion, true, cx)
@@ -2937,6 +3011,10 @@ impl BrowserWindow {
     /// The dock under the list: Library, the Spaces' icons, then New Space.
     fn render_footer(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let action = ButtonStyle::sidebar_dock_action(theme);
+        let rail = self.sidebar_rail();
+        // Over a button of the dock, and beside one of the rail's, which stand one over another.
+        let above = if rail { self.rail_tip_placement() } else { tooltip::Placement::AboveCapsule };
+        let beside = if rail { above } else { tooltip::Placement::TrailingCapsule };
         // While a download runs, the button shows it with a dot and opens the downloads, as AppKit's does.
         let downloading = self.has_active_downloads();
         let library_tip = self.button_tooltip(
@@ -2946,7 +3024,7 @@ impl BrowserWindow {
             } else {
                 TooltipContent::new(ts("browser.menu.view_library")).keys(&["⇧", "⌘", "L"])
             }
-            .placed(tooltip::Placement::TrailingCapsule),
+            .placed(beside),
             cx,
         );
         // The button keeps its fill and press; the Library's box is a picture of its own over it, whose star stands
@@ -2957,7 +3035,7 @@ impl BrowserWindow {
             browser
                 .update(cx, |this, cx| {
                     this.library_glyph.set_hovered(*hovered);
-                    this.library_button_hovered(*hovered, cx);
+                    this.library_button_hovered(*hovered && !this.sidebar_rail(), cx);
                     cx.notify();
                 })
                 .ok();
@@ -3010,7 +3088,7 @@ impl BrowserWindow {
             });
         let create_tip = self.button_tooltip(
             "browser.sidebar.create-space",
-            TooltipContent::new(ts("browser.space.new_action")).placed(tooltip::Placement::AboveCapsule),
+            TooltipContent::new(ts("browser.space.new_action")).placed(above),
             cx,
         );
         // The plus turns into a cross while its menu shows.
@@ -3049,6 +3127,16 @@ impl BrowserWindow {
             })
             .collect();
         let count = spaces.len();
+        // Only the Spaces scroll. Library and New Space keep their full hit areas on both sides of the window.
+        let reserve =
+            theme::SIDEBAR_OUTER_PADDING + theme::SIDEBAR_CHROME_BUTTON_SIZE + theme::SIDEBAR_CHROME_BUTTON_SPACING;
+        let room = if rail {
+            theme::SIDEBAR_DOCK_ITEM_WIDTH * count.min(RAIL_DOCK_ICONS) as f32
+        } else {
+            (self.sidebar_width - reserve * 2.).max(px(0.))
+        };
+        let item =
+            if rail { theme::SIDEBAR_DOCK_ITEM_WIDTH } else { super::mouse_buttons::dock_item_width(room, count) };
         // A Space's icon held and moved sideways: the others make room at the slot it is over, and it follows the
         // pointer (`BrowserSpaceDockNSView`).
         let held = self.space_drag.as_ref().filter(|drag| drag.dragging).cloned();
@@ -3067,7 +3155,7 @@ impl BrowserWindow {
             // Each Space's Go to Space shortcut (⌃1 to ⌃4 for the first four by default), as the Mac app's dock.
             // The button's accessibility label is its Space's title, as the Mac app's.
             let label = SharedString::from(title.clone());
-            let mut tip = TooltipContent::new(title).placed(tooltip::Placement::AboveCapsule);
+            let mut tip = TooltipContent::new(title).placed(above);
             if let Some((_, shortcut)) =
                 space_keys.iter().find(|(space, shortcut)| *space == id && !shortcut.key_equivalent.is_empty())
             {
@@ -3083,13 +3171,15 @@ impl BrowserWindow {
             let is_held = held.as_ref().is_some_and(|drag| drag.index == index);
             let slot = div()
                 .flex_none()
-                .w(theme::SIDEBAR_DOCK_ITEM_WIDTH)
-                .h_full()
+                .w(item)
+                .map(|slot| if rail { slot.h(theme::SIDEBAR_DOCK_ITEM_WIDTH) } else { slot.h_full() })
                 .flex()
                 .justify_center()
                 // The left button on an icon may start a drag that moves its Space.
                 .capture_any_mouse_down(cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                    if event.button == MouseButton::Left {
+                    if event.button == MouseButton::Left && rail {
+                        this.space_drag_released = false;
+                    } else if event.button == MouseButton::Left {
                         this.space_drag_released = false;
                         this.press_space_icon(&press, index, event.position.x);
                         cx.notify();
@@ -3180,10 +3270,6 @@ impl BrowserWindow {
                 slots[index] = Some(slot.into_any_element());
             }
         }
-        // Only the Spaces scroll. Library and New Space keep their full hit areas on both sides of the window.
-        let reserve =
-            theme::SIDEBAR_OUTER_PADDING + theme::SIDEBAR_CHROME_BUTTON_SIZE + theme::SIDEBAR_CHROME_BUTTON_SPACING;
-        let room = (self.sidebar_width - reserve * 2.).max(px(0.));
         let active = self.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
         let layout = (active, count, room);
         if self.dock_layout != Some(layout) && held.is_none() {
@@ -3195,21 +3281,24 @@ impl BrowserWindow {
         let mut dock = div()
             .id("browser.sidebar.space-dock")
             .relative()
-            .flex_1()
-            .min_w_0()
-            .h_full()
             .flex()
-            .overflow_x_scroll()
+            .map(|dock| {
+                if rail {
+                    dock.flex_none().w_full().h(room).flex_col().items_center().overflow_y_scroll()
+                } else {
+                    dock.flex_1().min_w_0().h_full().overflow_x_scroll()
+                }
+            })
             .track_scroll(&self.dock_scroll)
             // The scroll hitbox covers the sidebar's drag area. Keep the empty space
             // draggable behind the Space buttons, which take their own presses.
             .child(window_drag::area(BarPress::Drag))
-            .when(theme::SIDEBAR_DOCK_ITEM_WIDTH * count as f32 <= room, |dock| dock.justify_center());
+            .when(!rail && item * count as f32 <= room, |dock| dock.justify_center());
         for index in order {
             dock = match slots.get_mut(index).and_then(Option::take) {
                 Some(slot) => dock.child(slot),
                 // The held icon's slot stays empty while it follows the pointer.
-                None => dock.child(div().flex_none().w(theme::SIDEBAR_DOCK_ITEM_WIDTH).h_full()),
+                None => dock.child(div().flex_none().w(item).h_full()),
             };
         }
         if let (Some(icon), Some(left)) = (dragged_icon, held_left) {
@@ -3256,8 +3345,14 @@ impl BrowserWindow {
             .child(
                 div().pt(theme::SIDEBAR_DOCK_TOP_INSET).pb(theme::SIDEBAR_DOCK_BOTTOM_INSET).child(
                     div()
-                        .h(theme::SIDEBAR_CHROME_BUTTON_SIZE)
                         .flex()
+                        .map(|dock| {
+                            if rail {
+                                dock.w(theme::SIDEBAR_RAIL_ROW_WIDTH).flex_col().items_center()
+                            } else {
+                                dock.h(theme::SIDEBAR_CHROME_BUTTON_SIZE)
+                            }
+                        })
                         .gap(theme::SIDEBAR_CHROME_BUTTON_SPACING)
                         // An interface theme may hide the Library's buttons or the Spaces; their places stay.
                         .child(div().flex_none().when(hides_library, |slot| slot.invisible()).child(library))
@@ -4307,7 +4402,9 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let shows = self.sidebar_hovered
+        let titled = !self.sidebar_rail();
+        let shows = titled
+            && self.sidebar_hovered
             && crate::agent::shows_hover(window)
             && !temporary.is_empty()
             && self.session.selected_space().id == space_id;
@@ -4352,21 +4449,6 @@ impl BrowserWindow {
         // Tidy Tabs: the brush and "Tidy" before Clear, a bar between them, while the pointer is over the sidebar
         // and the Space has enough Today tabs, and while its tabs are sorted (`updateTidy`).
         let tidying = self.tidying_since(space_id);
-        let tidy_target = tidying.is_some()
-            || (self.sidebar_hovered
-                && crate::agent::shows_hover(window)
-                && is_selected_space
-                && self.can_tidy_tabs(space_id));
-        let tidy_progress = if is_selected_space || tidying.is_some() {
-            let visible = &mut self.max.tidy_visible;
-            visible.set(if tidy_target { 1. } else { 0. }, Curve::HOVER);
-            if visible.is_running() {
-                window.request_animation_frame();
-            }
-            visible.value()
-        } else {
-            0.
-        };
         let tidy_title = crate::ui::settings::strings::t("browser.max.sidebar.tidy");
         let tidy_run = gpui::TextRun {
             len: tidy_title.len(),
@@ -4381,6 +4463,24 @@ impl BrowserWindow {
                 .ceil()
                 + 4.;
         let tidy_width = 12. + 3. + tidy_text_width + padding * 2.;
+        // A sidebar too narrow for both leaves Tidy to the command bar.
+        let tidy_fits = titled && button_x - 1. >= tidy_width;
+        let tidy_target = tidy_fits
+            && (tidying.is_some()
+                || (self.sidebar_hovered
+                    && crate::agent::shows_hover(window)
+                    && is_selected_space
+                    && self.can_tidy_tabs(space_id)));
+        let tidy_progress = if is_selected_space || tidying.is_some() {
+            let visible = &mut self.max.tidy_visible;
+            visible.set(if tidy_target { 1. } else { 0. }, Curve::HOVER);
+            if visible.is_running() {
+                window.request_animation_frame();
+            }
+            visible.value()
+        } else {
+            0.
+        };
         if is_selected_space || tidying.is_some() {
             self.max.tidy_place = tidy_place(self.max.tidy_place, tidy_target, tidy_progress, shows, progress);
         }
@@ -4927,15 +5027,16 @@ impl BrowserWindow {
         let selected = shown.as_ref().is_some_and(|shown| members.contains(shown));
         // Any of its panes picked shows the row picked.
         let picked = !selected && members.iter().any(|member| self.is_picked(member));
-        let indent = theme::FOLDER_INDENT * depth as f32;
+        let plan = self.row_plan();
+        let indent = row_indent(depth, plan);
         let count = members.len() as f32;
         // A named split shows its icon and name, its panes as square chips of their icons at the end, as AppKit's
         // `layoutSplitChips` lays a named row out.
         let group = self.session.split_group_of(&members[0]);
         let name = group.as_ref().and_then(|group| group.title.clone());
-        let chip_side = px(28.);
+        let chip_side = SPLIT_CHIP;
         let available = (width - indent - px(8.) - px(4.) * (count - 1.)).max(px(0.));
-        let chip_width = if name.is_some() { chip_side } else { (available / count).floor() };
+        let chip_width = if name.is_some() || plan.rail { chip_side } else { (available / count).floor() };
         let row_id: SharedString = format!("browser.sidebar.split.{}", members[0]).into();
         let hovered = self.row_hovered(&row_id, window);
         let hover_id = row_id.clone();
@@ -4954,7 +5055,7 @@ impl BrowserWindow {
             .aria_label(format!("{}: {label}", t("browser.split.button")))
             .relative()
             .w(width)
-            .h(theme::row_height())
+            .h(split_row_height(members.len(), plan))
             .rounded(theme::row_radius())
             .when(selected, |row| row.bg(theme.row_selected))
             .when(picked, |row| {
@@ -4972,8 +5073,13 @@ impl BrowserWindow {
                     this.show_split_menu(&members, event.position, window, cx);
                 })
             });
-        let mut x = indent + px(4.);
-        if let Some(name) = &name {
+        let mut x = indent + SPLIT_GAP;
+        // The rail puts the panes one under another, in the middle.
+        let mut y = (theme::row_height() - SPLIT_CHIP) / 2.;
+        if plan.rail {
+            (x, y) = ((theme::SIDEBAR_RAIL_ROW_WIDTH - SPLIT_CHIP) / 2., SPLIT_GAP);
+        }
+        if let Some(name) = name.as_ref().filter(|_| !plan.rail) {
             let icon_name = group.as_ref().and_then(|group| group.system_image_name.clone());
             let glyph = symbol(icon_name.as_deref().unwrap_or("rectangle.split.2x1"), 12., Weight::Regular);
             row = row
@@ -5011,7 +5117,7 @@ impl BrowserWindow {
             let pane = member.clone();
             let chip_hovered = hovered && self.hovered_chip.as_ref() == Some(&chip_id);
             // A named split's chips are only icons: its panes close from the row's menu.
-            let close = (chip_hovered && name.is_none()).then(|| {
+            let close = (chip_hovered && name.is_none() && !plan.rail).then(|| {
                 let close_id: SharedString = format!("browser.sidebar.split-member.close.{member}").into();
                 let closed = member.clone();
                 chrome_button(
@@ -5038,9 +5144,11 @@ impl BrowserWindow {
             });
             let title_right = if close.is_some() { CHIP_CLOSE_SIZE + px(6.) } else { px(7.) };
             let hover_chip = chip_id.clone();
+            let (tip, tip_target) = self.row_tip(tab.display_title().into());
             row = row.child(
                 div()
                     .id(chip_id.clone())
+                    .when(plan.rail, |chip| chip.child(tooltip::anchor(&self.tooltips.anchors, chip_id.clone())))
                     .role(Role::Button)
                     .accessibility_id(chip_id)
                     .when(focused, |chip| chip.aria_selected(true))
@@ -5054,15 +5162,18 @@ impl BrowserWindow {
                     })
                     .absolute()
                     .left(x)
-                    .top((theme::row_height() - px(28.)) / 2.)
+                    .top(y)
                     .w(chip_width)
-                    .h(px(28.))
+                    .h(SPLIT_CHIP)
                     .rounded(px(8.))
                     .bg(if focused { theme.split_chip_focused } else { theme.split_chip })
                     .when(chip_hovered && !focused, |chip| {
                         chip.child(div().absolute().inset_0().rounded(px(8.)).bg(theme.row_hover))
                     })
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                        if plan.rail {
+                            tooltip::hover(this, hover_chip.clone(), tip_target, tip.clone(), *hovered, window, cx);
+                        }
                         if *hovered {
                             this.hovered_chip = Some(hover_chip.clone());
                         } else if this.hovered_chip.as_ref() == Some(&hover_chip) {
@@ -5073,7 +5184,7 @@ impl BrowserWindow {
                     .child(
                         div()
                             .absolute()
-                            .left(if name.is_some() { px(6.) } else { px(7.) })
+                            .left(if name.is_some() || plan.rail { px(6.) } else { px(7.) })
                             .top(px(6.))
                             .size(px(16.))
                             .flex()
@@ -5086,7 +5197,7 @@ impl BrowserWindow {
                                 None => tab_page_icon(tab.url(), Some(tab.id()), theme),
                             }),
                     )
-                    .when(name.is_none(), |chip| {
+                    .when(name.is_none() && !plan.rail, |chip| {
                         chip.child(
                             div()
                                 .absolute()
@@ -5110,7 +5221,11 @@ impl BrowserWindow {
                     )
                     .children(close),
             );
-            x += chip_width + px(4.);
+            if plan.rail {
+                y += SPLIT_CHIP + SPLIT_GAP;
+            } else {
+                x += chip_width + SPLIT_GAP;
+            }
         }
         row.into_any_element()
     }
@@ -5385,6 +5500,8 @@ impl BrowserWindow {
         let group = group_id.to_owned();
         // The heading over agents' tabs is no group of the session's: it has no menu.
         let has_menu = group_id != AGENTS_HEADING;
+        // The rail divides the groups by lines.
+        let titled = !self.sidebar_rail();
         div()
             .id(SharedString::from(format!("browser.sidebar.today-group.{group_id}")))
             .role(Role::Heading)
@@ -5392,8 +5509,19 @@ impl BrowserWindow {
             .aria_label(title.to_owned())
             .relative()
             .w(width)
-            .h(TODAY_HEADING_HEIGHT)
-            .child(
+            .h(if titled { TODAY_HEADING_HEIGHT } else { theme::DIVIDER_HEIGHT })
+            .when(!titled, |heading| {
+                heading.child(
+                    div()
+                        .absolute()
+                        .left(theme::DIVIDER_INSET)
+                        .right(theme::DIVIDER_INSET)
+                        .top(theme::DIVIDER_HEIGHT / 2.)
+                        .h(px(1.))
+                        .bg(theme.sidebar_divider),
+                )
+            })
+            .children(titled.then(|| {
                 div()
                     .absolute()
                     .left(inset + text_inset)
@@ -5405,8 +5533,8 @@ impl BrowserWindow {
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.secondary_text)
                     .truncate()
-                    .child(title.to_owned()),
-            )
+                    .child(title.to_owned())
+            }))
             .when(has_menu, |heading| {
                 heading.on_mouse_down(
                     MouseButton::Right,
@@ -5937,7 +6065,7 @@ fn incognito_heading(title: &'static str, theme: &Theme) -> AnyElement {
         .text_size(px(11.5))
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(theme.secondary_text)
-        .child(title)
+        .child(div().min_w_0().truncate().child(title))
         .into_any_element()
 }
 

@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Dreapta";
 "browser.menu.move_sidebar_right" = "Mută bara laterală în dreapta";
 "browser.menu.move_sidebar_left" = "Mută bara laterală în stânga";
+"browser.menu.show_only_sidebar_icons" = "Afișează doar pictogramele în bara laterală";
+"browser.menu.show_sidebar_titles" = "Afișează titlurile în bara laterală";
 "browser.menu.show_toolbar" = "Afișează bara de instrumente";
 "browser.menu.hide_toolbar" = "Ascunde bara de instrumente";
 "browser.menu.open_location" = "Deschide bara de comenzi";

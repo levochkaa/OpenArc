@@ -11,10 +11,12 @@ use gpui::{AnyElement, Context, FontWeight, Pixels, Role, SharedString, Task, Wi
 use super::BrowserWindow;
 use crate::ui::settings::ts;
 use crate::ui::{
+    chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
     motion::{Animated, Curve},
     settings::{controls, prefs},
     symbols::{Weight, symbol},
     theme::{self, Theme},
+    tooltip::{self, TooltipContent},
     updates::Toast,
 };
 
@@ -78,6 +80,35 @@ fn install_fill(width: f32, height: f32) -> std::sync::Arc<gpui::RenderImage> {
 }
 
 impl BrowserWindow {
+    /// The rail's toast: a button that does what the toast's own does.
+    fn render_rail_update(
+        &mut self,
+        toast: &Toast,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        const ID: &str = "browser.update.install";
+        let accent: gpui::Rgba = theme::accent_color().into();
+        let style = ButtonStyle {
+            foreground: gpui::white().into(),
+            resting_background: Some(accent),
+            pressed_foreground: Some(gpui::white().into()),
+            ..ButtonStyle::sidebar_dock_action(theme)
+        };
+        let label = SharedString::from(format!("{}. {}", toast.title, toast.action));
+        let tip =
+            self.button_tooltip(ID, TooltipContent::new(toast.title.clone()).placed(self.rail_tip_placement()), cx);
+        let button =
+            chrome_button_hovered(ID, "arrow.down.to.line", style, PressEffect::Compress, true, theme, window, cx, tip)
+                .child(tooltip::anchor(&self.tooltips.anchors, ID.into()))
+                .role(Role::Button)
+                .accessibility_id(ID)
+                .aria_label(label)
+                .on_click(|_, _, cx| crate::ui::updates::perform_toast_action(cx));
+        div().flex().justify_center().w(theme::SIDEBAR_RAIL_ROW_WIDTH).pb(px(DOCK_GAP)).child(button).into_any_element()
+    }
+
     /// The toast and the gap under it, `width` wide, above the dock; none without an update.
     pub(super) fn render_update_toast(
         &mut self,
@@ -115,6 +146,10 @@ impl BrowserWindow {
         if state.appear.is_running() || state.fade.is_running() || state.expansion.is_running() {
             window.request_animation_frame();
         }
+        if self.sidebar_rail() {
+            return self.update_toast.visible.then(|| self.render_rail_update(&toast, theme, window, cx));
+        }
+        let state = &mut self.update_toast;
         let appear = state.appear.value();
         let expansion = state.expansion.value();
         let progress = expansion.clamp(0., 1.);
@@ -138,8 +173,10 @@ impl BrowserWindow {
                 .flex()
                 .items_center()
                 .gap(px(4.))
+                .min_w_0()
                 .child(
                     div()
+                        .flex_none()
                         .size(px(12.))
                         .rounded(px(3.))
                         .flex()
@@ -158,12 +195,16 @@ impl BrowserWindow {
                             ))
                         }),
                 )
-                .child(controls::text(
-                    ts("browser.settings.general.automatic_updates"),
-                    12.,
-                    FontWeight::NORMAL,
-                    gray(foreground, 0.85),
-                ))
+                .child(
+                    controls::text(
+                        ts("browser.settings.general.automatic_updates"),
+                        12.,
+                        FontWeight::NORMAL,
+                        gray(foreground, 0.85),
+                    )
+                    .min_w_0()
+                    .truncate(),
+                )
                 .on_click(move |_, _, cx| {
                     prefs::set_flag(prefs::key::AUTOMATIC_UPDATES, !automatic);
                     crate::ui::updates::set_automatic(!automatic, cx);
@@ -182,7 +223,7 @@ impl BrowserWindow {
             .h(px(24.))
             .rounded(px(6.))
             .overflow_hidden()
-            .child(img(install_fill(inner.max(1.), 24.)).absolute().left_0().top_0().size_full())
+            .child(img(install_fill(inner.max(1.), 24.)).absolute().left_0().top_0().size_full().rounded(px(6.)))
             .child(
                 div()
                     .absolute()
@@ -197,7 +238,12 @@ impl BrowserWindow {
                     // The title's 16 pt frame 4 pt down, drawn a point higher as the toast's own; the padding
                     // starts inside the 1 pt line.
                     .pt(px(2.))
-                    .child(controls::text(toast.action.clone(), 12., FontWeight::MEDIUM, gpui::white())),
+                    .px(px(6.))
+                    .child(
+                        controls::text(toast.action.clone(), 12., FontWeight::MEDIUM, gpui::white())
+                            .min_w_0()
+                            .truncate(),
+                    ),
             )
             .on_click(|_, _, cx| crate::ui::updates::perform_toast_action(cx));
         let card = div()
@@ -225,7 +271,11 @@ impl BrowserWindow {
                     .h(px(16.))
                     .flex()
                     .justify_center()
-                    .child(controls::text(toast.title.clone(), 12., FontWeight::NORMAL, gray(foreground, 1.))),
+                    .child(
+                        controls::text(toast.title.clone(), 12., FontWeight::NORMAL, gray(foreground, 1.))
+                            .min_w_0()
+                            .truncate(),
+                    ),
             )
             .child(
                 div()
@@ -244,6 +294,7 @@ impl BrowserWindow {
                     .top(px(32.5))
                     .w_full()
                     .h(px(16.))
+                    .px(px(8.))
                     .flex()
                     .justify_center()
                     .opacity(progress)

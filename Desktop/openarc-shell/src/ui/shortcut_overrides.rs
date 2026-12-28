@@ -85,6 +85,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "toggleSplitOrientation" => Box::new(ToggleSplitOrientation),
         "expandCurrentSplit" => Box::new(ExpandCurrentSplit),
         "toggleSidebar" => Box::new(ToggleSidebar),
+        "toggleSidebarRail" => Box::new(super::window::sidebar_width::ToggleSidebarRail),
         "toggleSidebarPosition" => Box::new(super::app_menu::ToggleSidebarPosition),
         "setAsDefaultBrowser" => Box::new(menu_commands::SetAsDefaultBrowser),
         "restoreLastClosedTab" => Box::new(menu_commands::RestoreLastClosedTab),

@@ -1,0 +1,52 @@
+fresh
+openarc open {site}/red.html
+openarc open {site}/green.html
+wait --settled
+mark page
+# Past the least width the edge leaves only the icons.
+drag browser.sidebar.resize -140,0
+wait --settled
+on macos-gpui: expect browser.sidebar.resize --value 76
+on macos-gpui: expect page --moved -152,0 --grew 152,0
+on windows linux: expect browser.sidebar.resize --value 60
+on windows linux: expect page --moved -168,0 --grew 168,0
+expect browser.sidebar.new-tab --left-of page
+expect browser.sidebar.url --left-of page
+expect browser.sidebar.library --above browser.sidebar.create-space
+expect button Green --state selected
+click button Red
+wait button Red --state selected
+# A press on the tab shown renames nothing: there is no title to press.
+click button Red
+wait --settled
+expect browser.sidebar.rename-tab.* --gone
+hover button Green
+expect browser.sidebar.close-tab.* --gone
+# Renaming opens the sidebar while it lasts.
+rclick button Red
+click menuitem "Rename…"
+wait browser.sidebar.rename-tab.*
+wait browser.sidebar.resize --value 228
+press Escape
+wait browser.sidebar.rename-tab.* --gone
+wait --settled
+on macos-gpui: expect browser.sidebar.resize --value 76
+on windows linux: expect browser.sidebar.resize --value 60
+# Hidden and shown again, and after a new start, it is as it was left.
+press Mod+S
+wait browser.sidebar.url --gone
+press Mod+S
+wait browser.sidebar.url
+wait --settled
+on macos-gpui: expect browser.sidebar.resize --value 76
+on windows linux: expect browser.sidebar.resize --value 60
+relaunch
+wait button Red
+wait --settled
+on macos-gpui: expect browser.sidebar.resize --value 76
+on windows linux: expect browser.sidebar.resize --value 60
+press Mod+T
+fill browser.command.query "show titles in sidebar"
+wait button "Show Titles in Sidebar"
+click button "Show Titles in Sidebar"
+wait browser.sidebar.resize --value 228

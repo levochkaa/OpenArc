@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Dreta";
 "browser.menu.move_sidebar_right" = "Mou la barra lateral cap a la dreta";
 "browser.menu.move_sidebar_left" = "Mou la barra lateral cap a l'esquerra";
+"browser.menu.show_only_sidebar_icons" = "Mostra només les icones a la barra lateral";
+"browser.menu.show_sidebar_titles" = "Mostra els títols a la barra lateral";
 "browser.menu.show_toolbar" = "Mostra la barra d'eines";
 "browser.menu.hide_toolbar" = "Amaga la barra d'eines";
 "browser.menu.open_location" = "Obre la barra d'ordres";

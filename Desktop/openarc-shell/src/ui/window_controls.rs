@@ -34,6 +34,9 @@ struct ControlsState {
     pressed: Option<u8>,
 }
 
+/// Whether the shell draws them: elsewhere the system does, or the window's strip.
+pub const DRAWN: bool = cfg!(target_os = "macos");
+
 /// The width the controls take, with the room after them.
 pub fn width() -> Pixels {
     theme::WINDOW_CONTROL_SIZE * 3. + theme::WINDOW_CONTROL_SPACING * 2. + theme::WINDOW_CONTROLS_TRAILING_SPACING
@@ -41,7 +44,7 @@ pub fn width() -> Pixels {
 
 /// The controls of `window`, or nothing where the system draws its own title bar.
 pub fn window_controls(window: &mut Window, cx: &mut App) -> Option<Div> {
-    if !cfg!(target_os = "macos") {
+    if !DRAWN {
         return None;
     }
     let state = window.use_keyed_state("window-controls", cx, |_, _| ControlsState::default());

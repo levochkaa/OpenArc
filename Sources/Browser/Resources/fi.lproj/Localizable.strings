@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Oikea";
 "browser.menu.move_sidebar_right" = "Siirrä sivupalkki oikealle";
 "browser.menu.move_sidebar_left" = "Siirrä sivupalkki vasemmalle";
+"browser.menu.show_only_sidebar_icons" = "Näytä sivupalkissa vain kuvakkeet";
+"browser.menu.show_sidebar_titles" = "Näytä sivupalkissa otsikot";
 "browser.menu.show_toolbar" = "Näytä työkalupalkki";
 "browser.menu.hide_toolbar" = "Piilota työkalupalkki";
 "browser.menu.open_location" = "Avaa komentopalkki";

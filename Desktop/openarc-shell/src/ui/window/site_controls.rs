@@ -1718,10 +1718,14 @@ impl SiteControlsHost for BrowserWindow {
         // The site button stands one action (28 pt) before the row's end when the Chat button follows it
         // (`header.rs`).
         let chat_slot = if self.shows_chat_button(cx) { 28. } else { 0. };
-        let button_center = row_right - px(5. + 14. + chat_slot);
+        let button_center = if self.sidebar_docked() && self.sidebar_rail() {
+            self.in_sidebar(theme::SIDEBAR_RAIL_WIDTH / 2., window)
+        } else {
+            row_right - px(5. + 14. + chat_slot)
+        };
         let sidebar_top = if self.sidebar_docked() { self.sidebar_top() } else { self.strip_height() };
         let row_top =
-            sidebar_top + theme::SIDEBAR_OUTER_PADDING + theme::CHROME_BUTTON_SIZE + theme::SIDEBAR_SECTION_SPACING;
+            sidebar_top + theme::SIDEBAR_OUTER_PADDING + self.header_buttons_height() + theme::SIDEBAR_SECTION_SPACING;
         let left = (button_center - px(WIDTH / 2.)).max(px(5.)).min(viewport.width - px(WIDTH + 5.));
         let top = (row_top + px(TIP_BELOW_ROW)).min(viewport.height - px(height + ARROW + 5.)).max(px(0.));
         (point(left, top), f32::from(button_center - left))

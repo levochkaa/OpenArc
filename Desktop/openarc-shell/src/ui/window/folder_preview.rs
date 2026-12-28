@@ -161,7 +161,7 @@ impl BrowserWindow {
             && prefs::sidebar_preview_shows(address, Some(tab_id))
     }
 
-    fn preview_items(&self, source: &PreviewSource) -> Vec<PreviewItem> {
+    pub(super) fn preview_items(&self, source: &PreviewSource) -> Vec<PreviewItem> {
         match source {
             PreviewSource::Folder(folder) => {
                 if !prefs::flag(prefs::key::FOLDER_PREVIEWS, true) {

@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "വലത്";
 "browser.menu.move_sidebar_right" = "സൈഡ്‌ബാർ വലത്തേക്ക് നീക്കുക";
 "browser.menu.move_sidebar_left" = "സൈഡ്‌ബാർ ഇടത്തേക്ക് നീക്കുക";
+"browser.menu.show_only_sidebar_icons" = "സൈഡ്‌ബാറിൽ ഐക്കണുകൾ മാത്രം കാണിക്കുക";
+"browser.menu.show_sidebar_titles" = "സൈഡ്‌ബാറിൽ ശീർഷകങ്ങൾ കാണിക്കുക";
 "browser.menu.show_toolbar" = "ടൂൾബാർ കാണിക്കുക";
 "browser.menu.hide_toolbar" = "ടൂൾബാർ മറയ്ക്കുക";
 "browser.menu.open_location" = "കമാൻഡ് ബാർ തുറക്കുക";

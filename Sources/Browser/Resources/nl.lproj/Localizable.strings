@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Rechts";
 "browser.menu.move_sidebar_right" = "Zijbalk naar rechts verplaatsen";
 "browser.menu.move_sidebar_left" = "Zijbalk naar links verplaatsen";
+"browser.menu.show_only_sidebar_icons" = "Alleen symbolen in zijbalk tonen";
+"browser.menu.show_sidebar_titles" = "Titels in zijbalk tonen";
 "browser.menu.show_toolbar" = "Werkbalk tonen";
 "browser.menu.hide_toolbar" = "Werkbalk verbergen";
 "browser.menu.open_location" = "Opdrachtbalk openen";

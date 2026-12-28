@@ -284,6 +284,8 @@ pub mod key {
     pub const SIDEBAR_POSITION: &str = "browser.settings.sidebarPosition";
     pub const TABS_POSITION: &str = "browser.settings.tabsPosition";
     pub const TOP_TABS_WIDTH: &str = "browser.settings.topTabsWidth";
+    pub const SIDEBAR_WIDTH: &str = "browser.settings.sidebarWidth";
+    pub const SIDEBAR_ICONS_ONLY: &str = "browser.settings.sidebarIconsOnly";
     pub const WARN_BEFORE_QUITTING: &str = "browser.settings.warnBeforeQuitting";
     pub const SEARCH_ENGINE: &str = "browser.settings.searchEngine";
     pub const SHOW_AI_SEARCH: &str = "browser.settings.showsAISearchSuggestion";

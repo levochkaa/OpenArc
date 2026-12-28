@@ -94,6 +94,13 @@ pub(super) fn display_order(count: usize, held: Option<(usize, usize)>) -> Vec<u
     order
 }
 
+/// The width of an icon's slot in a dock `width` wide: icons that almost fit stand closer instead of scrolling.
+pub(super) fn dock_item_width(width: Pixels, count: usize) -> Pixels {
+    let (full, least) = (crate::ui::theme::SIDEBAR_DOCK_ITEM_WIDTH, crate::ui::theme::SIDEBAR_DOCK_ITEM_MIN_WIDTH);
+    let share = width / count.max(1) as f32;
+    if share < least { full } else { share.min(full) }
+}
+
 impl BrowserWindow {
     /// A side button let go over the window's own views: the page's history, as in other browsers; over the page the
     /// engine takes it itself.
@@ -195,14 +202,14 @@ impl BrowserWindow {
         let dock = self.dock_scroll.bounds();
         let x = drag.x - dock.origin.x - self.dock_scroll.offset().x;
         (dock.size.width > px(0.))
-            .then(|| target_slot(x, dock.size.width, crate::ui::theme::SIDEBAR_DOCK_ITEM_WIDTH, count))
+            .then(|| target_slot(x, dock.size.width, dock_item_width(dock.size.width, count), count))
     }
 
     /// The held icon's left edge in the dock, under the pointer and within the icons' row.
     pub(super) fn held_space_left(&self, count: usize) -> Option<Pixels> {
         let drag = self.space_drag.as_ref().filter(|drag| drag.dragging)?;
         let dock = self.dock_scroll.bounds();
-        let item = crate::ui::theme::SIDEBAR_DOCK_ITEM_WIDTH;
+        let item = dock_item_width(dock.size.width, count);
         let origin = dock_inset(dock.size.width, item, count);
         let left = drag.x - dock.origin.x - self.dock_scroll.offset().x - item / 2.;
         Some(left.max(origin).min(origin + item * (count.max(1) - 1) as f32))
@@ -223,6 +230,14 @@ mod tests {
         assert_eq!(display_order(4, Some((0, 2))), vec![1, 2, 0, 3]);
         assert_eq!(display_order(4, Some((3, 0))), vec![3, 0, 1, 2]);
         assert_eq!(display_order(3, None), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn icons_that_almost_fit_stand_closer() {
+        assert_eq!(dock_item_width(px(148.), 3), px(34.));
+        assert_eq!(dock_item_width(px(90.), 3), px(30.));
+        // Too many for that scroll at their full width.
+        assert_eq!(dock_item_width(px(90.), 4), px(34.));
     }
 
     #[test]

@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Desno";
 "browser.menu.move_sidebar_right" = "Premjesti bočnu traku udesno";
 "browser.menu.move_sidebar_left" = "Premjesti bočnu traku ulijevo";
+"browser.menu.show_only_sidebar_icons" = "Prikaži samo ikone u bočnoj traci";
+"browser.menu.show_sidebar_titles" = "Prikaži naslove u bočnoj traci";
 "browser.menu.show_toolbar" = "Prikaži alatnu traku";
 "browser.menu.hide_toolbar" = "Sakrij alatnu traku";
 "browser.menu.open_location" = "Otvori naredbenu traku";

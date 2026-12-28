@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Jobb oldal";
 "browser.menu.move_sidebar_right" = "Oldalsáv áthelyezése jobbra";
 "browser.menu.move_sidebar_left" = "Oldalsáv áthelyezése balra";
+"browser.menu.show_only_sidebar_icons" = "Csak ikonok megjelenítése az oldalsávban";
+"browser.menu.show_sidebar_titles" = "Címek megjelenítése az oldalsávban";
 "browser.menu.show_toolbar" = "Eszköztár megjelenítése";
 "browser.menu.hide_toolbar" = "Eszköztár elrejtése";
 "browser.menu.open_location" = "Parancssáv megnyitása";

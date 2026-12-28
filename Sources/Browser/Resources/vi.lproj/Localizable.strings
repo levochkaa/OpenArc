@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Phải";
 "browser.menu.move_sidebar_right" = "Di chuyển thanh bên sang phải";
 "browser.menu.move_sidebar_left" = "Di chuyển thanh bên sang trái";
+"browser.menu.show_only_sidebar_icons" = "Chỉ hiện biểu tượng trong thanh bên";
+"browser.menu.show_sidebar_titles" = "Hiện tiêu đề trong thanh bên";
 "browser.menu.show_toolbar" = "Hiển thị thanh công cụ";
 "browser.menu.hide_toolbar" = "Ẩn thanh công cụ";
 "browser.menu.open_location" = "Mở thanh lệnh";

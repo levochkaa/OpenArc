@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "दाएँ";
 "browser.menu.move_sidebar_right" = "साइडबार को दाईं ओर ले जाएँ";
 "browser.menu.move_sidebar_left" = "साइडबार को बाईं ओर ले जाएँ";
+"browser.menu.show_only_sidebar_icons" = "साइडबार में सिर्फ़ आइकॉन दिखाएँ";
+"browser.menu.show_sidebar_titles" = "साइडबार में शीर्षक दिखाएँ";
 "browser.menu.show_toolbar" = "टूलबार दिखाएँ";
 "browser.menu.hide_toolbar" = "टूलबार छिपाएँ";
 "browser.menu.open_location" = "कमांड बार खोलें";

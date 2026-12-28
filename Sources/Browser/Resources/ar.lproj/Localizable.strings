@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "اليمين";
 "browser.menu.move_sidebar_right" = "نقل الشريط الجانبي إلى اليمين";
 "browser.menu.move_sidebar_left" = "نقل الشريط الجانبي إلى اليسار";
+"browser.menu.show_only_sidebar_icons" = "إظهار الأيقونات فقط في الشريط الجانبي";
+"browser.menu.show_sidebar_titles" = "إظهار العناوين في الشريط الجانبي";
 "browser.menu.show_toolbar" = "إظهار شريط الأدوات";
 "browser.menu.hide_toolbar" = "إخفاء شريط الأدوات";
 "browser.menu.open_location" = "فتح شريط الأوامر";

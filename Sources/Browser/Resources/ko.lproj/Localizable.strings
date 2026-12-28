@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "오른쪽";
 "browser.menu.move_sidebar_right" = "사이드바를 오른쪽으로 이동";
 "browser.menu.move_sidebar_left" = "사이드바를 왼쪽으로 이동";
+"browser.menu.show_only_sidebar_icons" = "사이드바에 아이콘만 표시";
+"browser.menu.show_sidebar_titles" = "사이드바에 제목 표시";
 "browser.menu.show_toolbar" = "툴바 표시";
 "browser.menu.hide_toolbar" = "툴바 숨기기";
 "browser.menu.open_location" = "명령 모음 열기";

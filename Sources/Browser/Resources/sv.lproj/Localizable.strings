@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Höger";
 "browser.menu.move_sidebar_right" = "Flytta sidofältet till höger";
 "browser.menu.move_sidebar_left" = "Flytta sidofältet till vänster";
+"browser.menu.show_only_sidebar_icons" = "Visa bara symboler i sidofältet";
+"browser.menu.show_sidebar_titles" = "Visa titlar i sidofältet";
 "browser.menu.show_toolbar" = "Visa verktygsfält";
 "browser.menu.hide_toolbar" = "Dölj verktygsfält";
 "browser.menu.open_location" = "Öppna kommandofältet";

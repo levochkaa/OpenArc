@@ -1239,10 +1239,10 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
         ("person-address-menu", click("browser.sidebar.url", "right"),
          dict(menu=lambda items: bool(items) and len(items) >= 3)),
         ("person-address-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
-        # The sidebar's edge follows the pointer, stops at 228 and 500 pt, and let go near the usual width, takes it.
+        # The sidebar's edge follows the pointer, stops at 152 and 500 pt, and let go near the usual width, takes it.
         ("person-sidebar-edge-widens", drag_sidebar_edge(100), sidebar_wider(100)),
         ("person-sidebar-edge-narrows", drag_sidebar_edge(-60), sidebar_wider(40)),
-        ("person-sidebar-edge-least", drag_sidebar_edge(-140), sidebar_wider(0)),
+        ("person-sidebar-edge-least", drag_sidebar_edge(-140), sidebar_wider(-76)),
         ("person-sidebar-edge-most", drag_sidebar_edge(400), sidebar_wider(272)),
         ("person-sidebar-edge-usual", drag_sidebar_edge(-262), sidebar_wider(0)),
         # The chat's preview: the pointer resting on the window's edge shows it.

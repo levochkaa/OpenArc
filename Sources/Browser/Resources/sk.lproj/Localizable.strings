@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Vpravo";
 "browser.menu.move_sidebar_right" = "Presunúť bočný panel doprava";
 "browser.menu.move_sidebar_left" = "Presunúť bočný panel doľava";
+"browser.menu.show_only_sidebar_icons" = "Zobraziť v bočnom paneli iba ikony";
+"browser.menu.show_sidebar_titles" = "Zobraziť v bočnom paneli názvy";
 "browser.menu.show_toolbar" = "Zobraziť panel s nástrojmi";
 "browser.menu.hide_toolbar" = "Skryť panel s nástrojmi";
 "browser.menu.open_location" = "Otvoriť panel príkazov";

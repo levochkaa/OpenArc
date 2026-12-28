@@ -76,7 +76,88 @@ impl DeveloperReload {
     }
 }
 
+/// How the header places Back, Forward and Reload.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Navigation {
+    /// At the row's end, across from the toggle.
+    Row,
+    /// In the window's strip from this place on: right after the toggle once the sidebar ends before them.
+    Strip(gpui::Pixels),
+    /// On a line of their own, in a sidebar too narrow for one.
+    SecondRow,
+    /// In the rail, with the toggle, in this many columns.
+    Rail(usize),
+}
+
+/// The space between one header button and the next.
+const STEP: gpui::Pixels = px(34.);
+
+/// The header's buttons for a sidebar with `room` for its row: `toggle_end` is where the toggle ends in it.
+fn navigation_fits(room: gpui::Pixels, toggle_end: gpui::Pixels, navigation: gpui::Pixels) -> bool {
+    room >= toggle_end + navigation
+}
+
 impl BrowserWindow {
+    fn shows_navigation(&self) -> bool {
+        !self.shows_site_toolbar() && !theme::hides("navigationButtons")
+    }
+
+    fn shown_in_developer_mode(&self) -> bool {
+        self.session.shown_tab().is_some_and(|tab| super::site_controls::developer_mode_on(tab.url()) == Some(true))
+    }
+
+    /// The width of Back, Forward and Reload, and in Developer Mode of the menu after them.
+    fn navigation_width(&self) -> gpui::Pixels {
+        let menu = if self.shown_in_developer_mode() { RELOAD_MENU_WIDTH } else { px(0.) };
+        STEP * 2. + theme::SIDEBAR_CHROME_BUTTON_SIZE + menu
+    }
+
+    fn navigation_place(&self) -> Navigation {
+        let room = self.sidebar_rest_width() - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let overhang = theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
+        if self.header_in_strip() && !self.sidebar_on_right {
+            let after_toggle = super::title_strip::TOGGLE_END - theme::SIDEBAR_OUTER_PADDING;
+            return Navigation::Strip(after_toggle.max(room + overhang - self.navigation_width()));
+        }
+        if self.sidebar_rail() {
+            // Two side by side may reach a little into the sidebar's padding.
+            return Navigation::Rail(if theme::SIDEBAR_RAIL_WIDTH >= STEP * 2. + px(8.) { 2 } else { 1 });
+        }
+        let toggle = if self.toggle_in_strip() { px(0.) } else { theme::SIDEBAR_CHROME_BUTTON_SIZE };
+        if navigation_fits(room, toggle_x() + toggle, self.navigation_width() - overhang) {
+            Navigation::Row
+        } else {
+            Navigation::SecondRow
+        }
+    }
+
+    /// What the strip's title leaves to the header's buttons when they reach past the sidebar.
+    pub(super) fn strip_navigation_end(&self) -> Option<gpui::Pixels> {
+        if !self.header_in_strip() || !self.shows_navigation() {
+            return None;
+        }
+        match self.navigation_place() {
+            Navigation::Strip(left) => Some(theme::SIDEBAR_OUTER_PADDING + left + self.navigation_width()),
+            _ => None,
+        }
+    }
+
+    /// The height of the header's buttons, above the address row.
+    pub(super) fn header_buttons_height(&self) -> gpui::Pixels {
+        let navigation = self.shows_navigation();
+        let extra_lines = match self.navigation_place() {
+            Navigation::SecondRow if navigation => 1,
+            Navigation::Rail(columns) => {
+                let buttons = usize::from(!self.toggle_in_strip()) + if navigation { 3 } else { 0 };
+                let lines = buttons.div_ceil(columns);
+                // The window controls have the first line to themselves.
+                if window_controls::DRAWN { lines } else { lines.saturating_sub(1) }
+            }
+            _ => 0,
+        };
+        theme::CHROME_BUTTON_SIZE + STEP * extra_lines as f32
+    }
+
     fn developer_reload_target(&self) -> Option<(crate::engine::PageId, &str)> {
         let url = self.session.shown_tab()?.url();
         (super::site_controls::developer_mode_on(url) == Some(true)).then_some((self.shown_page()?, url))
@@ -212,6 +293,7 @@ impl BrowserWindow {
         }
         let name = crate::profiles::name(profiles.iter().find(|profile| profile.directory_name == owner)?);
         let icon = symbol("person.crop.circle", 13., Weight::Semibold);
+        let rail = self.sidebar_rail();
         Some(
             div()
                 .id("browser.sidebar.profile")
@@ -223,21 +305,23 @@ impl BrowserWindow {
                 .w_full()
                 .h(px(28.))
                 .items_center()
-                .px(px(10.))
-                .gap(px(8.))
+                .when(rail, |row| row.justify_center())
+                .when(!rail, |row| row.px(px(10.)).gap(px(8.)))
                 .rounded(px(7.))
                 .bg(theme.current_url_row)
                 .child(svg().path(icon.path.clone()).flex_none().size(px(13.)).text_color(theme.secondary_text))
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(px(12.))
-                        .line_height(px(16.))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(theme.primary_text)
-                        .child(name),
-                )
+                .when(!rail, |row| {
+                    row.child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme.primary_text)
+                            .child(name),
+                    )
+                })
                 .into_any_element(),
         )
     }
@@ -297,14 +381,11 @@ impl BrowserWindow {
         let has_tab = tab.is_some();
         let shows_stop = self.shows_stop();
         let style = ButtonStyle { symbol_weight: Weight::Semibold, ..ButtonStyle::sidebar_navigation(theme) };
-        let step = theme::SIDEBAR_CHROME_BUTTON_SIZE + theme::SIDEBAR_CHROME_BUTTON_SPACING;
+        let step = STEP;
         let controls = window_controls::window_controls(window, cx);
-        let controls_width = if controls.is_some() { window_controls::width() } else { px(0.) };
-        let toggle_x = if controls.is_some() {
-            theme::SIDEBAR_WINDOW_CONTROLS_LEADING + controls_width + theme::SIDEBAR_WINDOW_CONTROLS_TOGGLE_GAP
-        } else {
-            px(0.)
-        };
+        let toggle_x = toggle_x();
+        let place = self.navigation_place();
+        let rail = self.sidebar_rail();
         // In the window's own strip the buttons stand in one line with the strip's.
         let in_strip = self.header_in_strip();
         let button_y = if in_strip {
@@ -313,19 +394,50 @@ impl BrowserWindow {
             theme::SIDEBAR_HEADER_BUTTON_Y
         };
         let nav_edge = -theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
-        let developer = tab.is_some_and(|tab| super::site_controls::developer_mode_on(tab.url()) == Some(true));
+        let developer = self.shown_in_developer_mode();
         let reload_right = nav_edge + if developer { RELOAD_MENU_WIDTH } else { px(0.) };
         // A sidebar on the right mirrors the row, as AppKit's header does: the window controls and the toggle at
         // the right edge, Back, Forward and Reload at the left.
         let mirrored = self.sidebar_on_right;
         let toolbar = self.shows_site_toolbar();
+        let has_toggle = !self.toggle_in_strip();
+        let navigation = self.shows_navigation();
+        let controls_lines = if controls.is_some() { 1 } else { 0 };
+        // The rail's buttons, line by line: the toggle and Reload, then Back and Forward; one under another where
+        // two do not fit side by side.
+        let in_rail = move |button: gpui::Stateful<gpui::Div>, columns: usize, slot: usize| {
+            let count = usize::from(has_toggle) + if navigation { 3 } else { 0 };
+            let columns = columns.min(count).max(1);
+            let width = step * columns as f32 - theme::SIDEBAR_CHROME_BUTTON_SPACING;
+            button
+                .left((theme::SIDEBAR_RAIL_ROW_WIDTH - width) / 2. + step * (slot % columns) as f32)
+                .top(button_y + step * (controls_lines + slot / columns) as f32)
+        };
+        // Back, Forward and Reload by their `index`.
+        let placed = move |button: gpui::Stateful<gpui::Div>, index: usize| {
+            let along = step * index as f32;
+            match place {
+                Navigation::Row if mirrored => button.left(nav_edge + along).top(button_y),
+                Navigation::Row => button.right(reload_right + step * 2. - along).top(button_y),
+                Navigation::Strip(left) => button.left(left + along).top(button_y),
+                Navigation::SecondRow if index == 2 => button.right(reload_right).top(button_y + step),
+                Navigation::SecondRow => button.left(nav_edge + along).top(button_y + step),
+                Navigation::Rail(1) => in_rail(button, 1, usize::from(has_toggle) + index),
+                Navigation::Rail(columns) => {
+                    let order = if has_toggle { [2, 3, 1] } else { [0, 1, 2] };
+                    in_rail(button, columns, order[index])
+                }
+            }
+        };
 
         // The strip has the toggle, but for a docked sidebar on the right.
-        let toggle = (!self.toggle_in_strip()).then(|| {
-            self.sidebar_toggle(style, theme, window, cx)
-                .absolute()
-                .map(|button| if mirrored { button.right(toggle_x) } else { button.left(toggle_x) })
-                .top(button_y)
+        let toggle = has_toggle.then(|| {
+            let toggle = self.sidebar_toggle(style, theme, window, cx).absolute();
+            match place {
+                Navigation::Rail(columns) => in_rail(toggle, columns, 0),
+                _ if mirrored => toggle.right(toggle_x).top(button_y),
+                _ => toggle.left(toggle_x).top(button_y),
+            }
         });
         let back_tip = self.button_tooltip(
             "browser.site.back",
@@ -350,8 +462,7 @@ impl BrowserWindow {
         .accessibility_id("browser.site.back")
         .aria_label(crate::ui::settings::strings::t("browser.navigation.back"))
         .absolute()
-        .map(|button| if mirrored { button.left(nav_edge) } else { button.right(reload_right + step * 2.) })
-        .top(button_y)
+        .map(|button| placed(button, 0))
         .when(can_go_back, |button| {
             button
                 .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
@@ -385,8 +496,7 @@ impl BrowserWindow {
         .accessibility_id("browser.site.forward")
         .aria_label(crate::ui::settings::strings::t("browser.navigation.forward"))
         .absolute()
-        .map(|button| if mirrored { button.left(nav_edge + step) } else { button.right(reload_right + step) })
-        .top(button_y)
+        .map(|button| placed(button, 1))
         .when(can_go_forward, |button| {
             button
                 .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
@@ -428,8 +538,7 @@ impl BrowserWindow {
             "browser.navigation.refresh"
         }))
         .absolute()
-        .map(|button| if mirrored { button.left(nav_edge + step * 2.) } else { button.right(reload_right) })
-        .top(button_y)
+        .map(|button| placed(button, 2))
         .when(has_tab, |button| {
             button.on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
                 // Stop and Command-click keep their usual meaning. Only a sidebar reload remembers the choice.
@@ -444,8 +553,8 @@ impl BrowserWindow {
             }))
         });
 
-        let navigation = !toolbar && !theme::hides("navigationButtons");
-        let options = (navigation && developer).then(|| {
+        // The rail has no room for the menu; the page's own menu and the keys keep its actions.
+        let options = (navigation && developer && !matches!(place, Navigation::Rail(_))).then(|| {
             let key = RELOAD_OPTIONS;
             let title = crate::ui::settings::t("browser.developer.reload_options");
             let tip = self.button_tooltip(key, TooltipContent::new(title.clone()), cx);
@@ -464,12 +573,17 @@ impl BrowserWindow {
                 .accessibility_id(key)
                 .aria_label(title)
                 .absolute()
-                .top(button_y + (theme::SIDEBAR_CHROME_BUTTON_SIZE - size) / 2.)
+                .top(
+                    button_y
+                        + (theme::SIDEBAR_CHROME_BUTTON_SIZE - size) / 2.
+                        + if place == Navigation::SecondRow { step } else { px(0.) },
+                )
                 .map(|button| {
-                    if mirrored {
-                        button.left(nav_edge + step * 2. + theme::SIDEBAR_CHROME_BUTTON_SIZE - px(4.))
-                    } else {
-                        button.right(nav_edge)
+                    let after_reload = step * 2. + theme::SIDEBAR_CHROME_BUTTON_SIZE - px(4.);
+                    match place {
+                        Navigation::Row if mirrored => button.left(nav_edge + after_reload),
+                        Navigation::Strip(left) => button.left(left + after_reload),
+                        _ => button.right(nav_edge),
                     }
                 })
                 .on_click(cx.listener(Self::show_reload_options))
@@ -477,7 +591,7 @@ impl BrowserWindow {
         let buttons = div()
             .relative()
             .w_full()
-            .h(theme::CHROME_BUTTON_SIZE)
+            .h(self.header_buttons_height())
             .flex_none()
             .child(
                 // Over the strip's whole height, the sidebar's padding included.
@@ -493,11 +607,8 @@ impl BrowserWindow {
                     div()
                         .absolute()
                         .map(|controls| {
-                            if mirrored {
-                                controls.right(theme::SIDEBAR_WINDOW_CONTROLS_LEADING)
-                            } else {
-                                controls.left(theme::SIDEBAR_WINDOW_CONTROLS_LEADING)
-                            }
+                            let leading = if rail { px(0.) } else { theme::SIDEBAR_WINDOW_CONTROLS_LEADING };
+                            if mirrored { controls.right(leading) } else { controls.left(leading) }
                         })
                         .top(px(0.))
                         .h(theme::SIDEBAR_CHROME_BUTTON_SIZE)
@@ -533,15 +644,17 @@ impl BrowserWindow {
     /// as the AppKit row's `BrowserSiteControlsNSView` shows them, and the address fades out before them.
     fn render_address_row(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         // The translate button, made before the shown tab is borrowed for the rest of the row.
-        let translate = self.translate_button_element(true, theme, window, cx);
+        let translate = if self.sidebar_rail() { None } else { self.translate_button_element(true, theme, window, cx) };
         let line_offset = if translate.is_some() { px(8.5) } else { px(0.) };
         // A tab whose page another window took shows the search prompt, as one without a tab does.
         let shown = self.session.shown_tab().filter(|_| !self.shows_moved_page());
         let has_page = shown.is_some();
         // They stay while the site control center shows, which may have the keys (AppKit's `extensionPopovers
         // .isPresented`).
-        let shows_actions =
-            ((self.sidebar_hovered && crate::agent::shows_hover(window)) || self.site_controls.is_open()) && has_page;
+        let rail = self.sidebar_rail();
+        let shows_actions = !rail
+            && ((self.sidebar_hovered && crate::agent::shows_hover(window)) || self.site_controls.is_open())
+            && has_page;
         self.address_actions.set(if shows_actions { 1. } else { 0. }, Curve::APPEARANCE);
         let actions_opacity = self.address_actions.value();
         if self.address_actions.is_running() {
@@ -557,6 +670,12 @@ impl BrowserWindow {
         // (`BrowserSiteControlsNSView.showsChatButton`).
         let shows_chat = self.shows_chat_button(cx);
         let chat_slot = usize::from(shows_chat);
+        // A narrow sidebar leaves out what does not fit: the pinned extensions first, then the plugins' buttons.
+        let row_width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let slots = (f32::from(row_width - px(5.)) / f32::from(action_size)) as usize;
+        let spare = slots.saturating_sub(2 + chat_slot);
+        let plugin_buttons: Vec<_> = plugin_buttons.into_iter().take(spare).collect();
+        let pinned: Vec<_> = pinned.into_iter().take(spare - plugin_buttons.len()).collect();
         let actions_width = action_size * (2 + chat_slot + pinned.len() + plugin_buttons.len()) as f32 + px(5.);
         let masked = if shows_actions || actions_opacity > 0. { actions_width } else { px(3.) };
         // An Easel or a note is named by its title, not by its address's id.
@@ -842,7 +961,25 @@ impl BrowserWindow {
                     this.show_toolbar_menu(event.position, window, cx);
                 }),
             )
-            .when(magnifier_opacity > 0., |row| {
+            .when(rail, |row| {
+                // The rail's address row is a button: the magnifier, or the lock of a page that is not safe.
+                let (glyph, color) = if dangerous {
+                    (danger.clone(), theme::system_red(theme.dark))
+                } else {
+                    (magnifier.clone(), theme.current_url_text)
+                };
+                row.child(
+                    svg()
+                        .path(glyph.path)
+                        .absolute()
+                        .left((theme::SIDEBAR_RAIL_ROW_WIDTH - glyph.size.width) / 2.)
+                        .top((theme::row_height() - glyph.size.height) / 2.)
+                        .w(glyph.size.width)
+                        .h(glyph.size.height)
+                        .text_color(color),
+                )
+            })
+            .when(!rail && magnifier_opacity > 0., |row| {
                 row.child(
                     svg()
                         .path(magnifier.path.clone())
@@ -855,7 +992,7 @@ impl BrowserWindow {
                         .text_color(theme.sidebar_dim_text),
                 )
             })
-            .when(dangerous, |row| {
+            .when(!rail && dangerous, |row| {
                 row.child(
                     svg()
                         .path(danger.path.clone())
@@ -869,23 +1006,29 @@ impl BrowserWindow {
             })
             // The address fades out over 16 pt before the masked end of the row (3 pt, or the actions' width): the
             // text itself turns transparent, as AppKit's gradient mask over it does, so the row shows through.
-            .child(fade_toward(
-                FadeEdge::Trailing,
-                masked,
-                theme::CURRENT_URL_FADE_WIDTH,
-                div()
-                    .absolute()
-                    .left(leading + text_offset)
-                    .right(px(0.))
-                    .top((theme::row_height() - px(17.)) / 2. - line_offset)
-                    .h(px(17.))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_size(px(13.))
-                    .line_height(px(17.))
-                    .text_color(if placeholder { theme.address_prompt() } else { theme.current_url_text })
-                    .child(if placeholder { crate::ui::settings::t("browser.command_bar.placeholder") } else { url }),
-            ))
+            .children((!rail).then(|| {
+                fade_toward(
+                    FadeEdge::Trailing,
+                    masked,
+                    theme::CURRENT_URL_FADE_WIDTH,
+                    div()
+                        .absolute()
+                        .left(leading + text_offset)
+                        .right(px(0.))
+                        .top((theme::row_height() - px(17.)) / 2. - line_offset)
+                        .h(px(17.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_size(px(13.))
+                        .line_height(px(17.))
+                        .text_color(if placeholder { theme.address_prompt() } else { theme.current_url_text })
+                        .child(if placeholder {
+                            crate::ui::settings::t("browser.command_bar.placeholder")
+                        } else {
+                            url
+                        }),
+                )
+            }))
             .when(has_page && (shows_actions || actions_opacity > 0.), |row| {
                 row.children(extension_buttons).children(plugin_buttons).child(copy).child(site).children(chat)
             })
@@ -917,6 +1060,15 @@ impl BrowserWindow {
             this.update(cx, |_, cx| cx.notify()).ok();
         })
         .detach();
+    }
+}
+
+/// Where the sidebar toggle stands in its row: after the window controls, where the header draws them.
+fn toggle_x() -> gpui::Pixels {
+    if window_controls::DRAWN {
+        theme::SIDEBAR_WINDOW_CONTROLS_LEADING + window_controls::width() + theme::SIDEBAR_WINDOW_CONTROLS_TOGGLE_GAP
+    } else {
+        px(0.)
     }
 }
 

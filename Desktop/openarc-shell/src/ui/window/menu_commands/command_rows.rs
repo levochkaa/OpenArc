@@ -53,6 +53,8 @@ impl BrowserWindow {
                 let label = shortcut_label(&key, modifiers);
                 [title(title_key, title_argument), title(help_key, help_argument), id.clone()]
                     .into_iter()
+                    // The title its row shows now, such as Unpin Tab for a pinned one.
+                    .chain(display_title(id, &state))
                     .chain(aliases.iter().map(|alias| (*alias).to_owned()))
                     .chain(openarc_core::command_bar::shortcut_search_aliases(&key, modifiers))
                     .chain(label)
@@ -252,6 +254,11 @@ fn display_title(id: &str, state: &MenuState) -> Option<String> {
             "browser.split.convert_to_horizontal"
         } else {
             "browser.split.convert_to_vertical"
+        }),
+        "toggleSidebarRail" => t(if state.sidebar_rail {
+            "browser.menu.show_sidebar_titles"
+        } else {
+            "browser.menu.show_only_sidebar_icons"
         }),
         "toggleSidebarPosition" => {
             t(if state.sidebar_on_right { "browser.menu.move_sidebar_left" } else { "browser.menu.move_sidebar_right" })

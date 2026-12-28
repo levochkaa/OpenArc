@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "A destra";
 "browser.menu.move_sidebar_right" = "Sposta la barra laterale a destra";
 "browser.menu.move_sidebar_left" = "Sposta la barra laterale a sinistra";
+"browser.menu.show_only_sidebar_icons" = "Mostra solo le icone nella barra laterale";
+"browser.menu.show_sidebar_titles" = "Mostra i titoli nella barra laterale";
 "browser.menu.show_toolbar" = "Mostra barra degli strumenti";
 "browser.menu.hide_toolbar" = "Nascondi barra degli strumenti";
 "browser.menu.open_location" = "Apri la barra dei comandi";

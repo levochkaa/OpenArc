@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Desno";
 "browser.menu.move_sidebar_right" = "Premakni stransko vrstico na desno";
 "browser.menu.move_sidebar_left" = "Premakni stransko vrstico na levo";
+"browser.menu.show_only_sidebar_icons" = "Pokaži v stranski vrstici samo ikone";
+"browser.menu.show_sidebar_titles" = "Pokaži v stranski vrstici naslove";
 "browser.menu.show_toolbar" = "Pokaži orodno vrstico";
 "browser.menu.hide_toolbar" = "Skrij orodno vrstico";
 "browser.menu.open_location" = "Odpri ploščo z ukazi";

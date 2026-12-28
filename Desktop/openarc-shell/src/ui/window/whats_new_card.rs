@@ -45,7 +45,8 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if self.is_incognito() {
+        // The rail has no room for its words: it waits for the titles.
+        if self.is_incognito() || self.sidebar_rail() {
             return None;
         }
         let hint = whats_new::hint();

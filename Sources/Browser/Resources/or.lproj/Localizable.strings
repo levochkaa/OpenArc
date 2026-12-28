@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "ଡାହାଣ";
 "browser.menu.move_sidebar_right" = "ସାଇଡ୍ ବାରକୁ ଡାହାଣକୁ ଘୁଞ୍ଚାନ୍ତୁ";
 "browser.menu.move_sidebar_left" = "ସାଇଡ୍ ବାରକୁ ବାମକୁ ଘୁଞ୍ଚାନ୍ତୁ";
+"browser.menu.show_only_sidebar_icons" = "ସାଇଡ୍ ବାରରେ କେବଳ ଆଇକନ୍ ଦେଖାନ୍ତୁ";
+"browser.menu.show_sidebar_titles" = "ସାଇଡ୍ ବାରରେ ଶୀର୍ଷକ ଦେଖାନ୍ତୁ";
 "browser.menu.show_toolbar" = "ଟୁଲ୍ ବାର୍ ଦେଖାନ୍ତୁ";
 "browser.menu.hide_toolbar" = "ଟୁଲ୍ ବାର୍ ଲୁଚାନ୍ତୁ";
 "browser.menu.open_location" = "କମାଣ୍ଡ୍ ବାର୍ ଖୋଲନ୍ତୁ";

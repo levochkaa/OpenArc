@@ -229,6 +229,16 @@ impl BrowserWindow {
         if items.is_empty() {
             return None;
         }
+        // The rail's player keeps its one button: it does not open over it.
+        let rail = self.sidebar_rail();
+        if rail {
+            for motion in self.mini_players.motion.values_mut() {
+                motion.expanded = false;
+                motion.shows_volume = false;
+                motion.expansion.jump(0.);
+                motion.volume_row.jump(0.);
+            }
+        }
         let mut stack = div().absolute().left(px(0.)).bottom(theme::SIDEBAR_SECTION_SPACING / 2.).w(width);
         let mut bottom = 0.;
         let mut running = false;
@@ -295,6 +305,7 @@ impl BrowserWindow {
                 }))
         };
 
+        let rail = self.sidebar_rail();
         // A call's player has its microphone and camera in place of the tracks.
         let mut controls: Vec<AnyElement> = vec![self.render_mini_player_tab_button(&item, theme, window, cx)];
         match item.call {
@@ -444,7 +455,22 @@ impl BrowserWindow {
         };
         controls.push(mute.into_any_element());
 
-        let step = (width_points - INSET * 2. - BUTTON_SIZE).max(0.) / (controls.len() - 1) as f32;
+        let mut inset = INSET;
+        if rail {
+            // The rail has room for Play, or the call's microphone, and on the Mac for the tab's icon before it.
+            let main = if item.call.is_some() { 1 } else { 2 };
+            let with_tab = width_points >= BUTTON_SIZE * 2. + 4.;
+            let mut kept: Vec<AnyElement> = controls
+                .into_iter()
+                .enumerate()
+                .filter(|(at, _)| *at == main || (*at == 0 && with_tab))
+                .map(|(_, control)| control)
+                .collect();
+            kept.truncate(2);
+            inset = (width_points - BUTTON_SIZE * kept.len() as f32) / 2.;
+            controls = kept;
+        }
+        let step = (width_points - inset * 2. - BUTTON_SIZE).max(0.) / (controls.len() - 1).max(1) as f32;
         let mut player = div()
             .id(SharedString::from(format!("browser.mini-player.{tab}")))
             .role(Role::Group)
@@ -458,7 +484,7 @@ impl BrowserWindow {
             .child(div().absolute().size_full().rounded(px(CORNER_RADIUS)).border_1().border_color(outline(theme)));
         for (index, control) in controls.into_iter().enumerate() {
             player = player.child(
-                div().absolute().left(px(INSET + index as f32 * step)).top(px(controls_y)).size(size).child(control),
+                div().absolute().left(px(inset + index as f32 * step)).top(px(controls_y)).size(size).child(control),
             );
         }
 
@@ -556,7 +582,7 @@ impl BrowserWindow {
         player
             .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                 // As AppKit's tracking area does, only the key window grows its player.
-                if *hovered && !crate::agent::shows_hover(window) {
+                if *hovered && (rail || !crate::agent::shows_hover(window)) {
                     return;
                 }
                 // A drag on the slider keeps the row open until it ends.

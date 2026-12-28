@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "வலது";
 "browser.menu.move_sidebar_right" = "பக்கப்பட்டியை வலதுபுறம் நகர்த்து";
 "browser.menu.move_sidebar_left" = "பக்கப்பட்டியை இடதுபுறம் நகர்த்து";
+"browser.menu.show_only_sidebar_icons" = "பக்கப்பட்டியில் ஐகான்களை மட்டும் காட்டு";
+"browser.menu.show_sidebar_titles" = "பக்கப்பட்டியில் தலைப்புகளைக் காட்டு";
 "browser.menu.show_toolbar" = "கருவிப்பட்டியைக் காட்டு";
 "browser.menu.hide_toolbar" = "கருவிப்பட்டியை மறை";
 "browser.menu.open_location" = "கட்டளைப் பட்டியைத் திற";

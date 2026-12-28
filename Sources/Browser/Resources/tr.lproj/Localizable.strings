@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Sağ";
 "browser.menu.move_sidebar_right" = "Kenar Çubuğunu Sağa Taşı";
 "browser.menu.move_sidebar_left" = "Kenar Çubuğunu Sola Taşı";
+"browser.menu.show_only_sidebar_icons" = "Kenar Çubuğunda Yalnızca Simgeleri Göster";
+"browser.menu.show_sidebar_titles" = "Kenar Çubuğunda Başlıkları Göster";
 "browser.menu.show_toolbar" = "Araç Çubuğunu Göster";
 "browser.menu.hide_toolbar" = "Araç Çubuğunu Gizle";
 "browser.menu.open_location" = "Komut Çubuğunu Aç";

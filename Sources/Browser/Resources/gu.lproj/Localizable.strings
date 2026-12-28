@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "જમણે";
 "browser.menu.move_sidebar_right" = "સાઇડબારને જમણી તરફ ખસેડો";
 "browser.menu.move_sidebar_left" = "સાઇડબારને ડાબી તરફ ખસેડો";
+"browser.menu.show_only_sidebar_icons" = "સાઇડબારમાં ફક્ત આઇકન બતાવો";
+"browser.menu.show_sidebar_titles" = "સાઇડબારમાં શીર્ષકો બતાવો";
 "browser.menu.show_toolbar" = "ટૂલબાર બતાવો";
 "browser.menu.hide_toolbar" = "ટૂલબાર છુપાવો";
 "browser.menu.open_location" = "કમાન્ડ બાર ખોલો";

@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "ಬಲ";
 "browser.menu.move_sidebar_right" = "ಸೈಡ್‌ಬಾರ್ ಅನ್ನು ಬಲಕ್ಕೆ ಸರಿಸಿ";
 "browser.menu.move_sidebar_left" = "ಸೈಡ್‌ಬಾರ್ ಅನ್ನು ಎಡಕ್ಕೆ ಸರಿಸಿ";
+"browser.menu.show_only_sidebar_icons" = "ಸೈಡ್‌ಬಾರ್‌ನಲ್ಲಿ ಐಕಾನ್‌ಗಳನ್ನು ಮಾತ್ರ ತೋರಿಸಿ";
+"browser.menu.show_sidebar_titles" = "ಸೈಡ್‌ಬಾರ್‌ನಲ್ಲಿ ಶೀರ್ಷಿಕೆಗಳನ್ನು ತೋರಿಸಿ";
 "browser.menu.show_toolbar" = "ಟೂಲ್‌ಬಾರ್ ತೋರಿಸಿ";
 "browser.menu.hide_toolbar" = "ಟೂಲ್‌ಬಾರ್ ಮರೆಮಾಡಿ";
 "browser.menu.open_location" = "ಕಮಾಂಡ್ ಬಾರ್ ತೆರೆಯಿರಿ";

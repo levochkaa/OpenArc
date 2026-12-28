@@ -29,6 +29,8 @@ const BUTTON: Pixels = theme::SIDEBAR_CHROME_BUTTON_SIZE;
 /// The app's button from the window's left edge, and the toggle after it.
 const MENU_X: Pixels = px(6.);
 const TOGGLE_X: Pixels = px(40.);
+/// Where the sidebar's navigation buttons may start.
+pub(super) const TOGGLE_END: Pixels = px(74.);
 /// Between the strip's buttons and the title or the toolbar.
 const GAP: Pixels = px(8.);
 const ICON_SIDE: f32 = 18.;
@@ -143,6 +145,7 @@ impl BrowserWindow {
         let trailing = caption::BUTTON_WIDTH * Self::caption_buttons(window).count() as f32
             + if toggle && on_right { BUTTON + GAP } else { px(0.) }
             + GAP;
+        let leading = self.strip_navigation_end().map_or(leading, |end| leading.max(end + GAP));
         let left = left.max(leading);
         (left, (window.viewport_size().width - trailing - left).max(px(0.)))
     }

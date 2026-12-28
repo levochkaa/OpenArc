@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "右";
 "browser.menu.move_sidebar_right" = "サイドバーを右に移動";
 "browser.menu.move_sidebar_left" = "サイドバーを左に移動";
+"browser.menu.show_only_sidebar_icons" = "サイドバーにアイコンのみを表示";
+"browser.menu.show_sidebar_titles" = "サイドバーにタイトルを表示";
 "browser.menu.show_toolbar" = "ツールバーを表示";
 "browser.menu.hide_toolbar" = "ツールバーを隠す";
 "browser.menu.open_location" = "コマンドバーを開く";

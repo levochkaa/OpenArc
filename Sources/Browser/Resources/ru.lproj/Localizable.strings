@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Справа";
 "browser.menu.move_sidebar_right" = "Переместить боковую панель вправо";
 "browser.menu.move_sidebar_left" = "Переместить боковую панель влево";
+"browser.menu.show_only_sidebar_icons" = "Показывать в боковой панели только значки";
+"browser.menu.show_sidebar_titles" = "Показывать в боковой панели названия";
 "browser.menu.show_toolbar" = "Показать панель инструментов";
 "browser.menu.hide_toolbar" = "Скрыть панель инструментов";
 "browser.menu.open_location" = "Открыть панель команд";

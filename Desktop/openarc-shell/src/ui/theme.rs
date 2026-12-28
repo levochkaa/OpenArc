@@ -3,11 +3,17 @@
 
 use gpui::{FontWeight, Pixels, Rgba, SharedString, Window, WindowAppearance, px};
 
-/// Sidebar width: the default and the least (`BrowserChromeModel.defaultSidebarWidth`).
+/// The sidebar's default width.
 pub const SIDEBAR_WIDTH: Pixels = px(228.);
-/// The widest the sidebar gets, and below which a drag hides it.
+/// The narrowest and the widest the sidebar gets with titles. On the Mac the window controls and the toggle share a line.
+pub const SIDEBAR_MIN_WIDTH: Pixels = px(if cfg!(target_os = "macos") { 169. } else { 152. });
 pub const SIDEBAR_MAX_WIDTH: Pixels = px(500.);
-pub const SIDEBAR_COLLAPSE_DRAG_WIDTH: Pixels = px(82.);
+/// The rail, which shows only icons: on the Mac as wide as the window controls need.
+pub const SIDEBAR_RAIL_WIDTH: Pixels = px(if cfg!(target_os = "macos") { 76. } else { 60. });
+/// What the rail leaves its rows between the sidebar's paddings.
+pub const SIDEBAR_RAIL_ROW_WIDTH: Pixels = px(if cfg!(target_os = "macos") { 60. } else { 44. });
+/// Below this a drag of the edge hides the sidebar.
+pub const SIDEBAR_COLLAPSE_DRAG_WIDTH: Pixels = px(40.);
 /// The edge snaps to the default width within this distance.
 pub const SIDEBAR_SNAP_THRESHOLD: Pixels = px(14.);
 pub const SIDEBAR_OUTER_PADDING: Pixels = px(8.);
@@ -124,6 +130,7 @@ pub const SIDEBAR_WINDOW_CONTROLS_TOGGLE_GAP: Pixels = px(-2.);
 pub const SIDEBAR_DOCK_TOP_INSET: Pixels = px(9.);
 pub const SIDEBAR_DOCK_BOTTOM_INSET: Pixels = px(1.);
 pub const SIDEBAR_DOCK_ITEM_WIDTH: Pixels = px(34.);
+pub const SIDEBAR_DOCK_ITEM_MIN_WIDTH: Pixels = px(28.);
 pub const CHROME_BUTTON_SIZE: Pixels = px(28.);
 /// The page's inset from the window edges, and its corner radius.
 pub const CONTENT_EDGE_INSET: Pixels = px(10.);

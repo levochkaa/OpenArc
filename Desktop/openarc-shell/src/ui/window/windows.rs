@@ -45,7 +45,7 @@ pub struct Opening {
     pub additional: bool,
     pub space: Option<String>,
     pub tab: Option<TabId>,
-    pub sidebar_width: Option<Pixels>,
+    pub sidebar_size: Option<super::sidebar_width::SidebarSize>,
     /// An incognito window: a session of its own that no one saves, and pages that keep nothing.
     pub incognito: bool,
     /// A Blank Window: a session of its own that no one saves, outside the Spaces, with the profile's pages; tabs
@@ -922,7 +922,7 @@ pub(crate) fn new_tab_from_elsewhere(cx: &mut App) {
 
 /// Use the window that owned the menu even if another profile has since come forward.
 pub(super) fn open_new_window(source: WindowHandle<BrowserWindow>, url: Option<&str>, cx: &mut App) {
-    let Ok((profile, storage, snapshot, today, space, sidebar_width, bounds, visible)) =
+    let Ok((profile, storage, snapshot, today, space, sidebar_size, bounds, visible)) =
         source.update(cx, |view, window, cx| {
             (
                 view.session.window_profile().to_owned(),
@@ -930,7 +930,7 @@ pub(super) fn open_new_window(source: WindowHandle<BrowserWindow>, url: Option<&
                 view.session.snapshot(),
                 view.session.today_groups().to_vec(),
                 view.session.selected_space().id.clone(),
-                view.sidebar_width,
+                view.sidebar_sizing.size,
                 window.window_bounds(),
                 window.display(cx).map(|display| display.visible_bounds()),
             )
@@ -949,7 +949,7 @@ pub(super) fn open_new_window(source: WindowHandle<BrowserWindow>, url: Option<&
         additional: true,
         space: Some(space),
         tab,
-        sidebar_width: Some(sidebar_width),
+        sidebar_size: Some(sidebar_size),
         incognito: false,
         blank: false,
         #[cfg(target_os = "linux")]
@@ -3198,8 +3198,13 @@ fn restore_additional(cx: &mut App) {
         else {
             continue;
         };
-        let Ok((snapshot, today, sidebar_width, storage)) = source.update(cx, |view, _, _| {
-            (view.session.snapshot(), view.session.today_groups().to_vec(), view.sidebar_width, view.storage.clone())
+        let Ok((snapshot, today, sidebar_size, storage)) = source.update(cx, |view, _, _| {
+            (
+                view.session.snapshot(),
+                view.session.today_groups().to_vec(),
+                view.sidebar_sizing.size,
+                view.storage.clone(),
+            )
         }) else {
             return;
         };
@@ -3213,7 +3218,7 @@ fn restore_additional(cx: &mut App) {
             additional: true,
             space: record.space_id,
             tab: record.selected_tab_sync_id,
-            sidebar_width: Some(sidebar_width),
+            sidebar_size: Some(sidebar_size),
             incognito: false,
             blank: false,
             #[cfg(target_os = "linux")]
@@ -3341,8 +3346,8 @@ impl BrowserWindow {
         if let Some(space) = &opening.space {
             self.session.select_space(space);
         }
-        if let Some(width) = opening.sidebar_width {
-            self.sidebar_width = width;
+        if let Some(size) = opening.sidebar_size {
+            self.take_sidebar_size(size);
         }
     }
 

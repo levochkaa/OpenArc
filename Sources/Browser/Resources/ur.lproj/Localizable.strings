@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "دائیں";
 "browser.menu.move_sidebar_right" = "سائڈبار کو دائیں طرف منتقل کریں";
 "browser.menu.move_sidebar_left" = "سائڈبار کو بائیں طرف منتقل کریں";
+"browser.menu.show_only_sidebar_icons" = "سائڈبار میں صرف آئیکن دکھائیں";
+"browser.menu.show_sidebar_titles" = "سائڈبار میں عنوانات دکھائیں";
 "browser.menu.show_toolbar" = "ٹول بار دکھائیں";
 "browser.menu.hide_toolbar" = "ٹول بار چھپائیں";
 "browser.menu.open_location" = "کمانڈ بار کھولیں";

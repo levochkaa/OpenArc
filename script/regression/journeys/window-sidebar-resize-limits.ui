@@ -4,8 +4,13 @@ expect browser.sidebar.resize --value 228
 mark page
 drag browser.sidebar.resize -100,0
 wait --settled
-expect browser.sidebar.resize --value 228
-expect page --moved 0,0 --grew 0,0
+on macos-gpui: expect browser.sidebar.resize --value 169
+on macos-gpui: expect page --moved -59,0 --grew 59,0
+on windows linux: expect browser.sidebar.resize --value 152
+on windows linux: expect page --moved -76,0 --grew 76,0
+expect browser.site.back --inside window
+expect browser.site.back --left-of browser.site.forward
+expect browser.site.forward --left-of browser.site.reload
 drag browser.sidebar.resize 1000,0
 wait browser.sidebar.resize --value 500
 expect page --moved 272,0 --grew -272,0

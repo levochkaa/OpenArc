@@ -599,6 +599,12 @@ enum BrowserCommands {
         shortcut: BrowserKeyboardShortcut("[", modifiers: [.control, .shift]),
     )
 
+    static let toggleSidebarRail = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuShowOnlySidebarIcons,
+        helpTitle: BrowserStrings.menuShowOnlySidebarIcons,
+        shortcut: .unassigned,
+    )
+
     static let toggleSidebarPosition = BrowserCommandDescriptor(
         menuTitle: BrowserStrings.menuMoveSidebarRight,
         helpTitle: BrowserStrings.menuMoveSidebarRight,
@@ -978,6 +984,7 @@ enum BrowserLayoutIndependentShortcutCommand: Equatable {
     case focusNextSplitPane
     case focusPreviousSplitPane
     case toggleSidebar
+    case toggleSidebarRail
     case toggleSidebarPosition
     case toggleBookmarksBar
     case toggleSiteToolbar

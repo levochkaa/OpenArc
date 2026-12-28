@@ -664,8 +664,10 @@ final class BrowserUserPreferencesStore: ObservableObject {
     var defaultBrowserPromptState: CoreDefaultBrowserPromptState {
         get {
             CoreDefaultBrowserPromptState(
-                stage: coreDefaultBrowserPromptStageNamed(name: userDefaults
-                    .string(forKey: Key.defaultBrowserPromptStage)),
+                stage: coreDefaultBrowserPromptStageNamed(
+                    name: userDefaults
+                        .string(forKey: Key.defaultBrowserPromptStage),
+                ),
                 since: userDefaults.double(forKey: Key.defaultBrowserPromptSince),
             )
         }
@@ -683,8 +685,10 @@ final class BrowserUserPreferencesStore: ObservableObject {
     var defaultBrowserHoldState: CoreDefaultBrowserHoldState {
         get {
             CoreDefaultBrowserHoldState(
-                stage: coreDefaultBrowserHoldStageNamed(name: userDefaults
-                    .string(forKey: Key.defaultBrowserHoldStage)),
+                stage: coreDefaultBrowserHoldStageNamed(
+                    name: userDefaults
+                        .string(forKey: Key.defaultBrowserHoldStage),
+                ),
                 since: userDefaults.double(forKey: Key.defaultBrowserHoldSince),
             )
         }
@@ -848,8 +852,10 @@ final class BrowserUserPreferencesStore: ObservableObject {
         self.tabSleepUnloadEnabled = Self.loadBool(userDefaults, key: Key.tabSleepUnloadEnabled, defaultValue: true)
         self.tabSleepFreezeEnabled = Self.loadBool(userDefaults, key: Key.tabSleepFreezeEnabled, defaultValue: true)
         self
-            .tabSleepExceptions = coreTabSleepParseExceptions(text: userDefaults
-                .string(forKey: Key.tabSleepExceptions) ?? "")
+            .tabSleepExceptions = coreTabSleepParseExceptions(
+                text: userDefaults
+                    .string(forKey: Key.tabSleepExceptions) ?? "",
+            )
         self.contentBlocking = userDefaults.data(forKey: Key.contentBlocking)
             .flatMap { coreContentBlockingSettingsRead(data: $0) }
             .map(BrowserContentBlockingSettings.init) ?? .init()
@@ -1130,6 +1136,7 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
     case focusNextSplitPane
     case focusPreviousSplitPane
     case toggleSidebar
+    case toggleSidebarRail
     case toggleSidebarPosition
     case toggleBookmarksBar
     case toggleSiteToolbar
@@ -1288,6 +1295,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             BrowserCommands.expandCurrentSplit
         case .toggleSidebar:
             BrowserCommands.toggleSidebar
+        case .toggleSidebarRail:
+            BrowserCommands.toggleSidebarRail
         case .toggleSidebarPosition:
             BrowserCommands.toggleSidebarPosition
         case .focusSplitPane1:
@@ -1538,6 +1547,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             .expandCurrentSplit
         case .toggleSidebar:
             .toggleSidebar
+        case .toggleSidebarRail:
+            .toggleSidebarRail
         case .toggleSidebarPosition:
             .toggleSidebarPosition
         case .focusSplitPane1:

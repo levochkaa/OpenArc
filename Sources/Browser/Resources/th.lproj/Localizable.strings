@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "ขวา";
 "browser.menu.move_sidebar_right" = "ย้ายแถบด้านข้างไปทางขวา";
 "browser.menu.move_sidebar_left" = "ย้ายแถบด้านข้างไปทางซ้าย";
+"browser.menu.show_only_sidebar_icons" = "แสดงเฉพาะไอคอนในแถบด้านข้าง";
+"browser.menu.show_sidebar_titles" = "แสดงชื่อในแถบด้านข้าง";
 "browser.menu.show_toolbar" = "แสดงแถบเครื่องมือ";
 "browser.menu.hide_toolbar" = "ซ่อนแถบเครื่องมือ";
 "browser.menu.open_location" = "เปิดแถบคำสั่ง";

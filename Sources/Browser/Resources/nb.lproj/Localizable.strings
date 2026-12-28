@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Høyre";
 "browser.menu.move_sidebar_right" = "Flytt sidefeltet til høyre";
 "browser.menu.move_sidebar_left" = "Flytt sidefeltet til venstre";
+"browser.menu.show_only_sidebar_icons" = "Vis bare symboler i sidefeltet";
+"browser.menu.show_sidebar_titles" = "Vis titler i sidefeltet";
 "browser.menu.show_toolbar" = "Vis verktøylinje";
 "browser.menu.hide_toolbar" = "Skjul verktøylinje";
 "browser.menu.open_location" = "Åpne kommandofeltet";

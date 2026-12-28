@@ -268,6 +268,8 @@ extension BrowserCommandID {
             ["previous split pane", "previous pane"]
         case .toggleSidebar:
             ["sidebar", "toggle sidebar", "show sidebar", "hide sidebar"]
+        case .toggleSidebarRail:
+            ["sidebar icons", "icons only", "icon rail", "collapse sidebar", "compact sidebar", "sidebar titles"]
         case .toggleSidebarPosition:
             ["sidebar right", "sidebar left", "move sidebar", "sidebar position", "right sidebar"]
         case .toggleBookmarksBar:
@@ -509,7 +511,8 @@ extension BrowserCommandID {
             "arrow.up.left.and.arrow.down.right"
         case .focusPreviousSplitPane:
             "arrow.left.square"
-        case .toggleSidebar:
+        case .toggleSidebar,
+             .toggleSidebarRail:
             "sidebar.left"
         case .toggleSidebarPosition:
             "sidebar.right"

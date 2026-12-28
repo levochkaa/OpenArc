@@ -4,7 +4,7 @@
     {
       "id": "window-sidebar-resize-limits",
       "area": "window",
-      "title": "The sidebar opens 228 pt wide and its edge drags between 228 pt and 500 pt",
+      "title": "The sidebar opens 228 pt wide and its edge drags between its least width (169 pt on the Mac, 152 pt elsewhere) and 500 pt",
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p0",
       "preconditions": [
@@ -33,7 +33,8 @@
       ],
       "expect": [
         "After launch the sidebar (`browser.sidebar`) is 228 pt wide and the 20-character tab title is not truncated",
-        "After the 100 pt drag to the left the sidebar is 228 pt wide again (the default is the least width) and state `sidebar` is still true",
+        "After the 100 pt drag to the left the sidebar is 169 pt wide on the Mac and 152 pt on Windows and Linux, the least width with titles, and state `sidebar` is still true",
+        "At that width Back, Forward and Reload stay in reach: on the Mac on a line of their own under the window controls, elsewhere in the title strip",
         "After the long drag to the right the sidebar is 500 pt wide, the greatest width",
         "Released within 14 pt of the default, the edge snaps to exactly 228 pt",
         "After every release the gap between the sidebar's right edge and the page's left edge is the same as before the first drag"
@@ -46,6 +47,44 @@
       "exercised_by": {
         "macos-gpui": ["parity.py:hover-sidebar-resize", "script/regression/journeys/window-sidebar-resize-limits.ui"],
         "linux": ["script/regression/journeys/window-sidebar-resize-limits.ui"]
+      },
+      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "partly"}
+    },
+    {
+      "id": "window-sidebar-rail-shows-icons",
+      "area": "window",
+      "title": "The sidebar's edge dragged past its least width leaves only icons, and the choice outlives a new start",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p1",
+      "preconditions": ["Fresh profile", "One window about 1360 x 860 pt, not full screen", "Sidebar shown on the left", "Two tabs"],
+      "steps": [
+        {"do": "launch", "target": "OpenArc with the fresh profile", "detail": ""},
+        {
+          "do": "drag",
+          "target": "Sidebar resize handle (`browser.sidebar.resize`)",
+          "detail": "140 pt to the left, then release"
+        },
+        {"do": "hover", "target": "The icon of a tab", "detail": "0.5 s"},
+        {"do": "click", "target": "The icon of the other tab", "detail": "twice"},
+        {"do": "click", "target": "Rename… in that tab's menu", "detail": "then press Esc"},
+        {"do": "relaunch", "target": "OpenArc", "detail": "on the same profile"},
+        {"do": "click", "target": "View ▸ Show Titles in Sidebar", "detail": ""}
+      ],
+      "expect": [
+        "Released, the sidebar is 76 pt wide on the Mac (the window controls fit) and 60 pt on Windows and Linux, the page takes the room it gave up, and every row, tile and button shows its icon in the middle, none cut",
+        "The tab shown has the selection's fill; hovering an icon shows the tab's title beside the sidebar and no close button",
+        "The first click shows the tab and the second renames nothing",
+        "While the tab is renamed the sidebar has its full width, and is narrow again after Esc",
+        "After the new start only icons show; Show Titles in Sidebar brings the width back that the sidebar had before the drag"
+      ],
+      "needs": ["real-pointer", "geometry"],
+      "why_synthetic_input_misses_it": "The rail comes from the drag of the edge itself; a width written through the model never passes the thresholds between titles, icons and hidden.",
+      "sources": ["window-098"],
+      "reported_dates": 1,
+      "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/window-sidebar-rail-shows-icons.ui"],
+        "linux": ["script/regression/journeys/window-sidebar-rail-shows-icons.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "partly"}
     },

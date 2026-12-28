@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "Po prawej";
 "browser.menu.move_sidebar_right" = "Przenieś pasek boczny na prawą stronę";
 "browser.menu.move_sidebar_left" = "Przenieś pasek boczny na lewą stronę";
+"browser.menu.show_only_sidebar_icons" = "Pokaż na pasku bocznym tylko ikony";
+"browser.menu.show_sidebar_titles" = "Pokaż na pasku bocznym tytuły";
 "browser.menu.show_toolbar" = "Pokaż pasek narzędzi";
 "browser.menu.hide_toolbar" = "Ukryj pasek narzędzi";
 "browser.menu.open_location" = "Otwórz pasek poleceń";

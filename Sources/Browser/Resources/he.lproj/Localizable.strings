@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "ימין";
 "browser.menu.move_sidebar_right" = "הזז את סרגל הצד ימינה";
 "browser.menu.move_sidebar_left" = "הזז את סרגל הצד שמאלה";
+"browser.menu.show_only_sidebar_icons" = "הצג רק סמלים בסרגל הצד";
+"browser.menu.show_sidebar_titles" = "הצג כותרות בסרגל הצד";
 "browser.menu.show_toolbar" = "הצג את סרגל הכלים";
 "browser.menu.hide_toolbar" = "הסתר את סרגל הכלים";
 "browser.menu.open_location" = "פתח את סרגל הפקודות";

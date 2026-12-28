@@ -358,6 +358,8 @@
 "browser.settings.sidebar_position.right" = "కుడి";
 "browser.menu.move_sidebar_right" = "సైడ్‌బార్‌ను కుడివైపుకు తరలించండి";
 "browser.menu.move_sidebar_left" = "సైడ్‌బార్‌ను ఎడమవైపుకు తరలించండి";
+"browser.menu.show_only_sidebar_icons" = "సైడ్‌బార్‌లో చిహ్నాలను మాత్రమే చూపించండి";
+"browser.menu.show_sidebar_titles" = "సైడ్‌బార్‌లో శీర్షికలను చూపించండి";
 "browser.menu.show_toolbar" = "టూల్‌బార్‌ను చూపించండి";
 "browser.menu.hide_toolbar" = "టూల్‌బార్‌ను దాచండి";
 "browser.menu.open_location" = "కమాండ్ బార్‌ను తెరవండి";
