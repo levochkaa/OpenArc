@@ -50,13 +50,6 @@ impl Element {
         self.elements().find(|element| element.name == name)
     }
 
-    fn first(&self, name: &str) -> Option<&Element> {
-        if self.name == name {
-            return Some(self);
-        }
-        self.elements().find_map(|element| element.first(name))
-    }
-
     fn raw_text(&self, into: &mut String) {
         for child in &self.children {
             match child {
@@ -695,14 +688,56 @@ pub fn bookmark_items(data: &[u8], untitled_folder: &str) -> Vec<CoreBookmarkImp
     if data.len() > MAXIMUM_FILE_SIZE {
         return Vec::new();
     }
-    let document = parse(data);
-    let Some(list) = document.first("dl") else { return Vec::new() };
-    items(list, untitled_folder)
+    let mut result = Vec::new();
+    top_level_items(&parse(data), untitled_folder, &mut None, &mut result);
+    result
+}
+
+/// The items of every list that stands in no other. Safari's export has no list around its folders: each heading
+/// is followed by a list of its own, and links outside folders stand between them.
+fn top_level_items<'a>(
+    element: &'a Element,
+    untitled_folder: &str,
+    folder: &mut Option<&'a Element>,
+    result: &mut Vec<CoreBookmarkImportItem>,
+) {
+    for child in element.elements() {
+        match child.name.as_str() {
+            "h3" => *folder = is_heading(child).then_some(child),
+            "dl" => {
+                let children = items(child, untitled_folder);
+                match folder.take().filter(|_| child.attribute(IMPLICIT).is_none()) {
+                    Some(heading) => result.extend(folder_item(heading, children, untitled_folder)),
+                    None => result.extend(children),
+                }
+            }
+            _ => top_level_items(child, untitled_folder, folder, result),
+        }
+    }
 }
 
 /// A heading tidying keeps: one with text or attributes.
-fn heading(element: &Element) -> Option<&Element> {
-    element.child_where(|child| child.name == "h3" && (!child.attributes.is_empty() || !child.text().trim().is_empty()))
+fn is_heading(element: &Element) -> bool {
+    element.name == "h3" && (!element.attributes.is_empty() || !element.text().trim().is_empty())
+}
+
+/// A folder with what is in it, or nothing for an empty one.
+fn folder_item(
+    heading: &Element,
+    children: Vec<CoreBookmarkImportItem>,
+    untitled_folder: &str,
+) -> Option<CoreBookmarkImportItem> {
+    if children.is_empty() {
+        return None;
+    }
+    let title = f::trimmed(&heading.text()).unwrap_or_else(|| {
+        if heading.attribute("id") == Some("com.apple.ReadingList") {
+            "Reading List".to_owned()
+        } else {
+            untitled_folder.to_owned()
+        }
+    });
+    Some(CoreBookmarkImportItem { title, url_string: None, children })
 }
 
 impl Element {
@@ -721,20 +756,8 @@ fn items(list: &Element, untitled_folder: &str) -> Vec<CoreBookmarkImportItem> {
                 let title = f::trimmed(&link.text()).unwrap_or_else(|| address.clone());
                 return Some(CoreBookmarkImportItem { title, url_string: Some(address), children: Vec::new() });
             }
-            let heading = heading(element)?;
-            let child_list = element.child("dl")?;
-            let children = items(child_list, untitled_folder);
-            if children.is_empty() {
-                return None;
-            }
-            let title = f::trimmed(&heading.text()).unwrap_or_else(|| {
-                if heading.attribute("id") == Some("com.apple.ReadingList") {
-                    "Reading List".to_owned()
-                } else {
-                    untitled_folder.to_owned()
-                }
-            });
-            Some(CoreBookmarkImportItem { title, url_string: None, children })
+            let heading = element.child_where(is_heading)?;
+            folder_item(heading, items(element.child("dl")?, untitled_folder), untitled_folder)
         })
         .collect()
 }
@@ -772,6 +795,30 @@ mod tests {
         assert_eq!(
             read(html),
             ["Favorites[Apple & co=https://apple.example]", "Reading List[https://r.example=https://r.example]"]
+        );
+    }
+
+    /// Safari 27.3 writes no list around the folders, so each stands at the root of the file.
+    #[test]
+    fn a_safari_27_export_keeps_every_folder_and_the_links_outside_them() {
+        let html = "<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n\
+            <DT><H3 id=\"BookmarksBar\">Favorites</H3>\n<DL><p>\n\t<DT><A HREF=\"https://a.example/\">A</A>\n\
+            \t<DT><H3>Inner</H3>\n\t<DL><p>\n\t\t<DT><A HREF=\"https://b.example/\">B</A>\n\t</DL><p>\n</DL><p>\n\
+            <DT><H3 id=\"BookmarksMenu\">Bookmarks Menu</H3>\n<DL><p>\n</DL><p>\n\
+            <DT><A HREF=\"https://c.example/\">C</A>\n\
+            <DT><H3>Work</H3>\n<DL><p>\n\t<DT><A HREF=\"https://d.example/\">D</A>\n</DL><p>\n\
+            <DT><A HREF=\"https://e.example/\">E</A>\n\
+            <DT><H3 id=\"com.apple.ReadingList\">Reading List</H3>\n<DL><p>\n\t<DT><A HREF=\"https://f.example/\">F</A>\n\
+            </DL><p>\n</HTML>";
+        assert_eq!(
+            read(&format!("<HTML>{html}")),
+            [
+                "Favorites[A=https://a.example/,Inner[B=https://b.example/]]",
+                "C=https://c.example/",
+                "Work[D=https://d.example/]",
+                "E=https://e.example/",
+                "Reading List[F=https://f.example/]",
+            ]
         );
     }
 

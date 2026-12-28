@@ -214,6 +214,7 @@ Swift read Netscape bookmark files (Safari's export) through `XMLDocument`'s HTM
 - Inline elements closed by a block's end tag reopen at the next content, matching tidying's inline stack.
 - Runs of whitespace collapse. Headings with neither text nor attributes are dropped.
 - Addresses are percent-encoded as tidying writes them.
+- Lists at the root of the file all count: Safari's export (27.3) has none around its folders, and links outside folders stand between them.
 
 Tidying keeps one leading space on some addresses depending on the preceding text, and handles a tag written inside another tag in its own way. This reader drops that leading space and does not follow those tags.
 
