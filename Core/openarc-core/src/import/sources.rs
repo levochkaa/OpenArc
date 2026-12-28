@@ -50,7 +50,7 @@ thread_local! {
 }
 
 /// A folder a browser keeps its data in, and the package format whose own folder it is in (`Flatpak`, `snap`,
-/// `Microsoft Store`); `None` for the browser's usual folder.
+/// `Microsoft Store`), or `RC` for Orion's release candidates; `None` for the browser's usual folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct DataFolder {
     path: PathBuf,
@@ -313,7 +313,15 @@ impl CoreImportSource {
     /// Linux folders too: its sandbox shows no others.
     fn data_folders(self, platform: ImportPlatform, locations: &CoreImportLocations) -> Vec<DataFolder> {
         match platform {
-            ImportPlatform::Mac => self.mac_data_directory(locations).map(DataFolder::usual).into_iter().collect(),
+            ImportPlatform::Mac => {
+                let usual = self.mac_data_directory(locations).map(DataFolder::usual);
+                // Orion's release candidates are an app of their own beside it.
+                let candidate = (self == Self::Orion).then(|| DataFolder {
+                    path: Path::new(&locations.application_support).join(super::orion::CANDIDATE_FOLDER),
+                    package: Some("RC"),
+                });
+                usual.into_iter().chain(candidate).collect()
+            }
             ImportPlatform::Windows => self.windows_data_folders(locations),
             ImportPlatform::Linux => self.linux_data_folders(locations),
         }
@@ -529,9 +537,7 @@ impl CoreImportSource {
                 folders.iter().flat_map(|folder| super::firefox::profiles(&folder.path)).collect()
             }
             CoreImportEngine::Safari => Vec::new(),
-            CoreImportEngine::Orion => {
-                self.data_directory(locations).map(|root| super::orion::profiles(&root)).unwrap_or_default()
-            }
+            CoreImportEngine::Orion => folders.iter().flat_map(|folder| super::orion::profiles(&folder.path)).collect(),
         };
         let package = |profile: &CoreImportProfile| {
             folders
@@ -870,6 +876,29 @@ mod tests {
             std::fs::create_dir_all(&packaged).unwrap();
             assert_eq!(source.data_directory_on(ImportPlatform::Windows, &at), Some(packaged));
         }
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[test]
+    fn orions_release_candidate_is_found_beside_it() {
+        let home = folder("orion-rc");
+        let support = home.join("Library/Application Support");
+        let at = locations(&home, &support);
+        let names = || {
+            let mut found: Vec<String> = ImportPlatform::reading_as(ImportPlatform::Mac, || {
+                CoreImportSource::Orion.import_profiles(&at).into_iter().map(|profile| profile.name).collect()
+            });
+            found.sort();
+            found
+        };
+        let profile = |root: &str| {
+            std::fs::create_dir_all(support.join(root).join("Defaults")).unwrap();
+            std::fs::write(support.join(root).join("Defaults/history"), "").unwrap();
+        };
+        profile("Orion RC");
+        assert_eq!(names(), ["Default"]);
+        profile("Orion");
+        assert_eq!(names(), ["Default", "Default (RC)"]);
         std::fs::remove_dir_all(&home).ok();
     }
 

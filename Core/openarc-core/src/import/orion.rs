@@ -15,6 +15,8 @@ use super::*;
 /// Seconds from 1970-01-01 to 2001-01-01 (Apple Core Data / WebKit reference date).
 const REFERENCE_DATE_OFFSET: f64 = 978_307_200.0;
 const MAXIMUM_DEPTH: usize = 32;
+/// Where the release candidates keep their data, beside `Orion`.
+pub const CANDIDATE_FOLDER: &str = "Orion RC";
 
 /// Profiles listed in `Orion/profiles` plist that hold bookmarks or history. Falls back to `Defaults` when the
 /// manifest is absent.
@@ -388,10 +390,9 @@ pub fn cookies(profile_directory: &Path, now: f64) -> Vec<CoreImportedCookie> {
 fn app_file(profile_directory: &Path, folder: &str, extension: &str) -> Option<PathBuf> {
     // ~/Library/Application Support/Orion/Defaults
     let library = profile_directory.ends_with("Defaults").then(|| profile_directory.ancestors().nth(3))??;
-    ["com.kagi.kagimacOS", "com.kagi.kagimacOS.RC"]
-        .iter()
-        .map(|app| library.join(folder).join(format!("{app}.{extension}")))
-        .find(|file| f::exists(file))
+    let candidate = profile_directory.parent().is_some_and(|root| root.ends_with(CANDIDATE_FOLDER));
+    let app = if candidate { "com.kagi.kagimacOS.RC" } else { "com.kagi.kagimacOS" };
+    Some(library.join(folder).join(format!("{app}.{extension}")))
 }
 
 /// Chrome Web Store pages of the profile's extensions; `None` when this is no Orion profile. Those from Firefox's store
@@ -559,6 +560,14 @@ mod tests {
             include_bytes!("../../tests/fixtures/system.binarycookies"),
         );
         assert_eq!(cookies(&directory, 1_798_481_000.0).len(), 4);
+        // A release candidate has files of its own.
+        let candidate = directory.parent().unwrap().with_file_name(CANDIDATE_FOLDER).join("Defaults");
+        assert!(cookies(&candidate, 1_798_481_000.0).is_empty());
+        home.write(
+            "Library/HTTPStorages/com.kagi.kagimacOS.RC.binarycookies",
+            include_bytes!("../../tests/fixtures/system.binarycookies"),
+        );
+        assert_eq!(cookies(&candidate, 1_798_481_000.0).len(), 4);
         // The files are the first profile's app's.
         assert!(cookies(&directory.with_file_name("Second"), 1_798_481_000.0).is_empty());
 
