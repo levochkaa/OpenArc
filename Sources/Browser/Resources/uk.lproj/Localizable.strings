@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "Нічого не імпортовано. Закрийте цей браузер і повторіть спробу.";
 "browser.onboarding.import_nothing_done.linux" = "Нічого не імпортовано. Закрийте цей браузер і повторіть спробу.";
 "browser.onboarding.import_app_bound" = "%1$@ не дає перенести %2$d своїх паролів і входів, тому вони залишилися там. Увійдіть на ці сайти тут ще раз.";
+"browser.onboarding.import_browser_open" = "%1$@ відкрито, і поки його не закрито, входи на сайти прочитати не можна. Закрийте %1$@ та імпортуйте входи ще раз.";
 "browser.onboarding.import_primary_password" = "Паролі %1$@ не перенесено: їх захищає головний пароль. Вимкніть його в налаштуваннях %1$@, а потім повторіть імпорт.";
+"browser.onboarding.import_bookmarks_locked" = "Закладки %1$@ не перенесено: відкрити їх може лише %1$@. Експортуйте їх там у файл HTML, а потім імпортуйте цей файл у налаштуваннях.";
 "browser.screen_share.title" = "Поділитися екраном із %@";
 "browser.screen_share.screens" = "Весь екран";
 "browser.screen_share.share" = "Поділитися";

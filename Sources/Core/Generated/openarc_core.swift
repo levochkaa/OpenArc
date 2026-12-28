@@ -50905,6 +50905,7 @@ public func coreImportOrionProfiles(root: String) -> [CoreImportProfile]  {
 }
 /**
  * Bookmarks of a profile; `None` when there are none to read. Safari's come from `core_import_safari_archive_bookmarks`.
+ * A Chromium profile that keeps them only sealed needs its key: [`chromium::profile_bookmarks`].
  */
 public func coreImportProfileBookmarks(source: CoreImportSource, directory: String) -> [CoreBookmarkImportItem]?  {
     return try!  FfiConverterOptionSequenceTypeCoreBookmarkImportItem.lift(try! rustCall() {
@@ -56960,7 +56961,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_orion_profiles() != 29420) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_import_profile_bookmarks() != 30054) {
+    if (uniffi_openarc_core_checksum_func_core_import_profile_bookmarks() != 63765) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_profile_cookies() != 29941) {

@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "No se importó nada. Cierra ese navegador y vuelve a intentarlo.";
 "browser.onboarding.import_nothing_done.linux" = "No se importó nada. Cierra ese navegador y vuelve a intentarlo.";
 "browser.onboarding.import_app_bound" = "%1$@ se reserva %2$d de sus contraseñas e inicios de sesión, por lo que no se importaron. Vuelve a iniciar sesión en esos sitios aquí.";
+"browser.onboarding.import_browser_open" = "%1$@ está abierto y sus inicios de sesión no se pueden leer hasta que se cierre. Cierra %1$@ y vuelve a importar los inicios de sesión.";
 "browser.onboarding.import_primary_password" = "Las contraseñas de %1$@ no se importaron: las bloquea una contraseña principal. Desactívala en la configuración de %1$@ y vuelve a importar.";
+"browser.onboarding.import_bookmarks_locked" = "Los marcadores de %1$@ no se importaron: solo %1$@ puede abrirlos. Expórtalos desde ahí a un archivo HTML e impórtalo en Configuración.";
 "browser.screen_share.title" = "Compartir tu pantalla con %@";
 "browser.screen_share.screens" = "Toda la pantalla";
 "browser.screen_share.share" = "Compartir";

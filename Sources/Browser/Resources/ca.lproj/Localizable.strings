@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "No s'ha importat res. Tanca aquell navegador i torna-ho a provar.";
 "browser.onboarding.import_nothing_done.linux" = "No s'ha importat res. Tanca aquell navegador i torna-ho a provar.";
 "browser.onboarding.import_app_bound" = "%1$@ es reserva %2$d de les seves contrasenyes i inicis de sessió, de manera que no s'han importat. Torna a iniciar la sessió en aquests llocs aquí.";
+"browser.onboarding.import_browser_open" = "%1$@ és obert i els seus inicis de sessió no es poden llegir fins que es tanqui. Tanca %1$@ i torna a importar els inicis de sessió.";
 "browser.onboarding.import_primary_password" = "Les contrasenyes de %1$@ no s'han importat: les bloqueja una contrasenya principal. Desactiva-la a la configuració de %1$@ i, a continuació, torna a importar.";
+"browser.onboarding.import_bookmarks_locked" = "Els marcadors de %1$@ no s'han importat: només %1$@ els pot obrir. Exporta'ls des d'allà a un fitxer HTML i importa'l a la configuració.";
 "browser.screen_share.title" = "Comparteix la teva pantalla amb %@";
 "browser.screen_share.screens" = "Pantalla sencera";
 "browser.screen_share.share" = "Comparteix";

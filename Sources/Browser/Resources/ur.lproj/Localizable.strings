@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "کچھ بھی درآمد نہیں ہوا۔ وہ براؤزر بند کریں اور دوبارہ کوشش کریں۔";
 "browser.onboarding.import_nothing_done.linux" = "کچھ بھی درآمد نہیں ہوا۔ وہ براؤزر بند کریں اور دوبارہ کوشش کریں۔";
 "browser.onboarding.import_app_bound" = "%1$@ اپنے %2$d پاس ورڈز اور سائن انز کو صرف اپنے لیے لاک رکھتا ہے، اس لیے وہ درآمد نہیں ہوئے۔ ان سائٹس میں یہاں دوبارہ سائن ان کریں۔";
+"browser.onboarding.import_browser_open" = "%1$@ کھلا ہے، اور بند ہونے تک اس کے سائن انز پڑھے نہیں جا سکتے۔ %1$@ کو بند کریں، پھر سائن انز دوبارہ درآمد کریں۔";
 "browser.onboarding.import_primary_password" = "%1$@ کے پاس ورڈز درآمد نہیں ہوئے کیونکہ وہ پرائمری پاس ورڈ سے لاک ہیں۔ اسے %1$@ کی ترتیبات میں بند کریں، پھر دوبارہ درآمد کریں۔";
+"browser.onboarding.import_bookmarks_locked" = "%1$@ کے بُک مارکس درآمد نہیں ہوئے کیونکہ انہیں صرف %1$@ کھول سکتا ہے۔ وہاں سے انہیں HTML فائل میں برآمد کریں، پھر ترتیبات میں وہ فائل درآمد کریں۔";
 "browser.screen_share.title" = "اپنی اسکرین کا %@ کے ساتھ اشتراک کریں";
 "browser.screen_share.screens" = "پوری اسکرین";
 "browser.screen_share.share" = "اشتراک کریں";

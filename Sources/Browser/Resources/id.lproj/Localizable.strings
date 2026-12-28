@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "Tidak ada yang diimpor. Tutup browser itu dan coba lagi.";
 "browser.onboarding.import_nothing_done.linux" = "Tidak ada yang diimpor. Tutup browser itu dan coba lagi.";
 "browser.onboarding.import_app_bound" = "%1$@ mengunci %2$d kata sandi dan info loginnya, sehingga data tersebut tidak ikut diimpor. Login lagi ke situs-situs tersebut di sini.";
+"browser.onboarding.import_browser_open" = "%1$@ sedang terbuka, dan info loginnya tidak dapat dibaca sampai ditutup. Tutup %1$@, lalu impor lagi info loginnya.";
 "browser.onboarding.import_primary_password" = "Kata sandi %1$@ tidak ikut diimpor karena dikunci oleh Kata Sandi Utama. Nonaktifkan di pengaturan %1$@, lalu impor lagi.";
+"browser.onboarding.import_bookmarks_locked" = "Markah %1$@ tidak ikut diimpor karena hanya %1$@ yang dapat membukanya. Ekspor dari sana ke file HTML, lalu impor file itu di Pengaturan.";
 "browser.screen_share.title" = "Bagikan layar Anda dengan %@";
 "browser.screen_share.screens" = "Seluruh Layar";
 "browser.screen_share.share" = "Bagikan";

@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "Hiçbir şey içe aktarılmadı. O tarayıcıyı kapatıp tekrar deneyin.";
 "browser.onboarding.import_nothing_done.linux" = "Hiçbir şey içe aktarılmadı. O tarayıcıyı kapatıp tekrar deneyin.";
 "browser.onboarding.import_app_bound" = "%1$@, %2$d şifresini ve oturumunu yalnızca kendisi için kilitlediğinden bunlar aktarılamadı. Bu sitelerde burada yeniden oturum açın.";
+"browser.onboarding.import_browser_open" = "%1$@ açık ve kapanana kadar oturumları okunamıyor. %1$@ uygulamasını kapatın, ardından oturumları yeniden içe aktarın.";
 "browser.onboarding.import_primary_password" = "%1$@ şifreleri aktarılamadı: Ana parola ile kilitliler. %1$@ ayarlarından ana parolayı kapatıp yeniden içe aktarın.";
+"browser.onboarding.import_bookmarks_locked" = "%1$@ yer imleri aktarılamadı: Onları yalnızca %1$@ açabilir. Oradan bir HTML dosyasına dışa aktarın, ardından bu dosyayı Ayarlar'da içe aktarın.";
 "browser.screen_share.title" = "Ekranınızı %@ ile paylaşın";
 "browser.screen_share.screens" = "Tüm Ekran";
 "browser.screen_share.share" = "Paylaş";

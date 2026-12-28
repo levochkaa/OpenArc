@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "لم يتم استيراد أي شيء. أغلق ذلك المتصفح وحاول مرة أخرى.";
 "browser.onboarding.import_nothing_done.linux" = "لم يتم استيراد أي شيء. أغلق ذلك المتصفح وحاول مرة أخرى.";
 "browser.onboarding.import_app_bound" = "يقصر %1$@ استخدام %2$d من كلمات المرور وتسجيلات الدخول على نفسه، لذلك لم تُنقل. سجّل الدخول إلى تلك المواقع مرة أخرى هنا.";
+"browser.onboarding.import_browser_open" = "%1$@ مفتوح، ولا يمكن قراءة تسجيلات الدخول منه حتى يُغلق. أغلق %1$@، ثم استورد تسجيلات الدخول مرة أخرى.";
 "browser.onboarding.import_primary_password" = "لم تُنقل كلمات مرور %1$@ لأنها مقفلة بكلمة مرور رئيسية. أوقفها في إعدادات %1$@، ثم استورد مرة أخرى.";
+"browser.onboarding.import_bookmarks_locked" = "لم تُنقل إشارات %1$@ المرجعية لأن %1$@ وحده يستطيع فتحها. صدّرها منه إلى ملف HTML، ثم استورد الملف من الإعدادات.";
 "browser.screen_share.title" = "شارك شاشتك مع %@";
 "browser.screen_share.screens" = "الشاشة بالكامل";
 "browser.screen_share.share" = "مشاركة";

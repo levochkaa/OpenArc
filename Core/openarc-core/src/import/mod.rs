@@ -170,14 +170,12 @@ pub fn core_password_origin(url: String) -> Option<String> {
 }
 
 /// Bookmarks of a profile; `None` when there are none to read. Safari's come from `core_import_safari_archive_bookmarks`.
+/// A Chromium profile that keeps them only sealed needs its key: [`chromium::profile_bookmarks`].
 #[uniffi::export(name = "core_import_profile_bookmarks")]
 pub fn import_profile_bookmarks(source: CoreImportSource, directory: String) -> Option<Vec<CoreBookmarkImportItem>> {
     let directory = profile_path(&directory);
     match source.engine() {
-        CoreImportEngine::Chromium => {
-            let file = directory.join("Bookmarks");
-            foundation::exists(&file).then(|| chromium::bookmark_items(&file))
-        }
+        CoreImportEngine::Chromium => chromium::profile_bookmarks(directory, None).items,
         CoreImportEngine::Firefox => firefox::bookmark_items(directory),
         CoreImportEngine::Safari => None,
         CoreImportEngine::Orion => orion::bookmark_items(directory),

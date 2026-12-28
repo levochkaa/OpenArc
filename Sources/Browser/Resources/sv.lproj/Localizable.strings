@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "Ingenting importerades. Stäng den webbläsaren och försök igen.";
 "browser.onboarding.import_nothing_done.linux" = "Ingenting importerades. Stäng den webbläsaren och försök igen.";
 "browser.onboarding.import_app_bound" = "%1$@ låser %2$d av sina lösenord och inloggningar till sig själv, så de följde inte med. Logga in på de webbplatserna igen här.";
+"browser.onboarding.import_browser_open" = "%1$@ är öppen och dess inloggningar kan inte läsas förrän den stängs. Avsluta %1$@ och importera sedan inloggningarna igen.";
 "browser.onboarding.import_primary_password" = "%1$@s lösenord följde inte med: ett huvudlösenord låser dem. Stäng av det i inställningarna för %1$@ och importera sedan igen.";
+"browser.onboarding.import_bookmarks_locked" = "%1$@s bokmärken följde inte med: bara %1$@ kan öppna dem. Exportera dem därifrån till en HTML-fil och importera filen i inställningarna.";
 "browser.screen_share.title" = "Dela din skärm med %@";
 "browser.screen_share.screens" = "Hela skärmen";
 "browser.screen_share.share" = "Dela";

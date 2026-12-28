@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "未导入任何内容。请关闭该浏览器并重试。";
 "browser.onboarding.import_nothing_done.linux" = "未导入任何内容。请关闭该浏览器并重试。";
 "browser.onboarding.import_app_bound" = "%1$@ 将其 %2$d 个密码和登录信息锁定为仅供自身使用，因此未能导入。请在此处重新登录这些网站。";
+"browser.onboarding.import_browser_open" = "%1$@ 正在运行，关闭之前无法读取其登录信息。请退出 %1$@，然后重新导入登录信息。";
 "browser.onboarding.import_primary_password" = "%1$@ 的密码未能导入：它们被主密码锁定。请在 %1$@ 的设置中关闭主密码，然后重新导入。";
+"browser.onboarding.import_bookmarks_locked" = "%1$@ 的书签未能导入：只有 %1$@ 能打开它们。请在 %1$@ 中将书签导出为 HTML 文件，然后在设置中导入该文件。";
 "browser.screen_share.title" = "与 %@ 共享您的屏幕";
 "browser.screen_share.screens" = "整个屏幕";
 "browser.screen_share.share" = "分享";

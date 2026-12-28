@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "Mitään ei tuotu. Sulje selain ja yritä uudelleen.";
 "browser.onboarding.import_nothing_done.linux" = "Mitään ei tuotu. Sulje selain ja yritä uudelleen.";
 "browser.onboarding.import_app_bound" = "%1$@ lukitsee %2$d salasanaa ja kirjautumista vain omaan käyttöönsä, joten niitä ei tuotu. Kirjaudu näille sivustoille uudelleen täällä.";
+"browser.onboarding.import_browser_open" = "%1$@ on auki, eikä sen kirjautumisia voi lukea ennen kuin se suljetaan. Sulje %1$@ ja tuo kirjautumiset sitten uudelleen.";
 "browser.onboarding.import_primary_password" = "Selaimen %1$@ salasanoja ei tuotu: pääsalasana lukitsee ne. Poista se käytöstä selaimen %1$@ asetuksissa ja tuo sitten uudelleen.";
+"browser.onboarding.import_bookmarks_locked" = "Selaimen %1$@ kirjanmerkkejä ei tuotu: vain %1$@ voi avata ne. Vie ne sieltä HTML-tiedostoon ja tuo tiedosto asetuksissa.";
 "browser.screen_share.title" = "Jaa näyttösi sivustolle %@";
 "browser.screen_share.screens" = "Koko näyttö";
 "browser.screen_share.share" = "Jaa";

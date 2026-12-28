@@ -121,7 +121,9 @@ fn v11_samples(profile_directory: &Path, passwords: bool, sign_ins: bool) -> Vec
         let query = format!(
             "SELECT password_value FROM logins WHERE substr(password_value, 1, 3) = CAST('v11' AS BLOB) LIMIT {limit}"
         );
-        samples.extend(read(&profile_directory.join("Login Data"), &query));
+        for file in super::chromium::LOGIN_FILES {
+            samples.extend(read(&profile_directory.join(file), &query));
+        }
     }
     if sign_ins {
         let query = format!(
@@ -136,6 +138,16 @@ fn v11_samples(profile_directory: &Path, passwords: bool, sign_ins: bool) -> Vec
 fn cookies_file(profile_directory: &Path) -> std::path::PathBuf {
     let network = profile_directory.join("Network/Cookies");
     if f::exists(&network) { network } else { profile_directory.join("Cookies") }
+}
+
+/// Whether the browser is running and holds the profile's cookies: on Windows it opens them for itself alone, so
+/// nobody else can even copy the file until it quits.
+pub fn sign_ins_in_use(profile_directory: &Path) -> bool {
+    /// `ERROR_SHARING_VIOLATION` and `ERROR_LOCK_VIOLATION`.
+    const HELD: [i32; 2] = [32, 33];
+    cfg!(windows)
+        && std::fs::File::open(cookies_file(profile_directory))
+            .is_err_and(|error| error.raw_os_error().is_some_and(|code| HELD.contains(&code)))
 }
 
 /// The key Chromium on Linux derives from a secret: PBKDF2 with SHA-1, `saltysalt`, one round.
@@ -253,10 +265,12 @@ pub fn app_bound_count(profile_directory: &Path, passwords: bool, sign_ins: bool
     };
     let mut total = 0;
     if passwords {
-        total += count(
-            &profile_directory.join("Login Data"),
-            "SELECT COUNT(*) FROM logins WHERE blacklisted_by_user = 0 AND substr(password_value, 1, 3) = CAST('v20' AS BLOB)",
-        );
+        for file in super::chromium::LOGIN_FILES {
+            total += count(
+                &profile_directory.join(file),
+                "SELECT COUNT(*) FROM logins WHERE blacklisted_by_user = 0 AND substr(password_value, 1, 3) = CAST('v20' AS BLOB)",
+            );
+        }
     }
     if sign_ins {
         total += count(
@@ -560,5 +574,20 @@ mod tests {
         assert_eq!(CoreImportSource::Brave.linux_keyring_entries()[0].kwallet_folder, "Brave Keys");
         assert_eq!(CoreImportSource::Brave.linux_keyring_entries()[0].application, "brave");
         assert!(CoreImportSource::Firefox.linux_keyring_entries().is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn cookies_a_running_browser_holds_are_noticed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let folder = std::env::temp_dir().join(format!("openarc-held-cookies-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("Network")).unwrap();
+        let file = folder.join("Network/Cookies");
+        std::fs::write(&file, b"").unwrap();
+        assert!(!sign_ins_in_use(&folder));
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        assert!(sign_ins_in_use(&folder));
+        drop(held);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

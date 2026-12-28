@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "Tiada apa-apa yang diimport. Tutup penyemak imbas itu dan cuba lagi.";
 "browser.onboarding.import_nothing_done.linux" = "Tiada apa-apa yang diimport. Tutup penyemak imbas itu dan cuba lagi.";
 "browser.onboarding.import_app_bound" = "%1$@ mengunci %2$d kata laluan dan log masuknya, jadi data itu tidak dapat dibawa bersama. Log masuk semula ke tapak tersebut di sini.";
+"browser.onboarding.import_browser_open" = "%1$@ sedang dibuka, dan log masuknya tidak dapat dibaca sehingga ditutup. Tutup %1$@, kemudian import semula log masuknya.";
 "browser.onboarding.import_primary_password" = "Kata laluan %1$@ tidak dibawa bersama kerana dikunci oleh Kata Laluan Utama. Matikannya dalam tetapan %1$@, kemudian import semula.";
+"browser.onboarding.import_bookmarks_locked" = "Penanda buku %1$@ tidak dibawa bersama kerana hanya %1$@ boleh membukanya. Eksport dari sana ke fail HTML, kemudian import fail itu dalam Tetapan.";
 "browser.screen_share.title" = "Kongsi skrin anda dengan %@";
 "browser.screen_share.screens" = "Keseluruhan Skrin";
 "browser.screen_share.share" = "Kongsi";

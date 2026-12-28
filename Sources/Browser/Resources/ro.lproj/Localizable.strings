@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "Nu s-a importat nimic. Închide browserul respectiv și încearcă din nou.";
 "browser.onboarding.import_nothing_done.linux" = "Nu s-a importat nimic. Închide browserul respectiv și încearcă din nou.";
 "browser.onboarding.import_app_bound" = "%1$@ păstrează doar pentru sine unele parole și conectări (%2$d), așa că acestea nu au fost aduse. Conectează-te din nou aici la site-urile respective.";
+"browser.onboarding.import_browser_open" = "%1$@ este deschis, iar conectările lui nu pot fi citite până nu se închide. Închide %1$@, apoi importă din nou conectările.";
 "browser.onboarding.import_primary_password" = "Parolele din %1$@ nu au fost aduse: sunt blocate cu o parolă principală. Dezactiveaz-o în setările %1$@, apoi importă din nou.";
+"browser.onboarding.import_bookmarks_locked" = "Marcajele din %1$@ nu au fost aduse: doar %1$@ le poate deschide. Exportă-le de acolo într-un fișier HTML, apoi importă fișierul în setări.";
 "browser.screen_share.title" = "Partajează ecranul cu %@";
 "browser.screen_share.screens" = "Întregul ecran";
 "browser.screen_share.share" = "Distribuie";

@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "કંઈ આયાત થયું નથી. તે બ્રાઉઝર બંધ કરો અને ફરી પ્રયાસ કરો.";
 "browser.onboarding.import_nothing_done.linux" = "કંઈ આયાત થયું નથી. તે બ્રાઉઝર બંધ કરો અને ફરી પ્રયાસ કરો.";
 "browser.onboarding.import_app_bound" = "%1$@ તેના %2$d પાસવર્ડ અને સાઇન-ઇન પોતાના સુધી જ લૉક રાખે છે, તેથી તે આયાત થયા નથી. તે સાઇટ્સમાં અહીં ફરીથી સાઇન ઇન કરો.";
+"browser.onboarding.import_browser_open" = "%1$@ ખુલ્લું છે, અને તે બંધ ન થાય ત્યાં સુધી તેના સાઇન-ઇન વાંચી શકાતા નથી. %1$@ બંધ કરો, પછી સાઇન-ઇન ફરીથી આયાત કરો.";
 "browser.onboarding.import_primary_password" = "%1$@ ના પાસવર્ડ આયાત થયા નથી: પ્રાથમિક પાસવર્ડ તેમને લૉક કરે છે. તેને %1$@ ની સેટિંગ્સમાં બંધ કરો, પછી ફરીથી આયાત કરો.";
+"browser.onboarding.import_bookmarks_locked" = "%1$@ ના બુકમાર્ક આયાત થયા નથી: ફક્ત %1$@ જ તેમને ખોલી શકે છે. ત્યાંથી HTML ફાઇલમાં નિકાસ કરો, પછી સેટિંગ્સમાં તે ફાઇલ આયાત કરો.";
 "browser.screen_share.title" = "%@ સાથે તમારી સ્ક્રીન શેર કરો";
 "browser.screen_share.screens" = "આખી સ્ક્રીન";
 "browser.screen_share.share" = "શેર કરો";

@@ -193,6 +193,10 @@ struct Read {
     extensions: Vec<String>,
     /// Passwords and cookies sealed with the browser's app-bound key, which stayed behind (Windows).
     app_bound: usize,
+    /// The browser is running and holds its cookies (Windows).
+    in_use: bool,
+    /// A Chromium browser keeps bookmarks only sealed, and they did not open.
+    bookmarks_locked: bool,
     /// A Primary Password kept a Firefox profile's passwords locked.
     primary_password: bool,
 }
@@ -297,8 +301,14 @@ async fn run_in(
     let mut read = cx
         .background_executor()
         .spawn(async move {
-            // One browser seals every profile with the same key; the keychain or the keyring may ask the person first.
-            let keys = if (passwords || sign_ins) && source.engine() == CoreImportEngine::Chromium {
+            // One browser seals every profile with the same key; the keychain or the keyring may ask the person first,
+            // so bookmarks ask only where the browser keeps no plain copy.
+            let sealed_bookmarks = || {
+                let mut directories = reading.iter().map(|profile| Path::new(&profile.directory));
+                bookmarks && directories.any(openarc_core::import::chromium::bookmarks_need_key)
+            };
+            let keys = if source.engine() == CoreImportEngine::Chromium && (passwords || sign_ins || sealed_bookmarks())
+            {
                 let directories: Vec<String> = reading.iter().map(|profile| profile.directory.clone()).collect();
                 access.resolve(async || super::import_secrets::chromium_keys(source, &directories).await).await
             } else {
@@ -413,8 +423,15 @@ async fn run_in(
     }
     parts.extend(import_browser_files(&request, locations, &choice, front, cx).await);
     // What the browser locks to itself is said after what came, and alone when nothing did.
+    if read.bookmarks_locked {
+        parts.push(tf("browser.onboarding.import_bookmarks_locked", &[source.browser_name()]));
+    }
+    // Values with an app-bound key among the passwords mean the cookies have it too: quitting the browser would not
+    // bring them.
     if read.app_bound > 0 {
         parts.push(tf("browser.onboarding.import_app_bound", &[source.browser_name(), &read.app_bound.to_string()]));
+    } else if read.in_use {
+        parts.push(tf("browser.onboarding.import_browser_open", &[source.browser_name()]));
     }
     result.line = if parts.is_empty() { t("browser.onboarding.import_nothing_done") } else { parts.join(" · ") };
     result
@@ -640,15 +657,24 @@ fn read(
     }
     for profile in chosen {
         let directory = profile.directory.clone();
-        if bookmarks && let Some(items) = core::import_profile_bookmarks(source, directory.clone()) {
-            read.bookmarks.push((profile.name.clone(), items));
+        let path = Path::new(&directory);
+        // Linux tries the keyring's keys in the order that opens most of this profile's own values.
+        let keys = keys.clone().map(|keys| keys.ranked_for(path, passwords, sign_ins));
+        if bookmarks {
+            let items = if source.engine() == CoreImportEngine::Chromium {
+                let found = core::chromium::profile_bookmarks(path, keys.as_ref());
+                read.bookmarks_locked |= found.locked;
+                found.items
+            } else {
+                core::import_profile_bookmarks(source, directory.clone())
+            };
+            if let Some(items) = items {
+                read.bookmarks.push((profile.name.clone(), items));
+            }
         }
         if history {
             read.history.extend(core::import_profile_history(source, directory.clone(), HISTORY_LIMIT));
         }
-        let path = Path::new(&directory);
-        // Linux tries the keyring's keys in the order that opens most of this profile's own values.
-        let keys = keys.clone().map(|keys| keys.ranked_for(path, passwords, sign_ins));
         if passwords {
             match source.engine() {
                 CoreImportEngine::Chromium => {
@@ -666,6 +692,7 @@ fn read(
         }
         if (passwords || sign_ins) && source.engine() == CoreImportEngine::Chromium {
             read.app_bound += core::sealed::app_bound_count(path, passwords, sign_ins);
+            read.in_use |= sign_ins && core::sealed::sign_ins_in_use(path);
         }
         if sign_ins {
             let cookies = match (source.engine(), &keys) {

@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "ไม่ได้นำเข้าข้อมูลใด ปิดเบราว์เซอร์นั้นแล้วลองอีกครั้ง";
 "browser.onboarding.import_nothing_done.linux" = "ไม่ได้นำเข้าข้อมูลใด ปิดเบราว์เซอร์นั้นแล้วลองอีกครั้ง";
 "browser.onboarding.import_app_bound" = "%1$@ ล็อกรหัสผ่านและการลงชื่อเข้าใช้ %2$d รายการไว้ใช้เองเท่านั้น จึงนำเข้าไม่ได้ ลงชื่อเข้าใช้เว็บไซต์เหล่านั้นอีกครั้งที่นี่";
+"browser.onboarding.import_browser_open" = "%1$@ เปิดอยู่ จึงอ่านการลงชื่อเข้าใช้ไม่ได้จนกว่าจะปิด ปิด %1$@ แล้วนำเข้าการลงชื่อเข้าใช้อีกครั้ง";
 "browser.onboarding.import_primary_password" = "ไม่ได้นำเข้ารหัสผ่านของ %1$@ เพราะล็อกไว้ด้วยรหัสผ่านหลัก ปิดรหัสผ่านหลักในการตั้งค่าของ %1$@ แล้วนำเข้าอีกครั้ง";
+"browser.onboarding.import_bookmarks_locked" = "ไม่ได้นำเข้าบุ๊กมาร์กของ %1$@ เพราะมีเพียง %1$@ ที่เปิดได้ ส่งออกจากที่นั่นเป็นไฟล์ HTML แล้วนำเข้าไฟล์นั้นในการตั้งค่า";
 "browser.screen_share.title" = "แชร์หน้าจอของคุณกับ %@";
 "browser.screen_share.screens" = "ทั้งหน้าจอ";
 "browser.screen_share.share" = "แชร์";

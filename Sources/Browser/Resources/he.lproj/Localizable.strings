@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "שום דבר לא יובא. סגור את הדפדפן ונסה שוב.";
 "browser.onboarding.import_nothing_done.linux" = "שום דבר לא יובא. סגור את הדפדפן ונסה שוב.";
 "browser.onboarding.import_app_bound" = "%1$@ נועל לעצמו %2$d מהסיסמאות והכניסות שלו, ולכן הן לא הועברו. היכנס שוב לאתרים האלה כאן.";
+"browser.onboarding.import_browser_open" = "%1$@ פתוח, ולא ניתן לקרוא את הכניסות שלו עד שייסגר. סגור את %1$@ ואז ייבא שוב את הכניסות.";
 "browser.onboarding.import_primary_password" = "הסיסמאות של %1$@ לא הועברו: סיסמה ראשית נועלת אותן. כבה אותה בהגדרות של %1$@ ואז ייבא שוב.";
+"browser.onboarding.import_bookmarks_locked" = "הסימניות של %1$@ לא הועברו: רק %1$@ יכול לפתוח אותן. ייצא אותן משם לקובץ HTML ואז ייבא את הקובץ בהגדרות.";
 "browser.screen_share.title" = "שתף את המסך שלך עם %@";
 "browser.screen_share.screens" = "כל המסך";
 "browser.screen_share.share" = "שתף";

@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "ਕੁਝ ਵੀ ਆਯਾਤ ਨਹੀਂ ਹੋਇਆ। ਉਸ ਬ੍ਰਾਊਜ਼ਰ ਨੂੰ ਬੰਦ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।";
 "browser.onboarding.import_nothing_done.linux" = "ਕੁਝ ਵੀ ਆਯਾਤ ਨਹੀਂ ਹੋਇਆ। ਉਸ ਬ੍ਰਾਊਜ਼ਰ ਨੂੰ ਬੰਦ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।";
 "browser.onboarding.import_app_bound" = "%1$@ ਆਪਣੇ %2$d ਪਾਸਵਰਡ ਅਤੇ ਸਾਈਨ-ਇਨ ਸਿਰਫ਼ ਆਪਣੇ ਲਈ ਲੌਕ ਰੱਖਦਾ ਹੈ, ਇਸ ਲਈ ਉਹ ਨਾਲ ਨਹੀਂ ਆਏ। ਉਹਨਾਂ ਸਾਈਟਾਂ ਵਿੱਚ ਇੱਥੇ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ।";
+"browser.onboarding.import_browser_open" = "%1$@ ਖੁੱਲ੍ਹਾ ਹੈ, ਅਤੇ ਬੰਦ ਹੋਣ ਤੱਕ ਉਸਦੇ ਸਾਈਨ-ਇਨ ਪੜ੍ਹੇ ਨਹੀਂ ਜਾ ਸਕਦੇ। %1$@ ਨੂੰ ਬੰਦ ਕਰੋ, ਫਿਰ ਸਾਈਨ-ਇਨ ਦੁਬਾਰਾ ਆਯਾਤ ਕਰੋ।";
 "browser.onboarding.import_primary_password" = "%1$@ ਦੇ ਪਾਸਵਰਡ ਨਾਲ ਨਹੀਂ ਆਏ: ਉਹ ਪ੍ਰਾਇਮਰੀ ਪਾਸਵਰਡ ਨਾਲ ਲੌਕ ਹਨ। ਇਸਨੂੰ %1$@ ਦੀਆਂ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬੰਦ ਕਰੋ, ਫਿਰ ਦੁਬਾਰਾ ਆਯਾਤ ਕਰੋ।";
+"browser.onboarding.import_bookmarks_locked" = "%1$@ ਦੇ ਬੁੱਕਮਾਰਕ ਨਾਲ ਨਹੀਂ ਆਏ: ਉਹਨਾਂ ਨੂੰ ਸਿਰਫ਼ %1$@ ਖੋਲ੍ਹ ਸਕਦਾ ਹੈ। ਉੱਥੋਂ ਉਹਨਾਂ ਨੂੰ HTML ਫ਼ਾਈਲ ਵਿੱਚ ਨਿਰਯਾਤ ਕਰੋ, ਫਿਰ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਉਹ ਫ਼ਾਈਲ ਆਯਾਤ ਕਰੋ।";
 "browser.screen_share.title" = "ਆਪਣੀ ਸਕ੍ਰੀਨ ਨੂੰ %@ ਨਾਲ ਸਾਂਝਾ ਕਰੋ";
 "browser.screen_share.screens" = "ਪੂਰੀ ਸਕ੍ਰੀਨ";
 "browser.screen_share.share" = "ਸਾਂਝਾ ਕਰੋ";

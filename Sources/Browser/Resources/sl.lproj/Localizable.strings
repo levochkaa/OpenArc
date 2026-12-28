@@ -183,7 +183,9 @@
 "browser.onboarding.import_nothing_done.windows" = "Nič ni bilo uvoženo. Zaprite ta brskalnik in poskusite znova.";
 "browser.onboarding.import_nothing_done.linux" = "Nič ni bilo uvoženo. Zaprite ta brskalnik in poskusite znova.";
 "browser.onboarding.import_app_bound" = "%1$@ zaklepa nekatera gesla in prijave le zase (%2$d), zato niso bili uvoženi. V ta spletna mesta se tukaj prijavite znova.";
+"browser.onboarding.import_browser_open" = "%1$@ je odprt in njegovih prijav ni mogoče prebrati, dokler se ne zapre. Zaprite %1$@ in nato znova uvozite prijave.";
 "browser.onboarding.import_primary_password" = "Gesla iz brskalnika %1$@ niso bila uvožena, ker so zaklenjena z glavnim geslom. Izklopite ga v nastavitvah brskalnika %1$@ in nato znova uvozite.";
+"browser.onboarding.import_bookmarks_locked" = "Zaznamki iz brskalnika %1$@ niso bili uvoženi, ker jih lahko odpre samo %1$@. Tam jih izvozite v datoteko HTML in jo nato uvozite v nastavitvah.";
 "browser.screen_share.title" = "Deljenje zaslona z %@";
 "browser.screen_share.screens" = "Cel zaslon";
 "browser.screen_share.share" = "Deli";
