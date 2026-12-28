@@ -73,7 +73,7 @@ impl BrowserWindow {
         theme: &Theme,
         chat: bool,
         _bounds: gpui::Bounds<Pixels>,
-        _radius: Pixels,
+        radius: Pixels,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -85,12 +85,12 @@ impl BrowserWindow {
                 let material = openarc_native::MaterialView::new();
                 // SAFETY: a new view in no hierarchy, which GPUI keeps while the handle lives.
                 if let Ok(view) = unsafe { gpui::NativeView::new(material.view(), window, cx) } {
-                    view.set_corner_radii(gpui::Corners::all(super::FLOATING_SIDEBAR_RADIUS), cx);
                     *slot = Some((material, view));
                 }
             }
             if let Some((material, view)) = slot {
                 material.set_dark(theme.dark);
+                view.set_corner_radii(gpui::Corners::all(radius), cx);
                 shown = Some(view.clone());
             }
         }

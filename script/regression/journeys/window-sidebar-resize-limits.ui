@@ -11,6 +11,8 @@ on windows linux: expect page --moved -76,0 --grew 76,0
 expect browser.site.back --inside window
 expect browser.site.back --left-of browser.site.forward
 expect browser.site.forward --left-of browser.site.reload
+on macos-gpui: expect browser.sidebar.toggle --left-of browser.site.back
+on macos-gpui: expect browser.sidebar.toggle --above browser.sidebar.url
 drag browser.sidebar.resize 1000,0
 wait browser.sidebar.resize --value 500
 expect page --moved 272,0 --grew -272,0

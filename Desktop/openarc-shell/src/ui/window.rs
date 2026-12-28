@@ -1065,6 +1065,8 @@ pub struct BrowserWindow {
     /// The tab whose title is being renamed in its row.
     renaming: Option<sidebar::Renaming>,
     resizing_sidebar: bool,
+    /// The header's buttons in the window's strip, drawn over the open rail this frame.
+    lifted_header: Option<AnyElement>,
     sidebar_handle: ResizeHandle,
     /// The interface theme put in effect last that this window took its sidebar width from
     /// (`interface_theme::generation`).
@@ -1316,6 +1318,7 @@ impl BrowserWindow {
             loading_indicator: Default::default(),
             remote_task: None,
             resizing_sidebar: false,
+            lifted_header: None,
             sidebar_handle: ResizeHandle::default(),
             // A theme already in effect leaves the window's own width, as the Mac app's windows keep theirs.
             theme_generation: {
@@ -5255,6 +5258,69 @@ impl BrowserWindow {
             .into_any_element()
     }
 
+    /// The rail open over the page: the docked sidebar's `content` on the window's background as far as it has come,
+    /// with a line toward the page. What the rail showed stays in its place (`window/sidebar_width.rs`).
+    fn render_open_rail(
+        &mut self,
+        content: AnyElement,
+        left: Pixels,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let on_right = self.sidebar_on_right;
+        let width = self.sidebar_covered();
+        let sidebar_top = self.sidebar_top();
+        // The strip and what lies in it stay over the page's part of the window.
+        let top = sidebar_top.max(if on_right { px(0.) } else { self.strip_height() });
+        let height = window.viewport_size().height - top;
+        let bounds = gpui::Bounds::new(point(left, top), gpui::size(width, height));
+        let panel = self.floating_panel(theme, false, bounds, px(0.), None, window, cx);
+        let line = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .w(px(1.))
+            .map(|line| if on_right { line.left_0() } else { line.right_0() })
+            .bg(theme.sidebar_overlay_border);
+        let header = self.lifted_header.take().map(|buttons| {
+            let padding = theme::SIDEBAR_OUTER_PADDING;
+            div().absolute().left(left + padding).top(sidebar_top + padding).child(buttons)
+        });
+        let hit = theme::SIDEBAR_OUTER_PADDING;
+        let edge_left = if on_right { left } else { left + width - hit };
+        let handle = self.render_sidebar_edge(edge_left, hit, hit / 2., (top, px(0.)), theme, cx);
+        div()
+            .absolute()
+            .left(px(0.))
+            .top(px(0.))
+            .bottom(px(0.))
+            .w(px(0.))
+            .child(
+                div()
+                    .absolute()
+                    .left(left)
+                    .top(top)
+                    .w(width)
+                    .h(height)
+                    .overflow_hidden()
+                    .child(panel.under)
+                    // Over the material view the sidebar takes the pointer, which would otherwise go to the view.
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .occlude()
+                            .child(div().absolute().left_0().top(sidebar_top - top).bottom_0().child(content)),
+                    )
+                    .child(line)
+                    .child(panel.over),
+            )
+            .children(header)
+            .child(handle)
+            .into_any_element()
+    }
+
     /// The sidebar's resize handle, `width` wide at `left` and `insets` from the window's top and bottom, its line
     /// `line_center` into it: the line, 2 pt wide, shows once the pointer has rested there (0.5 s) or while it drags,
     /// as AppKit's `BrowserNativeResizeHandle` draws it; a double click restores the default width.
@@ -5301,7 +5367,7 @@ impl BrowserWindow {
 
     /// A place `x` from the sidebar's own left edge, in the window, with the sidebar docked where it stands.
     pub(super) fn in_sidebar(&self, x: Pixels, window: &Window) -> Pixels {
-        if self.sidebar_on_right { window.viewport_size().width - self.sidebar_width + x } else { x }
+        if self.sidebar_on_right { window.viewport_size().width - self.sidebar_covered() + x } else { x }
     }
 
     /// The page's left edge and width at rest, beside the sidebar where it stands.
@@ -5536,12 +5602,12 @@ impl Render for BrowserWindow {
         let window_width = window.viewport_size().width;
         // Laid out from the sidebar's edge: a sidebar on the right mirrors every place across the window.
         let from = pin.map_or(-self.sidebar_width, |(from, _, _)| from);
-        let sidebar_left = self.from_sidebar_edge(from * hidden, self.sidebar_width, window_width);
+        let sidebar_left = self.from_sidebar_edge(from * hidden, self.sidebar_covered(), window_width);
         // In full screen with the sidebar away the page fills the screen, without the window's insets and corners.
         self.windows.fills_screen =
             page_fullscreen || (window.is_fullscreen() && !self.sidebar_docked() && library_shown == 0. && !self.tabs_on_top());
         let inset = self.content_edge();
-        let sidebar_content_left = self.sidebar_width + (inset - self.sidebar_width) * hidden;
+        let sidebar_content_left = self.sidebar_room() + (inset - self.sidebar_room()) * hidden;
         let (library_reserved, library_width_edge) = self.library_page_edges(window_width, sidebar_content_left);
         let content_left = sidebar_content_left + (library_reserved - sidebar_content_left) * library_shown;
         // The page's width comes from an edge of its own: a page Spaces move off the window keeps the width it has
@@ -5660,6 +5726,10 @@ impl Render for BrowserWindow {
             }
             _ => None,
         };
+        let open_rail = (self.rail_open() && library_shown == 0.)
+            .then(|| sidebar.take())
+            .flatten()
+            .map(|sidebar| self.render_open_rail(sidebar, sidebar_left, &theme, window, cx));
         let hover_sidebar = (!self.sidebar_docked() && hidden == 1. && library_shown == 0.)
             .then(|| self.render_hover_sidebar(&theme, &sidebar_theme, window, cx));
         let mut sidebar = sidebar;
@@ -5691,7 +5761,7 @@ impl Render for BrowserWindow {
             },
             |_| sidebar_theme.sidebar_row_text,
         );
-        let final_left = self.sidebar_width + (inset - self.sidebar_width) * self.sidebar_hidden.target();
+        let final_left = self.sidebar_room() + (inset - self.sidebar_room()) * self.sidebar_hidden.target();
         let middle = self.from_sidebar_edge(final_left + (window_width - final_left - inset) / 2., px(0.), window_width);
         // In the window's strip, along the page under it; with tabs along the top, at the shown one.
         let (middle, indicator_top) = match self.loading_place(loading_indicator::HEIGHT) {
@@ -5967,7 +6037,7 @@ impl Render for BrowserWindow {
                         .child(sidebar.take().unwrap_or_else(|| div().into_any_element())),
                 )
             })
-            .when(sidebar_shown && library_shown == 0., |root| {
+            .when(sidebar_shown && library_shown == 0. && open_rail.is_none(), |root| {
                 let sidebar = sidebar.take().unwrap_or_else(|| div().into_any_element());
                 // The edge that resizes the sidebar: its inner 8 pt.
                 let edge_left = if self.sidebar_on_right {
@@ -6176,6 +6246,7 @@ impl Render for BrowserWindow {
             .children(library_panel)
             .children(hover_sidebar)
             .children(pinned)
+            .children(open_rail)
             .children(indicator)
             .children({
                 // A divider, focus change or overlay can move, hide or reveal a pending prompt.
@@ -6261,9 +6332,11 @@ impl Render for BrowserWindow {
                         }))
                         .on_mouse_up(
                             MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
+                            cx.listener(|this, event: &gpui::MouseUpEvent, window, cx| {
                                 this.resizing_sidebar = false;
-                                this.end_sidebar_drag();
+                                let x = event.position.x;
+                                let x = if this.sidebar_on_right { window.viewport_size().width - x } else { x };
+                                this.end_sidebar_drag(x < this.sidebar_width);
                                 cx.notify();
                             }),
                         ),

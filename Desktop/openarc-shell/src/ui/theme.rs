@@ -5,7 +5,8 @@ use gpui::{FontWeight, Pixels, Rgba, SharedString, Window, WindowAppearance, px}
 
 /// The sidebar's default width.
 pub const SIDEBAR_WIDTH: Pixels = px(228.);
-/// The narrowest and the widest the sidebar gets with titles. On the Mac the window controls and the toggle share a line.
+/// The narrowest and the widest the sidebar gets with titles. On the Mac the window controls and the
+/// header's buttons share a line.
 pub const SIDEBAR_MIN_WIDTH: Pixels = px(if cfg!(target_os = "macos") { 169. } else { 152. });
 pub const SIDEBAR_MAX_WIDTH: Pixels = px(500.);
 /// The rail, which shows only icons: on the Mac as wide as the window controls need.

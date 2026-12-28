@@ -239,7 +239,8 @@ impl BrowserWindow {
                 motion.volume_row.jump(0.);
             }
         }
-        let mut stack = div().absolute().left(px(0.)).bottom(theme::SIDEBAR_SECTION_SPACING / 2.).w(width);
+        let mut stack =
+            div().absolute().left(self.sidebar_column_left()).bottom(theme::SIDEBAR_SECTION_SPACING / 2.).w(width);
         let mut bottom = 0.;
         let mut running = false;
         // Newest nearest the dock.
@@ -808,7 +809,7 @@ impl BrowserWindow {
         // The tab button sits in the player's controls row: the player spans the sidebar's width around it, from
         // its title row above to the volume row below.
         anchors.get(&id).is_some_and(|button| {
-            let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+            let width = self.sidebar_column_width();
             let left = button.origin.x - px(INSET);
             let top = button.origin.y - px(EXPANDED_HEIGHT - HEIGHT + (HEIGHT - BUTTON_SIZE) / 2.);
             let bottom = button.origin.y + px(BUTTON_SIZE + (HEIGHT - BUTTON_SIZE) / 2. + VOLUME_ROW_HEIGHT);

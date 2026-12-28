@@ -1718,7 +1718,7 @@ impl SiteControlsHost for BrowserWindow {
         // The site button stands one action (28 pt) before the row's end when the Chat button follows it
         // (`header.rs`).
         let chat_slot = if self.shows_chat_button(cx) { 28. } else { 0. };
-        let button_center = if self.sidebar_docked() && self.sidebar_rail() {
+        let button_center = if self.sidebar_docked() && self.shows_only_icons() {
             self.in_sidebar(theme::SIDEBAR_RAIL_WIDTH / 2., window)
         } else {
             row_right - px(5. + 14. + chat_slot)

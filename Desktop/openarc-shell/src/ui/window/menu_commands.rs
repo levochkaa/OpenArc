@@ -422,7 +422,7 @@ impl BrowserWindow {
         };
         let Some(view) = crate::platform::native_view(window) else { return };
         let size = window.viewport_size();
-        let (left, width) = (f64::from(f32::from(self.sidebar_width)), f64::from(f32::from(size.width)));
+        let (left, width) = (f64::from(f32::from(self.sidebar_room())), f64::from(f32::from(size.width)));
         // SAFETY: the window's own view, on the main thread.
         unsafe { openarc_native::share(view, (left, 0., (width - left).max(1.), 1.), &url) };
     }

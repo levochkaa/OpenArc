@@ -79,12 +79,10 @@ impl DeveloperReload {
 /// How the header places Back, Forward and Reload.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Navigation {
-    /// At the row's end, across from the toggle.
-    Row,
+    /// In the toggle's row.
+    Row(HeaderRow),
     /// In the window's strip from this place on: right after the toggle once the sidebar ends before them.
     Strip(gpui::Pixels),
-    /// On a line of their own, in a sidebar too narrow for one.
-    SecondRow,
     /// In the rail, with the toggle, in this many columns.
     Rail(usize),
 }
@@ -92,9 +90,55 @@ enum Navigation {
 /// The space between one header button and the next.
 const STEP: gpui::Pixels = px(34.);
 
-/// The header's buttons for a sidebar with `room` for its row: `toggle_end` is where the toggle ends in it.
-fn navigation_fits(room: gpui::Pixels, toggle_end: gpui::Pixels, navigation: gpui::Pixels) -> bool {
-    room >= toggle_end + navigation
+/// The header's row, measured from the window controls' side: the middles of the toggle and of the button at the far
+/// end, and the space from one button to the next. Back, Forward and Reload stand at the row's end, across from the
+/// toggle. A row too short for that keeps the symbols' size and brings the buttons closer together, up to its very
+/// ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct HeaderRow {
+    toggle: gpui::Pixels,
+    last: gpui::Pixels,
+    step: gpui::Pixels,
+    /// The menu of the developer's Reload fits after it.
+    menu: bool,
+    /// The row of a sidebar on the right: the far end has Back, not Reload.
+    mirrored: bool,
+}
+
+impl HeaderRow {
+    /// Closer than this the buttons leave no place for the menu.
+    const MENU_STEP: gpui::Pixels = px(28.);
+    /// How far a short row moves the toggle toward the window controls, and the last button past the row's end.
+    const REACH: (gpui::Pixels, gpui::Pixels) = (px(5.), px(7.));
+
+    /// A row with `room`, whose toggle, if it has one, starts at `toggle_x`.
+    fn new(room: gpui::Pixels, toggle_x: Option<gpui::Pixels>, menu: bool, mirrored: bool) -> Self {
+        let half = theme::SIDEBAR_CHROME_BUTTON_SIZE / 2.;
+        let end = room + theme::SIDEBAR_HEADER_TRAILING_OVERHANG - half;
+        let beside_menu = if menu && !mirrored { end - RELOAD_MENU_WIDTH } else { end };
+        let Some(toggle) = toggle_x.map(|x| x + half) else {
+            return Self { toggle: half, last: beside_menu, step: STEP, menu, mirrored };
+        };
+        let step = (end - toggle - RELOAD_MENU_WIDTH) / 3.;
+        if menu && step >= Self::MENU_STEP {
+            return Self { toggle, last: beside_menu, step: step.min(STEP), menu, mirrored };
+        }
+        let shortage = (STEP * 3. - (end - toggle)).max(px(0.));
+        let toggle = toggle - (shortage / 9.).min(Self::REACH.0);
+        let last = end + (shortage / 7.).min(Self::REACH.1);
+        Self { toggle, last, step: ((last - toggle) / 3.).min(STEP), menu: false, mirrored }
+    }
+
+    /// The middle of Back, Forward or Reload, by its `index`.
+    fn middle(self, index: usize) -> gpui::Pixels {
+        // Mirrored too, Back stands left of Forward.
+        self.last - self.step * if self.mirrored { index } else { 2 - index } as f32
+    }
+
+    /// The buttons' width: close together, they do not reach over each other.
+    fn button_width(self) -> gpui::Pixels {
+        self.step.min(theme::SIDEBAR_CHROME_BUTTON_SIZE)
+    }
 }
 
 impl BrowserWindow {
@@ -123,12 +167,8 @@ impl BrowserWindow {
             // Two side by side may reach a little into the sidebar's padding.
             return Navigation::Rail(if theme::SIDEBAR_RAIL_WIDTH >= STEP * 2. + px(8.) { 2 } else { 1 });
         }
-        let toggle = if self.toggle_in_strip() { px(0.) } else { theme::SIDEBAR_CHROME_BUTTON_SIZE };
-        if navigation_fits(room, toggle_x() + toggle, self.navigation_width() - overhang) {
-            Navigation::Row
-        } else {
-            Navigation::SecondRow
-        }
+        let toggle = (!self.toggle_in_strip()).then(toggle_x);
+        Navigation::Row(HeaderRow::new(room, toggle, self.shown_in_developer_mode(), self.sidebar_on_right))
     }
 
     /// What the strip's title leaves to the header's buttons when they reach past the sidebar.
@@ -146,7 +186,6 @@ impl BrowserWindow {
     pub(super) fn header_buttons_height(&self) -> gpui::Pixels {
         let navigation = self.shows_navigation();
         let extra_lines = match self.navigation_place() {
-            Navigation::SecondRow if navigation => 1,
             Navigation::Rail(columns) => {
                 let buttons = usize::from(!self.toggle_in_strip()) + if navigation { 3 } else { 0 };
                 let lines = buttons.div_ceil(columns);
@@ -293,7 +332,10 @@ impl BrowserWindow {
         }
         let name = crate::profiles::name(profiles.iter().find(|profile| profile.directory_name == owner)?);
         let icon = symbol("person.crop.circle", 13., Weight::Semibold);
-        let rail = self.sidebar_rail();
+        let plan = self.row_plan();
+        let rail = plan.rail;
+        // The open rail keeps the icon in its middle.
+        let leading = if plan.in_rail { (theme::SIDEBAR_RAIL_ROW_WIDTH - px(13.)) / 2. } else { px(10.) };
         Some(
             div()
                 .id("browser.sidebar.profile")
@@ -306,7 +348,7 @@ impl BrowserWindow {
                 .h(px(28.))
                 .items_center()
                 .when(rail, |row| row.justify_center())
-                .when(!rail, |row| row.px(px(10.)).gap(px(8.)))
+                .when(!rail, |row| row.pl(leading).pr(px(10.)).gap(px(8.)))
                 .rounded(px(7.))
                 .bg(theme.current_url_row)
                 .child(svg().path(icon.path.clone()).flex_none().size(px(13.)).text_color(theme.secondary_text))
@@ -380,11 +422,17 @@ impl BrowserWindow {
         let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
         let has_tab = tab.is_some();
         let shows_stop = self.shows_stop();
-        let style = ButtonStyle { symbol_weight: Weight::Semibold, ..ButtonStyle::sidebar_navigation(theme) };
+        let place = self.navigation_place();
+        let style = ButtonStyle {
+            symbol_weight: Weight::Semibold,
+            width: match place {
+                Navigation::Row(row) => Some(row.button_width()),
+                _ => None,
+            },
+            ..ButtonStyle::sidebar_navigation(theme)
+        };
         let step = STEP;
         let controls = window_controls::window_controls(window, cx);
-        let toggle_x = toggle_x();
-        let place = self.navigation_place();
         let rail = self.sidebar_rail();
         // In the window's own strip the buttons stand in one line with the strip's.
         let in_strip = self.header_in_strip();
@@ -395,7 +443,6 @@ impl BrowserWindow {
         };
         let nav_edge = -theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
         let developer = self.shown_in_developer_mode();
-        let reload_right = nav_edge + if developer { RELOAD_MENU_WIDTH } else { px(0.) };
         // A sidebar on the right mirrors the row, as AppKit's header does: the window controls and the toggle at
         // the right edge, Back, Forward and Reload at the left.
         let mirrored = self.sidebar_on_right;
@@ -413,15 +460,17 @@ impl BrowserWindow {
                 .left((theme::SIDEBAR_RAIL_ROW_WIDTH - width) / 2. + step * (slot % columns) as f32)
                 .top(button_y + step * (controls_lines + slot / columns) as f32)
         };
+        // A button in the header's row, by its middle.
+        let in_row = move |button: gpui::Stateful<gpui::Div>, row: HeaderRow, middle: gpui::Pixels| {
+            let edge = middle - row.button_width() / 2.;
+            if mirrored { button.right(edge).top(button_y) } else { button.left(edge).top(button_y) }
+        };
         // Back, Forward and Reload by their `index`.
         let placed = move |button: gpui::Stateful<gpui::Div>, index: usize| {
             let along = step * index as f32;
             match place {
-                Navigation::Row if mirrored => button.left(nav_edge + along).top(button_y),
-                Navigation::Row => button.right(reload_right + step * 2. - along).top(button_y),
+                Navigation::Row(row) => in_row(button, row, row.middle(index)),
                 Navigation::Strip(left) => button.left(left + along).top(button_y),
-                Navigation::SecondRow if index == 2 => button.right(reload_right).top(button_y + step),
-                Navigation::SecondRow => button.left(nav_edge + along).top(button_y + step),
                 Navigation::Rail(1) => in_rail(button, 1, usize::from(has_toggle) + index),
                 Navigation::Rail(columns) => {
                     let order = if has_toggle { [2, 3, 1] } else { [0, 1, 2] };
@@ -435,8 +484,8 @@ impl BrowserWindow {
             let toggle = self.sidebar_toggle(style, theme, window, cx).absolute();
             match place {
                 Navigation::Rail(columns) => in_rail(toggle, columns, 0),
-                _ if mirrored => toggle.right(toggle_x).top(button_y),
-                _ => toggle.left(toggle_x).top(button_y),
+                Navigation::Row(row) => in_row(toggle, row, row.toggle),
+                Navigation::Strip(_) => toggle.left(toggle_x()).top(button_y),
             }
         });
         let back_tip = self.button_tooltip(
@@ -553,8 +602,13 @@ impl BrowserWindow {
             }))
         });
 
-        // The rail has no room for the menu; the page's own menu and the keys keep its actions.
-        let options = (navigation && developer && !matches!(place, Navigation::Rail(_))).then(|| {
+        // The rail and a short row have no room for the menu; the page's own menu and the keys keep its actions.
+        let has_menu = match place {
+            Navigation::Row(row) => row.menu,
+            Navigation::Strip(_) => developer,
+            Navigation::Rail(_) => false,
+        };
+        let options = (navigation && has_menu).then(|| {
             let key = RELOAD_OPTIONS;
             let title = crate::ui::settings::t("browser.developer.reload_options");
             let tip = self.button_tooltip(key, TooltipContent::new(title.clone()), cx);
@@ -573,15 +627,13 @@ impl BrowserWindow {
                 .accessibility_id(key)
                 .aria_label(title)
                 .absolute()
-                .top(
-                    button_y
-                        + (theme::SIDEBAR_CHROME_BUTTON_SIZE - size) / 2.
-                        + if place == Navigation::SecondRow { step } else { px(0.) },
-                )
+                .top(button_y + (theme::SIDEBAR_CHROME_BUTTON_SIZE - size) / 2.)
                 .map(|button| {
                     let after_reload = step * 2. + theme::SIDEBAR_CHROME_BUTTON_SIZE - px(4.);
                     match place {
-                        Navigation::Row if mirrored => button.left(nav_edge + after_reload),
+                        Navigation::Row(row) if mirrored => {
+                            button.right(row.middle(2) - theme::SIDEBAR_CHROME_BUTTON_SIZE / 2. + px(4.) - size)
+                        }
                         Navigation::Strip(left) => button.left(left + after_reload),
                         _ => button.right(nav_edge),
                     }
@@ -590,7 +642,10 @@ impl BrowserWindow {
         });
         let buttons = div()
             .relative()
-            .w_full()
+            .map(|row| {
+                // The rail's buttons keep their places as it opens.
+                if rail { row.w(theme::SIDEBAR_RAIL_ROW_WIDTH).ml(self.sidebar_column_left()) } else { row.w_full() }
+            })
             .h(self.header_buttons_height())
             .flex_none()
             .child(
@@ -621,6 +676,13 @@ impl BrowserWindow {
             // With the site toolbar the navigation buttons and the address row are the toolbar's; an interface theme
             // may hide the buttons.
             .when(navigation, |row| row.child(back).child(forward).child(reload).children(options));
+        // In the window's strip they reach past the rail, which shows them over itself while it is open.
+        let buttons = if in_strip && self.rail_open() {
+            self.lifted_header = Some(buttons.into_any_element());
+            div().flex_none().h(self.header_buttons_height()).into_any_element()
+        } else {
+            buttons.into_any_element()
+        };
 
         // Its empty places move the window, and a double click there zooms it, as AppKit's header does.
         div()
@@ -644,14 +706,16 @@ impl BrowserWindow {
     /// as the AppKit row's `BrowserSiteControlsNSView` shows them, and the address fades out before them.
     fn render_address_row(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         // The translate button, made before the shown tab is borrowed for the rest of the row.
-        let translate = if self.sidebar_rail() { None } else { self.translate_button_element(true, theme, window, cx) };
+        let translate =
+            if self.shows_only_icons() { None } else { self.translate_button_element(true, theme, window, cx) };
         let line_offset = if translate.is_some() { px(8.5) } else { px(0.) };
         // A tab whose page another window took shows the search prompt, as one without a tab does.
         let shown = self.session.shown_tab().filter(|_| !self.shows_moved_page());
         let has_page = shown.is_some();
         // They stay while the site control center shows, which may have the keys (AppKit's `extensionPopovers
         // .isPresented`).
-        let rail = self.sidebar_rail();
+        let plan = self.row_plan();
+        let rail = plan.rail;
         let shows_actions = !rail
             && ((self.sidebar_hovered && crate::agent::shows_hover(window)) || self.site_controls.is_open())
             && has_page;
@@ -721,7 +785,15 @@ impl BrowserWindow {
             (shift * (1. - slide), -shift * slide, 1. - slide)
         };
         // A label draws its text 2 pt inside its frame.
-        let leading = if placeholder || dangerous { px(32.) } else { theme::CURRENT_URL_TEXT_LEADING } + px(2.);
+        let leading = if plan.in_rail {
+            // After the rail's glyph, which stays as the rail opens.
+            px(32.) + plan.shift
+        } else if placeholder || dangerous {
+            px(32.)
+        } else {
+            theme::CURRENT_URL_TEXT_LEADING
+        } + px(2.);
+        let text_offset = if plan.in_rail { px(0.) } else { text_offset };
         let danger = symbol("lock.slash.fill", 11., Weight::Semibold);
         let magnifier = symbol("magnifyingglass", 12.5, Weight::Regular);
         let action = |id: &'static str,
@@ -961,7 +1033,7 @@ impl BrowserWindow {
                     this.show_toolbar_menu(event.position, window, cx);
                 }),
             )
-            .when(rail, |row| {
+            .when(plan.in_rail, |row| {
                 // The rail's address row is a button: the magnifier, or the lock of a page that is not safe.
                 let (glyph, color) = if dangerous {
                     (danger.clone(), theme::system_red(theme.dark))
@@ -979,7 +1051,7 @@ impl BrowserWindow {
                         .text_color(color),
                 )
             })
-            .when(!rail && magnifier_opacity > 0., |row| {
+            .when(!plan.in_rail && magnifier_opacity > 0., |row| {
                 row.child(
                     svg()
                         .path(magnifier.path.clone())
@@ -992,7 +1064,7 @@ impl BrowserWindow {
                         .text_color(theme.sidebar_dim_text),
                 )
             })
-            .when(!rail && dangerous, |row| {
+            .when(!plan.in_rail && dangerous, |row| {
                 row.child(
                     svg()
                         .path(danger.path.clone())
@@ -1083,14 +1155,43 @@ fn navigation_entry_url(answer: &str, going_back: bool) -> Option<String> {
 
 #[cfg(test)]
 mod navigation_tests {
+    use super::*;
+
+    #[test]
+    fn a_short_header_row_brings_its_buttons_closer_instead_of_wrapping() {
+        // The toggle after the Mac's window controls.
+        let row = |sidebar: gpui::Pixels, menu| {
+            HeaderRow::new(sidebar - theme::SIDEBAR_OUTER_PADDING * 2., Some(px(69.)), menu, false)
+        };
+        let default = row(theme::SIDEBAR_WIDTH, false);
+        assert_eq!((default.toggle, default.last, default.step), (px(85.), px(198.), STEP));
+        assert_eq!(default.button_width(), theme::SIDEBAR_CHROME_BUTTON_SIZE);
+        let mut last = default;
+        for width in (169..228).rev() {
+            let row = row(px(width as f32), false);
+            assert!(row.step <= last.step && last.step - row.step < px(1.), "{width}: {row:?}");
+            assert!(row.step >= px(21.), "{width}: {row:?}");
+            // Evenly spaced from the toggle on, once they no longer fit with room to spare.
+            assert!(row.step == STEP || (row.middle(0) - row.toggle - row.step).abs() < px(0.01), "{width}: {row:?}");
+            last = row;
+        }
+        // The developer's menu goes before the buttons get tight, on either side.
+        assert!(row(theme::SIDEBAR_WIDTH, true).menu);
+        assert!(!row(px(169.), true).menu);
+        assert_eq!(row(px(169.), true), row(px(169.), false));
+        let mirrored = HeaderRow::new(px(212.), Some(px(69.)), true, true);
+        assert!(mirrored.menu && mirrored.middle(0) > mirrored.middle(2));
+        assert!(mirrored.middle(2) - mirrored.toggle >= mirrored.step + RELOAD_MENU_WIDTH - px(0.01));
+    }
+
     #[test]
     fn the_step_back_or_forward_is_read_from_the_engines_history() {
         let answer = r#"{"currentIndex":1,"entries":[{"url":"https://a.test/"},{"url":"https://b.test/"},{"url":"https://c.test/"}]}"#;
-        assert_eq!(super::navigation_entry_url(answer, true).as_deref(), Some("https://a.test/"));
-        assert_eq!(super::navigation_entry_url(answer, false).as_deref(), Some("https://c.test/"));
+        assert_eq!(navigation_entry_url(answer, true).as_deref(), Some("https://a.test/"));
+        assert_eq!(navigation_entry_url(answer, false).as_deref(), Some("https://c.test/"));
         let first = r#"{"currentIndex":0,"entries":[{"url":"https://a.test/"}]}"#;
-        assert_eq!(super::navigation_entry_url(first, true), None);
-        assert_eq!(super::navigation_entry_url(first, false), None);
+        assert_eq!(navigation_entry_url(first, true), None);
+        assert_eq!(navigation_entry_url(first, false), None);
     }
 }
 

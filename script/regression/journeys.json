@@ -53,7 +53,7 @@
     {
       "id": "window-sidebar-rail-shows-icons",
       "area": "window",
-      "title": "The sidebar's edge dragged past its least width leaves only icons, and the choice outlives a new start",
+      "title": "The sidebar's edge dragged past its least width leaves only icons, which open to titles under the pointer, and the choice outlives a new start",
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p1",
       "preconditions": ["Fresh profile", "One window about 1360 x 860 pt, not full screen", "Sidebar shown on the left", "Two tabs"],
@@ -72,9 +72,9 @@
       ],
       "expect": [
         "Released, the sidebar is 76 pt wide on the Mac (the window controls fit) and 60 pt on Windows and Linux, the page takes the room it gave up, and every row, tile and button shows its icon in the middle, none cut",
-        "The tab shown has the selection's fill; hovering an icon shows the tab's title beside the sidebar and no close button",
+        "The tab shown has the selection's fill; with the pointer resting on it the sidebar opens over the page to its full width, at least 228 pt, with the titles, the icons keep their places, the page does not move, and it closes behind the pointer",
         "The first click shows the tab and the second renames nothing",
-        "While the tab is renamed the sidebar has its full width, and is narrow again after Esc",
+        "While the tab is renamed the sidebar stays open wherever the pointer is, and is narrow again after Esc",
         "After the new start only icons show; Show Titles in Sidebar brings the width back that the sidebar had before the drag"
       ],
       "needs": ["real-pointer", "geometry"],
