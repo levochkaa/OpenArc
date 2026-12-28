@@ -180,8 +180,8 @@ pub(super) const LOGIN_FILES: [&str; 2] = ["Login Data", "Login Data For Account
 pub fn logins_with(profile_directory: &Path, keys: &ChromiumKeys) -> Vec<CoreImportedLogin> {
     let mut known = HashSet::new();
     let mut logins = Vec::new();
-    for file in LOGIN_FILES {
-        let read = file_logins(&profile_directory.join(file), keys);
+    let files = LOGIN_FILES.iter().map(|file| file_logins(&profile_directory.join(file), keys));
+    for read in files.chain([super::yandex_logins::logins(profile_directory, keys)]) {
         let new: Vec<_> =
             read.into_iter().filter(|login| !known.contains(&(login.origin.clone(), login.username.clone()))).collect();
         known.extend(new.iter().map(|login| (login.origin.clone(), login.username.clone())));

@@ -3170,9 +3170,10 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   Checked again on 2026-12-28 with each browser's current build. Chromium 162 writes a profile's bookmarks only sealed
   (`EncryptedBookmarks2`), so the import takes the browser's key for them where no plain file is left, and says so when
   they stay locked. It also reads the bookmarks and passwords of the account a browser is signed in to
-  (`AccountBookmarks`, `Login Data For Account`) and Opera's own folders (`custom_root`). Windows lets nobody read the
-  cookies of a running Chromium browser: the result then asks to quit it and import again. Only extensions the person
-  added from the Chrome Web Store open their pages, not those that come with the browser.
+  (`AccountBookmarks`, `Login Data For Account`), Opera's own folders (`custom_root`) and Yandex Browser's own password
+  store (`import/yandex_logins.rs`). Windows lets nobody read the cookies of a running Chromium browser: the result
+  then asks to quit it and import again. Only extensions the person added from the Chrome Web Store open their pages,
+  not those that come with the browser.
 - **Downloads**: Copy File, Copy Image and Move to Trash of a download (the Library's rows and the tray's) work on
   Windows and Linux: a picture goes on the clipboard as a PNG image, another file on Windows as Explorer's Copy puts
   it (`CF_HDROP`); Windows' Delete sends the file to the Recycle Bin (`SHFileOperationW` with undo), Linux's Move to

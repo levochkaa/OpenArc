@@ -17,6 +17,7 @@ pub mod safari;
 pub mod sealed;
 pub mod sidebar;
 pub mod sources;
+pub mod yandex_logins;
 pub mod zen;
 
 use std::path::Path;

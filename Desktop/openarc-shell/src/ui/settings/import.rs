@@ -197,7 +197,7 @@ struct Read {
     in_use: bool,
     /// A Chromium browser keeps bookmarks only sealed, and they did not open.
     bookmarks_locked: bool,
-    /// A Primary Password kept a Firefox profile's passwords locked.
+    /// A Primary Password kept a Firefox profile's passwords locked, or a master password Yandex Browser's.
     primary_password: bool,
 }
 
@@ -681,6 +681,7 @@ fn read(
                     if let Some(keys) = &keys {
                         read.logins.extend(core::chromium::logins_with(path, keys));
                     }
+                    read.primary_password |= core::yandex_logins::has_master_password(path);
                 }
                 CoreImportEngine::Firefox => match core::firefox_logins::logins(path) {
                     Ok(logins) => read.logins.extend(logins),
