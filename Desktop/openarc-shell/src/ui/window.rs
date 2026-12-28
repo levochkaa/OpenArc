@@ -5761,15 +5761,6 @@ impl Render for BrowserWindow {
             },
             |_| sidebar_theme.sidebar_row_text,
         );
-        let final_left = self.sidebar_room() + (inset - self.sidebar_room()) * self.sidebar_hidden.target();
-        let middle = self.from_sidebar_edge(final_left + (window_width - final_left - inset) / 2., px(0.), window_width);
-        // In the window's strip, along the page under it; with tabs along the top, at the shown one.
-        let (middle, indicator_top) = match self.loading_place(loading_indicator::HEIGHT) {
-            Some((tab, top)) => (tab.unwrap_or(middle), top),
-            None if self.has_strip() => (middle, self.strip_height() - px(loading_indicator::HEIGHT + 1.)),
-            None => (middle, px(loading_indicator::TOP)),
-        };
-        let indicator = self.loading_indicator.render(middle, indicator_top, indicator_color, window);
         let page_frame = gpui::Bounds::new(
             point(content_left, self.page_top()),
             gpui::size(content_width, window.viewport_size().height - self.page_top() - inset),
@@ -6247,7 +6238,31 @@ impl Render for BrowserWindow {
             .children(hover_sidebar)
             .children(pinned)
             .children(open_rail)
-            .children(indicator)
+            .children({
+                // With tabs along the top, at the shown one. Else over the address where the toolbar shows one, or over
+                // the page beside the panels, at the place the sidebar leaves it.
+                let (tab, tab_top) = self.loading_place(loading_indicator::HEIGHT).unzip();
+                let address = self.toolbar_item_bounds("address").filter(|frame| frame.size.width > px(0.));
+                let center = address.map_or_else(
+                    || {
+                        let room = self.sidebar_room();
+                        let leading = room + (inset - room) * self.sidebar_hidden.target();
+                        let width = window_width - leading - inset;
+                        let left = self.from_sidebar_edge(leading, width, window_width);
+                        let (left, width) = self.beside_panels(left, width, chat + panel);
+                        left + width / 2.
+                    },
+                    |frame| frame.center().x,
+                );
+                let center = tab.flatten().unwrap_or(center);
+                // In the window's strip, along the page under it.
+                let top = tab_top.unwrap_or(if self.has_strip() {
+                    self.strip_height() - px(loading_indicator::HEIGHT + 1.)
+                } else {
+                    px(loading_indicator::TOP)
+                });
+                self.loading_indicator.render(center, top, indicator_color, window)
+            })
             .children({
                 // A divider, focus change or overlay can move, hide or reveal a pending prompt.
                 self.sync_permission_prompt(window, cx);
