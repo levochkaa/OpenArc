@@ -87,6 +87,8 @@ fn windows_package(local: &Path, family: &str) -> Option<PathBuf> {
 
 /// Chromium's placeholder names for an unnamed first profile, which read as its folder.
 const PLACEHOLDER_PROFILE_NAMES: [&str; 2] = ["Your Chromium", "Your OpenArc"];
+/// The profile Dia signs a team in with, which holds nothing of the person's.
+const DIA_SIGN_IN_PROFILE: &str = "Embedded_SSO_Temp";
 
 impl CoreImportSource {
     pub const ALL: [CoreImportSource; 24] = [
@@ -581,6 +583,10 @@ impl CoreImportSource {
         };
         self.chromium_profile_directories(locations)
             .into_iter()
+            .filter(|directory| {
+                let info = info_by_directory.get(&f::standardized(directory));
+                self != Self::Dia || info.and_then(|info| info.0.as_deref()) != Some(DIA_SIGN_IN_PROFILE)
+            })
             .map(|directory| {
                 let path = f::standardized(&directory);
                 let info = info_by_directory.get(&path);
@@ -923,5 +929,21 @@ mod tests {
         assert_eq!(profiles.len(), 1);
         assert!(profiles[0].directory.ends_with("Default"));
         std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[test]
+    fn the_profile_dia_signs_a_team_in_with_stays_out() {
+        let support = folder("dia-profiles");
+        let root = support.join("Dia/User Data");
+        for profile in ["Default", "Profile 1"] {
+            std::fs::create_dir_all(root.join(profile)).unwrap();
+            std::fs::write(root.join(profile).join("Preferences"), "{}").unwrap();
+        }
+        let state =
+            r#"{"profile":{"info_cache":{"Default":{"name":"Mine"},"Profile 1":{"name":"Embedded_SSO_Temp"}}}}"#;
+        std::fs::write(root.join("Local State"), state).unwrap();
+        let profiles = CoreImportSource::Dia.import_profiles(&locations(&support, &support));
+        assert_eq!(profiles.iter().map(|profile| profile.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
+        std::fs::remove_dir_all(support).unwrap();
     }
 }

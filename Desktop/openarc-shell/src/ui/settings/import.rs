@@ -464,7 +464,8 @@ async fn run_in(
     } else if read.in_use {
         parts.push(tf("browser.onboarding.import_browser_open", &[source.browser_name()]));
     }
-    result.line = if parts.is_empty() { t("browser.onboarding.import_nothing_done") } else { parts.join(" · ") };
+    result.line =
+        if parts.is_empty() { t("browser.onboarding.import_nothing_done") } else { parts.join(PART_SEPARATOR) };
     result
 }
 
@@ -814,10 +815,14 @@ fn import_open_tabs(
     Some(sidebar_part(counts))
 }
 
-/// `Spaces × 2 · Pinned tabs × 9 · Folders × 1 · Favorites × 4`.
+/// `Spaces × 2 · Pinned tabs × 9 · Folders × 1 · Favorites × 4`, without what there was none of.
 fn sidebar_part(counts: SidebarImportCounts) -> String {
-    let counts = [counts.spaces, counts.pinned_tabs, counts.folders, counts.favorites].map(|count| count.to_string());
-    tf("browser.sidebar_import.result", &counts.each_ref().map(String::as_str))
+    let counts = [counts.spaces, counts.pinned_tabs, counts.folders, counts.favorites];
+    let text =
+        tf("browser.sidebar_import.result", &counts.map(|count| count.to_string()).each_ref().map(String::as_str));
+    let parts: Vec<&str> =
+        text.split(PART_SEPARATOR).zip(counts).filter(|part| part.1 > 0).map(|part| part.0).collect();
+    parts.join(PART_SEPARATOR)
 }
 
 /// A Space that came by the browser's own sync and was never opened here has no profile folder yet, so the person could
@@ -893,6 +898,9 @@ fn profile_key(profiles: &[CoreImportProfile], directory: &str) -> String {
 fn folder_name(directory: &str) -> String {
     Path::new(directory).file_name().map_or_else(|| directory.to_owned(), |name| name.to_string_lossy().into_owned())
 }
+
+/// Between the parts of a result, in every language.
+const PART_SEPARATOR: &str = " · ";
 
 /// `Bookmarks × 3`, as `BrowserStrings.onboardingImportCount` writes it.
 fn count_part(count: usize, item: &str) -> String {
@@ -997,6 +1005,8 @@ mod tests {
     fn import_report_preserves_category_names_for_single_items() {
         assert_eq!(count_part(1, "browser.onboarding.item_signins"), "Sign-ins (cookies) × 1");
         assert_eq!(count_part(3, "browser.onboarding.item_boosts"), "Boosts × 3");
+        let counts = SidebarImportCounts { spaces: 1, pinned_tabs: 2, ..Default::default() };
+        assert_eq!(sidebar_part(counts), "Spaces × 1 · Pinned tabs × 2");
     }
 
     #[test]

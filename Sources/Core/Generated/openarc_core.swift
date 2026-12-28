@@ -50871,7 +50871,7 @@ public func coreImportChromiumLogins(directory: String, key: Data) -> [CoreImpor
 })
 }
 /**
- * Store pages for a Chromium profile's extensions.
+ * Chrome Web Store pages of a Chromium or Orion profile's extensions.
  */
 public func coreImportExtensionStoreUrls(directory: String) -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
@@ -56952,7 +56952,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_chromium_logins() != 10304) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_import_extension_store_urls() != 36095) {
+    if (uniffi_openarc_core_checksum_func_core_import_extension_store_urls() != 38703) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_firefox_profiles() != 56374) {
