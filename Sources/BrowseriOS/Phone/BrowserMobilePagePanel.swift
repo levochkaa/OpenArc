@@ -42,7 +42,7 @@ final class BrowserMobilePagePanel: UIView {
         let identifier: String
         let isOn: Bool
         var isEnabled = true
-        /// Under Blocking, which opens in place. These come first.
+        /// Stands in the Blocking card, not among the Display Options.
         var isBlocking = false
         let action: (Bool) -> Void
     }
@@ -132,14 +132,15 @@ final class BrowserMobilePagePanel: UIView {
     private let translateRow = BrowserMobilePagePanelRow()
     private let summaryCard = UIView()
     private let summaryRow = BrowserMobilePagePanelRow()
-    private let downloadsCard = UIView()
+    /// The browser's own, not the page's: the menu's last card, on for any page.
+    private let appCard = UIView()
     private let downloadsRow = BrowserMobilePagePanelRow()
-    private let siteGroup = BrowserMobilePagePanelGroup()
-    private var siteRows = [BrowserMobilePagePanelRow]()
-    /// Opens the rows that block something, under it.
-    private let blockingRow = BrowserMobilePagePanelRow()
-    private var showsBlocking = false
     private let appSettingsRow = BrowserMobilePagePanelRow()
+    private let appSeparator = UIView()
+    private let blockingGroup = BrowserMobilePagePanelGroup()
+    private var blockingRows = [BrowserMobilePagePanelRow]()
+    /// The site's choices among the Display Options.
+    private var siteRows = [BrowserMobilePagePanelRow]()
     private let extensionsGroup = BrowserMobilePagePanelGroup()
     private var extensionRows = [BrowserMobilePagePanelRow]()
     private let noExtensionsRow = BrowserMobilePagePanelRow()
@@ -149,10 +150,12 @@ final class BrowserMobilePagePanel: UIView {
 
     /// The cards that open in place, top to bottom.
     private var groups: [BrowserMobilePagePanelGroup] {
-        extensionsGroup.isHidden ? [displayGroup, siteGroup] : [displayGroup, siteGroup, extensionsGroup]
+        allGroups.filter { !$0.isHidden }
     }
 
-    /// The rows Display Options open, top to bottom.
+    private var allGroups: [BrowserMobilePagePanelGroup] { [displayGroup, blockingGroup, extensionsGroup] }
+
+    /// The rows Display Options open for any page, top to bottom.
     private var optionRows: [BrowserMobilePagePanelRow] { if #available(iOS 18,*) { return [
         translateRow,
         zoomRow,
@@ -208,21 +211,15 @@ final class BrowserMobilePagePanel: UIView {
         summaryCard.addSubview(summaryRow)
         downloadsRow.configure(title: String(mobile: "Downloads"), symbol: "folder", identifier: "browser.downloads")
         downloadsRow.addAction(UIAction { [weak self] _ in self?.onDownloads?() }, for: .touchUpInside)
-        downloadsCard.addSubview(downloadsRow)
+        for view in [downloadsRow, appSettingsRow, appSeparator] { appCard.addSubview(view) }
+        appSeparator.isUserInteractionEnabled = false
         appSettingsRow.configure(
-            title: String(mobile: "App Settings"), symbol: "gearshape",
-            identifier: "browser.siteSettings.appSettings",
+            title: String(mobile: "App Settings"), symbol: "gearshape", identifier: "browser.appSettings",
         )
         appSettingsRow.addAction(UIAction { [weak self] _ in self?.onAppSettings?() }, for: .touchUpInside)
-        siteGroup.header.configure(
-            title: String(mobile: "Site Settings"), symbol: "gear", identifier: "browser.siteSettings",
+        blockingGroup.header.configure(
+            title: String(mobile: "Blocking"), symbol: "checkmark.shield", identifier: "browser.blocking",
         )
-        siteGroup.rows = [appSettingsRow]
-        blockingRow.configure(
-            title: String(mobile: "Blocking"), symbol: "checkmark.shield", identifier: "browser.siteSettings.blocking",
-        )
-        blockingRow.setDisclosure(isOpen: false)
-        blockingRow.addAction(UIAction { [weak self] _ in self?.toggleBlocking() }, for: .touchUpInside)
         extensionsGroup.header.configure(
             title: String(mobile: "Extensions"), symbol: "puzzlepiece.extension", identifier: "browser.extensions",
         )
@@ -242,11 +239,11 @@ final class BrowserMobilePagePanel: UIView {
         manageRow.addAction(UIAction { [weak self] _ in self?.onManageExtensions?() }, for: .touchUpInside)
         extensionsGroup.rows = [noExtensionsRow, manageRow]
         if #unavailable(iOS 18.4) { extensionsGroup.isHidden = true }
-        for card in [summaryCard, downloadsCard] {
+        for card in [summaryCard, appCard] {
             BrowserMobilePagePanelGroup.shapeCard(card)
             body.addSubview(card)
         }
-        for group in [displayGroup, siteGroup, extensionsGroup] {
+        for group in allGroups {
             group.header.addAction(
                 UIAction { [weak self, unowned group] _ in self?.toggle(group) }, for: .touchUpInside,
             )
@@ -302,9 +299,11 @@ final class BrowserMobilePagePanel: UIView {
             group.layoutIfNeeded()
             y = group.frame.maxY + Self.groupSpacing
         }
-        downloadsCard.frame = CGRect(x: inset, y: y, width: width, height: Self.rowHeight)
-        downloadsRow.frame = downloadsCard.bounds
         let hairline = 1 / max(traitCollection.displayScale, 1)
+        appCard.frame = CGRect(x: inset, y: y, width: width, height: Self.rowHeight * 2)
+        downloadsRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.rowHeight)
+        appSettingsRow.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: Self.rowHeight)
+        appSeparator.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: hairline)
         zoomStepper.frame = CGRect(x: width - 10 - 88, y: (Self.optionHeight - 32) / 2, width: 88, height: 32)
         zoomOutButton.frame = CGRect(x: 0, y: 0, width: 44, height: 32)
         zoomInButton.frame = CGRect(x: 44, y: 0, width: 44, height: 32)
@@ -327,7 +326,6 @@ final class BrowserMobilePagePanel: UIView {
             group.isExpanded = false
             group.showRows(false)
         }
-        setBlockingShown(false)
         body.contentOffset = .zero
         setNeedsLayout()
     }
@@ -500,7 +498,7 @@ final class BrowserMobilePagePanel: UIView {
             label.textColor = glyph.withAlphaComponent(0.9)
             label.alpha = button.alpha
         }
-        for card in [summaryCard, displayGroup, siteGroup, extensionsGroup, downloadsCard] {
+        for card in [summaryCard, appCard] + allGroups {
             card.backgroundColor = fill
             card.layer.borderColor = border
         }
@@ -508,8 +506,9 @@ final class BrowserMobilePagePanel: UIView {
         updateSiteSettings(siteSettings)
         updateExtensions(extensions)
         summaryRow.tintColor = glyph
-        downloadsRow.tintColor = glyph
-        for group in [displayGroup, siteGroup, extensionsGroup] { group.applyColor(glyph) }
+        for row in [downloadsRow, appSettingsRow] { row.tintColor = glyph }
+        appSeparator.backgroundColor = glyph.withAlphaComponent(0.15)
+        for group in allGroups { group.applyColor(glyph) }
         zoomStepper.backgroundColor = fill
         zoomDivider.backgroundColor = glyph.withAlphaComponent(0.2)
         zoomOutButton.tintColor = glyph
@@ -546,23 +545,30 @@ final class BrowserMobilePagePanel: UIView {
 
     private func bodyHeight(column: CGFloat) -> CGFloat {
         groups.reduce(Self.summaryTop + Self.rowHeight) { $0 + Self.groupSpacing + $1.height(width: column) }
-            + Self.groupSpacing + Self.rowHeight
+            + Self.groupSpacing + Self.rowHeight * 2
     }
 
     private func updateSiteSettings(_ switches: [Switch]?) {
-        siteGroup.isEnabled = switches != nil
-        guard let switches else { return }
-        if switches.count != siteRows.count {
-            siteRows = switches.map { _ in BrowserMobilePagePanelRow() }
-            let hasBlocking = switches.contains(where: \.isBlocking)
-            siteGroup.rows = (hasBlocking ? [blockingRow] : []) + siteRows + [appSettingsRow]
+        let display = (switches ?? []).filter { !$0.isBlocking }
+        if display.count != siteRows.count {
+            siteRows = display.map { _ in BrowserMobilePagePanelRow() }
+            displayGroup.rows = optionRows + siteRows
         }
-        for (row, item) in zip(siteRows, switches) {
+        show(display, in: siteRows)
+        blockingGroup.isEnabled = switches != nil
+        guard let blocking = switches?.filter(\.isBlocking) else { return }
+        if blocking.count != blockingRows.count {
+            blockingRows = blocking.map { _ in BrowserMobilePagePanelRow() }
+            blockingGroup.rows = blockingRows
+        }
+        show(blocking, in: blockingRows)
+    }
+
+    private func show(_ switches: [Switch], in rows: [BrowserMobilePagePanelRow]) {
+        for (row, item) in zip(rows, switches) {
             row.configure(title: item.title, symbol: item.symbol, identifier: item.identifier + ".row")
             row.setSwitch(isOn: item.isOn, identifier: item.identifier, action: item.action)
             row.isEnabled = item.isEnabled
-            row.indent = item.isBlocking ? 18 : 0
-            row.isFolded = item.isBlocking && !showsBlocking
         }
     }
 
@@ -664,29 +670,9 @@ final class BrowserMobilePagePanel: UIView {
         displayGroup.rows = optionRows
     }
 
-    private func toggleBlocking() {
-        setBlockingShown(!showsBlocking)
-        UIView.animate(
-            withDuration: showsBlocking ? 0.15 : 0.1, delay: showsBlocking ? 0.03 : 0, options: .beginFromCurrentState,
-        ) {
-            self.siteGroup.showRows(self.siteGroup.isExpanded)
-        }
-        resize(showing: siteGroup)
-    }
-
-    /// Lay out the panel after it.
-    private func setBlockingShown(_ isShown: Bool) {
-        showsBlocking = isShown
-        blockingRow.setDisclosure(isOpen: isShown)
-        // Only the rows that block something are indented.
-        for row in siteRows where row.indent > 0 { row.isFolded = !isShown }
-        siteGroup.setNeedsLayout()
-    }
-
     /// Opens or closes a card in place. One is open at a time.
     private func toggle(_ group: BrowserMobilePagePanelGroup) {
         let expands = !group.isExpanded
-        if group === siteGroup, expands { setBlockingShown(false) }
         for other in groups where other.isExpanded || other === group {
             let isExpanded = other === group && expands
             other.isExpanded = isExpanded
@@ -782,13 +768,18 @@ final class BrowserMobilePagePanelGroup: UIView {
         }
     }
 
-    private let chevron = BrowserMobilePagePanelRow.makeChevron()
+    private let chevron = UIImageView()
     private var separators = [UIView]()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         Self.shapeCard(self)
         header.trailingInset = 46
+        chevron.image = UIImage(
+            systemName: "chevron.right",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold),
+        )
+        chevron.contentMode = .center
         header.addSubview(chevron)
         addSubview(header)
     }
@@ -800,6 +791,7 @@ final class BrowserMobilePagePanelGroup: UIView {
         let width = bounds.width
         var y = BrowserMobilePagePanel.rowHeight
         header.frame = CGRect(x: 0, y: 0, width: width, height: y)
+        chevron.bounds.size = CGSize(width: 18, height: 18)
         chevron.center = CGPoint(x: width - 25, y: y / 2)
         chevron.transform = isExpanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
         let hairline = 1 / max(traitCollection.displayScale, 1)
@@ -809,7 +801,7 @@ final class BrowserMobilePagePanelGroup: UIView {
             separator.frame = CGRect(x: 0, y: y, width: width, height: hairline)
             // Closed, the rows gather under the header, so opening and
             // closing spread them out of it and squeeze them back in.
-            if isExpanded, !row.isFolded { y += height }
+            if isExpanded { y += height }
         }
     }
 
@@ -823,7 +815,7 @@ final class BrowserMobilePagePanelGroup: UIView {
 
     func height(width: CGFloat) -> CGFloat {
         guard isExpanded else { return BrowserMobilePagePanel.rowHeight }
-        return rows.reduce(BrowserMobilePagePanel.rowHeight) { $0 + ($1.isFolded ? 0 : $1.height(width: width)) }
+        return rows.reduce(BrowserMobilePagePanel.rowHeight) { $0 + $1.height(width: width) }
     }
 
     func applyColor(_ glyph: UIColor) {
@@ -833,11 +825,10 @@ final class BrowserMobilePagePanelGroup: UIView {
     }
 
     func showRows(_ visible: Bool) {
-        for (row, separator) in zip(rows, separators) {
-            let isShown = visible && !row.isFolded
-            separator.alpha = isShown ? 1 : 0
+        for separator in separators { separator.alpha = visible ? 1 : 0 }
+        for row in rows {
             // A disabled row keeps its dimmed look once shown.
-            row.alpha = isShown ? (row.isEnabled ? 1 : 0.45) : 0
+            row.alpha = visible ? (row.isEnabled ? 1 : 0.45) : 0
         }
     }
 }
@@ -860,12 +851,6 @@ final class BrowserMobilePagePanelRow: UIControl {
 
     var trailingInset: CGFloat = 16 { didSet { setNeedsLayout() } }
 
-    /// How far a row under another one stands in.
-    var indent: CGFloat = 0 { didSet { setNeedsLayout() } }
-
-    /// Closed under the row that opens it, it takes no room in its card.
-    var isFolded = false
-
     /// A smaller text under the title, as long as it needs to be.
     var detail: String? {
         didSet {
@@ -882,7 +867,6 @@ final class BrowserMobilePagePanelRow: UIControl {
     private var titleWidth: CGFloat = 0
     private var toggle: UISwitch?
     private var badge: UILabel?
-    private var chevron: UIImageView?
 
     private let backgroundColorOverlay = UIView()
 
@@ -916,17 +900,15 @@ final class BrowserMobilePagePanelRow: UIControl {
         super.layoutSubviews()
         backgroundColorOverlay.frame = bounds
         let titleHeight = detail == nil ? bounds.height : BrowserMobilePagePanel.optionHeight
-        icon.frame = CGRect(x: 14 + indent, y: 0, width: 30, height: titleHeight)
-        let start = 52 + indent
-        let width = max(0, bounds.width - start - trailingInset)
+        icon.frame = CGRect(x: 14, y: 0, width: 30, height: titleHeight)
+        let width = max(0, bounds.width - 52 - trailingInset)
         // A title too long to shrink into the row takes two smaller lines.
         let isLong = titleWidth * label.minimumScaleFactor > width
         label.numberOfLines = isLong ? 2 : 1
         label.font = .systemFont(ofSize: isLong ? 15 : 17)
-        label.frame = CGRect(x: start, y: 0, width: width, height: titleHeight)
-        chevron?.center = CGPoint(x: bounds.width - 25, y: titleHeight / 2)
+        label.frame = CGRect(x: 52, y: 0, width: width, height: titleHeight)
         detailLabel.frame = CGRect(
-            x: start, y: titleHeight - 6, width: width, height: detail == nil ? 0 : detailHeight(width: bounds.width),
+            x: 52, y: titleHeight - 6, width: width, height: detail == nil ? 0 : detailHeight(width: bounds.width),
         )
         for accessory in [toggle, badge] as [UIView?] {
             guard let accessory else { continue }
@@ -939,17 +921,6 @@ final class BrowserMobilePagePanelRow: UIControl {
     override func tintColorDidChange() {
         super.tintColorDidChange()
         label.textColor = tintColor
-        chevron?.tintColor = tintColor.withAlphaComponent(0.7)
-    }
-
-    static func makeChevron() -> UIImageView {
-        let view = UIImageView(image: UIImage(
-            systemName: "chevron.right",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold),
-        ))
-        view.contentMode = .center
-        view.bounds.size = CGSize(width: 18, height: 18)
-        return view
     }
 
     func height(width: CGFloat) -> CGFloat {
@@ -998,22 +969,6 @@ final class BrowserMobilePagePanelRow: UIControl {
         }, for: .touchUpInside)
     }
 
-    /// A chevron that points down while the rows this one opens show.
-    func setDisclosure(isOpen: Bool) {
-        let chevron = chevron ?? {
-            let new = Self.makeChevron()
-            new.tintColor = tintColor.withAlphaComponent(0.7)
-            addSubview(new)
-            trailingInset = 46
-            self.chevron = new
-            return new
-        }()
-        UIView.animate(withDuration: window == nil ? 0 : 0.25) {
-            chevron.transform = isOpen ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
-        }
-        if #available(iOS 18, *) { accessibilityExpandedStatus = isOpen ? .expanded : .collapsed }
-    }
-
     func setBadge(_ text: String) {
         badge?.removeFromSuperview()
         badge = nil
@@ -1035,7 +990,7 @@ final class BrowserMobilePagePanelRow: UIControl {
     }
 
     private func detailHeight(width: CGFloat) -> CGFloat {
-        let room = CGSize(width: max(width - 52 - indent - trailingInset, 0), height: .greatestFiniteMagnitude)
+        let room = CGSize(width: max(width - 52 - trailingInset, 0), height: .greatestFiniteMagnitude)
         return ceil(detailLabel.sizeThatFits(room).height)
     }
 }

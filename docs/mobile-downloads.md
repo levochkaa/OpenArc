@@ -46,7 +46,7 @@ A manifest failure preserves every batch record and file and retains that exact 
 
 ## UIKit ownership and export
 
-The Downloads row of the page menu opens Settings with the profile's list pushed; a download's toast opens the list alone. Rows use Dynamic Type and native controls: Cancel while downloading, no action while saving, Save to Files after durable completion, and explicit failed/cancelled states. Persistence Retry does not restart network transfers.
+The Downloads row of the page menu and a download's toast open the list in a sheet of its own; Settings pushes it. Rows use Dynamic Type and native controls: Cancel while downloading, no action while saving, Save to Files after durable completion, and explicit failed/cancelled states. Persistence Retry does not restart network transfers.
 
 Save to Files captures the entry UUID and requesting window. The coordinator reserves a unique export token before asynchronous file validation, blocking Delete across all windows of that profile. Presentation then rechecks the entry, attempt identity, active scene and owner. A cancelled or stale acquisition releases its exact token, including when the requesting controller has gone away. An old or duplicate completion cannot release a newer export's token.
 
@@ -58,7 +58,7 @@ A full-screen child can temporarily detach the list's view without ending its ob
 
 HTML, plain text, PDF and image files open in a tab: a tap on a finished row, Open in its menu, or a file another app hands over (`CFBundleDocumentTypes` in `OpenArciOS-Info.plist`, `SceneDelegate`). Any other type but a pass keeps Save to Files on the tap.
 
-`BrowserMobileOpenedFiles` copies the file into the profile's `OpenedFiles/<uuid>/` folder, and the tab's address is `openarc-file://<uuid>/<name>`. The tab therefore comes back after a launch and without the original. A copy goes once neither a tab nor the Archive has it, and a private tab's goes with the tab. These tabs are not synced, and Pin, Copy Link, Reader Mode, Site Settings and the desktop site are off for them; Share sends the file.
+`BrowserMobileOpenedFiles` copies the file into the profile's `OpenedFiles/<uuid>/` folder, and the tab's address is `openarc-file://<uuid>/<name>`. The tab therefore comes back after a launch and without the original. A copy goes once neither a tab nor the Archive has it, and a private tab's goes with the tab. These tabs are not synced, and Pin, Copy Link, Reader Mode, Blocking and the desktop site are off for them; Share sends the file.
 
 `BrowserMobileOpenedFileLoader` serves the scheme to WebKit. It answers only for the page's own file, so a script in one file reads neither another file nor a site. Text without a declared encoding that is valid UTF-8 is served as UTF-8. The HTTPS-only setting does not apply to the scheme. A download of a private page opens in a private tab.
 

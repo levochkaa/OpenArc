@@ -54,7 +54,8 @@ sealed interface ShellScreen {
     data object Settings : ShellScreen
 
     /** The page menu with its Site Settings open. */
-    data object SiteSettings : ShellScreen
+    data object Blocking : ShellScreen
+    data object Permissions : ShellScreen
 
     /** The welcome of the first launch, again. */
     data object Onboarding : ShellScreen

@@ -640,9 +640,9 @@ private func barHidden(
     }
 }
 
-@MainActor @Test func pageMenuEndsWithDownloads() throws {
+@MainActor @Test func pageMenuEndsWithDownloadsAndAppSettings() throws {
     let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 900))
-    // A file has neither another version of its site nor site settings; Downloads work on any page.
+    // A file has neither another version of its site nor choices for one; Downloads and App Settings work on any page.
     panel.update(
         host: "a.pdf", isWebHost: false, canGoBack: false, canGoForward: false, isLoading: false, canCopy: false,
         canReload: true, tiles: [],
@@ -657,8 +657,13 @@ private func barHidden(
     let row: UIControl = try #require(descendant(of: panel, "browser.downloads"))
     row.sendActions(for: .touchUpInside)
     #expect(opened == 1)
-    let frame = row.convert(row.bounds, to: panel)
-    #expect(frame.maxY == panel.contentHeight(width: 402), "It is the menu's last card")
+    panel.onAppSettings = { opened += 1 }
+    let settings: UIControl = try #require(descendant(of: panel, "browser.appSettings"))
+    settings.sendActions(for: .touchUpInside)
+    #expect(opened == 2)
+    let frame = settings.convert(settings.bounds, to: panel)
+    #expect(frame.maxY == panel.contentHeight(width: 402), "It is the menu's last row")
+    #expect(row.convert(row.bounds, to: panel).maxY == frame.minY, "In one card with Downloads")
     let desktop: UIControl = try #require(descendant(of: panel, "browser.desktopSite"))
     #expect(!desktop.isEnabled)
 }
@@ -667,9 +672,9 @@ private func barHidden(
     let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 500))
     var turned = [Bool]()
     let site = (0..<3).map { index in
-        BrowserMobilePagePanel.Switch(title: "\(index)", symbol: "gear", identifier: "switch\(index)", isOn: true) {
-            turned.append($0)
-        }
+        BrowserMobilePagePanel.Switch(
+            title: "\(index)", symbol: "gear", identifier: "switch\(index)", isOn: true, isBlocking: true,
+        ) { turned.append($0) }
     }
     panel.update(
         host: "example.com", canGoBack: false, canGoForward: false, isLoading: false, canCopy: true, canReload: true,
@@ -681,14 +686,14 @@ private func barHidden(
     let closed = panel.contentHeight(width: 402)
     #expect(!panel.isExpanded)
 
-    let header = try #require(descendant(of: panel, "browser.siteSettings", as: UIControl.self))
+    let header = try #require(descendant(of: panel, "browser.blocking", as: UIControl.self))
     header.sendActions(for: .touchUpInside)
     let row = BrowserMobilePagePanel.optionHeight
-    #expect(panel.contentHeight(width: 402) == closed + row * 4, "Three switches and App Settings")
+    #expect(panel.contentHeight(width: 402) == closed + row * 3, "Three switches")
     try #require(descendant(of: panel, "switch1.row", as: UIControl.self)).sendActions(for: .touchUpInside)
     #expect(turned == [false], "A tap on the row turns its switch")
     #expect(try #require(descendant(of: panel, "switch1", as: UISwitch.self)).isOn == false)
-    try #require(descendant(of: panel, "browser.siteSettings.appSettings", as: UIControl.self))
+    try #require(descendant(of: panel, "browser.appSettings", as: UIControl.self))
         .sendActions(for: .touchUpInside)
     #expect(openedAppSettings)
     #expect(panel.isExpanded, "The card stays open under App Settings")
@@ -706,7 +711,7 @@ private func barHidden(
     let rows = try #require(panel.subviews.compactMap { $0 as? UIScrollView }.first)
     #expect(rows.contentOffset.y > 0, "The rows scrolled for the card that opened")
     #expect(!panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: true))
-    // A little too tall, as Site Settings are on a phone: the menu ends with the last card, not in the middle of it.
+    // A little too tall, as the open menu is on a phone: the menu ends with the last card, not in the middle of it.
     panel.frame.size.height = panel.contentHeight(width: 402) - 40
     header.sendActions(for: .touchUpInside)
     #expect(rows.contentOffset.y > 0)
@@ -722,7 +727,7 @@ private func barHidden(
     #expect(panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: false))
 
     // However it was left, the menu opens at its smallest.
-    for identifier in ["browser.displayOptions", "browser.siteSettings"] {
+    for identifier in ["browser.displayOptions", "browser.blocking"] {
         try #require(descendant(of: panel, identifier, as: UIControl.self)).sendActions(for: .touchUpInside)
         #expect(panel.isExpanded)
         panel.collapse()
@@ -732,35 +737,39 @@ private func barHidden(
     }
 }
 
-@MainActor @Test func blockingSwitchesOpenUnderARowOfTheirOwn() throws {
+@MainActor @Test func switchesOfTheSiteStandInTheirCards() throws {
     let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 900))
     let site = [("block1", true), ("block2", true), ("dark", false)].map { identifier, isBlocking in
         BrowserMobilePagePanel.Switch(
             title: identifier, symbol: "gear", identifier: identifier, isOn: true, isBlocking: isBlocking,
         ) { _ in }
     }
-    panel.update(
-        host: "example.com", canGoBack: false, canGoForward: false, isLoading: false, canCopy: true, canReload: true,
-        tiles: [], display: nil, siteSettings: site,
-    )
+    func update(_ site: [BrowserMobilePagePanel.Switch]?) {
+        panel.update(
+            host: "example.com", canGoBack: false, canGoForward: false, isLoading: false, canCopy: true,
+            canReload: true, tiles: [],
+            display: .init(zoomPercent: 100, canZoomOut: true, canZoomIn: true, prefersDesktop: false),
+            siteSettings: site,
+        )
+    }
+    update(site)
     let closed = panel.contentHeight(width: 402)
     let row = BrowserMobilePagePanel.optionHeight
-    let header = try #require(descendant(of: panel, "browser.siteSettings", as: UIControl.self))
-    header.sendActions(for: .touchUpInside)
-    #expect(panel.contentHeight(width: 402) == closed + row * 3, "Blocking, the dark mode and App Settings")
-    let blocked = try #require(descendant(of: panel, "block1.row", as: UIControl.self))
-    #expect(blocked.alpha == 0)
-    let blocking = try #require(descendant(of: panel, "browser.siteSettings.blocking", as: UIControl.self))
+    let options: CGFloat = if #available(iOS 18, *) { 3 } else { 2 }
+    let blocking = try #require(descendant(of: panel, "browser.blocking", as: UIControl.self))
+    let display = try #require(descendant(of: panel, "browser.displayOptions", as: UIControl.self))
     blocking.sendActions(for: .touchUpInside)
-    #expect(panel.contentHeight(width: 402) == closed + row * 5)
-    #expect(blocked.alpha == 1)
-    let dark = try #require(descendant(of: panel, "dark.row", as: UIControl.self))
-    #expect(dark.frame.minY == blocking.frame.maxY + row * 2, "The switches stand between them")
+    #expect(panel.contentHeight(width: 402) == closed + row * 2)
+    #expect(try #require(descendant(of: panel, "block1.row", as: UIControl.self)).alpha == 1)
+    display.sendActions(for: .touchUpInside)
+    #expect(panel.contentHeight(width: 402) == closed + row * (options + 1))
+    #expect(try #require(descendant(of: panel, "dark.row", as: UIControl.self)).alpha == 1)
 
-    // The card opens with them closed, however it was left.
-    header.sendActions(for: .touchUpInside)
-    header.sendActions(for: .touchUpInside)
-    #expect(panel.contentHeight(width: 402) == closed + row * 3)
+    // A file has no site to choose for.
+    update(nil)
+    #expect(panel.contentHeight(width: 402) == closed + row * options)
+    #expect(!blocking.isEnabled)
+    #expect(display.isEnabled)
 }
 
 @MainActor @Test func siteSwitchesOfThePageMenuChangeOnlyTheirSite() throws {

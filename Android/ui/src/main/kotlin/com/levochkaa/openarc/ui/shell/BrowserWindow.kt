@@ -927,7 +927,8 @@ class BrowserWindow(
             ShellScreen.Downloads -> sheet(DownloadsScreen(activity, this))
             ShellScreen.Account -> sheet(AccountScreen(activity, this))
             ShellScreen.Settings -> sheet(SettingsScreen(activity, this))
-            ShellScreen.SiteSettings -> panels.close { panels.openMenu(MenuCard.SITE) }
+            ShellScreen.Blocking -> panels.close { panels.openMenu(MenuCard.BLOCKING) }
+            ShellScreen.Permissions -> panels.close { panels.openMenu(MenuCard.PERMISSIONS) }
             ShellScreen.ExtensionActions -> panels.close { panels.openMenu(MenuCard.EXTENSIONS) }
             ShellScreen.Summary -> panels.close { SummaryScreen(activity, this).show() }
             is ShellScreen.Answer -> panels.close { AnswerScreen(activity, this, screen.question).show() }

@@ -14748,7 +14748,7 @@
       ],
       "expect": [
         "The tiles are, left to right, Find on Page, Reader Mode, Pin, Share: four 80 pt squares spread evenly across the column",
-        "Site Settings and Extensions are one card with a hairline between them, like Display Options; the gaps between the groups are equal (16 pt)",
+        "Downloads and App Settings are one card with a hairline between them; the gaps between the groups are equal (16 pt)",
         "Copy Link closes the menu and a blue Copied URL tile (`browser.toast`) is visible above the bar within 0.3 s, stays about 2.8 s and leaves downward",
         "The pasteboard holds the page's URL",
         "The share sheet's first frames start at the Share tile's frame, and at the chevron's frame after the hold; on iPad its popover is anchored to that control"
@@ -15488,12 +15488,12 @@
         },
         {
           "do": "long-press",
-          "target": "Site Settings row, the first row of its card (`browser.siteSettings`)",
+          "target": "Downloads row, the first row of its card (`browser.downloads`)",
           "detail": "hold; capture"
         },
         {
           "do": "long-press",
-          "target": "Extensions row, the last row of that card (`browser.extensions`)",
+          "target": "App Settings row, the last row of that card (`browser.appSettings`)",
           "detail": "hold; capture"
         },
         {
@@ -15553,7 +15553,7 @@
         "On the light page a white wash lies over the material, 38% at the top edge thinning to 20% at the bottom; the dark page has none",
         "The tab stack shows two cards of 25.8×29.3 pt with 3.35 pt corners, turned 8.7° and −19.4°; the card with no tab behind it is blank and translucent",
         "The placeholder reads Search… in 19 pt semibold and the caret is blue",
-        "In the address row Back, Forward, Copy Link and Reload each sit in a 40 pt square: Back 6 pt and Forward 45 pt from the row's left edge, Reload 6 pt and Copy Link 45 pt from its right edge; the Site Settings row carries a gear"
+        "In the address row Back, Forward, Copy Link and Reload each sit in a 40 pt square: Back 6 pt and Forward 45 pt from the row's left edge, Reload 6 pt and Copy Link 45 pt from its right edge; the App Settings row carries a gear"
       ],
       "needs": ["screenshot", "geometry", "device"],
       "sources": ["ios-028", "ios-042", "ios-097"],

@@ -350,7 +350,10 @@ internal class PageCommands private constructor(private val context: Context, pr
                     ) { toggleDesktop() },
                 )
             }
-            if (isWeb) add(Command(text(R.string.oa_site_settings), "gear") { shell.show(ShellScreen.SiteSettings) })
+            if (isWeb) {
+                add(Command(text(R.string.oa_blocking), "checkmark.shield") { shell.show(ShellScreen.Blocking) })
+                add(Command(text(R.string.oa_permissions), "lock.fill") { shell.show(ShellScreen.Permissions) })
+            }
             if (hasExtensions) add(Command(text(R.string.oa_extensions), "puzzlepiece.extension") { shell.show(ShellScreen.ExtensionActions) })
             if (canAddToHome) add(Command(text(R.string.oa_add_to_home_screen), "plus.square") { addToHome() })
             add(Command(text(R.string.oa_browser_context_print), "printer") { print() })

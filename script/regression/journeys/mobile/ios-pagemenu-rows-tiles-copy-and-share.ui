@@ -7,25 +7,25 @@ expect browser.findInPage
 expect browser.readerModeTile
 expect browser.pin
 expect browser.share
-expect browser.siteSettings
+expect browser.blocking
+expect browser.appSettings
 expect browser.summarize
 click browser.displayOptions
 expect browser.desktopSite
+expect browser.siteSettings.adaptiveDarkMode
+expect browser.siteSettings.collapseBar
 ! expect browser.readerMode
 click browser.displayOptions
 wait browser.desktopSite --state not-covered --gone
-click browser.siteSettings
-expect browser.siteSettings.blocking
-wait browser.siteSettings.block.ads --gone
-click browser.siteSettings.blocking
+click browser.blocking
 wait browser.siteSettings.block.ads
 expect browser.siteSettings.block.popups
-click browser.siteSettings.blocking
-wait browser.siteSettings.block.ads --gone
-android: click browser.siteSettings.permissions
+click browser.blocking
+wait browser.siteSettings.block.ads --state not-covered --gone
+android: click browser.permissions
 android: wait browser.siteSettings.permission.camera
-click browser.siteSettings
-wait browser.siteSettings.blocking --state not-covered --gone
+android: click browser.permissions
+android: wait browser.siteSettings.permission.camera --state not-covered --gone
 click browser.downloads
 ios: wait browser.downloads.done
 ios: click browser.downloads.done
@@ -33,14 +33,14 @@ ios: wait browser.downloads.done --gone
 android: wait button "Clear Completed"
 android: press Back
 android: wait button "Clear Completed" --gone
-expect browser.siteSettings
+expect browser.blocking
 expect browser.downloads
 click browser.displayOptions
 expect browser.desktopSite
-drag browser.pageMenuPanel 0,700
+drag browser.address 0,700
 wait browser.pageMenuPanel --gone
 click browser.pageMenu
-wait browser.siteSettings
+wait browser.blocking
 wait browser.desktopSite --state not-covered --gone
 click browser.copyLink
 expect browser.toast

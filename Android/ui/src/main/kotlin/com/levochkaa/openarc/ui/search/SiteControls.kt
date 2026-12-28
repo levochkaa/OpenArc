@@ -13,22 +13,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 
-/** What the page menu's Site Settings card offers for the site of the open page. */
+/** What the page menu's Display Options, Blocking and Permissions offer for the site of the open page. */
 internal class SiteControls(private val context: Context, private val shell: Shell) {
-    /** The rows of one kind, which open together under a row of their own. */
-    enum class Section { BLOCKING, PERMISSIONS }
-
-    /** [id] is what checks call it, after `browser.siteSettings.`. */
-    sealed class Control(val id: String, val title: String, val symbol: String, val section: Section?)
+    /** [id] is what checks call it, after `browser.siteSettings.`; [card] is the one it stands in. */
+    sealed class Control(val id: String, val title: String, val symbol: String, val card: MenuCard)
 
     class Switch(
-        id: String, title: String, symbol: String, val isOn: Boolean, val isEnabled: Boolean = true, section: Section? = null,
+        id: String, title: String, symbol: String, val isOn: Boolean, val isEnabled: Boolean = true, card: MenuCard = MenuCard.DISPLAY,
         val set: (Boolean) -> Unit,
-    ) : Control(id, title, symbol, section)
+    ) : Control(id, title, symbol, card)
 
     /** The answer the site gets when it asks for something; null asks the person. */
     class Answer(id: String, title: String, symbol: String, val isAllowed: Boolean?, val set: (Boolean?) -> Unit) :
-        Control(id, title, symbol, Section.PERMISSIONS)
+        Control(id, title, symbol, MenuCard.PERMISSIONS)
 
     private val privacy = shell.services.privacy
     private val sites = shell.services.sites
@@ -47,7 +44,7 @@ internal class SiteControls(private val context: Context, private val shell: She
         for (kind in siteKinds) {
             // Turned off in Settings, it is off everywhere.
             val id = "block." + name(kind)
-            add(Switch(id, context.blockTitle(kind), symbol(kind), privacy.blocks(kind, url), privacy.blocks(kind), Section.BLOCKING) {
+            add(Switch(id, context.blockTitle(kind), symbol(kind), privacy.blocks(kind, url), privacy.blocks(kind), MenuCard.BLOCKING) {
                 privacy.setBlocks(kind, it, url)
             })
         }
