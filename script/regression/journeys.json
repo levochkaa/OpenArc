@@ -72,6 +72,11 @@
           "target": "Sidebar button (`browser.sidebar.toggle`) of the open sidebar",
           "detail": "then drag the edge back to the icons and press ⌘S over the open sidebar, and drag it back once more"
         },
+        {
+          "do": "hover",
+          "target": "The window's left edge with the icons hidden by ⌘S",
+          "detail": "rest until they float in, 0.5 s on a tab's icon, then click the sidebar button (`browser.sidebar.toggle`) twice and press ⌘S"
+        },
         {"do": "relaunch", "target": "OpenArc", "detail": "on the same profile"},
         {"do": "click", "target": "View ▸ Show Titles in Sidebar", "detail": ""}
       ],
@@ -81,6 +86,7 @@
         "The first click shows the tab and the second renames nothing",
         "While the tab is renamed the sidebar stays open wherever the pointer is, and is narrow again after Esc",
         "The button and ⌘S each keep the open sidebar with its titles, and the page makes room for it",
+        "Hidden, it floats out at the window's edge as icons and stays so under the pointer; the button docks it as icons, and pressed again before the pointer leaves hides it",
         "After the new start only icons show; Show Titles in Sidebar brings the width back that the sidebar had before the drag"
       ],
       "needs": ["real-pointer", "geometry"],

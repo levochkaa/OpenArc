@@ -5,6 +5,8 @@
 //! The rail opens while the pointer rests in it, and while a row is renamed: over the page, which stays where it is.
 //! Its buttons, Favorites, icons and dock keep their places, and the titles come out beside them. Setting up a new
 //! Space turns it into the sidebar with titles while that lasts.
+//!
+//! Hidden, the sidebar floats out over the page as it was left, the rail as icons. There the pointer does not open it.
 
 use std::time::Duration;
 
@@ -48,11 +50,11 @@ pub(super) enum EdgeDrag {
 }
 
 impl EdgeDrag {
-    /// The edge dragged to `x` from the sidebar's window edge. The floating sidebar always has titles.
+    /// The edge dragged to `x` from the sidebar's window edge. The floating sidebar is hidden already.
     pub(super) fn at(x: Pixels, floating: bool) -> Self {
         if x < theme::SIDEBAR_COLLAPSE_DRAG_WIDTH && !floating {
             Self::Hide
-        } else if x < (theme::SIDEBAR_RAIL_WIDTH + theme::SIDEBAR_MIN_WIDTH) / 2. && !floating {
+        } else if x < (theme::SIDEBAR_RAIL_WIDTH + theme::SIDEBAR_MIN_WIDTH) / 2. {
             Self::Rail
         } else {
             Self::Full(x.clamp(theme::SIDEBAR_MIN_WIDTH, theme::SIDEBAR_MAX_WIDTH))
@@ -212,10 +214,14 @@ impl BrowserWindow {
         }
     }
 
-    /// The sidebar is the rail now, open or not. Floating over the page, it has titles.
+    /// The sidebar is the rail now, open or not.
     pub(super) fn sidebar_rail(&self) -> bool {
-        let floats = !self.sidebar_docked() && (self.hover_sidebar.target() == 1. || self.hover_sidebar.value() > 0.);
-        self.sidebar_sizing.size.rail && self.space_draft.is_none() && !floats
+        self.sidebar_sizing.size.rail && self.space_draft.is_none()
+    }
+
+    /// The hidden sidebar is out over the page, or on its way there or back.
+    fn sidebar_floats(&self) -> bool {
+        !self.sidebar_docked() && (self.hover_sidebar.target() == 1. || self.hover_sidebar.value() > 0.)
     }
 
     /// The sidebar shows only icons now: the rail while it is not open.
@@ -257,24 +263,26 @@ impl BrowserWindow {
         }
     }
 
-    /// The rail is to be open: under the pointer, or for the name of a row being changed.
+    /// The rail is to be open: docked under the pointer, or for the name of a row being changed.
     fn rail_opens(&self) -> bool {
+        let docked = self.sidebar_docked();
         self.sidebar_rail()
-            && self.sidebar_docked()
+            && (docked || self.sidebar_floats())
             && self.library.section.is_none()
             && self.sidebar_pin.is_none()
             && !self.resizing_sidebar
-            && (self.sidebar_sizing.hover.open || self.renaming.is_some())
+            && ((docked && self.sidebar_sizing.hover.open) || self.renaming.is_some())
     }
 
     /// ⌘S keeps the titles the open rail shows instead of hiding them.
     pub(super) fn keeps_rail_titles(&self) -> bool {
-        self.rail_opens() && self.sidebar_sizing.after_hiding.is_none()
+        self.sidebar_docked() && self.rail_opens() && self.sidebar_sizing.after_hiding.is_none()
     }
 
     /// The sidebar's button gives the rail its titles: the pointer that presses it has opened the rail, or was quicker.
+    /// Where the pointer does not open it, the button hides it.
     pub(super) fn button_shows_titles(&self) -> bool {
-        self.sidebar_rail() && self.sidebar_docked()
+        self.sidebar_rail() && self.sidebar_docked() && !self.sidebar_sizing.hover.blocked
     }
 
     /// The window's strip over the open rail, whose own part starts under it.
@@ -297,7 +305,7 @@ impl BrowserWindow {
     pub(super) fn set_sidebar_hovered(&mut self, hovered: bool, window: &Window, cx: &mut Context<Self>) {
         self.sidebar_hovered = hovered;
         cx.notify();
-        let rail = self.sidebar_rail();
+        let opens = self.sidebar_rail() && self.sidebar_docked();
         let hover = &mut self.sidebar_sizing.hover;
         hover.task = None;
         hover.left = false;
@@ -313,7 +321,7 @@ impl BrowserWindow {
                     .ok();
                 }));
             }
-        } else if rail && !hover.open && !hover.blocked && crate::agent::shows_hover(window) {
+        } else if opens && !hover.open && !hover.blocked && crate::agent::shows_hover(window) {
             hover.task = Some(cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor().timer(OPEN_DELAY).await;
@@ -340,6 +348,14 @@ impl BrowserWindow {
         self.sidebar_sizing.hover = RailHover { blocked: under_pointer, ..RailHover::default() };
     }
 
+    /// The sidebar comes or goes. The floating one docks under the pointer as it is, and the rail then stays closed
+    /// until the pointer comes anew.
+    pub(super) fn close_rail_for_toggle(&mut self, floating: bool, window: &Window) {
+        let x = window.mouse_position().x;
+        let x = if self.sidebar_on_right { window.viewport_size().width - x } else { x };
+        self.close_rail(floating && (px(0.)..self.sidebar_width).contains(&x));
+    }
+
     /// The width the sidebar has, or is moving to.
     pub(super) fn sidebar_rest_width(&self) -> Pixels {
         if self.sidebar_rail() { theme::SIDEBAR_RAIL_WIDTH } else { self.sidebar_sizing.size.full }
@@ -362,12 +378,13 @@ impl BrowserWindow {
         let opens = self.rail_opens();
         let target = f32::from(self.sidebar_rest_width());
         let docked = self.sidebar_docked();
+        let shown = docked || self.sidebar_floats();
         let resizing = self.resizing_sidebar;
         let sizing = &mut self.sidebar_sizing;
         let was_open = sizing.is_open();
         if sizing.width.target() != target {
             // The open rail's edge is where the page is to end: dragged, it takes the page along at once.
-            if sizing.drawn_rail != rail && docked && !(resizing && was_open) {
+            if sizing.drawn_rail != rail && shown && !(resizing && was_open) {
                 sizing.width.set(target, Curve::SIDEBAR);
             } else {
                 sizing.width.jump(target);
@@ -376,7 +393,7 @@ impl BrowserWindow {
         sizing.drawn_rail = rail;
         if opens {
             sizing.opening.set(1., Curve::SIDEBAR);
-        } else if rail && docked {
+        } else if rail && shown {
             sizing.opening.set(0., Curve::SIDEBAR);
         } else if docked && was_open && sizing.width.is_running() {
             // Turned into the sidebar with titles while open, it goes to their width while the page makes room.
@@ -419,8 +436,7 @@ impl BrowserWindow {
     /// The edge was dragged to `x`; whether that hides the sidebar.
     pub(super) fn drag_sidebar_edge(&mut self, x: Pixels) -> bool {
         let before = self.sidebar_sizing.before_drag.unwrap_or(self.sidebar_sizing.size);
-        let floating = !self.sidebar_docked();
-        match EdgeDrag::at(x, floating) {
+        match EdgeDrag::at(x, !self.sidebar_docked()) {
             EdgeDrag::Hide => {
                 self.sidebar_sizing.after_hiding = Some(before);
                 return true;
@@ -429,8 +445,6 @@ impl BrowserWindow {
             EdgeDrag::Full(width) => {
                 let width = self.sidebar_handle.snap_width(width, theme::SIDEBAR_WIDTH);
                 self.set_sidebar_full_width(width);
-                // The floating sidebar takes a new width, and docks as it was.
-                self.sidebar_sizing.size.rail = floating && before.rail;
             }
         }
         false
@@ -473,7 +487,8 @@ mod tests {
         assert_eq!(EdgeDrag::at(theme::SIDEBAR_MIN_WIDTH - px(20.), false), EdgeDrag::Full(theme::SIDEBAR_MIN_WIDTH));
         assert_eq!(EdgeDrag::at(theme::SIDEBAR_RAIL_WIDTH, false), EdgeDrag::Rail);
         assert_eq!(EdgeDrag::at(px(10.), false), EdgeDrag::Hide);
-        assert_eq!(EdgeDrag::at(px(10.), true), EdgeDrag::Full(theme::SIDEBAR_MIN_WIDTH));
+        assert_eq!(EdgeDrag::at(px(10.), true), EdgeDrag::Rail);
+        assert_eq!(EdgeDrag::at(px(300.), true), EdgeDrag::Full(px(300.)));
     }
 
     #[test]

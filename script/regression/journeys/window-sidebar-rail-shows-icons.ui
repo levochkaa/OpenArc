@@ -73,6 +73,37 @@ wait --settled
 # Hidden and shown again, and after a new start, it is as it was left.
 press Mod+S
 wait browser.sidebar.url --gone
+wait --settled
+# At the window's edge it floats out as icons, stays so under the pointer, and the button docks it so.
+mark page
+hover window --at 0.003,0.5
+wait browser.sidebar.floating
+hover button Green
+wait 'tooltip "Green"'
+on macos-gpui: expect browser.sidebar.floating --inside window --width 76
+on windows linux: expect browser.sidebar.floating --inside window --width 60
+expect browser.sidebar.close-tab.* --gone
+expect page --moved 0,0 --grew 0,0
+# A tab renamed there needs its title.
+rclick button Red
+click menuitem "Rename…"
+wait browser.sidebar.rename-tab.*
+wait --settled
+expect browser.sidebar.floating --width 228
+press Escape
+wait browser.sidebar.rename-tab.* --gone
+wait --settled
+on macos-gpui: expect browser.sidebar.floating --width 76
+on windows linux: expect browser.sidebar.floating --width 60
+hover browser.sidebar.toggle
+click browser.sidebar.toggle
+wait browser.sidebar.floating --gone
+wait --settled
+on macos-gpui: expect browser.sidebar.resize --value 76
+on windows linux: expect browser.sidebar.resize --value 60
+press Mod+S
+wait browser.sidebar.url --gone
+hover page
 press Mod+S
 wait browser.sidebar.url
 wait --settled

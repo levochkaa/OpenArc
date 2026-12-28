@@ -3741,6 +3741,7 @@ impl BrowserWindow {
         self.sidebar_visible = !self.sidebar_visible;
         // The floating sidebar gives way to the pinned one.
         let floating = self.hover_sidebar.value();
+        self.close_rail_for_toggle(floating > 0., window);
         self.drop_hover_sidebar();
         self.sidebar_pin = None;
         if self.sidebar_visible {
@@ -5149,7 +5150,7 @@ impl BrowserWindow {
         if self.hover_sidebar.is_running() {
             window.request_animation_frame();
         }
-        let width = self.sidebar_width;
+        let width = self.sidebar_covered();
         let on_right = self.sidebar_on_right;
         let window_width = window.viewport_size().width;
         let edge = div()
