@@ -27,9 +27,12 @@ android: wait browser.siteSettings.permission.camera
 android: click browser.permissions
 android: wait browser.siteSettings.permission.camera --state not-covered --gone
 click browser.downloads
-ios: wait browser.downloads.done
-ios: click browser.downloads.done
-ios: wait browser.downloads.done --gone
+ios: wait browser.downloads.list
+ios: phone: swipe from-left-edge
+ios: tablet: click browser.sheet.back
+ios: wait browser.settingsList
+ios: click browser.settings.done
+ios: wait browser.settingsList --gone
 android: wait button "Clear Completed"
 android: press Back
 android: wait button "Clear Completed" --gone

@@ -46,7 +46,7 @@ A manifest failure preserves every batch record and file and retains that exact 
 
 ## UIKit ownership and export
 
-The Downloads row of the page menu and a download's toast open the list in a sheet of its own; Settings pushes it. Rows use Dynamic Type and native controls: Cancel while downloading, no action while saving, Save to Files after durable completion, and explicit failed/cancelled states. Persistence Retry does not restart network transfers.
+The Downloads row of the page menu opens Settings with the profile's list pushed; a download's toast opens the list alone. Rows use Dynamic Type and native controls: Cancel while downloading, no action while saving, Save to Files after durable completion, and explicit failed/cancelled states. Persistence Retry does not restart network transfers.
 
 Save to Files captures the entry UUID and requesting window. The coordinator reserves a unique export token before asynchronous file validation, blocking Delete across all windows of that profile. Presentation then rechecks the entry, attempt identity, active scene and owner. A cancelled or stale acquisition releases its exact token, including when the requesting controller has gone away. An old or duplicate completion cannot release a newer export's token.
 

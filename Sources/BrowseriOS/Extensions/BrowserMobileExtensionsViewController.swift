@@ -131,11 +131,9 @@ import WebKit
                 animated: true,
             )
         case 1:
-            let url = URL(
-                string: indexPath.row == 0
-                    ? "https://chromewebstore.google.com/"
-                    : "https://addons.mozilla.org/android/",
-            )!
+            let url = URL(string: indexPath.row == 0
+                ? "https://chromewebstore.google.com/"
+                : "https://addons.mozilla.org/android/")!
             if let openURL {
                 openURL(url)
             }
@@ -144,18 +142,8 @@ import WebKit
         }
     }
 
-    /// Goes to the page of the extension with this ID, or to the list when it has none.
-    func show(id: String?, animated: Bool) {
-        guard let navigationController,
-              let index = navigationController.viewControllers.firstIndex(of: self) else { return }
-        var pages = Array(navigationController.viewControllers[...index])
-        if let id,
-           lists(id) { pages.append(BrowserMobileExtensionDetailViewController(id: id, extensions: extensions)) }
-        navigationController.setViewControllers(pages, animated: animated)
-    }
-
     /// Whether the extension with this ID is in the list.
-    private func lists(_ id: String) -> Bool {
+    func lists(_ id: String) -> Bool {
         extensions.library.record(id: id).map { $0.source != .chromiumProfile } == true
     }
 
