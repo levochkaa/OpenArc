@@ -3174,6 +3174,10 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   store (`import/yandex_logins.rs`). Windows lets nobody read the cookies of a running Chromium browser: the result
   then asks to quit it and import again. Only extensions the person added from the Chrome Web Store open their pages,
   not those that come with the browser.
+  Packaged browsers count too: Microsoft Store versions on Windows (Firefox, LibreWolf, Dia) and Flatpak and snap ones
+  on Linux; a browser installed both ways lists its second profile with " (Flatpak)", " (snap)" or " (Microsoft
+  Store)" after its name. OpenArc's own Flatpak may read those folders. A Space whose browser profile is not on this
+  computer (synced, never opened here) comes with the main profile.
 - **Downloads**: Copy File, Copy Image and Move to Trash of a download (the Library's rows and the tray's) work on
   Windows and Linux: a picture goes on the clipboard as a PNG image, another file on Windows as Explorer's Copy puts
   it (`CF_HDROP`); Windows' Delete sends the file to the Recycle Bin (`SHFileOperationW` with undo), Linux's Move to

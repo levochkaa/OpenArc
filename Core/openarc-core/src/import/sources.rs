@@ -49,21 +49,40 @@ thread_local! {
     static TEST_PLATFORM: std::cell::Cell<Option<ImportPlatform>> = const { std::cell::Cell::new(None) };
 }
 
-/// Firefox's folder on Linux: since 147 a new install keeps its profiles in the config folder, and one that has the
-/// hidden folder in the home stays there.
+/// A folder a browser keeps its data in, and the package format whose own folder it is in (`Flatpak`, `snap`,
+/// `Microsoft Store`); `None` for the browser's usual folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DataFolder {
+    path: PathBuf,
+    package: Option<&'static str>,
+}
+
+impl DataFolder {
+    fn usual(path: PathBuf) -> Self {
+        Self { path, package: None }
+    }
+
+    fn flatpak(path: PathBuf) -> Self {
+        Self { path, package: Some("Flatpak") }
+    }
+
+    fn snap(path: PathBuf) -> Self {
+        Self { path, package: Some("snap") }
+    }
+}
+
+/// The folder of a browser from the Firefox family on Linux: since Firefox 147 a new install keeps its profiles in the
+/// config folder, and one that has the hidden folder in the home stays there.
 fn linux_firefox_directory(old: PathBuf, new: PathBuf) -> PathBuf {
     let holds_profiles = |folder: &Path| f::exists(&folder.join("profiles.ini"));
     if !holds_profiles(&old) && holds_profiles(&new) { new } else { old }
 }
 
-/// The Microsoft Store package of `family` (`Name_publisherhash`) under `local`'s `Packages`; the first found, or
-/// the bare prefix's path when none is installed.
-fn windows_package(local: &Path, family: &str) -> PathBuf {
-    let packages = local.join("Packages");
-    f::subdirectories(&packages)
+/// The Microsoft Store package of `family` (`Name_publisherhash`) under `local`'s `Packages`; the first found.
+fn windows_package(local: &Path, family: &str) -> Option<PathBuf> {
+    f::subdirectories(&local.join("Packages"))
         .into_iter()
         .find(|folder| folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with(family)))
-        .unwrap_or_else(|| packages.join(family))
 }
 
 /// Chromium's placeholder names for an unnamed first profile, which read as its folder.
@@ -204,8 +223,10 @@ impl CoreImportSource {
             Self::Chromium => &["org.chromium.Chromium"],
             Self::Firefox => &["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"],
             Self::Zen => &["app.zen-browser.zen"],
-            Self::Librewolf => &["io.gitlab.librewolf-community.librewolf", "org.mozilla.librewolf"],
-            Self::Floorp => &["one.ablaze.floorp"],
+            Self::Librewolf => {
+                &["net.librewolf.librewolf", "io.gitlab.librewolf-community.librewolf", "org.mozilla.librewolf"]
+            }
+            Self::Floorp => &["app.floorp.Floorp", "one.ablaze.floorp"],
             Self::Waterfox => &["net.waterfox.waterfox", "org.waterfoxproject.waterfox"],
             Self::Safari => &["com.apple.Safari"],
             Self::Orion => &["com.kagi.kagimacOS", "com.kagi.kagimacOS.RC"],
@@ -284,15 +305,24 @@ impl CoreImportSource {
         self.data_directory_on(ImportPlatform::current(), locations)
     }
 
-    /// The browser's data folder on `platform`, from that system's [`CoreImportLocations`]: on macOS under
-    /// Application Support; on Windows under `%LOCALAPPDATA%`, or `%APPDATA%` beside it for the browsers that roam;
-    /// on Linux under `$XDG_CONFIG_HOME`, or a hidden folder in the home for the Firefox family. The Flatpak's
-    /// manifest (`Packaging/flatpak`) lists the Linux folders too: its sandbox shows no others.
+    /// The browser's data folder on `platform`: the first of its folders that is there, or its usual one.
     pub fn data_directory_on(self, platform: ImportPlatform, locations: &CoreImportLocations) -> Option<PathBuf> {
+        let mut folders = self.data_folders(platform, locations);
+        let found = folders.iter().position(|folder| f::exists(&folder.path)).unwrap_or(0);
+        (!folders.is_empty()).then(|| folders.swap_remove(found).path)
+    }
+
+    /// Every folder the browser may keep its data in on `platform`, the usual one first, from that system's
+    /// [`CoreImportLocations`]: on macOS under Application Support; on Windows under `%LOCALAPPDATA%`, or `%APPDATA%`
+    /// beside it for the browsers that roam, and in a Microsoft Store package's own folder; on Linux under
+    /// `$XDG_CONFIG_HOME`, or a hidden folder in the home for the Firefox family, and in the folders Flatpak
+    /// (`~/.var/app`) and snap (`~/snap`) give each app. OpenArc's own Flatpak manifest (`Packaging/flatpak`) lists the
+    /// Linux folders too: its sandbox shows no others.
+    fn data_folders(self, platform: ImportPlatform, locations: &CoreImportLocations) -> Vec<DataFolder> {
         match platform {
-            ImportPlatform::Mac => self.mac_data_directory(locations),
-            ImportPlatform::Windows => self.windows_data_directory(locations),
-            ImportPlatform::Linux => self.linux_data_directory(locations),
+            ImportPlatform::Mac => self.mac_data_directory(locations).map(DataFolder::usual).into_iter().collect(),
+            ImportPlatform::Windows => self.windows_data_folders(locations),
+            ImportPlatform::Linux => self.linux_data_folders(locations),
         }
     }
 
@@ -326,15 +356,19 @@ impl CoreImportSource {
         Some(Path::new(&locations.application_support).join(path))
     }
 
-    fn windows_data_directory(self, locations: &CoreImportLocations) -> Option<PathBuf> {
+    fn windows_data_folders(self, locations: &CoreImportLocations) -> Vec<DataFolder> {
         let local = Path::new(&locations.application_support);
         // `AppData\Local` and `AppData\Roaming` sit side by side.
         let roaming = local.parent().map_or_else(|| local.join("..").join("Roaming"), |data| data.join("Roaming"));
-        let path = match self {
-            // The Microsoft Store package keeps its data in the package's own folder.
-            Self::Arc => {
-                return Some(windows_package(local, "TheBrowserCompany.Arc_").join("LocalCache/Local/Arc/User Data"));
-            }
+        let store = |family: &str, path: &str| {
+            windows_package(local, family).map(|package| DataFolder {
+                path: package.join("LocalCache").join(path),
+                package: Some("Microsoft Store"),
+            })
+        };
+        let usual = match self {
+            Self::Arc => return store("TheBrowserCompany.Arc_", "Local/Arc/User Data").into_iter().collect(),
+            Self::Dia => local.join("Dia/User Data"),
             Self::Chrome => local.join("Google/Chrome/User Data"),
             Self::Brave => local.join("BraveSoftware/Brave-Browser/User Data"),
             Self::Edge => local.join("Microsoft/Edge/User Data"),
@@ -344,54 +378,90 @@ impl CoreImportSource {
             Self::Yandex => local.join("Yandex/YandexBrowser/User Data"),
             Self::Helium => local.join("imput/Helium/User Data"),
             Self::Comet => local.join("Perplexity/Comet/User Data"),
+            Self::Ardia => local.join("Ardia/User Data"),
             Self::Chromium => local.join("Chromium/User Data"),
             Self::Firefox => roaming.join("Mozilla/Firefox"),
             Self::Zen => roaming.join("zen"),
             Self::Librewolf => roaming.join("librewolf"),
             Self::Floorp => roaming.join("Floorp"),
             Self::Waterfox => roaming.join("Waterfox"),
-            Self::Dia
-            | Self::Atlas
-            | Self::Ardia
-            | Self::Aside
-            | Self::Cra
-            | Self::Crest
-            | Self::Safari
-            | Self::Orion => return None,
+            Self::Atlas | Self::Aside | Self::Cra | Self::Crest | Self::Safari | Self::Orion => return Vec::new(),
         };
-        Some(path)
+        let packaged = match self {
+            Self::Dia => store("TheBrowserCompany.Dia_", "Local/Dia/User Data"),
+            Self::Firefox => store("Mozilla.Firefox_", "Roaming/Mozilla/Firefox"),
+            Self::Librewolf => store("31856maltejur.LibreWolf_", "Roaming/librewolf"),
+            _ => None,
+        };
+        std::iter::once(DataFolder::usual(usual)).chain(packaged).collect()
     }
 
-    fn linux_data_directory(self, locations: &CoreImportLocations) -> Option<PathBuf> {
+    fn linux_data_folders(self, locations: &CoreImportLocations) -> Vec<DataFolder> {
         let config = Path::new(&locations.application_support);
         let home = Path::new(&locations.home);
-        let path = match self {
-            Self::Chrome => config.join("google-chrome"),
-            Self::Brave => config.join("BraveSoftware/Brave-Browser"),
-            Self::Edge => config.join("microsoft-edge"),
-            Self::Opera => config.join("opera"),
-            Self::Vivaldi => config.join("vivaldi"),
-            Self::Yandex => config.join("yandex-browser"),
-            Self::Helium => config.join("net.imput.helium"),
-            Self::Chromium => config.join("chromium"),
-            Self::Firefox => linux_firefox_directory(home.join(".mozilla/firefox"), config.join("mozilla/firefox")),
-            Self::Zen => home.join(".zen"),
-            Self::Librewolf => linux_firefox_directory(home.join(".librewolf"), config.join("librewolf/librewolf")),
-            Self::Floorp => home.join(".floorp"),
-            Self::Waterfox => home.join(".waterfox"),
+        let app = |id: &str| home.join(".var/app").join(id);
+        let snap = |path: &str| DataFolder::snap(home.join("snap").join(path));
+        // A Chromium browser's folder under the config folder, and in the config folder each Flatpak has.
+        let chromium = |name: &str, flatpaks: &[&str]| -> Vec<DataFolder> {
+            std::iter::once(DataFolder::usual(config.join(name)))
+                .chain(flatpaks.iter().map(|id| DataFolder::flatpak(app(id).join("config").join(name))))
+                .collect()
+        };
+        let firefox = |old: &str, new: &str, flatpak: &str| {
+            let flatpak = app(flatpak);
+            vec![
+                DataFolder::usual(linux_firefox_directory(home.join(old), config.join(new))),
+                DataFolder::flatpak(linux_firefox_directory(flatpak.join(old), flatpak.join("config").join(new))),
+            ]
+        };
+        let (mut folders, snaps) = match self {
+            Self::Chrome => (chromium("google-chrome", &["com.google.Chrome"]), None),
+            Self::Brave => (
+                chromium("BraveSoftware/Brave-Browser", &["com.brave.Browser"]),
+                Some(snap("brave/current/.config/BraveSoftware/Brave-Browser")),
+            ),
+            Self::Edge => (chromium("microsoft-edge", &["com.microsoft.Edge"]), None),
+            Self::Opera => (chromium("opera", &["com.opera.Opera"]), Some(snap("opera/current/.config/opera"))),
+            Self::OperaGx => {
+                (chromium("opera-gx", &["com.opera.opera-gx"]), Some(snap("opera-gx/current/.config/opera-gx")))
+            }
+            Self::Vivaldi => {
+                (chromium("vivaldi", &["com.vivaldi.Vivaldi"]), Some(snap("vivaldi/current/.config/vivaldi")))
+            }
+            Self::Yandex => (chromium("yandex-browser", &["ru.yandex.Browser"]), None),
+            Self::Helium => (chromium("net.imput.helium", &[]), None),
+            Self::Chromium => (
+                chromium("chromium", &["org.chromium.Chromium", "io.github.ungoogled_software.ungoogled_chromium"]),
+                Some(snap("chromium/common/chromium")),
+            ),
+            // Its first Linux builds kept the profiles in the config folder, and an install that has them stays there.
+            Self::Ardia => {
+                let old = config.join("ardia");
+                let new = home.join(".local/share/ardia-gpui/Chromium");
+                let usual = if f::exists(&old.join("Local State")) { old } else { new };
+                let flatpak = app("dev.ardia.Ardia").join("data/ardia-gpui/Chromium");
+                (vec![DataFolder::usual(usual), DataFolder::flatpak(flatpak)], None)
+            }
+            Self::Firefox => (
+                firefox(".mozilla/firefox", "mozilla/firefox", "org.mozilla.firefox"),
+                Some(snap("firefox/common/.mozilla/firefox")),
+            ),
+            Self::Zen => (firefox(".zen", "zen", "app.zen_browser.zen"), None),
+            Self::Librewolf => (firefox(".librewolf", "librewolf/librewolf", "io.gitlab.librewolf-community"), None),
+            Self::Floorp => (firefox(".floorp", "floorp", "one.ablaze.floorp"), None),
+            Self::Waterfox => (firefox(".waterfox", "waterfox", "net.waterfox.waterfox"), None),
             Self::Arc
             | Self::Dia
-            | Self::OperaGx
             | Self::Comet
             | Self::Atlas
-            | Self::Ardia
             | Self::Aside
             | Self::Cra
             | Self::Crest
             | Self::Safari
-            | Self::Orion => return None,
+            | Self::Orion => return Vec::new(),
         };
-        Some(path)
+        folders.extend(snaps);
+        folders
     }
 
     /// The folder that holds the browser's sidebar files next to its Chromium data (Arc's `StorableSidebar.json`,
@@ -400,17 +470,18 @@ impl CoreImportSource {
         self.data_directory(locations)?.parent().map(Path::to_path_buf)
     }
 
-    /// Folders holding `Local State`. Most browsers keep one at their data folder; Atlas keeps them up to two
+    /// Folders holding `Local State`. Most browsers keep one at each of their data folders; Atlas keeps them up to two
     /// levels below it.
     pub fn chromium_user_data_directories(self, locations: &CoreImportLocations) -> Vec<PathBuf> {
-        let Some(root) = self.data_directory(locations).filter(|_| self.engine() == CoreImportEngine::Chromium) else {
+        if self.engine() != CoreImportEngine::Chromium {
             return Vec::new();
-        };
+        }
+        let folders = self.data_folders(ImportPlatform::current(), locations);
+        let mut level: Vec<PathBuf> = folders.into_iter().map(|folder| folder.path).collect();
         if self != Self::Atlas {
-            return vec![root];
+            return level;
         }
         let mut result = Vec::new();
-        let mut level = vec![root];
         for _ in 0..3 {
             result.extend(level.iter().filter(|folder| f::exists(&folder.join("Local State"))).cloned());
             level = level.iter().flat_map(|folder| f::subdirectories(folder)).collect();
@@ -453,18 +524,34 @@ impl CoreImportSource {
             .collect()
     }
 
-    /// Profiles that hold data, newest first.
+    /// Profiles that hold data, newest first. When the browser is here both on its own and as a package, a packaged one's
+    /// profiles name the package.
     pub fn import_profiles(self, locations: &CoreImportLocations) -> Vec<CoreImportProfile> {
+        let folders = self.data_folders(ImportPlatform::current(), locations);
         let mut profiles = match self.engine() {
             CoreImportEngine::Chromium => self.chromium_profiles(locations),
             CoreImportEngine::Firefox => {
-                self.data_directory(locations).map(|root| super::firefox::profiles(&root)).unwrap_or_default()
+                folders.iter().flat_map(|folder| super::firefox::profiles(&folder.path)).collect()
             }
             CoreImportEngine::Safari => Vec::new(),
             CoreImportEngine::Orion => {
                 self.data_directory(locations).map(|root| super::orion::profiles(&root)).unwrap_or_default()
             }
         };
+        let package = |profile: &CoreImportProfile| {
+            folders
+                .iter()
+                .find(|folder| Path::new(&profile.directory).starts_with(&folder.path))
+                .and_then(|at| at.package)
+        };
+        let packages: Vec<_> = profiles.iter().map(package).collect();
+        if packages.iter().any(|package| *package != packages[0]) {
+            for (profile, package) in profiles.iter_mut().zip(packages) {
+                if let Some(package) = package {
+                    profile.name = format!("{} ({package})", profile.name);
+                }
+            }
+        }
         profiles
             .sort_by(|left, right| right.last_used.unwrap_or(f64::MIN).total_cmp(&left.last_used.unwrap_or(f64::MIN)));
         profiles
@@ -704,7 +791,8 @@ mod tests {
         assert_eq!(on(CoreImportSource::Opera), Some(home.join("AppData/Roaming/Opera Software/Opera Stable")));
         assert_eq!(on(CoreImportSource::Firefox), Some(home.join("AppData/Roaming/Mozilla/Firefox")));
         assert_eq!(on(CoreImportSource::Safari), None);
-        assert_eq!(on(CoreImportSource::Dia), None);
+        assert_eq!(on(CoreImportSource::Dia), Some(home.join("AppData/Local/Dia/User Data")));
+        assert_eq!(on(CoreImportSource::Ardia), Some(home.join("AppData/Local/Ardia/User Data")));
     }
 
     #[test]
@@ -727,6 +815,8 @@ mod tests {
         for (source, old, new) in [
             (CoreImportSource::Firefox, ".mozilla/firefox", ".config/mozilla/firefox"),
             (CoreImportSource::Librewolf, ".librewolf", ".config/librewolf/librewolf"),
+            (CoreImportSource::Zen, ".zen", ".config/zen"),
+            (CoreImportSource::Floorp, ".floorp", ".config/floorp"),
         ] {
             let (old, new) = (home.join(old), home.join(new));
             assert_eq!(on(source), old);
@@ -770,6 +860,56 @@ mod tests {
             CoreImportSource::Arc.data_directory_on(ImportPlatform::Windows, &at),
             Some(package.join("LocalCache/Local/Arc/User Data"))
         );
+        // These come both from the Store and from an installer of their own.
+        for (source, folder) in [
+            (CoreImportSource::Dia, "TheBrowserCompany.Dia_ttt1ap7aakyb4/LocalCache/Local/Dia/User Data"),
+            (CoreImportSource::Firefox, "Mozilla.Firefox_n80bbvh6b1yt2/LocalCache/Roaming/Mozilla/Firefox"),
+            (CoreImportSource::Librewolf, "31856maltejur.LibreWolf_ssmwz6s360tct/LocalCache/Roaming/librewolf"),
+        ] {
+            let packaged = local.join("Packages").join(folder);
+            assert_ne!(source.data_directory_on(ImportPlatform::Windows, &at), Some(packaged.clone()));
+            std::fs::create_dir_all(&packaged).unwrap();
+            assert_eq!(source.data_directory_on(ImportPlatform::Windows, &at), Some(packaged));
+        }
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[test]
+    fn linux_packages_are_found_beside_the_usual_folder() {
+        let home = folder("linux-packages");
+        let at = locations(&home, &home.join(".config"));
+        let profiles = |source: CoreImportSource| {
+            let mut found: Vec<(String, String)> = ImportPlatform::reading_as(ImportPlatform::Linux, || {
+                source.import_profiles(&at).into_iter().map(|profile| (profile.name, profile.directory)).collect()
+            });
+            found.sort();
+            found
+        };
+        let chromium = |folder: &str| {
+            let profile = home.join(folder).join("Default");
+            std::fs::create_dir_all(&profile).unwrap();
+            std::fs::write(profile.join("Bookmarks"), "{}").unwrap();
+            profile.to_string_lossy().into_owned()
+        };
+        // Alone, a package's profile keeps its name.
+        let snap = chromium("snap/brave/current/.config/BraveSoftware/Brave-Browser");
+        assert_eq!(profiles(CoreImportSource::Brave), [("Default".to_owned(), snap.clone())]);
+        let usual = chromium(".config/BraveSoftware/Brave-Browser");
+        let flatpak = chromium(".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser");
+        assert_eq!(
+            profiles(CoreImportSource::Brave),
+            [
+                ("Default".to_owned(), usual),
+                ("Default (Flatpak)".to_owned(), flatpak),
+                ("Default (snap)".to_owned(), snap)
+            ]
+        );
+        // The Firefox family's old and new folders are the Flatpak's own too.
+        let zen = home.join(".var/app/app.zen_browser.zen/config/zen");
+        std::fs::create_dir_all(zen.join("a.default")).unwrap();
+        std::fs::write(zen.join("a.default/places.sqlite"), "").unwrap();
+        std::fs::write(zen.join("profiles.ini"), "[Profile0]\nName=Default\nIsRelative=1\nPath=a.default\n").unwrap();
+        assert_eq!(profiles(CoreImportSource::Zen).len(), 1);
         std::fs::remove_dir_all(&home).ok();
     }
 

@@ -695,8 +695,8 @@ What the Flatpak does not do:
 - `openarc serve` does not run ([headless.md](headless.md)).
 
 Importing reads the other browsers' folders in the home, which the manifest opens read-only: a browser added to
-`linux_data_directory` (the core's `import/sources.rs`) needs its folder there too. It finds browsers installed as
-system packages, not Flatpaks or snaps of them, as every Linux package of OpenArc does. Passwords and cookies sealed
+`linux_data_directory` (the core's `import/sources.rs`) needs its folder there too, and its Flatpak's
+(`~/.var/app/<id>`) and snap's (`~/snap/<name>`), which the import finds as well. Passwords and cookies sealed
 with a key in the keyring, and Firefox's folder in `~/.config` (new installs since Firefox 147), come over from the
 first release after 0.6.0. The sandbox keeps OpenArc's own saved passwords in a file sealed through the desktop's
 Secret portal, which GNOME Keyring and KWallet provide; on a desktop without one they are not kept.

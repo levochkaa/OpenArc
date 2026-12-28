@@ -10,7 +10,7 @@ use gpui::{App, AsyncApp, WindowHandle};
 use openarc_core::import::{
     CoreBookmarkImportItem, CoreImportEngine, CoreImportItem, CoreImportLocations, CoreImportProfile, CoreImportSource,
     CoreImportedCookie, CoreImportedLogin, CoreSearchDocument,
-    sidebar::{CoreImportSymbols, CoreSidebarImportError},
+    sidebar::{CoreImportSymbols, CoreImportedSidebar, CoreSidebarImportError},
     sources::CoreDetectedImport,
 };
 
@@ -188,7 +188,7 @@ struct Read {
     bookmarks: Vec<(String, Vec<CoreBookmarkImportItem>)>,
     history: Vec<CoreSearchDocument>,
     logins: Vec<CoreImportedLogin>,
-    /// By the profile folder they came from.
+    /// By the directory of the profile they came from.
     cookies: Vec<(String, Vec<CoreImportedCookie>)>,
     extensions: Vec<String>,
     /// Passwords and cookies sealed with the browser's app-bound key, which stayed behind (Windows).
@@ -249,7 +249,7 @@ async fn run_in(
     };
     let front = Some(target);
     let source = request.found.source;
-    let folder = |profile: &CoreImportProfile| folder_name(&profile.directory);
+    let folder = |profile: &CoreImportProfile| profile_key(&request.found.profiles, &profile.directory);
     let main = chosen.iter().find(|profile| folder(profile) == "Default").cloned().unwrap_or(first);
 
     // Every other profile goes to an OpenArc profile of its name, which takes its Spaces and sign-ins.
@@ -273,7 +273,8 @@ async fn run_in(
         .collect();
     let mut choice = ProfileChoice { skipped, targets, main: Some(folder(&main)) };
     if spaces {
-        parts.push(cx.update(|cx| import_sidebar(source, &choice, &locations, front, cx)));
+        let folders: Vec<String> = request.found.profiles.iter().chain([&main]).map(folder).collect();
+        parts.push(cx.update(|cx| import_sidebar(source, &choice, &folders, &locations, front, cx)));
     }
     let profile_spaces: Vec<(String, String)> = chosen
         .iter()
@@ -376,7 +377,8 @@ async fn run_in(
         let mut set = 0;
         if let Some(front) = front {
             for (profile, cookies) in &read.cookies {
-                let Some(source) = chosen.iter().find(|item| folder(item) == *profile) else { continue };
+                let Some(source) = chosen.iter().find(|item| item.directory == *profile) else { continue };
+                let profile = &folder(source);
                 let result = cx.update(|cx| {
                     front.update(cx, |view, window, cx| {
                         let target = cookie_target(&choice, profile, !cookies.is_empty(), || {
@@ -702,7 +704,7 @@ fn read(
                 _ => core::import_profile_cookies(source, directory.clone(), None, now),
             };
             if !cookies.is_empty() {
-                read.cookies.push((folder_name(&profile.directory), cookies));
+                read.cookies.push((profile.directory.clone(), cookies));
             }
         }
         if extensions {
@@ -720,6 +722,7 @@ fn read(
 fn import_sidebar(
     source: CoreImportSource,
     choice: &ProfileChoice,
+    folders: &[String],
     locations: &CoreImportLocations,
     front: Option<gpui::WindowHandle<BrowserWindow>>,
     cx: &mut App,
@@ -728,11 +731,12 @@ fn import_sidebar(
     let Some(front) = front else {
         return t("browser.sidebar_import.unavailable");
     };
-    let sidebar = match openarc_core::import::sidebar::load_with(source, locations, &ShellSymbols) {
+    let mut sidebar = match openarc_core::import::sidebar::load_with(source, locations, &ShellSymbols) {
         Ok(sidebar) => sidebar,
         Err(CoreSidebarImportError::Missing) => return tf("browser.sidebar_import.missing", &[name]),
         Err(_) => return tf("browser.sidebar_import.unreadable", &[name]),
     };
+    place_spaces_without_profile(&mut sidebar, folders, choice.main.as_deref());
     let counts: SidebarImportCounts =
         front.update(cx, |view, _, cx| view.import_sidebar(&sidebar, choice, cx)).unwrap_or_default();
     if !counts.is_empty() {
@@ -751,6 +755,17 @@ fn import_sidebar(
         tf("browser.sidebar_import.nothing", &[name])
     } else {
         tf("browser.sidebar_import.already_imported", &[name])
+    }
+}
+
+/// A Space that came by the browser's own sync and was never opened here has no profile folder yet, so the person could
+/// neither choose nor skip it: it goes where the main profile does.
+fn place_spaces_without_profile(sidebar: &mut CoreImportedSidebar, folders: &[String], main: Option<&str>) {
+    for space in &mut sidebar.spaces {
+        let folder = space.profile_directory.as_deref().unwrap_or("Default");
+        if !folders.iter().any(|found| found == folder) {
+            space.profile_directory = main.map(str::to_owned);
+        }
     }
 }
 
@@ -802,6 +817,17 @@ fn target_profile(owner: &str, name: &str, used: &HashMap<String, String>) -> Op
         .or_else(|| crate::profiles::create(name))
 }
 
+/// What tells a profile from the browser's others: its folder's name, by which the browser's sidebar files call it. A
+/// browser here twice, on its own and as a Flatpak or snap, has folders of one name in each: the first keeps it, and
+/// the others go by their whole path.
+fn profile_key(profiles: &[CoreImportProfile], directory: &str) -> String {
+    let name = folder_name(directory);
+    match profiles.iter().find(|profile| folder_name(&profile.directory) == name) {
+        Some(first) if first.directory != directory => directory.to_owned(),
+        _ => name,
+    }
+}
+
 fn folder_name(directory: &str) -> String {
     Path::new(directory).file_name().map_or_else(|| directory.to_owned(), |name| name.to_string_lossy().into_owned())
 }
@@ -823,6 +849,7 @@ impl CoreImportSymbols for ShellSymbols {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use openarc_core::import::sidebar::CoreImportedSpace;
 
     #[test]
     fn html_bookmark_picker_accepts_both_extensions_and_preserves_folders() {
@@ -862,6 +889,46 @@ mod tests {
         choice.targets.insert("Work".into(), "Profile 3".into());
         let target = cookie_target(&choice, "Work", true, unexpected).unwrap();
         assert_eq!(target.directory(), Some("Profile 3"));
+    }
+
+    #[test]
+    fn a_space_whose_profile_is_not_here_goes_with_the_main_one() {
+        let space = |title: &str, profile: Option<&str>| CoreImportedSpace {
+            title: Some(title.into()),
+            icon: None,
+            theme: None,
+            profile_directory: profile.map(str::to_owned),
+            pinned: Vec::new(),
+        };
+        let mut sidebar = CoreImportedSidebar {
+            spaces: vec![
+                space("Home", Some("Crest-1")),
+                space("Work", Some("Crest-2")),
+                space("Synced", Some("Crest-3")),
+            ],
+            ..Default::default()
+        };
+        place_spaces_without_profile(&mut sidebar, &["Crest-1".into(), "Crest-2".into()], Some("Crest-1"));
+        let profiles: Vec<_> = sidebar.spaces.iter().map(|space| space.profile_directory.as_deref().unwrap()).collect();
+        assert_eq!(profiles, ["Crest-1", "Crest-2", "Crest-1"]);
+        let choice =
+            ProfileChoice { main: Some("Crest-1".into()), skipped: vec!["Crest-2".into()], ..Default::default() };
+        assert_eq!(profiles.iter().map(|folder| choice.includes(folder)).collect::<Vec<_>>(), [true, false, true]);
+    }
+
+    #[test]
+    fn one_browser_installed_twice_keeps_its_profiles_apart() {
+        let profile = |directory: &str| CoreImportProfile {
+            name: String::new(),
+            directory: directory.to_owned(),
+            last_used: None,
+        };
+        let own = ["/c/google-chrome/Default", "/c/google-chrome/Profile 1"];
+        let flatpak = "/f/google-chrome/Default";
+        let profiles = [profile(own[0]), profile(own[1]), profile(flatpak)];
+        assert_eq!(own.map(|directory| profile_key(&profiles, directory)), ["Default", "Profile 1"]);
+        assert_eq!(profile_key(&profiles, flatpak), flatpak);
+        assert_eq!(profile_key(&[], own[0]), "Default");
     }
 
     #[test]
@@ -931,7 +998,7 @@ mod tests {
         assert_eq!(both.logins.len(), 2);
         assert_eq!(both.cookies.len(), 2);
         for (folder, user) in [("Default", "personal"), ("Profile 2", "work")] {
-            let (_, cookies) = both.cookies.iter().find(|(name, _)| name == folder).unwrap();
+            let (_, cookies) = both.cookies.iter().find(|(name, _)| folder_name(name) == folder).unwrap();
             assert_eq!(cookies.len(), 1);
             assert_eq!(cookies[0].value, user);
         }
@@ -953,7 +1020,7 @@ mod tests {
                 }
                 assert_eq!(selected.cookies.len(), usize::from(sessions));
                 if sessions {
-                    assert_eq!(selected.cookies[0].0, "Profile 2");
+                    assert_eq!(folder_name(&selected.cookies[0].0), "Profile 2");
                     assert_eq!(selected.cookies[0].1[0].value, "work");
                 }
             }

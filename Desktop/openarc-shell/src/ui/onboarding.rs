@@ -171,6 +171,7 @@ fn open(
                         cx.set_global(OpenWindow(None));
                         return false;
                     }
+                    window.activate_window();
                     return true;
                 }
                 if let Some(source) = source
