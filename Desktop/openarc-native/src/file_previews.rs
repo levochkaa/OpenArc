@@ -47,7 +47,7 @@ impl Kind {
     }
 }
 
-fn pixels(points: f64, scale: f64) -> Option<u32> {
+pub(super) fn pixels(points: f64, scale: f64) -> Option<u32> {
     let side = (points * scale).ceil();
     (points > 0. && scale > 0. && (1.0..=512.).contains(&side)).then_some(side as u32)
 }
@@ -124,7 +124,7 @@ pub(super) fn decode(bytes: &[u8], format: ImageFormat) -> Option<DynamicImage> 
     (image.width() != 0 && image.height() != 0).then_some(image)
 }
 
-fn png(image: &DynamicImage) -> Option<Vec<u8>> {
+pub(super) fn png(image: &DynamicImage) -> Option<Vec<u8>> {
     let mut output = Cursor::new(Vec::new());
     image.write_to(&mut output, ImageFormat::Png).ok()?;
     Some(output.into_inner())
@@ -152,7 +152,7 @@ fn local_disk(device: &str) -> bool {
 
 /// GDI draws premultiplied BGRA. PNG stores straight RGBA. Skip icons without usable alpha.
 #[cfg(any(windows, test))]
-fn stock_bitmap(side: u32, pixels: Vec<u8>) -> Option<DynamicImage> {
+pub(super) fn stock_bitmap(side: u32, pixels: Vec<u8>) -> Option<DynamicImage> {
     let mut image = image::RgbaImage::from_raw(side, side, pixels)?;
     let mut visible = false;
     for pixel in image.pixels_mut() {

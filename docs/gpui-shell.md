@@ -369,6 +369,11 @@ Windows and Linux:
   and fails for one the map lacks: add it to `symbols.py` and run it.
 - **Settings ▸ Max's pictures and banner** are the Mac's scenes drawn again (`settings/max_pictures.rs`): their shapes
   and symbols as an SVG rendered into a picture, their words GPUI text over it.
+- **Other browsers' icons** (the import window, Settings ▸ Advanced ▸ Import) come from the installed browser, never from
+  the bundle (`openarc-native/src/installed_icon.rs`): on macOS by its bundle identifier; on Windows from the program
+  that `Clients\StartMenuInternet` or the list of installed apps names, or its Store package; on Linux from the icon its
+  desktop entry names, or a Firefox browser unpacked from an archive, whose profile notes its folder. A browser that is
+  gone and left its data shows its initials.
 - **App icons** (Settings ▸ Appearance ▸ App Icon, Accounts, About) are the app's own artwork, exported once from the Mac app's assets
   into `Desktop/openarc-shell/assets/app-icons`. On Windows the icon chosen in Settings ▸ Appearance shows in three
   places, each of which takes it from somewhere else (`openarc-native/src/app_icon_windows.rs`):

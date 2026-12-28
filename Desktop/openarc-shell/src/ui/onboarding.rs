@@ -1041,14 +1041,8 @@ impl Onboarding {
     fn browser_tile(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let found = self.profiles[index].clone();
         let selected = self.selected == Some(index);
-        let identifiers = found.source.bundle_identifiers();
         let icon = self.picture(&format!("browser-icon:{}", found.source.id()), || {
-            // A check's pictures are the same on every machine.
-            if crate::WINDOWLESS {
-                None
-            } else {
-                openarc_native::settings::installed_app_icon_png(identifiers, 48., 2.)
-            }
+            super::settings::import::browser_icon(found.source, 48., 2.)
         });
         let detail = found
             .last_used

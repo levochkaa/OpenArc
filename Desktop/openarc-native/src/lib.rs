@@ -7,6 +7,8 @@ pub mod agent;
 pub mod agent;
 #[cfg(windows)]
 mod app_icon_windows;
+#[cfg(any(windows, target_os = "linux", test))]
+mod installed_icon;
 #[cfg(not(target_os = "macos"))]
 pub mod app_links;
 pub mod bookmarks;

@@ -25,6 +25,27 @@ use openarc_core::import::sealed::ChromiumKeys;
 /// The most pages of history one profile brings (`BrowserProfileImporter.history(limit:)`).
 const HISTORY_LIMIT: i64 = 50_000;
 
+/// The browser's icon, taken from the installed browser; `None` when only its data is left.
+pub fn browser_icon(source: CoreImportSource, points: f64, scale: f64) -> Option<Vec<u8>> {
+    // A check's pictures are the same on every machine.
+    if crate::WINDOWLESS {
+        return None;
+    }
+    let programs = if cfg!(target_os = "linux") {
+        source.program_folders(&super::advanced::import_locations())
+    } else {
+        Vec::new()
+    };
+    let browser = openarc_native::settings::InstalledBrowser {
+        bundle_identifiers: source.bundle_identifiers(),
+        name: source.browser_name(),
+        package: source.windows_package(),
+        desktop_entries: source.linux_desktop_entries(),
+        program_folders: &programs,
+    };
+    openarc_native::settings::installed_browser_icon_png(browser, points, scale)
+}
+
 /// Opens the import, the browser picked when it was named.
 pub fn start(target: WindowHandle<BrowserWindow>, source: Option<CoreImportSource>, cx: &mut App) {
     cx.defer(move |cx| crate::ui::onboarding::open_import_from(target, source, cx));

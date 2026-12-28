@@ -235,6 +235,70 @@ impl CoreImportSource {
         }
     }
 
+    /// The Microsoft Store package of the browser, `Name_` before its publisher's hash; `None` where it has none.
+    pub fn windows_package(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Arc => "TheBrowserCompany.Arc_",
+            Self::Dia => "TheBrowserCompany.Dia_",
+            Self::Firefox => "Mozilla.Firefox_",
+            Self::Librewolf => "31856maltejur.LibreWolf_",
+            _ => return None,
+        })
+    }
+
+    /// The names of the browser's desktop entries on Linux: its own package's, Flatpak's and snap's.
+    pub fn linux_desktop_entries(self) -> &'static [&'static str] {
+        match self {
+            Self::Chrome => &["google-chrome", "com.google.Chrome"],
+            Self::Brave => &["brave-browser", "com.brave.Browser", "brave_brave"],
+            Self::Edge => &["microsoft-edge", "com.microsoft.Edge"],
+            Self::Opera => &["opera", "com.opera.Opera", "opera_opera"],
+            // Its .deb names the entry as Opera's does.
+            Self::OperaGx => &["opera-gx", "com.opera.opera-gx", "opera-gx_opera-gx", "opera"],
+            Self::Vivaldi => &["vivaldi-stable", "com.vivaldi.Vivaldi", "vivaldi_vivaldi-stable"],
+            Self::Yandex => &["yandex-browser", "ru.yandex.desktop.browser", "ru.yandex.Browser"],
+            Self::Helium => &["helium", "net.imput.helium"],
+            Self::Ardia => &["ardia", "dev.ardia.Ardia"],
+            Self::Chromium => &[
+                "chromium",
+                "chromium-browser",
+                "org.chromium.Chromium",
+                "io.github.ungoogled_software.ungoogled_chromium",
+                "chromium_chromium",
+            ],
+            Self::Firefox => &["firefox", "firefox-esr", "org.mozilla.firefox", "firefox_firefox"],
+            Self::Zen => &["zen", "zen-browser", "app.zen_browser.zen"],
+            Self::Librewolf => &["librewolf", "io.gitlab.librewolf-community"],
+            Self::Floorp => &["floorp", "one.ablaze.floorp"],
+            Self::Waterfox => &["waterfox", "net.waterfox.waterfox"],
+            Self::Arc
+            | Self::Dia
+            | Self::Comet
+            | Self::Atlas
+            | Self::Aside
+            | Self::Cra
+            | Self::Crest
+            | Self::Safari
+            | Self::Orion => &[],
+        }
+    }
+
+    /// The folders a Firefox browser last ran from, as its profiles note them: a copy unpacked from an archive leaves no
+    /// other trace of where it is.
+    pub fn program_folders(self, locations: &CoreImportLocations) -> Vec<PathBuf> {
+        if self.engine() != CoreImportEngine::Firefox {
+            return Vec::new();
+        }
+        self.data_folders(ImportPlatform::current(), locations)
+            .iter()
+            .flat_map(|folder| super::firefox::profiles(&folder.path))
+            .filter_map(|profile| {
+                let notes = std::fs::read_to_string(Path::new(&profile.directory).join("compatibility.ini")).ok()?;
+                notes.lines().find_map(|line| line.strip_prefix("LastPlatformDir=")).map(PathBuf::from)
+            })
+            .collect()
+    }
+
     /// The keychain entry that seals a Chromium browser's passwords and cookies; `None` where none is known.
     pub fn keychain_service(self) -> Option<&'static str> {
         Some(match self {
@@ -361,14 +425,14 @@ impl CoreImportSource {
         let local = Path::new(&locations.application_support);
         // `AppData\Local` and `AppData\Roaming` sit side by side.
         let roaming = local.parent().map_or_else(|| local.join("..").join("Roaming"), |data| data.join("Roaming"));
-        let store = |family: &str, path: &str| {
-            windows_package(local, family).map(|package| DataFolder {
+        let store = |path: &str| {
+            windows_package(local, self.windows_package()?).map(|package| DataFolder {
                 path: package.join("LocalCache").join(path),
                 package: Some("Microsoft Store"),
             })
         };
         let usual = match self {
-            Self::Arc => return store("TheBrowserCompany.Arc_", "Local/Arc/User Data").into_iter().collect(),
+            Self::Arc => return store("Local/Arc/User Data").into_iter().collect(),
             Self::Dia => local.join("Dia/User Data"),
             Self::Chrome => local.join("Google/Chrome/User Data"),
             Self::Brave => local.join("BraveSoftware/Brave-Browser/User Data"),
@@ -389,9 +453,9 @@ impl CoreImportSource {
             Self::Atlas | Self::Aside | Self::Cra | Self::Crest | Self::Safari | Self::Orion => return Vec::new(),
         };
         let packaged = match self {
-            Self::Dia => store("TheBrowserCompany.Dia_", "Local/Dia/User Data"),
-            Self::Firefox => store("Mozilla.Firefox_", "Roaming/Mozilla/Firefox"),
-            Self::Librewolf => store("31856maltejur.LibreWolf_", "Roaming/librewolf"),
+            Self::Dia => store("Local/Dia/User Data"),
+            Self::Firefox => store("Roaming/Mozilla/Firefox"),
+            Self::Librewolf => store("Roaming/librewolf"),
             _ => None,
         };
         std::iter::once(DataFolder::usual(usual)).chain(packaged).collect()
@@ -938,6 +1002,26 @@ mod tests {
         std::fs::write(zen.join("a.default/places.sqlite"), "").unwrap();
         std::fs::write(zen.join("profiles.ini"), "[Profile0]\nName=Default\nIsRelative=1\nPath=a.default\n").unwrap();
         assert_eq!(profiles(CoreImportSource::Zen).len(), 1);
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[test]
+    fn a_firefox_profile_names_the_folder_of_its_program() {
+        let home = folder("program");
+        let support = match ImportPlatform::CURRENT {
+            ImportPlatform::Windows => home.join("AppData/Local"),
+            ImportPlatform::Linux => home.join(".config"),
+            ImportPlatform::Mac => home.join("Library/Application Support"),
+        };
+        let at = locations(&home, &support);
+        let root = CoreImportSource::Zen.data_directory(&at).unwrap();
+        std::fs::create_dir_all(root.join("Profiles/a.default")).unwrap();
+        std::fs::write(root.join("Profiles/a.default/places.sqlite"), "").unwrap();
+        assert!(CoreImportSource::Zen.program_folders(&at).is_empty());
+        let notes = "[Compatibility]\nLastVersion=153.9.0\nLastPlatformDir=/opt/zen\nLastAppDir=/opt/zen/browser\n";
+        std::fs::write(root.join("Profiles/a.default/compatibility.ini"), notes).unwrap();
+        assert_eq!(CoreImportSource::Zen.program_folders(&at), [PathBuf::from("/opt/zen")]);
+        assert!(CoreImportSource::Chrome.program_folders(&at).is_empty());
         std::fs::remove_dir_all(&home).ok();
     }
 

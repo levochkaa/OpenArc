@@ -280,6 +280,34 @@ pub fn installed_app_icon_png(bundle_identifiers: &[&str], points: f64, scale: f
     }
 }
 
+/// What each system knows an installed browser by.
+#[derive(Clone, Copy, Debug)]
+pub struct InstalledBrowser<'a> {
+    /// macOS: its bundle identifiers.
+    pub bundle_identifiers: &'a [&'a str],
+    /// Windows: the name it registers itself under.
+    pub name: &'a str,
+    /// Windows: its Microsoft Store package, `Name_` before the publisher's hash.
+    pub package: Option<&'a str>,
+    /// Linux: its desktop entries.
+    pub desktop_entries: &'a [&'a str],
+    /// Linux: the folders a Firefox browser without a desktop entry ran from.
+    pub program_folders: &'a [std::path::PathBuf],
+}
+
+/// The icon of an installed browser, taken from the browser itself, as PNG; `None` when it is not installed.
+pub fn installed_browser_icon_png(browser: InstalledBrowser, points: f64, scale: f64) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    return installed_app_icon_png(browser.bundle_identifiers, points, scale);
+    #[cfg(any(windows, target_os = "linux"))]
+    return crate::installed_icon::png(browser, points, scale);
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        let _ = (browser, points, scale);
+        None
+    }
+}
+
 /// macOS: the running app's icon, as PNG.
 pub fn application_icon_png(points: f64, scale: f64) -> Option<Vec<u8>> {
     #[cfg(target_os = "macos")]

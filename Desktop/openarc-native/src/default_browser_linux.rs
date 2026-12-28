@@ -23,14 +23,14 @@ pub(crate) fn config_home() -> PathBuf {
         .unwrap_or_else(|| home().join(".config"))
 }
 
-fn data_home() -> PathBuf {
+pub(crate) fn data_home() -> PathBuf {
     std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .unwrap_or_else(|| home().join(".local/share"))
 }
 
-fn dirs(variable: &str, default: &str) -> Vec<PathBuf> {
+pub(crate) fn dirs(variable: &str, default: &str) -> Vec<PathBuf> {
     std::env::var(variable)
         .ok()
         .filter(|value| !value.is_empty())

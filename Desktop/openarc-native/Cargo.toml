@@ -70,13 +70,15 @@ windows-sys = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 # A web app's Start menu shortcut, with its AppUserModelID (COM's IShellLinkW and IPropertyStore), the system's
-# share window (DataTransferManager) and Windows Hello before a saved password shows (UserConsentVerifier).
+# share window (DataTransferManager), an installed browser's icon (IShellItemImageFactory) and Windows Hello before a
+# saved password shows (UserConsentVerifier).
 windows = { version = "0.62", features = [
   "ApplicationModel_DataTransfer",
   "Foundation",
   "Security_Credentials_UI",
   "Storage_Streams",
   "Win32_Foundation",
+  "Win32_Graphics_Gdi",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",

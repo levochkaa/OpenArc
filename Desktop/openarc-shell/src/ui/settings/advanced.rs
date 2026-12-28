@@ -823,10 +823,7 @@ fn import_row(
     colors: &Colors,
 ) -> AnyElement {
     let target = view.owner_window;
-    let identifiers = source.bundle_identifiers();
-    let icon = view.picture(&format!("app-icon:{}", source.id()), || {
-        openarc_native::settings::installed_app_icon_png(identifiers, 24., 2.)
-    });
+    let icon = view.picture(&format!("app-icon:{}", source.id()), || super::import::browser_icon(source, 24., 2.));
     // App icons leave a margin inside their square; drawn a little larger they sit like the badges.
     let badge = match icon {
         Some(icon) => div()
