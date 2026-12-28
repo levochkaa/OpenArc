@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Presunúť do";
 "browser.tab.archive_other_tabs_action" = "Archivovať ostatné karty";
 "browser.tab.archive_tabs_above_action" = "Archivovať karty vyššie";
+"browser.tab.archive_tabs_right_action" = "Archivovať karty vpravo";
+"browser.tab.archive_tabs_left_action" = "Archivovať karty vľavo";
 "browser.tab.archive_tooltip" = "Archivovať túto kartu";
 "browser.tab.close_action" = "Zavrieť kartu";
 "browser.app_tab.remove_favorite_action" = "Odstrániť z obľúbených";

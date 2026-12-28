@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Şuraya taşı:";
 "browser.tab.archive_other_tabs_action" = "Diğer Sekmeleri Arşivle";
 "browser.tab.archive_tabs_above_action" = "Yukarıdaki Sekmeleri Arşivle";
+"browser.tab.archive_tabs_right_action" = "Sağdaki Sekmeleri Arşivle";
+"browser.tab.archive_tabs_left_action" = "Soldaki Sekmeleri Arşivle";
 "browser.tab.archive_tooltip" = "Bu sekmeyi arşivle";
 "browser.tab.close_action" = "Sekmeyi Kapat";
 "browser.app_tab.remove_favorite_action" = "Favorilerden Kaldır";

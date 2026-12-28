@@ -339,6 +339,10 @@ several.
 - **Drag**: over the bar the tab itself moves with the pointer and the drag preview is hidden (`carry_over_bar`,
   `move_carried`). Past the divider it pins, on a folder it goes in, over the page it opens a split as from the
   sidebar.
+- **Moving the window**: the bar's free room drags the window, and so do the gaps in its parts. A 36 pt grip after New
+  Tab stays free however many tabs there are (`GRIP`), except in full screen. In a maximized window the tabs take
+  presses up to the screen's edge (`reach_up`).
+- A tab's menu says Archive Tabs to the Left and to the Right in place of Above and Below.
 - The sidebar stays reachable: its button and ⌘S float it over the page (`toggle_floating_sidebar`), as the window's
   edge does.
 - `state` of the control file has `top_tabs` (true or false); the bar's controls are `browser.top-tabs.*`.

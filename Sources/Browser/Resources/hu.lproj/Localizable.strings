@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Áthelyezés ide";
 "browser.tab.archive_other_tabs_action" = "Többi lap archiválása";
 "browser.tab.archive_tabs_above_action" = "Fenti lapok archiválása";
+"browser.tab.archive_tabs_right_action" = "Jobbra lévő lapok archiválása";
+"browser.tab.archive_tabs_left_action" = "Balra lévő lapok archiválása";
 "browser.tab.archive_tooltip" = "Lap archiválása";
 "browser.tab.close_action" = "Lap bezárása";
 "browser.app_tab.remove_favorite_action" = "Eltávolítás a kedvencek közül";

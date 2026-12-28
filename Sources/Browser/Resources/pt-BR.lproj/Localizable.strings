@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Mover para";
 "browser.tab.archive_other_tabs_action" = "Arquivar outras guias";
 "browser.tab.archive_tabs_above_action" = "Arquivar guias acima";
+"browser.tab.archive_tabs_right_action" = "Arquivar guias à direita";
+"browser.tab.archive_tabs_left_action" = "Arquivar guias à esquerda";
 "browser.tab.archive_tooltip" = "Arquivar esta guia";
 "browser.tab.close_action" = "Fechar guia";
 "browser.app_tab.remove_favorite_action" = "Remover favorito";

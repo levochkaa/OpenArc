@@ -3441,17 +3441,23 @@ impl BrowserWindow {
     fn archive_items(&self, tab_id: &str) -> [(openarc_native::MenuItem, TabMenuAction); 3] {
         use openarc_native::MenuItem;
         let (above, below) = self.session.temporary_neighbors(tab_id);
+        // Tabs along the top lie in a row: the ones below in the list are to the right.
+        let (below_title, above_title) = if self.tabs_on_top() {
+            ("browser.tab.archive_tabs_right_action", "browser.tab.archive_tabs_left_action")
+        } else {
+            ("browser.tab.archive_tabs_below_action", "browser.tab.archive_tabs_above_action")
+        };
         [
             (
                 MenuItem::new(ts("browser.tab.archive_other_tabs_action"), !above.is_empty() || !below.is_empty()),
                 TabMenuAction::ArchiveOthers,
             ),
             (
-                MenuItem::new(ts("browser.tab.archive_tabs_below_action"), !below.is_empty()),
+                MenuItem::new(ts(below_title), !below.is_empty()),
                 TabMenuAction::ArchiveBelow,
             ),
             (
-                MenuItem::new(ts("browser.tab.archive_tabs_above_action"), !above.is_empty()),
+                MenuItem::new(ts(above_title), !above.is_empty()),
                 TabMenuAction::ArchiveAbove,
             ),
         ]

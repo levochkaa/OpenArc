@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "نقل إلى";
 "browser.tab.archive_other_tabs_action" = "أرشفة علامات التبويب الأخرى";
 "browser.tab.archive_tabs_above_action" = "أرشفة علامات التبويب أعلاه";
+"browser.tab.archive_tabs_right_action" = "أرشفة علامات التبويب إلى اليمين";
+"browser.tab.archive_tabs_left_action" = "أرشفة علامات التبويب إلى اليسار";
 "browser.tab.archive_tooltip" = "أرشفة علامة التبويب هذه";
 "browser.tab.close_action" = "إغلاق علامة التبويب";
 "browser.app_tab.remove_favorite_action" = "إزالة من المفضلة";

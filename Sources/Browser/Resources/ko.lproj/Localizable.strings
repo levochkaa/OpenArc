@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "다음으로 이동";
 "browser.tab.archive_other_tabs_action" = "다른 탭 보관";
 "browser.tab.archive_tabs_above_action" = "위 탭 보관";
+"browser.tab.archive_tabs_right_action" = "오른쪽 탭 보관";
+"browser.tab.archive_tabs_left_action" = "왼쪽 탭 보관";
 "browser.tab.archive_tooltip" = "이 탭 보관";
 "browser.tab.close_action" = "탭 닫기";
 "browser.app_tab.remove_favorite_action" = "즐겨찾기 제거";

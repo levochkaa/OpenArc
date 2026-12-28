@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Sposta in";
 "browser.tab.archive_other_tabs_action" = "Archivia altre schede";
 "browser.tab.archive_tabs_above_action" = "Archivia schede sopra";
+"browser.tab.archive_tabs_right_action" = "Archivia schede a destra";
+"browser.tab.archive_tabs_left_action" = "Archivia schede a sinistra";
 "browser.tab.archive_tooltip" = "Archivia questa scheda";
 "browser.tab.close_action" = "Chiudi scheda";
 "browser.app_tab.remove_favorite_action" = "Rimuovi preferito";

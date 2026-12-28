@@ -35,6 +35,8 @@ pub(crate) enum Drawing {
     AdaptiveDark,
     Blur,
     BookmarksBar,
+    /// The bookmarks bar under tabs along the top.
+    TopTabsBookmarksBar,
     FullUrl,
     FocusRing,
     PictureInPicture,
@@ -478,6 +480,10 @@ pub(crate) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, paint
         Drawing::BookmarksBar => {
             let page = Frame { bookmarks: true, ..whole }.draw(&mut sheet, &palette, accent);
             text_lines(&mut sheet, page.x + 9., page.y + 11., page.w * 0.7, 3, palette.page_line);
+        }
+        Drawing::TopTabsBookmarksBar => {
+            let page = tabs_on_top(&mut sheet, Toolbar::None, true, false, &palette, accent);
+            text_lines(&mut sheet, page.x + 8., page.y + 9., page.w * 0.6, 3, palette.page_line);
         }
         Drawing::FullUrl => {
             let width = sheet.width;

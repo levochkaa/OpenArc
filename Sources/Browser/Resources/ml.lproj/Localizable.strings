@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "ഇതിലേക്ക് നീക്കുക";
 "browser.tab.archive_other_tabs_action" = "മറ്റ് ടാബുകൾ ആർക്കൈവ് ചെയ്യുക";
 "browser.tab.archive_tabs_above_action" = "മുകളിലുള്ള ടാബുകൾ ആർക്കൈവ് ചെയ്യുക";
+"browser.tab.archive_tabs_right_action" = "വലതുവശത്തുള്ള ടാബുകൾ ആർക്കൈവ് ചെയ്യുക";
+"browser.tab.archive_tabs_left_action" = "ഇടതുവശത്തുള്ള ടാബുകൾ ആർക്കൈവ് ചെയ്യുക";
 "browser.tab.archive_tooltip" = "ഈ ടാബ് ആർക്കൈവ് ചെയ്യുക";
 "browser.tab.close_action" = "ടാബ് അടയ്ക്കുക";
 "browser.app_tab.remove_favorite_action" = "പ്രിയപ്പെട്ടവയിൽ നിന്ന് നീക്കം ചെയ്യുക";

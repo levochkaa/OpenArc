@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Déplacer vers";
 "browser.tab.archive_other_tabs_action" = "Archiver les autres onglets";
 "browser.tab.archive_tabs_above_action" = "Archiver les onglets ci-dessus";
+"browser.tab.archive_tabs_right_action" = "Archiver les onglets à droite";
+"browser.tab.archive_tabs_left_action" = "Archiver les onglets à gauche";
 "browser.tab.archive_tooltip" = "Archiver cet onglet";
 "browser.tab.close_action" = "Fermer l'onglet";
 "browser.app_tab.remove_favorite_action" = "Supprimer le favori";

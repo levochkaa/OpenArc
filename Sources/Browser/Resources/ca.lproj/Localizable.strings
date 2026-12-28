@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Mou a";
 "browser.tab.archive_other_tabs_action" = "Arxiva les altres pestanyes";
 "browser.tab.archive_tabs_above_action" = "Arxiva les pestanyes de sobre";
+"browser.tab.archive_tabs_right_action" = "Arxiva les pestanyes de la dreta";
+"browser.tab.archive_tabs_left_action" = "Arxiva les pestanyes de l'esquerra";
 "browser.tab.archive_tooltip" = "Arxiva aquesta pestanya";
 "browser.tab.close_action" = "Tanca la pestanya";
 "browser.app_tab.remove_favorite_action" = "Elimina el preferit";

@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Siirrä kohteeseen";
 "browser.tab.archive_other_tabs_action" = "Arkistoi muut välilehdet";
 "browser.tab.archive_tabs_above_action" = "Arkistoi yllä olevat välilehdet";
+"browser.tab.archive_tabs_right_action" = "Arkistoi oikealla olevat välilehdet";
+"browser.tab.archive_tabs_left_action" = "Arkistoi vasemmalla olevat välilehdet";
 "browser.tab.archive_tooltip" = "Arkistoi tämä välilehti";
 "browser.tab.close_action" = "Sulje välilehti";
 "browser.app_tab.remove_favorite_action" = "Poista suosikki";

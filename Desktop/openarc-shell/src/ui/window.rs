@@ -599,10 +599,10 @@ mod swipes;
 mod switcher;
 pub(crate) mod tab_share;
 mod tab_sleep;
+pub(crate) mod top_tabs;
 mod undo;
 mod update_toast;
 mod whats_new_card;
-pub(crate) mod top_tabs;
 pub(crate) mod window_drag;
 pub mod windows;
 
@@ -5617,8 +5617,8 @@ impl Render for BrowserWindow {
         let from = pin.map_or(-self.sidebar_width, |(from, _, _)| from);
         let sidebar_left = self.from_sidebar_edge(from * hidden, self.sidebar_covered(), window_width);
         // In full screen with the sidebar away the page fills the screen, without the window's insets and corners.
-        self.windows.fills_screen =
-            page_fullscreen || (window.is_fullscreen() && !self.sidebar_docked() && library_shown == 0. && !self.tabs_on_top());
+        self.windows.fills_screen = page_fullscreen
+            || (window.is_fullscreen() && !self.sidebar_docked() && library_shown == 0. && !self.tabs_on_top());
         let inset = self.content_edge();
         let sidebar_content_left = self.sidebar_room() + (inset - self.sidebar_room()) * hidden;
         let (library_reserved, library_width_edge) = self.library_page_edges(window_width, sidebar_content_left);
@@ -6242,8 +6242,9 @@ impl Render for BrowserWindow {
                 let away = self.library_page_away(window_width, sidebar_content_left, library_shown);
                 self.render_chat_panel(&theme, &sidebar_theme, selected_theme, away, window, cx)
             })
-            .children(strip_buttons)
             .children(self.render_top_tabs(&sidebar_theme, window, cx))
+            // Over the tabs' bar, which fills the strip and would take their presses.
+            .children(strip_buttons)
             .children(self.render_toolbar_palette(&theme, window, cx))
             .children(self.render_bookmark_panels(&theme, window, cx))
             .children(self.render_page_drop(cx))

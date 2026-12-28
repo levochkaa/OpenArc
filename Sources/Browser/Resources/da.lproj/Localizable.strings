@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Flyt til";
 "browser.tab.archive_other_tabs_action" = "Arkiver andre faner";
 "browser.tab.archive_tabs_above_action" = "Arkiver faner ovenfor";
+"browser.tab.archive_tabs_right_action" = "Arkiver faner til højre";
+"browser.tab.archive_tabs_left_action" = "Arkiver faner til venstre";
 "browser.tab.archive_tooltip" = "Arkiver denne fane";
 "browser.tab.close_action" = "Luk fane";
 "browser.app_tab.remove_favorite_action" = "Fjern favorit";

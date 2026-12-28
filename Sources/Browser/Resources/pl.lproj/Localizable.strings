@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Przenieś do";
 "browser.tab.archive_other_tabs_action" = "Archiwizuj inne karty";
 "browser.tab.archive_tabs_above_action" = "Archiwizuj karty powyżej";
+"browser.tab.archive_tabs_right_action" = "Archiwizuj karty po prawej";
+"browser.tab.archive_tabs_left_action" = "Archiwizuj karty po lewej";
 "browser.tab.archive_tooltip" = "Zarchiwizuj tę kartę";
 "browser.tab.close_action" = "Zamknij kartę";
 "browser.app_tab.remove_favorite_action" = "Usuń z ulubionych";

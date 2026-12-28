@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "移至";
 "browser.tab.archive_other_tabs_action" = "封存其他分頁";
 "browser.tab.archive_tabs_above_action" = "封存上方分頁";
+"browser.tab.archive_tabs_right_action" = "封存右側分頁";
+"browser.tab.archive_tabs_left_action" = "封存左側分頁";
 "browser.tab.archive_tooltip" = "封存此分頁";
 "browser.tab.close_action" = "關閉分頁";
 "browser.app_tab.remove_favorite_action" = "從喜好項目中移除";

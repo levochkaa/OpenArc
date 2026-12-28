@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "ఇక్కడికి తరలించండి";
 "browser.tab.archive_other_tabs_action" = "ఇతర ట్యాబ్‌లను ఆర్కైవ్ చేయండి";
 "browser.tab.archive_tabs_above_action" = "పైన ఉన్న ట్యాబ్‌లను ఆర్కైవ్ చేయండి";
+"browser.tab.archive_tabs_right_action" = "కుడివైపు ఉన్న ట్యాబ్‌లను ఆర్కైవ్ చేయండి";
+"browser.tab.archive_tabs_left_action" = "ఎడమవైపు ఉన్న ట్యాబ్‌లను ఆర్కైవ్ చేయండి";
 "browser.tab.archive_tooltip" = "ఈ ట్యాబ్‌ను ఆర్కైవ్ చేయండి";
 "browser.tab.close_action" = "ట్యాబ్‌ను మూసివేయండి";
 "browser.app_tab.remove_favorite_action" = "ఇష్టమైన వాటి నుండి తీసివేయండి";

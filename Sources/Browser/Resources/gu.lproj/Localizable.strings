@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "આમાં ખસેડો";
 "browser.tab.archive_other_tabs_action" = "અન્ય ટૅબ આર્કાઇવ કરો";
 "browser.tab.archive_tabs_above_action" = "ઉપરના ટૅબ આર્કાઇવ કરો";
+"browser.tab.archive_tabs_right_action" = "જમણી તરફના ટૅબ આર્કાઇવ કરો";
+"browser.tab.archive_tabs_left_action" = "ડાબી તરફના ટૅબ આર્કાઇવ કરો";
 "browser.tab.archive_tooltip" = "આ ટૅબને આર્કાઇવ કરો";
 "browser.tab.close_action" = "ટૅબ બંધ કરો";
 "browser.app_tab.remove_favorite_action" = "મનપસંદમાંથી દૂર કરો";

@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Перемістити до";
 "browser.tab.archive_other_tabs_action" = "Архівувати інші вкладки";
 "browser.tab.archive_tabs_above_action" = "Архівувати вкладки вище";
+"browser.tab.archive_tabs_right_action" = "Архівувати вкладки праворуч";
+"browser.tab.archive_tabs_left_action" = "Архівувати вкладки ліворуч";
 "browser.tab.archive_tooltip" = "Архівувати цю вкладку";
 "browser.tab.close_action" = "Закрити вкладку";
 "browser.app_tab.remove_favorite_action" = "Видалити з вибраного";

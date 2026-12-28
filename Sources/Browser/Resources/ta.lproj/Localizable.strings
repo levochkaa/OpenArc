@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "இதற்கு நகர்த்து";
 "browser.tab.archive_other_tabs_action" = "மற்ற தாவல்களைக் காப்பகப்படுத்து";
 "browser.tab.archive_tabs_above_action" = "மேலே உள்ள தாவல்களைக் காப்பகப்படுத்து";
+"browser.tab.archive_tabs_right_action" = "வலதுபுறம் உள்ள தாவல்களைக் காப்பகப்படுத்து";
+"browser.tab.archive_tabs_left_action" = "இடதுபுறம் உள்ள தாவல்களைக் காப்பகப்படுத்து";
 "browser.tab.archive_tooltip" = "இந்தத் தாவலைக் காப்பகப்படுத்து";
 "browser.tab.close_action" = "தாவலை மூடு";
 "browser.app_tab.remove_favorite_action" = "பிடித்தவற்றிலிருந்து அகற்று";

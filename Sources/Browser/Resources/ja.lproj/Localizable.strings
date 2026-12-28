@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "移動先";
 "browser.tab.archive_other_tabs_action" = "他のタブをアーカイブ";
 "browser.tab.archive_tabs_above_action" = "上のタブをアーカイブ";
+"browser.tab.archive_tabs_right_action" = "右のタブをアーカイブ";
+"browser.tab.archive_tabs_left_action" = "左のタブをアーカイブ";
 "browser.tab.archive_tooltip" = "このタブをアーカイブ";
 "browser.tab.close_action" = "タブを閉じる";
 "browser.app_tab.remove_favorite_action" = "お気に入りを削除";

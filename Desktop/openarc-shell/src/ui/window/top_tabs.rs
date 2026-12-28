@@ -10,8 +10,8 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
-    AnyElement, Context, InteractiveElement as _, MouseButton, Pixels, Role, SharedString, Window, div, point,
-    prelude::*, px,
+    AnyElement, Context, InteractiveElement as _, MouseButton, Pixels, Role, SharedString, Window, WindowControlArea,
+    div, point, prelude::*, px,
 };
 use openarc_core::sidebar::{CoreSidebarContainer, CoreSidebarItem, CoreSidebarSection};
 
@@ -51,6 +51,8 @@ const TITLE_GAP: f32 = 8.;
 const CLOSE: f32 = 20.;
 /// What a part shows past its ends, for a carried tab's shadow.
 const SPILL: f32 = 8.;
+/// What the tabs leave free after New Tab however many they are: the place to move the window by.
+const GRIP: f32 = 36.;
 /// Tabs that scroll fade over this width at the bar's ends.
 const EDGE_FADE: f32 = 28.;
 /// Pinned tabs take at most this share of the bar, and scroll past it.
@@ -290,6 +292,11 @@ fn text_width(text: &str, size: Pixels, weight: gpui::FontWeight, window: &Windo
         strikethrough: None,
     };
     window.text_system().shape_line(line.into(), size, &[run], None).width.into()
+}
+
+/// What a tab draws, at the bottom of its place, which can reach up to the window's edge.
+fn tab_face() -> gpui::Div {
+    div().absolute().left_0().bottom_0().w_full().h(px(TAB_HEIGHT))
 }
 
 impl BrowserWindow {
@@ -686,6 +693,9 @@ impl BrowserWindow {
             let button = self.all_tabs_button(style, theme, window, cx);
             parts.push(button.absolute().left(px(right)).top(button_top).into_any_element());
         }
+        if !window.is_fullscreen() {
+            right -= GRIP;
+        }
         let tabs = self.lay_out_tabs(x, right, theme, window, cx);
         // The layout decides whether the list's button shows, which the next frame draws.
         if self.part_reach() != lists_tabs {
@@ -702,7 +712,9 @@ impl BrowserWindow {
                 .left_0()
                 .w_full()
                 .h(height)
-                .when(!self.has_strip(), |bar| bar.child(window_drag::area(BarPress::DragOrDoubleClick)))
+                // It covers the window's own strip, so the window moves from the bar's empty places themselves.
+                .window_control_area(WindowControlArea::Drag)
+                .child(window_drag::area(BarPress::DragOrDoubleClick))
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                     if !*hovered && this.top_tabs.held_width.take().is_some() {
                         cx.notify();
@@ -718,6 +730,8 @@ impl BrowserWindow {
                         }
                     }),
                 )
+                // Windows would open its own menu for the window here.
+                .on_mouse_up(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                 .on_drag_move(cx.listener(|this, event: &gpui::DragMoveEvent<DraggedTab>, _, cx| {
                     let dragged = event.drag(cx).clone();
                     let over = event.bounds.contains(&event.event.position);
@@ -932,6 +946,8 @@ impl BrowserWindow {
             .collect();
         let is_shown = |place: &Place| shown.is_some_and(|shown| place.holds(shown));
         let tab_top = (height - TAB_HEIGHT) / 2.;
+        // At the screen's edge a tab takes presses up to it, where the pointer stops.
+        let reach_up = if window.is_maximized() || window.is_fullscreen() { tab_top } else { 0. };
         let mut under: Vec<AnyElement> = Vec::new();
         // The tray of an open folder or a heading, from its first place to its last.
         let mut index = 0;
@@ -1014,13 +1030,15 @@ impl BrowserWindow {
                     .child(div().truncate().child(title.clone()))
                     .into_any_element(),
             };
-            let placed = div()
-                .absolute()
-                .left(px(SPILL + start))
-                .top_0()
-                .w(px(width))
-                .h(px(height))
-                .child(div().absolute().left_0().w_full().top(px(tab_top)).h(px(TAB_HEIGHT)).child(content));
+            let placed = div().absolute().left(px(SPILL + start)).top_0().w(px(width)).h(px(height)).child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .w_full()
+                    .top(px(tab_top - reach_up))
+                    .h(px(TAB_HEIGHT + reach_up))
+                    .child(content),
+            );
             // What scrolls fades at the end it runs past.
             let fade = |x: f32| point(px(left + x), px(0.));
             let placed = if reach > 0. && offset > 0.5 && start < EDGE_FADE {
@@ -1049,6 +1067,9 @@ impl BrowserWindow {
             .h(px(height))
             .overflow_hidden()
             .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| this.scroll_part(part, event, cx)))
+            // Beside the tabs the part is an empty place of the bar.
+            .window_control_area(WindowControlArea::Drag)
+            .child(window_drag::area(BarPress::DragOrDoubleClick))
             .children(under)
             .children(tabs)
             .children(over)
@@ -1295,57 +1316,60 @@ impl BrowserWindow {
             .relative()
             .size_full()
             .child(
-                div()
-                    .scale_content(scale)
-                    .absolute()
-                    .inset_0()
-                    .when_some(fill, |tab, fill| {
-                        // A carried tab covers the ones it passes.
-                        let card = |fill| div().absolute().inset_0().rounded(theme::row_radius()).bg(fill);
-                        tab.when(held, |tab| {
-                            let shadow = gpui::BoxShadow {
-                                color: gpui::hsla(0., 0., 0., 0.18),
-                                offset: point(px(0.), px(2.)),
-                                blur_radius: px(8.),
-                                spread_radius: px(0.),
-                                inset: false,
-                            };
-                            tab.child(card(ground).shadow(vec![shadow]))
-                        })
-                        .child(card(fill))
-                    })
-                    .when(!hides_icon, |tab| {
-                        tab.child(
-                            div()
-                                .absolute()
-                                .left(px(icon_x))
-                                .top(px((TAB_HEIGHT - icon_side) / 2.))
-                                .flex()
-                                .gap(px(2.))
-                                .children(icons),
-                        )
-                    })
-                    .children(lock)
-                    .children(text)
-                    // Unread mail: the sidebar's red dot, at the icon's corner.
-                    .when(unread, |tab| {
-                        tab.child(
-                            div()
-                                .absolute()
-                                .left(px(icon_x + icon_side - 4.))
-                                .top(px((TAB_HEIGHT - icon_side) / 2. - 2.))
-                                .size(px(7.))
-                                .rounded_full()
-                                .bg(theme::system_red(theme.dark)),
-                        )
+                tab_face()
+                    .child(
+                        div()
+                            .scale_content(scale)
+                            .absolute()
+                            .inset_0()
+                            .when_some(fill, |tab, fill| {
+                                // A carried tab covers the ones it passes.
+                                let card = |fill| div().absolute().inset_0().rounded(theme::row_radius()).bg(fill);
+                                tab.when(held, |tab| {
+                                    let shadow = gpui::BoxShadow {
+                                        color: gpui::hsla(0., 0., 0., 0.18),
+                                        offset: point(px(0.), px(2.)),
+                                        blur_radius: px(8.),
+                                        spread_radius: px(0.),
+                                        inset: false,
+                                    };
+                                    tab.child(card(ground).shadow(vec![shadow]))
+                                })
+                                .child(card(fill))
+                            })
+                            .when(!hides_icon, |tab| {
+                                tab.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(icon_x))
+                                        .top(px((TAB_HEIGHT - icon_side) / 2.))
+                                        .flex()
+                                        .gap(px(2.))
+                                        .children(icons),
+                                )
+                            })
+                            .children(lock)
+                            .children(text)
+                            // Unread mail: the sidebar's red dot, at the icon's corner.
+                            .when(unread, |tab| {
+                                tab.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(icon_x + icon_side - 4.))
+                                        .top(px((TAB_HEIGHT - icon_side) / 2. - 2.))
+                                        .size(px(7.))
+                                        .rounded_full()
+                                        .bg(theme::system_red(theme.dark)),
+                                )
+                            }),
+                    )
+                    .children(speaker.filter(|_| !hides_icon))
+                    .children(close)
+                    .child(tooltip::anchor(&self.tooltips.anchors, id))
+                    .when(edits_address, |tab| {
+                        tab.child(tooltip::anchor(&self.tooltips.anchors, "browser.site-toolbar.url".into()))
                     }),
             )
-            .children(speaker.filter(|_| !hides_icon))
-            .children(close)
-            .child(tooltip::anchor(&self.tooltips.anchors, id))
-            .when(edits_address, |tab| {
-                tab.child(tooltip::anchor(&self.tooltips.anchors, "browser.site-toolbar.url".into()))
-            })
             .on_hover({
                 let browser = cx.entity().downgrade();
                 move |hovered, window, cx| {
@@ -1459,39 +1483,42 @@ impl BrowserWindow {
             .relative()
             .size_full()
             .child(
-                div()
-                    .scale_content(scale)
-                    .absolute()
-                    .inset_0()
-                    .when(hovered, |tab| {
-                        tab.child(div().absolute().inset_0().rounded(theme::row_radius()).bg(theme.row_hover))
-                    })
+                tab_face()
                     .child(
                         div()
+                            .scale_content(scale)
                             .absolute()
-                            .left(px(icon_x))
-                            .top(px((TAB_HEIGHT - 21.) / 2.))
-                            .size(px(21.))
-                            .child(folder_glyph(open, dots, own_icon.as_deref(), theme, cx)),
+                            .inset_0()
+                            .when(hovered, |tab| {
+                                tab.child(div().absolute().inset_0().rounded(theme::row_radius()).bg(theme.row_hover))
+                            })
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(px(icon_x))
+                                    .top(px((TAB_HEIGHT - 21.) / 2.))
+                                    .size(px(21.))
+                                    .child(folder_glyph(open, dots, own_icon.as_deref(), theme, cx)),
+                            )
+                            .when(!icon_only, |tab| {
+                                tab.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(33.))
+                                        .right(px(8.))
+                                        .top(px((TAB_HEIGHT - 17.) / 2.))
+                                        .h(px(17.))
+                                        .line_height(px(17.))
+                                        .text_size(px(13.))
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .text_color(theme.sidebar_row_text)
+                                        .truncate()
+                                        .child(title.to_owned()),
+                                )
+                            }),
                     )
-                    .when(!icon_only, |tab| {
-                        tab.child(
-                            div()
-                                .absolute()
-                                .left(px(33.))
-                                .right(px(8.))
-                                .top(px((TAB_HEIGHT - 17.) / 2.))
-                                .h(px(17.))
-                                .line_height(px(17.))
-                                .text_size(px(13.))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(theme.sidebar_row_text)
-                                .truncate()
-                                .child(title.to_owned()),
-                        )
-                    }),
+                    .child(tooltip::anchor(&self.tooltips.anchors, row_id)),
             )
-            .child(tooltip::anchor(&self.tooltips.anchors, row_id))
             .on_hover({
                 let browser = cx.entity().downgrade();
                 move |hovered, window, cx| {

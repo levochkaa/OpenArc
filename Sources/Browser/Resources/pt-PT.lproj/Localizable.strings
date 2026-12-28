@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Mover para";
 "browser.tab.archive_other_tabs_action" = "Arquivar outros separadores";
 "browser.tab.archive_tabs_above_action" = "Arquivar separadores acima";
+"browser.tab.archive_tabs_right_action" = "Arquivar separadores à direita";
+"browser.tab.archive_tabs_left_action" = "Arquivar separadores à esquerda";
 "browser.tab.archive_tooltip" = "Arquivar este separador";
 "browser.tab.close_action" = "Fechar separador";
 "browser.app_tab.remove_favorite_action" = "Remover favorito";

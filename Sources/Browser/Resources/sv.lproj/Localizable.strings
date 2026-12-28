@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Flytta till";
 "browser.tab.archive_other_tabs_action" = "Arkivera andra flikar";
 "browser.tab.archive_tabs_above_action" = "Arkivera flikar ovanför";
+"browser.tab.archive_tabs_right_action" = "Arkivera flikar till höger";
+"browser.tab.archive_tabs_left_action" = "Arkivera flikar till vänster";
 "browser.tab.archive_tooltip" = "Arkivera den här fliken";
 "browser.tab.close_action" = "Stäng flik";
 "browser.app_tab.remove_favorite_action" = "Ta bort favorit";

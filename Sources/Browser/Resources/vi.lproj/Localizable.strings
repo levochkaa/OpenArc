@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Di chuyển đến";
 "browser.tab.archive_other_tabs_action" = "Lưu trữ các tab khác";
 "browser.tab.archive_tabs_above_action" = "Lưu trữ các tab ở trên";
+"browser.tab.archive_tabs_right_action" = "Lưu trữ các tab bên phải";
+"browser.tab.archive_tabs_left_action" = "Lưu trữ các tab bên trái";
 "browser.tab.archive_tooltip" = "Lưu trữ tab này";
 "browser.tab.close_action" = "Đóng tab";
 "browser.app_tab.remove_favorite_action" = "Xóa khỏi mục yêu thích";

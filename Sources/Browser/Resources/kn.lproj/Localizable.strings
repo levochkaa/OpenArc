@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "ಇಲ್ಲಿಗೆ ಸರಿಸಿ";
 "browser.tab.archive_other_tabs_action" = "ಇತರ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಆರ್ಕೈವ್ ಮಾಡಿ";
 "browser.tab.archive_tabs_above_action" = "ಮೇಲಿನ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಆರ್ಕೈವ್ ಮಾಡಿ";
+"browser.tab.archive_tabs_right_action" = "ಬಲಗಡೆಯ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಆರ್ಕೈವ್ ಮಾಡಿ";
+"browser.tab.archive_tabs_left_action" = "ಎಡಗಡೆಯ ಟ್ಯಾಬ್‌ಗಳನ್ನು ಆರ್ಕೈವ್ ಮಾಡಿ";
 "browser.tab.archive_tooltip" = "ಈ ಟ್ಯಾಬ್ ಅನ್ನು ಆರ್ಕೈವ್ ಮಾಡಿ";
 "browser.tab.close_action" = "ಟ್ಯಾಬ್ ಮುಚ್ಚಿ";
 "browser.app_tab.remove_favorite_action" = "ಮೆಚ್ಚಿನವುಗಳಿಂದ ತೆಗೆದುಹಾಕಿ";

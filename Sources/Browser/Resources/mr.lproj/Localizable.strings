@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "येथे हलवा";
 "browser.tab.archive_other_tabs_action" = "इतर टॅब संग्रहित करा";
 "browser.tab.archive_tabs_above_action" = "वरील टॅब संग्रहित करा";
+"browser.tab.archive_tabs_right_action" = "उजवीकडील टॅब संग्रहित करा";
+"browser.tab.archive_tabs_left_action" = "डावीकडील टॅब संग्रहित करा";
 "browser.tab.archive_tooltip" = "हा टॅब संग्रहित करा";
 "browser.tab.close_action" = "टॅब बंद करा";
 "browser.app_tab.remove_favorite_action" = "आवड काढा";

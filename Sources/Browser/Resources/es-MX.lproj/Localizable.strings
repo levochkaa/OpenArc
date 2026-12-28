@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Mover a";
 "browser.tab.archive_other_tabs_action" = "Archivar las demás pestañas";
 "browser.tab.archive_tabs_above_action" = "Archivar pestañas de arriba";
+"browser.tab.archive_tabs_right_action" = "Archivar pestañas de la derecha";
+"browser.tab.archive_tabs_left_action" = "Archivar pestañas de la izquierda";
 "browser.tab.archive_tooltip" = "Archivar esta pestaña";
 "browser.tab.close_action" = "Cerrar pestaña";
 "browser.app_tab.remove_favorite_action" = "Eliminar favorito";

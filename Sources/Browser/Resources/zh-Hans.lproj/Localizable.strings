@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "移至";
 "browser.tab.archive_other_tabs_action" = "存档其他标签页";
 "browser.tab.archive_tabs_above_action" = "存档上方标签页";
+"browser.tab.archive_tabs_right_action" = "存档右侧标签页";
+"browser.tab.archive_tabs_left_action" = "存档左侧标签页";
 "browser.tab.archive_tooltip" = "存档此标签页";
 "browser.tab.close_action" = "关闭标签页";
 "browser.app_tab.remove_favorite_action" = "从收藏夹中移除";

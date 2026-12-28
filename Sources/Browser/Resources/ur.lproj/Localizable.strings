@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "یہاں منتقل کریں";
 "browser.tab.archive_other_tabs_action" = "دیگر ٹیبز آرکائیو کریں";
 "browser.tab.archive_tabs_above_action" = "اوپر کے ٹیبز آرکائیو کریں";
+"browser.tab.archive_tabs_right_action" = "دائیں طرف کے ٹیبز آرکائیو کریں";
+"browser.tab.archive_tabs_left_action" = "بائیں طرف کے ٹیبز آرکائیو کریں";
 "browser.tab.archive_tooltip" = "اس ٹیب کو آرکائیو کریں";
 "browser.tab.close_action" = "ٹیب بند کریں";
 "browser.app_tab.remove_favorite_action" = "پسندیدہ سے ہٹائیں";

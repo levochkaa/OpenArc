@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "এখানে সরান";
 "browser.tab.archive_other_tabs_action" = "অন্যান্য ট্যাব আর্কাইভ করুন";
 "browser.tab.archive_tabs_above_action" = "উপরের ট্যাবগুলি আর্কাইভ করুন";
+"browser.tab.archive_tabs_right_action" = "ডানদিকের ট্যাবগুলি আর্কাইভ করুন";
+"browser.tab.archive_tabs_left_action" = "বাম দিকের ট্যাবগুলি আর্কাইভ করুন";
 "browser.tab.archive_tooltip" = "এই ট্যাব আর্কাইভ করুন";
 "browser.tab.close_action" = "ট্যাব বন্ধ করুন";
 "browser.app_tab.remove_favorite_action" = "ফেভারিট সরান";

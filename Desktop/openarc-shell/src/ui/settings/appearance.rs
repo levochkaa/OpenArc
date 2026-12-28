@@ -79,7 +79,7 @@ pub(super) fn render(
                             |_, _| {},
                         ),
                         picture_toggle(
-                            Drawing::BookmarksBar,
+                            bookmarks_drawing(),
                             "bookmarks-bar",
                             "browser.settings.content.show_bookmarks_bar",
                             None,
@@ -239,6 +239,11 @@ pub(crate) fn toolbar_options() -> [(&'static str, &'static str, Drawing); 3] {
         (none, Drawing::PageToolbar, Drawing::WindowToolbar)
     };
     [none, ("page", "browser.settings.toolbar.page", page), ("openarc", "browser.settings.openarc_toolbar", window)]
+}
+
+/// The bookmarks bar's picture where the tabs are now.
+pub(crate) fn bookmarks_drawing() -> Drawing {
+    if prefs::tabs_on_top() { Drawing::TopTabsBookmarksBar } else { Drawing::BookmarksBar }
 }
 
 /// Takes one of [`toolbar_options`].

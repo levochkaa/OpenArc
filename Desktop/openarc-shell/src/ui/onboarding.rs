@@ -1607,7 +1607,7 @@ impl Onboarding {
             .flex_row()
             .items_center()
             .gap(px(12.))
-            .child(drawings::draw(Drawing::BookmarksBar, 96., 60., CARD_PICTURE_RADIUS, &paint()))
+            .child(drawings::draw(appearance::bookmarks_drawing(), 96., 60., CARD_PICTURE_RADIUS, &paint()))
             .child(div().flex_1().min_w_0().child(label(title, 13., FontWeight::NORMAL, palette::INK)))
             .child(check_box(bookmarks_on, active))
             .on_click(cx.listener(move |_, _, _, cx| {

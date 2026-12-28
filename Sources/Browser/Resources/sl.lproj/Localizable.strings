@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Premakni v";
 "browser.tab.archive_other_tabs_action" = "Arhiviraj druge zavihke";
 "browser.tab.archive_tabs_above_action" = "Arhiviraj zavihke zgoraj";
+"browser.tab.archive_tabs_right_action" = "Arhiviraj zavihke na desni";
+"browser.tab.archive_tabs_left_action" = "Arhiviraj zavihke na levi";
 "browser.tab.archive_tooltip" = "Arhiviraj ta zavihek";
 "browser.tab.close_action" = "Zapri zavihek";
 "browser.app_tab.remove_favorite_action" = "Odstrani iz priljubljenih";

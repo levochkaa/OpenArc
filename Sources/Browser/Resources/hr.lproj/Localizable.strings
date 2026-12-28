@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Premjesti u";
 "browser.tab.archive_other_tabs_action" = "Arhiviraj ostale kartice";
 "browser.tab.archive_tabs_above_action" = "Arhiviraj kartice iznad";
+"browser.tab.archive_tabs_right_action" = "Arhiviraj kartice zdesna";
+"browser.tab.archive_tabs_left_action" = "Arhiviraj kartice slijeva";
 "browser.tab.archive_tooltip" = "Arhiviraj ovu karticu";
 "browser.tab.close_action" = "Zatvori karticu";
 "browser.app_tab.remove_favorite_action" = "Ukloni iz favorita";

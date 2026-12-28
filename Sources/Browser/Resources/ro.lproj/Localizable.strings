@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Mută la";
 "browser.tab.archive_other_tabs_action" = "Arhivează celelalte file";
 "browser.tab.archive_tabs_above_action" = "Arhivează filele de deasupra";
+"browser.tab.archive_tabs_right_action" = "Arhivează filele din dreapta";
+"browser.tab.archive_tabs_left_action" = "Arhivează filele din stânga";
 "browser.tab.archive_tooltip" = "Arhivează această filă";
 "browser.tab.close_action" = "Închide fila";
 "browser.app_tab.remove_favorite_action" = "Elimină din favorite";

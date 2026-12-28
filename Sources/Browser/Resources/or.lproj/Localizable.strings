@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "ଏଠାକୁ ଘୁଞ୍ଚାନ୍ତୁ";
 "browser.tab.archive_other_tabs_action" = "ଅନ୍ୟ ଟ୍ୟାବ୍ ଆର୍କାଇଭ୍ କରନ୍ତୁ";
 "browser.tab.archive_tabs_above_action" = "ଉପରର ଟ୍ୟାବ୍ ଆର୍କାଇଭ୍ କରନ୍ତୁ";
+"browser.tab.archive_tabs_right_action" = "ଡାହାଣ ପଟର ଟ୍ୟାବ୍ ଆର୍କାଇଭ୍ କରନ୍ତୁ";
+"browser.tab.archive_tabs_left_action" = "ବାମ ପଟର ଟ୍ୟାବ୍ ଆର୍କାଇଭ୍ କରନ୍ତୁ";
 "browser.tab.archive_tooltip" = "ଏହି ଟ୍ୟାବ୍ ଆର୍କାଇଭ୍ କରନ୍ତୁ";
 "browser.tab.close_action" = "ଟ୍ୟାବ୍ ବନ୍ଦ କରନ୍ତୁ";
 "browser.app_tab.remove_favorite_action" = "ପସନ୍ଦରୁ ଅପସାରଣ କରନ୍ତୁ";

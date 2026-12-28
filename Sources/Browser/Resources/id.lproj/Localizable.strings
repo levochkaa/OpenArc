@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Pindahkan ke";
 "browser.tab.archive_other_tabs_action" = "Arsipkan Tab Lainnya";
 "browser.tab.archive_tabs_above_action" = "Arsipkan Tab di Atas";
+"browser.tab.archive_tabs_right_action" = "Arsipkan Tab di Kanan";
+"browser.tab.archive_tabs_left_action" = "Arsipkan Tab di Kiri";
 "browser.tab.archive_tooltip" = "Arsipkan tab ini";
 "browser.tab.close_action" = "Tutup Tab";
 "browser.app_tab.remove_favorite_action" = "Hapus dari Favorit";

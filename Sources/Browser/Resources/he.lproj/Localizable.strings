@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "העבר אל";
 "browser.tab.archive_other_tabs_action" = "העבר כרטיסיות אחרות לארכיון";
 "browser.tab.archive_tabs_above_action" = "העבר לארכיון את הכרטיסיות שלמעלה";
+"browser.tab.archive_tabs_right_action" = "העבר לארכיון את הכרטיסיות שמימין";
+"browser.tab.archive_tabs_left_action" = "העבר לארכיון את הכרטיסיות שמשמאל";
 "browser.tab.archive_tooltip" = "העבר את הכרטיסייה הזו לארכיון";
 "browser.tab.close_action" = "סגור כרטיסייה";
 "browser.app_tab.remove_favorite_action" = "הסר מהמועדפים";

@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "ย้ายไปที่";
 "browser.tab.archive_other_tabs_action" = "เก็บถาวรแท็บอื่นๆ";
 "browser.tab.archive_tabs_above_action" = "เก็บถาวรแท็บที่อยู่ด้านบน";
+"browser.tab.archive_tabs_right_action" = "เก็บถาวรแท็บที่อยู่ทางขวา";
+"browser.tab.archive_tabs_left_action" = "เก็บถาวรแท็บที่อยู่ทางซ้าย";
 "browser.tab.archive_tooltip" = "เก็บถาวรแท็บนี้";
 "browser.tab.close_action" = "ปิดแท็บ";
 "browser.app_tab.remove_favorite_action" = "ลบออกจากรายการโปรด";

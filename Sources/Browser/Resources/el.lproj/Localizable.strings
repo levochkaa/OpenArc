@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Μετακίνηση σε";
 "browser.tab.archive_other_tabs_action" = "Αρχειοθέτηση άλλων καρτελών";
 "browser.tab.archive_tabs_above_action" = "Αρχειοθέτηση καρτελών από πάνω";
+"browser.tab.archive_tabs_right_action" = "Αρχειοθέτηση καρτελών στα δεξιά";
+"browser.tab.archive_tabs_left_action" = "Αρχειοθέτηση καρτελών στα αριστερά";
 "browser.tab.archive_tooltip" = "Αρχειοθέτηση αυτής της καρτέλας";
 "browser.tab.close_action" = "Κλείσιμο καρτέλας";
 "browser.app_tab.remove_favorite_action" = "Κατάργηση από τα αγαπημένα";

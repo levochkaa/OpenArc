@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "Verschieben nach";
 "browser.tab.archive_other_tabs_action" = "Andere Tabs archivieren";
 "browser.tab.archive_tabs_above_action" = "Tabs darüber archivieren";
+"browser.tab.archive_tabs_right_action" = "Tabs rechts archivieren";
+"browser.tab.archive_tabs_left_action" = "Tabs links archivieren";
 "browser.tab.archive_tooltip" = "Diesen Tab archivieren";
 "browser.tab.close_action" = "Tab schließen";
 "browser.app_tab.remove_favorite_action" = "Favorit entfernen";

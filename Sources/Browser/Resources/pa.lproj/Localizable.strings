@@ -557,6 +557,8 @@
 "browser.tab.move_to_space_action" = "ਇੱਥੇ ਮੂਵ ਕਰੋ";
 "browser.tab.archive_other_tabs_action" = "ਹੋਰ ਟੈਬਾਂ ਆਰਕਾਈਵ ਕਰੋ";
 "browser.tab.archive_tabs_above_action" = "ਉੱਪਰਲੀਆਂ ਟੈਬਾਂ ਆਰਕਾਈਵ ਕਰੋ";
+"browser.tab.archive_tabs_right_action" = "ਸੱਜੇ ਪਾਸੇ ਦੀਆਂ ਟੈਬਾਂ ਆਰਕਾਈਵ ਕਰੋ";
+"browser.tab.archive_tabs_left_action" = "ਖੱਬੇ ਪਾਸੇ ਦੀਆਂ ਟੈਬਾਂ ਆਰਕਾਈਵ ਕਰੋ";
 "browser.tab.archive_tooltip" = "ਇਹ ਟੈਬ ਆਰਕਾਈਵ ਕਰੋ";
 "browser.tab.close_action" = "ਟੈਬ ਬੰਦ ਕਰੋ";
 "browser.app_tab.remove_favorite_action" = "ਮਨਪਸੰਦ ਵਿੱਚੋਂ ਹਟਾਓ";
