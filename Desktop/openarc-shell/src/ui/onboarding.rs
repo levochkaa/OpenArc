@@ -1044,9 +1044,10 @@ impl Onboarding {
         let icon = self.picture(&format!("browser-icon:{}", found.source.id()), || {
             super::settings::import::browser_icon(found.source, 48., 2.)
         });
-        let detail = found
-            .last_used
-            .map(|seconds| tf("browser.onboarding.used_ago", &[&super::settings::relative_time(seconds)]));
+        let ago = found.last_used.map(super::settings::relative_time);
+        let detail = ago.as_deref().map(|ago| tf("browser.onboarding.used_ago", &[ago]));
+        // The tile holds one short line: a language with a longer sentence shows the time alone.
+        let line = detail.clone().filter(|detail| detail.chars().count() <= 20).or(ago);
         let ink = rgb(palette::INK);
         div()
             .id(SharedString::from(format!("browser.onboarding.browser.{}", found.source.id())))
@@ -1110,9 +1111,9 @@ impl Onboarding {
                         FontWeight::SEMIBOLD,
                         palette::INK,
                     )))
-                    .when_some(detail, |tile, detail| {
+                    .when_some(line, |tile, line| {
                         tile.child(div().mt(px(1.)).w(px(120.)).text_center().truncate().child(label(
-                            detail,
+                            line,
                             11.,
                             FontWeight::NORMAL,
                             palette::MUTED,
@@ -1854,7 +1855,8 @@ fn checkbox(
         // A disabled checkbox fades its box and, further, its title, as AppKit draws one.
         .child(check_box(on, active).when(!enabled, |box_| box_.opacity(0.5)))
         .when(!enabled, |check| check.aria_disabled(true))
-        .child(div().min_w_0().truncate().when(!enabled, |title| title.opacity(0.3)).child(label(
+        // A title longer than its column goes on to a second line.
+        .child(div().min_w_0().when(!enabled, |title| title.opacity(0.3)).child(label(
             title,
             13.,
             FontWeight::NORMAL,
