@@ -6,10 +6,16 @@
 //! AES-256-CBC; or before Firefox 72, NSS' own SHA-1 and triple DES scheme), and `metaData`'s `password` row the
 //! global salt and a sealed `password-check` that tells whether the Primary Password is the empty one. A profile with
 //! a Primary Password stays locked: the import does not ask for it.
+//!
+//! Firefox 162 moves them to `logins.db`: `loginsL` holds this computer's and `loginsM` what Sync brought, `secFields`
+//! the username and password together as JSON in a compact JWE sealed with AES-256-GCM under `key4.db`'s key named
+//! `as-logins-key`. The old `logins.json` stays behind as it was on that day, so `prefs.js` tells which one counts.
 
 use std::path::Path;
 
 use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::NoPadding};
+use aes_gcm::aead::{Aead, Payload};
+use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use base64::Engine as _;
 use hmac::{Hmac, Mac};
 use sha1::{Digest, Sha1};
@@ -40,53 +46,117 @@ pub enum FirefoxLoginsError {
 
 /// The profile's saved passwords for `http` and `https` sites.
 pub fn logins(profile_directory: &Path) -> Result<Vec<CoreImportedLogin>, FirefoxLoginsError> {
-    let document = f::contents(&profile_directory.join("logins.json"))
+    let (document, database) = (profile_directory.join("logins.json"), profile_directory.join("logins.db"));
+    if database.exists() && (uses_database(profile_directory) || !document.exists()) {
+        database_logins(&database, &profile_directory.join("key4.db"))
+    } else {
+        document_logins(&document, &profile_directory.join("key4.db"))
+    }
+}
+
+/// Whether Firefox has moved the profile's passwords to `logins.db`; both files stay on the disk either way.
+fn uses_database(profile_directory: &Path) -> bool {
+    f::contents(&profile_directory.join("prefs.js")).is_some_and(|bytes| {
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .any(|line| line.trim() == r#"user_pref("signon.storage.rust.active", true);"#)
+    })
+}
+
+/// A login as the import takes it: a website's, with a password.
+fn website_login(origin: &str, username: String, password: String) -> Option<CoreImportedLogin> {
+    let origin = super::password_origin(origin)?;
+    (!password.is_empty()).then_some(CoreImportedLogin { origin, username, password })
+}
+
+fn document_logins(document: &Path, key_database: &Path) -> Result<Vec<CoreImportedLogin>, FirefoxLoginsError> {
+    let document = f::contents(document)
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .ok_or(FirefoxLoginsError::Missing)?;
     let entries = document.get("logins").and_then(|logins| logins.as_array()).ok_or(FirefoxLoginsError::Missing)?;
     if entries.is_empty() {
         return Ok(Vec::new());
     }
-    let key = master_key(&profile_directory.join("key4.db"), b"")?;
+    let keys = open_keys(key_database, b"")?;
     let open = |entry: &serde_json::Value, name: &str| -> Option<String> {
         let encoded = entry.get(name)?.as_str()?;
         let der = base64::engine::general_purpose::STANDARD.decode(encoded).ok()?;
-        String::from_utf8(open_login_value(&der, &key)?).ok()
+        keys.iter()
+            .filter(|key| key.name != DATABASE_KEY_NAME)
+            .find_map(|key| String::from_utf8(open_login_value(&der, &key.value)?).ok())
     };
-    let mut logins = Vec::new();
-    for entry in entries {
-        let Some(origin) = entry.get("hostname").and_then(|host| host.as_str()).and_then(super::password_origin) else {
-            continue;
-        };
-        let (Some(username), Some(password)) = (open(entry, "encryptedUsername"), open(entry, "encryptedPassword"))
-        else {
-            continue;
-        };
-        if password.is_empty() {
-            continue;
-        }
-        logins.push(CoreImportedLogin { origin, username, password });
-    }
-    Ok(logins)
+    Ok(entries
+        .iter()
+        .filter_map(|entry| {
+            website_login(
+                entry.get("hostname")?.as_str()?,
+                open(entry, "encryptedUsername")?,
+                open(entry, "encryptedPassword")?,
+            )
+        })
+        .collect())
 }
 
-/// The key `key4.db` keeps, opened with `primary_password`.
-fn master_key(key_database: &Path, primary_password: &[u8]) -> Result<Vec<u8>, FirefoxLoginsError> {
-    let (salt, check, keys) = f::read_copy(key_database, |db| {
+fn database_logins(database: &Path, key_database: &Path) -> Result<Vec<CoreImportedLogin>, FirefoxLoginsError> {
+    let entries = f::read_copy(database, |db| {
+        // A synced login changed or deleted here is overridden: its row in `loginsL` is the one that counts.
+        let mut statement = db.prepare(
+            "SELECT origin, secFields, timeCreated FROM loginsL WHERE is_deleted = 0 AND secFields IS NOT NULL
+            UNION ALL SELECT origin, secFields, timeCreated FROM loginsM WHERE is_overridden = 0 AND secFields IS NOT NULL
+            ORDER BY timeCreated",
+        )?;
+        statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<(String, String)>>>()
+    })
+    .ok_or(FirefoxLoginsError::Missing)?;
+    if entries.is_empty() {
+        return Ok(Vec::new());
+    }
+    let keys = open_keys(key_database, b"")?;
+    let key = keys.iter().find(|key| key.name == DATABASE_KEY_NAME).ok_or(FirefoxLoginsError::Missing)?;
+    Ok(entries
+        .into_iter()
+        .filter_map(|(origin, sealed)| {
+            let fields = serde_json::from_slice::<serde_json::Value>(&open_jwe(&sealed, &key.value)?).ok()?;
+            let field = |name: &str| fields.get(name)?.as_str().map(str::to_owned);
+            website_login(&origin, field("u").unwrap_or_default(), field("p")?)
+        })
+        .collect())
+}
+
+/// The name `key4.db` gives the key of `logins.db`.
+const DATABASE_KEY_NAME: &[u8] = b"as-logins-key";
+
+struct Key {
+    name: Vec<u8>,
+    value: Vec<u8>,
+}
+
+/// The keys `key4.db` keeps, opened with `primary_password`. A profile from before Firefox 144 has two for
+/// `logins.json`, triple DES and AES, with the same ID.
+fn open_keys(key_database: &Path, primary_password: &[u8]) -> Result<Vec<Key>, FirefoxLoginsError> {
+    let (salt, check, sealed) = f::read_copy(key_database, |db| {
         let (salt, check): (Vec<u8>, Vec<u8>) =
             db.query_row("SELECT item1, item2 FROM metaData WHERE id = 'password'", [], |row| {
                 Ok((row.get(0)?, row.get(1)?))
             })?;
-        let mut statement = db.prepare("SELECT a11 FROM nssPrivate WHERE a11 IS NOT NULL")?;
-        let keys = statement.query_map([], |row| row.get::<_, Vec<u8>>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok((salt, check, keys))
+        let mut statement = db.prepare("SELECT a3, a11 FROM nssPrivate WHERE a11 IS NOT NULL")?;
+        let sealed = statement
+            .query_map([], |row| Ok((row.get::<_, Option<Vec<u8>>>(0)?.unwrap_or_default(), row.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<(Vec<u8>, Vec<u8>)>>>()?;
+        Ok((salt, check, sealed))
     })
     .ok_or(FirefoxLoginsError::Missing)?;
     let opened_check = open_pbe(&check, &salt, primary_password).ok_or(FirefoxLoginsError::PrimaryPassword)?;
     if !opened_check.starts_with(b"password-check") {
         return Err(FirefoxLoginsError::PrimaryPassword);
     }
-    keys.iter().find_map(|sealed| open_pbe(sealed, &salt, primary_password)).ok_or(FirefoxLoginsError::Missing)
+    let keys: Vec<Key> = sealed
+        .into_iter()
+        .filter_map(|(name, sealed)| Some(Key { name, value: open_pbe(&sealed, &salt, primary_password)? }))
+        .collect();
+    if keys.is_empty() { Err(FirefoxLoginsError::Missing) } else { Ok(keys) }
 }
 
 // MARK: - DER
@@ -213,13 +283,30 @@ fn nss_iv(bytes: &[u8]) -> Option<[u8; 16]> {
     }
 }
 
-/// A login's username or password: `SEQUENCE { key ID, SEQUENCE { cipher, IV }, text }`.
+/// A compact JWE sealed with the key itself: `header..IV.text.tag`, the header as written being authenticated too.
+fn open_jwe(token: &str, key: &[u8]) -> Option<Vec<u8>> {
+    let base64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let [header, "", iv, text, tag] = token.split('.').collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let scheme = serde_json::from_slice::<serde_json::Value>(&base64.decode(header).ok()?).ok()?;
+    if scheme.get("alg")? != "dir" || scheme.get("enc")? != "A256GCM" {
+        return None;
+    }
+    let iv: [u8; 12] = base64.decode(iv).ok()?.try_into().ok()?;
+    let sealed = [base64.decode(text).ok()?, base64.decode(tag).ok()?].concat();
+    let cipher = <Aes256Gcm as KeyInit>::new_from_slice(key).ok()?;
+    cipher.decrypt(Nonce::from_slice(&iv), Payload { msg: &sealed, aad: header.as_bytes() }).ok()
+}
+
+/// A login's username or password: `SEQUENCE { key ID, SEQUENCE { cipher, IV }, text }`. Only a key of the cipher's own
+/// length opens it, as a wrong one can leave valid padding by chance.
 fn open_login_value(der: &[u8], key: &[u8]) -> Option<Vec<u8>> {
     let parts = fields(sequence(der)?, &[TAG_OCTET_STRING, TAG_SEQUENCE, TAG_OCTET_STRING])?;
     let scheme = fields(parts[1], &[TAG_OID, TAG_OCTET_STRING])?;
     match scheme[0] {
-        oid if oid == OID_AES256_CBC => open_aes256_cbc(parts[2], key.get(..32)?, scheme[1].try_into().ok()?),
-        oid if oid == OID_DES_EDE3_CBC => open_3des_cbc(parts[2], key.get(..24)?, scheme[1]),
+        oid if oid == OID_AES256_CBC => open_aes256_cbc(parts[2], key, scheme[1].try_into().ok()?),
+        oid if oid == OID_DES_EDE3_CBC => open_3des_cbc(parts[2], key, scheme[1]),
         _ => None,
     }
 }
@@ -359,13 +446,16 @@ pub(crate) mod tests {
         let db = rusqlite::Connection::open(directory.join("key4.db")).unwrap();
         db.execute_batch(
             "CREATE TABLE metaData (id PRIMARY KEY UNIQUE ON CONFLICT REPLACE, item1, item2);
-            CREATE TABLE nssPrivate (id PRIMARY KEY UNIQUE ON CONFLICT ABORT, a11, a102);",
+            CREATE TABLE nssPrivate (id PRIMARY KEY UNIQUE ON CONFLICT ABORT, a3, a11, a102);",
         )
         .unwrap();
         db.execute("INSERT INTO metaData VALUES ('password', ?1, ?2)", rusqlite::params![&global_salt[..], check])
             .unwrap();
-        db.execute("INSERT INTO nssPrivate VALUES (1, ?1, ?2)", rusqlite::params![sealed_key, &[0xF8u8, 0, 0, 1][..]])
-            .unwrap();
+        db.execute(
+            "INSERT INTO nssPrivate VALUES (1, x'A5005A', ?1, ?2)",
+            rusqlite::params![sealed_key, &[0xF8u8, 0, 0, 1][..]],
+        )
+        .unwrap();
         drop(db);
         let logins = serde_json::json!({ "nextId": 4, "logins": [
             { "id": 1, "hostname": "https://Accounts.Example.com", "formSubmitURL": "https://accounts.example.com",
@@ -383,6 +473,55 @@ pub(crate) mod tests {
               "encryptedPassword": login_value("", &key, modern) },
         ]});
         std::fs::write(directory.join("logins.json"), logins.to_string()).unwrap();
+    }
+
+    /// Adds a key to the profile's `key4.db`, before the ones it has.
+    fn add_key(directory: &Path, name: &[u8], key: &[u8]) {
+        rusqlite::Connection::open(directory.join("key4.db"))
+            .unwrap()
+            .execute(
+                "INSERT INTO nssPrivate VALUES ((SELECT MIN(id) - 1 FROM nssPrivate), ?1, ?2, NULL)",
+                rusqlite::params![name, seal_pbes2(key, &[1u8; 20], b"")],
+            )
+            .unwrap();
+    }
+
+    fn jwe(username: &str, password: &str, key: &[u8]) -> String {
+        let base64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let header = base64.encode(r#"{"alg":"dir","enc":"A256GCM"}"#);
+        let plain = serde_json::json!({ "u": username, "p": password }).to_string();
+        let sealed = <Aes256Gcm as KeyInit>::new_from_slice(key)
+            .unwrap()
+            .encrypt(Nonce::from_slice(&[7u8; 12]), Payload { msg: plain.as_bytes(), aad: header.as_bytes() })
+            .unwrap();
+        let (text, tag) = sealed.split_at(sealed.len() - 16);
+        format!("{header}..{}.{}.{}", base64.encode([7u8; 12]), base64.encode(text), base64.encode(tag))
+    }
+
+    /// `logins.db` as Firefox 162 keeps it, and its key in the profile's `key4.db`.
+    fn write_database(directory: &Path) {
+        let key = [0x24u8; 32];
+        add_key(directory, DATABASE_KEY_NAME, &key);
+        let db = rusqlite::Connection::open(directory.join("logins.db")).unwrap();
+        db.execute_batch(
+            "CREATE TABLE loginsL (origin TEXT, secFields TEXT, timeCreated INTEGER, is_deleted TINYINT);
+            CREATE TABLE loginsM (origin TEXT, secFields TEXT, timeCreated INTEGER, is_overridden TINYINT);",
+        )
+        .unwrap();
+        for (table, origin, username, password, time, gone) in [
+            ("loginsL", "http://localhost:8080", "", "пароль", 2, 0),
+            ("loginsM", "https://Accounts.Example.com", "ada@example.com", "correct horse", 1, 0),
+            ("loginsL", "https://deleted.example", "ada", "gone", 3, 1),
+            ("loginsM", "https://deleted.example", "ada", "gone", 3, 1),
+            ("loginsL", "chrome://FirefoxAccounts", "sync", "token", 4, 0),
+            ("loginsL", "https://empty.example", "nobody", "", 5, 0),
+        ] {
+            db.execute(
+                &format!("INSERT INTO {table} VALUES (?1, ?2, ?3, ?4)"),
+                rusqlite::params![origin, jwe(username, password, &key), time, gone],
+            )
+            .unwrap();
+        }
     }
 
     fn folder() -> std::path::PathBuf {
@@ -420,12 +559,45 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
+    /// Firefox 144 sealed the passwords again with AES and left the triple DES key beside the new one.
+    #[test]
+    fn an_older_profile_brought_up_to_date_opens_with_its_newer_key() {
+        let directory = folder();
+        write_profile(&directory, b"", true);
+        add_key(&directory, &[0xA5, 0, 0x5A], &[0x11; 24]);
+        assert_eq!(logins(&directory), Ok(expected()));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn firefox_162_keeps_them_in_a_database() {
+        let directory = folder();
+        write_profile(&directory, b"", true);
+        write_database(&directory);
+        let document = serde_json::json!({ "logins": [{ "hostname": "https://old.example",
+            "encryptedUsername": login_value("ada", &[0x42; 32], true),
+            "encryptedPassword": login_value("before", &[0x42; 32], true) }]});
+        std::fs::write(directory.join("logins.json"), document.to_string()).unwrap();
+        let origins = |directory: &Path| -> Vec<String> {
+            logins(directory).unwrap().into_iter().map(|login| login.origin).collect()
+        };
+        assert_eq!(origins(&directory), ["https://old.example"], "the database waits until Firefox moves to it");
+        let active = "user_pref(\"signon.storage.rust.active\", true);\n";
+        std::fs::write(directory.join("prefs.js"), active).unwrap();
+        assert_eq!(logins(&directory), Ok(expected()));
+        // A new profile has no older file and may be read before `prefs.js` is written.
+        std::fs::remove_file(directory.join("logins.json")).unwrap();
+        std::fs::remove_file(directory.join("prefs.js")).unwrap();
+        assert_eq!(logins(&directory), Ok(expected()));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
     #[test]
     fn a_primary_password_keeps_them_locked() {
         let directory = folder();
         write_profile(&directory, b"secret", true);
         assert_eq!(logins(&directory), Err(FirefoxLoginsError::PrimaryPassword));
-        assert_eq!(master_key(&directory.join("key4.db"), b"secret").map(|key| key.len()), Ok(32));
+        assert_eq!(open_keys(&directory.join("key4.db"), b"secret").map(|keys| keys[0].value.len()), Ok(32));
         assert!(import_firefox_logins(directory.to_string_lossy().into_owned()).is_empty());
         assert!(import_firefox_logins_locked(directory.to_string_lossy().into_owned()));
         std::fs::remove_dir_all(&directory).unwrap();
