@@ -815,9 +815,20 @@ pub fn ignore_mouse(window: &Window) {
         let popup = native_window(window);
         if !popup.is_null() {
             // SAFETY: the window's own live HWND, on its thread.
-            unsafe { openarc_native::pass_pointer_through(popup) };
+            unsafe {
+                openarc_native::pass_pointer_through(popup);
+                openarc_native::mark_frameless_now(popup);
+            }
+            let popup = popup as usize;
+            // Strip the caption frame first, then reveal without activating so Windows never flashes its box.
+            openarc_native::on_message_loop(move || {
+                // SAFETY: a window of this thread, which the call checks is still there.
+                unsafe {
+                    openarc_native::hide_window_frame(popup as *mut c_void);
+                    openarc_native::show_popup(popup as *mut c_void, false);
+                }
+            });
         }
-        clear_popup_frame(window);
     }
     #[cfg(target_os = "linux")]
     {
@@ -834,8 +845,12 @@ pub fn ignore_mouse(window: &Window) {
 pub fn clear_popup_frame(popup: &Window) {
     #[cfg(target_os = "windows")]
     {
-        let popup = native_window(popup) as usize;
-        if popup != 0 {
+        let popup = native_window(popup);
+        if !popup.is_null() {
+            // Mark frameless and disable DWM chrome synchronously so placement or initial show never sees a frame.
+            // SAFETY: the window's own live HWND, on its thread; does not send messages that re-enter GPUI.
+            unsafe { openarc_native::mark_frameless_now(popup) };
+            let popup = popup as usize;
             // From the message loop: the system may tell the window of the change at once, inside this update.
             openarc_native::on_message_loop(move || {
                 // SAFETY: a window of this thread, which the call checks is still there.
@@ -845,6 +860,28 @@ pub fn clear_popup_frame(popup: &Window) {
     }
     #[cfg(not(target_os = "windows"))]
     let _ = popup;
+}
+
+/// Windows: strips a clear pop-up's frame before revealing it, avoiding a first-frame border/shadow box.
+pub fn show_clear_popup_after_frame(popup: &Window, activate: bool) {
+    #[cfg(target_os = "windows")]
+    {
+        let popup = native_window(popup);
+        if !popup.is_null() {
+            // SAFETY: the window's own live HWND, on its thread.
+            unsafe { openarc_native::mark_frameless_now(popup) };
+            let popup = popup as usize;
+            openarc_native::on_message_loop(move || {
+                // SAFETY: a window of this thread, which the call checks is still there.
+                unsafe {
+                    openarc_native::hide_window_frame(popup as *mut c_void);
+                    openarc_native::show_popup(popup as *mut c_void, activate);
+                }
+            });
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (popup, activate);
 }
 
 /// macOS: a popover's window, borderless with the system's shadow around the card it draws.

@@ -408,7 +408,10 @@ unsafe extern "system" fn place_pending_popups(_: HWND, _: u32, timer: usize, _:
             SetWindowLongPtrW(popup, GWLP_HWNDPARENT, owner as isize);
             // Windows 11 rounds the pop-up's corners itself, with a shadow around them: not for a pop-up that is
             // clear around what it shows.
-            if !FRAMELESS.with(|frameless| frameless.borrow().contains(&placement.popup)) {
+            let is_frameless = FRAMELESS.with(|frameless| frameless.borrow().contains(&placement.popup));
+            if is_frameless {
+                drop_caption_frame(popup);
+            } else {
                 let corners = DWMWCP_ROUND;
                 DwmSetWindowAttribute(
                     popup,
@@ -666,14 +669,13 @@ thread_local! {
     static FRAMELESS: std::cell::RefCell<std::collections::HashSet<usize>> = std::cell::RefCell::default();
 }
 
-/// Takes the system's frame off a pop-up window that is clear around what it shows (a tooltip's bubble or the
-/// command bar's panel, with its shadow in a margin): no shadow, border or rounding of the window's own rectangle,
-/// and nothing drawn in the frame's width around its content.
+/// Records `popup` as frameless and clears its DWM frame, rounding, and accent without sending window messages
+/// that could re-enter GPUI while an `App` update is still running.
 ///
 /// # Safety
 ///
 /// `popup` must be an HWND of this thread, or gone.
-pub unsafe fn hide_window_frame(popup: *mut c_void) {
+pub unsafe fn mark_frameless_now(popup: *mut c_void) {
     use windows_sys::Win32::{
         Graphics::Dwm::{
             DWMNCRP_DISABLED, DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
@@ -703,8 +705,35 @@ pub unsafe fn hide_window_frame(popup: *mut c_void) {
             );
         }
         clear_accent(popup);
+    }
+}
+
+/// Takes the system's frame off a pop-up window that is clear around what it shows (a tooltip's bubble or the
+/// command bar's panel, with its shadow in a margin): no shadow, border or rounding of the window's own rectangle,
+/// and nothing drawn in the frame's width around its content.
+///
+/// # Safety
+///
+/// `popup` must be an HWND of this thread, or gone.
+pub unsafe fn hide_window_frame(popup: *mut c_void) {
+    unsafe {
+        mark_frameless_now(popup);
         // The caption's frame has a shadow around the window's rectangle whatever the policy above.
         drop_caption_frame(popup);
+    }
+}
+
+/// Shows a pop-up window once its frame and placement have been applied.
+///
+/// # Safety
+///
+/// `popup` must be an HWND of this thread, or gone.
+pub unsafe fn show_popup(popup: *mut c_void, activate: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindow, SW_SHOW, SW_SHOWNA, ShowWindow};
+    unsafe {
+        if IsWindow(popup) != 0 {
+            ShowWindow(popup, if activate { SW_SHOW } else { SW_SHOWNA });
+        }
     }
 }
 

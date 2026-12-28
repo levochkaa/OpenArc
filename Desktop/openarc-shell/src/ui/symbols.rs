@@ -124,11 +124,29 @@ fn drawn(name: &str) -> Option<Entry> {
         "drawn.site-controls" => {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><defs><mask id="gaps"><rect width="16" height="16" fill="white"/><circle cx="9.8" cy="5.5" r="2.35" fill="black"/><circle cx="6.2" cy="10.5" r="2.35" fill="black"/></mask></defs><rect x="0.75" y="0.75" width="14.5" height="14.5" rx="4.6" fill="none" stroke="black" stroke-width="1.5"/><g mask="url(#gaps)" stroke="black" stroke-width="1.5" stroke-linecap="round"><line x1="4.2" y1="5.5" x2="11.8" y2="5.5"/><line x1="4.2" y1="10.5" x2="11.8" y2="10.5"/></g><circle cx="9.8" cy="5.5" r="1.6" fill="none" stroke="black" stroke-width="1.5"/><circle cx="6.2" cy="10.5" r="1.6" fill="none" stroke="black" stroke-width="1.5"/></svg>"#
         }
+        // Refined three-state sidebar toggle glyphs: wide rounded window silhouette with an inset rounded pill
+        // (expanded), slim bar (icon-only rail), or clean open frame (hidden), mirrored for a right-hand sidebar.
+        "drawn.sidebar-left-expanded" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="18" height="16" viewBox="0 0 18 16"><rect x="1" y="2.25" width="16" height="11.5" rx="3" fill="none" stroke="black" stroke-width="1.4"/><rect x="3.2" y="4.35" width="4.8" height="7.3" rx="1.35" fill="black"/></svg>"#
+        }
+        "drawn.sidebar-left-rail" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="18" height="16" viewBox="0 0 18 16"><rect x="1" y="2.25" width="16" height="11.5" rx="3" fill="none" stroke="black" stroke-width="1.4"/><rect x="3.2" y="4.35" width="2.1" height="7.3" rx="1.05" fill="black"/></svg>"#
+        }
+        "drawn.sidebar-left-hidden" | "drawn.sidebar-right-hidden" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="18" height="16" viewBox="0 0 18 16"><rect x="1" y="2.25" width="16" height="11.5" rx="3" fill="none" stroke="black" stroke-width="1.4"/></svg>"#
+        }
+        "drawn.sidebar-right-expanded" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="18" height="16" viewBox="0 0 18 16"><g transform="translate(18 0) scale(-1 1)"><rect x="1" y="2.25" width="16" height="11.5" rx="3" fill="none" stroke="black" stroke-width="1.4"/><rect x="3.2" y="4.35" width="4.8" height="7.3" rx="1.35" fill="black"/></g></svg>"#
+        }
+        "drawn.sidebar-right-rail" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="18" height="16" viewBox="0 0 18 16"><g transform="translate(18 0) scale(-1 1)"><rect x="1" y="2.25" width="16" height="11.5" rx="3" fill="none" stroke="black" stroke-width="1.4"/><rect x="3.2" y="4.35" width="2.1" height="7.3" rx="1.05" fill="black"/></g></svg>"#
+        }
         _ => return None,
     };
     let (width, height) = match name {
         "space.dot" => (8., 8.),
         "drawn.translation" | "drawn.site-controls" => (16., 16.),
+        name if name.starts_with("drawn.sidebar-") => (18., 16.),
         "drawn.slash" => (4., 15.),
         "drawn.return" => (13., 11.),
         name if name.starts_with("drawn.caption-") => (10., 10.),

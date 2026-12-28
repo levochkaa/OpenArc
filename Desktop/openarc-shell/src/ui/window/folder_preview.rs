@@ -214,7 +214,7 @@ impl BrowserWindow {
         }
     }
 
-    fn show_link_preview(
+    pub(super) fn show_link_preview(
         &mut self,
         source: PreviewSource,
         anchor: &SharedString,

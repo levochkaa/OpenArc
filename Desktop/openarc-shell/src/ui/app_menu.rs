@@ -15,7 +15,8 @@ use super::{
         JoinMeeting, ManageSpaces, MinimizeWindow, NewEasel, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab,
         NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab,
         ReopenClosedTab, ResetTab, RevealCurrentTab, SelectSpace, SeparateFromSplit, SeparateSplit, ShowAllApps,
-        StopLoading, SummarizePage, ToggleOpenPinnedTabs, ToggleReader, ToggleSidebar, ToggleSiteDarkMode,
+        StopLoading, SummarizePage, ToggleOpenPinnedTabs, ToggleReader, ToggleSidebar, ToggleSidebarRail,
+        ToggleSiteDarkMode,
         ToggleSplitOrientation, ToggleVideoViewer, ViewBoosts, ViewDownloads, ViewEasels, ViewLibrary, ViewMedia,
         WatchPage, ZoomWindow,
     },
@@ -92,6 +93,7 @@ pub struct Unavailable(pub &'static str);
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MenuState {
     pub sidebar_visible: bool,
+    pub sidebar_rail: bool,
     pub sidebar_on_right: bool,
     pub pinned_collapsed: bool,
     /// The shown tab is pinned: Tabs offers Unpin Tab instead of Pin Tab.
@@ -423,6 +425,11 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                     if state.sidebar_visible { t("browser.menu.hide_sidebar") } else { t("browser.menu.show_sidebar") },
                     ToggleSidebar,
                 ),
+                MenuItem::action(
+                    if state.sidebar_rail { "Expand Sidebar" } else { "Icon Sidebar" },
+                    ToggleSidebarRail,
+                )
+                .checked(state.sidebar_rail),
                 MenuItem::action(
                     if state.sidebar_on_right {
                         t("browser.menu.move_sidebar_left")
@@ -775,7 +782,7 @@ pub(super) fn window_menu_items(
         &windows::NewIncognitoWindow,
         &super::small_window::NewSmallWindow,
     ]);
-    let view = take(&[&ToggleSidebar, &super::window::ToggleSiteToolbar, &EnterFullScreen]);
+    let view = take(&[&ToggleSidebar, &ToggleSidebarRail, &super::window::ToggleSiteToolbar, &EnterFullScreen]);
     let app = take(&[
         &super::onboarding::ImportFromBrowser,
         &commands::SetAsDefaultBrowser,

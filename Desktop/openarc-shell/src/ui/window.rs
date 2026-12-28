@@ -48,6 +48,7 @@ actions!(
         NextSpace,
         PreviousSpace,
         ToggleSidebar,
+        ToggleSidebarRail,
         Quit,
         FindInPage,
         CloseWindow,
@@ -215,6 +216,7 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<NextSpace>();
     view.reserve_action::<PreviousSpace>();
     view.reserve_action::<ToggleSidebar>();
+    view.reserve_action::<ToggleSidebarRail>();
     view.reserve_action::<Quit>();
     view.reserve_action::<FindInPage>();
     view.reserve_action::<CloseWindow>();
@@ -606,6 +608,38 @@ impl crate::ui::tooltip::HasTooltips for BrowserWindow {
     }
 }
 
+/// The three states cycled by the sidebar toggle button and `⌘S`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum SidebarMode {
+    #[default]
+    Expanded,
+    Rail,
+    Hidden,
+}
+
+impl SidebarMode {
+    pub(super) fn next(self) -> Self {
+        match self {
+            Self::Expanded => Self::Rail,
+            Self::Rail => Self::Hidden,
+            Self::Hidden => Self::Expanded,
+        }
+    }
+
+    pub(super) fn is_visible(self) -> bool {
+        self != Self::Hidden
+    }
+}
+
+/// Horizontal center for the page loading bar: aligned to the toolbar address pill when visible,
+/// otherwise centered over the visible page area.
+fn loading_indicator_center_x(address_bounds: Option<Bounds<Pixels>>, page_left: Pixels, page_width: Pixels) -> Pixels {
+    match address_bounds.filter(|bounds| bounds.size.width > px(0.)) {
+        Some(bounds) => bounds.origin.x + bounds.size.width / 2.,
+        None => page_left + page_width / 2.,
+    }
+}
+
 // A keystroke interceptor receives events for every window of the app.
 fn popup_escape(key: &gpui::Keystroke, target: gpui::WindowId, owner: gpui::WindowId, popup: gpui::WindowId) -> bool {
     (target == owner || target == popup) && key.key == "escape" && !key.modifiers.modified()
@@ -829,6 +863,9 @@ pub struct BrowserWindow {
     /// This window, for what a pop-up of its own does to it.
     window_handle: Option<gpui::AnyWindowHandle>,
     sidebar_visible: bool,
+    sidebar_mode: SidebarMode,
+    /// 0 for expanded sidebar width, 1 for icon-only rail width.
+    sidebar_rail: Animated,
     /// 0 with the sidebar beside the page, 1 with it gone; moves between them.
     sidebar_hidden: Animated,
     /// The window's background as last set: blurred (Settings' blurred background) and dark, or solid.
@@ -1192,6 +1229,8 @@ impl BrowserWindow {
             tab_sleep: Default::default(),
             mini_players: Default::default(),
             sidebar_visible: true,
+            sidebar_mode: SidebarMode::Expanded,
+            sidebar_rail: Animated::new(0.),
             sidebar_hidden: Animated::new(0.),
             background_mode: None,
             blur_losses: 0,
@@ -3361,6 +3400,7 @@ impl BrowserWindow {
         let space = self.session.selected_space();
         super::app_menu::MenuState {
             sidebar_visible: self.sidebar_visible,
+            sidebar_rail: self.sidebar_mode == SidebarMode::Rail,
             sidebar_on_right: self.sidebar_on_right,
             pinned_collapsed: space.is_pinned_section_collapsed,
             shown_pinned: self.session.shown_tab().is_some_and(|tab| tab.is_pinned()),
@@ -3712,13 +3752,29 @@ impl BrowserWindow {
         }
     }
 
-    fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
-        self.sidebar_visible = !self.sidebar_visible;
-        // The floating sidebar gives way to the pinned one.
+    pub(super) fn effective_sidebar_width(&self) -> Pixels {
+        let rail = self.sidebar_rail.value();
+        self.sidebar_width + (theme::SIDEBAR_RAIL_WIDTH - self.sidebar_width) * rail
+    }
+
+    fn target_sidebar_width(&self) -> Pixels {
+        if self.sidebar_mode == SidebarMode::Rail { theme::SIDEBAR_RAIL_WIDTH } else { self.sidebar_width }
+    }
+
+    pub(super) fn set_sidebar_mode(&mut self, mode: SidebarMode, cx: &mut Context<Self>) {
+        let was_visible = self.sidebar_visible;
         let floating = self.hover_sidebar.value();
+        self.sidebar_mode = mode;
+        self.sidebar_visible = mode.is_visible();
         self.drop_hover_sidebar();
         self.sidebar_pin = None;
-        if self.sidebar_visible && floating > 0. {
+        self.resizing_sidebar = false;
+        let target_rail = if mode == SidebarMode::Rail { 1. } else { 0. };
+        if mode == SidebarMode::Hidden {
+            // Its rows leave with it: a tooltip one of them shows, or is about to, goes too.
+            crate::ui::tooltip::dismiss(self, cx);
+            self.sidebar_hidden.set(1., Curve::SIDEBAR);
+        } else if !was_visible && floating > 0. && mode == SidebarMode::Expanded {
             // Pinned while it floats out over the page, it moves from there into its place at once, keeping the
             // floating look on the way while its border fades (AppKit's `isSidebarOverlayPinning`), and the page
             // makes room beside it.
@@ -3726,16 +3782,26 @@ impl BrowserWindow {
             let mut border = Animated::new(1.);
             border.set(0., Curve::EaseOut(SIDEBAR_PIN_BORDER_FADE));
             self.sidebar_pin = Some((from, border));
+            self.sidebar_rail.jump(0.);
             self.sidebar_hidden.set(0., Curve::SIDEBAR);
-        } else if self.sidebar_visible {
-            // The pinned sidebar starts sliding in a moment after it is asked to show.
+        } else if !was_visible {
+            // Jump width before sliding in from hidden so it opens straight into the target mode.
+            self.sidebar_rail.jump(target_rail);
             self.sidebar_hidden.set_after(0., Curve::SIDEBAR, SIDEBAR_SHOW_DELAY);
         } else {
-            // Its rows leave with it: a tooltip one of them shows, or is about to, goes too.
-            crate::ui::tooltip::dismiss(self, cx);
-            self.sidebar_hidden.set(1., Curve::SIDEBAR);
+            self.sidebar_hidden.set(0., Curve::SIDEBAR);
+            self.sidebar_rail.set(target_rail, Curve::SIDEBAR);
         }
         cx.notify();
+    }
+
+    fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
+        self.set_sidebar_mode(self.sidebar_mode.next(), cx);
+    }
+
+    fn toggle_sidebar_rail(&mut self, _: &ToggleSidebarRail, _: &mut Window, cx: &mut Context<Self>) {
+        let next = if self.sidebar_mode == SidebarMode::Rail { SidebarMode::Expanded } else { SidebarMode::Rail };
+        self.set_sidebar_mode(next, cx);
     }
 
     /// A Find popup can outlive the page or its owner. Remove it even when no page can stop finding.
@@ -4195,7 +4261,8 @@ impl BrowserWindow {
             titlebar: None,
             kind: WindowKind::PopUp,
             focus: true,
-            show: true,
+            // Windows strips the caption frame and accent before revealing so no translucent box flashes.
+            show: !cfg!(target_os = "windows"),
             is_movable: false,
             is_resizable: false,
             is_minimizable: false,
@@ -4210,9 +4277,12 @@ impl BrowserWindow {
         let root = bar.clone();
         let popup = cx
             .open_window_sync(options, move |popup, cx| {
-                crate::platform::own_popup(popup, owner, x, top);
                 if clear {
                     crate::platform::clear_popup_frame(popup);
+                }
+                crate::platform::own_popup(popup, owner, x, top);
+                if clear && cfg!(target_os = "windows") {
+                    crate::platform::show_clear_popup_after_frame(popup, true);
                 }
                 crate::platform::focus_popup_field(popup, &root.focus_handle(cx), cx);
                 // Leaving the pop-up, as by clicking elsewhere, dismisses it. A pop-up that never became active
@@ -5281,7 +5351,7 @@ impl BrowserWindow {
     /// The page's left edge and width at rest, beside the sidebar where it stands.
     pub(super) fn page_frame_at_rest(&self, window_width: Pixels) -> (Pixels, Pixels) {
         let inset = self.content_edge();
-        let leading = if self.sidebar_docked() { self.sidebar_width } else { inset };
+        let leading = if self.sidebar_docked() { self.effective_sidebar_width() } else { inset };
         let width = window_width - leading - inset;
         let left = self.from_sidebar_edge(leading, width, window_width);
         let chat = if self.is_page_fullscreen() { px(0.) } else { self.chat_reserve() };
@@ -5434,7 +5504,7 @@ impl Render for BrowserWindow {
         if self.theme_generation != theme_generation {
             self.theme_generation = theme_generation;
             if let Some(width) = crate::ui::interface_theme::current().and_then(|theme| theme.sidebar_width) {
-                self.sidebar_width = px(width as f32).clamp(theme::SIDEBAR_WIDTH, theme::SIDEBAR_MAX_WIDTH);
+                self.sidebar_width = px(width as f32).clamp(theme::sidebar_min_width(), theme::SIDEBAR_MAX_WIDTH);
             }
         }
         // The front window's state sets the menus; a window behind it leaves them, Edit's undo names included.
@@ -5482,7 +5552,7 @@ impl Render for BrowserWindow {
             && self.session.shown_tab().is_some_and(|tab| site_controls::developer_mode_on(tab.url()) == Some(true));
         self.track_strip(page_fullscreen, window, cx);
         let hidden = if page_fullscreen { 1. } else { self.sidebar_hidden.value() };
-        let moving = !page_fullscreen && self.sidebar_hidden.is_running();
+        let moving = !page_fullscreen && (self.sidebar_hidden.is_running() || self.sidebar_rail.is_running());
         if moving {
             window.request_animation_frame();
         }
@@ -5504,16 +5574,17 @@ impl Render for BrowserWindow {
         if pin.is_some_and(|(_, _, running)| running) {
             window.request_animation_frame();
         }
+        let sidebar_width = self.effective_sidebar_width();
         let sidebar_shown = (hidden < 1. || pin.is_some()) && library_shown < 1.;
         let window_width = window.viewport_size().width;
         // Laid out from the sidebar's edge: a sidebar on the right mirrors every place across the window.
-        let from = pin.map_or(-self.sidebar_width, |(from, _, _)| from);
-        let sidebar_left = self.from_sidebar_edge(from * hidden, self.sidebar_width, window_width);
+        let from = pin.map_or(-sidebar_width, |(from, _, _)| from);
+        let sidebar_left = self.from_sidebar_edge(from * hidden, sidebar_width, window_width);
         // In full screen with the sidebar away the page fills the screen, without the window's insets and corners.
         self.windows.fills_screen =
             page_fullscreen || (window.is_fullscreen() && !self.sidebar_visible && library_shown == 0.);
         let inset = self.content_edge();
-        let sidebar_content_left = self.sidebar_width + (inset - self.sidebar_width) * hidden;
+        let sidebar_content_left = sidebar_width + (inset - sidebar_width) * hidden;
         let (library_reserved, library_width_edge) = self.library_page_edges(window_width, sidebar_content_left);
         let content_left = sidebar_content_left + (library_reserved - sidebar_content_left) * library_shown;
         // The page's width comes from an edge of its own: a page Spaces move off the window keeps the width it has
@@ -5663,18 +5734,6 @@ impl Render for BrowserWindow {
             },
             |_| sidebar_theme.sidebar_row_text,
         );
-        let final_left = self.sidebar_width + (inset - self.sidebar_width) * self.sidebar_hidden.target();
-        let indicator = self.loading_indicator.render(
-            self.from_sidebar_edge(final_left + (window_width - final_left - inset) / 2., px(0.), window_width),
-            // In the window's strip, along the page under it.
-            if self.has_strip() {
-                self.strip_height() - px(loading_indicator::HEIGHT + 1.)
-            } else {
-                px(loading_indicator::TOP)
-            },
-            indicator_color,
-            window,
-        );
         let page_frame = gpui::Bounds::new(
             point(content_left, self.page_top()),
             gpui::size(content_width, window.viewport_size().height - self.page_top() - inset),
@@ -5771,6 +5830,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::next_space))
             .on_action(cx.listener(Self::previous_space))
             .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::toggle_sidebar_rail))
             .on_action(cx.listener(Self::quit))
             .on_action(cx.listener(Self::find_in_page))
             .on_action(cx.listener(Self::view_downloads))
@@ -5939,21 +5999,29 @@ impl Render for BrowserWindow {
             })
             .when(sidebar_shown && library_shown == 0., |root| {
                 let sidebar = sidebar.take().unwrap_or_else(|| div().into_any_element());
-                // The edge that resizes the sidebar: its inner 8 pt.
+                // The edge that resizes the sidebar: its inner 8 pt, available only in expanded mode.
                 let edge_left = if self.sidebar_on_right {
                     sidebar_left
                 } else {
-                    sidebar_left + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING
+                    sidebar_left + sidebar_width - theme::SIDEBAR_OUTER_PADDING
                 };
-                let placed = div().absolute().top(self.sidebar_top()).bottom(px(0.)).left(sidebar_left).child(sidebar);
-                root.child(placed).child(self.render_sidebar_edge(
-                    edge_left,
-                    theme::SIDEBAR_OUTER_PADDING,
-                    theme::SIDEBAR_OUTER_PADDING / 2.,
-                    (self.strip_height(), px(0.)),
-                    &theme,
-                    cx,
-                ))
+                let placed = div()
+                    .absolute()
+                    .top(self.sidebar_top())
+                    .bottom(px(0.))
+                    .left(sidebar_left)
+                    .when(self.sidebar_rail.is_running(), |placed| placed.w(sidebar_width).overflow_hidden())
+                    .child(sidebar);
+                root.child(placed).when(self.sidebar_mode == SidebarMode::Expanded, |root| {
+                    root.child(self.render_sidebar_edge(
+                        edge_left,
+                        theme::SIDEBAR_OUTER_PADDING,
+                        theme::SIDEBAR_OUTER_PADDING / 2.,
+                        (self.strip_height(), px(0.)),
+                        &theme,
+                        cx,
+                    ))
+                })
             })
             // The page color also fills the cutouts behind the rounded page corners.
             .when(self.shows_site_toolbar() && self.page_toolbar(), |root| {
@@ -6113,8 +6181,34 @@ impl Render for BrowserWindow {
                 }
             })
             // The site toolbar and the bookmarks bar over the page, along its frame.
-            .children(self.render_site_toolbar(content_left, content_width, &theme, window, cx))
-            .children(self.render_bookmarks_bar(content_left, content_width, &theme, window, cx))
+            .children({
+                let toolbar = self.render_site_toolbar(content_left, content_width, &theme, window, cx);
+                let bookmarks = self.render_bookmarks_bar(content_left, content_width, &theme, window, cx);
+                // Compute after render_site_toolbar so the loading bar reads this frame's exact address bounds.
+                let target_width = self.target_sidebar_width();
+                let final_left = target_width + (inset - target_width) * self.sidebar_hidden.target();
+                let final_page_width = window_width - final_left - inset;
+                let final_page_left = self.from_sidebar_edge(final_left, final_page_width, window_width);
+                let (vis_left, vis_width) = self.beside_panels(final_page_left, final_page_width, chat + panel);
+                let address_bounds = self
+                    .shows_site_toolbar()
+                    .then(|| {
+                        self.bars.laid_out.iter().find(|(item, _)| item == "address").map(|(_, bounds)| *bounds)
+                    })
+                    .flatten();
+                let indicator = self.loading_indicator.render(
+                    loading_indicator_center_x(address_bounds, vis_left, vis_width),
+                    // In the window's strip, along the page under it.
+                    if self.has_strip() {
+                        self.strip_height() - px(loading_indicator::HEIGHT + 1.)
+                    } else {
+                        px(loading_indicator::TOP)
+                    },
+                    indicator_color,
+                    window,
+                );
+                [toolbar, bookmarks, indicator].into_iter().flatten()
+            })
             .when(self.bars.developer, |root| {
                 let Some(tab) = self.session.shown_tab() else { return root };
                 let height = px(developer_toolbar::HEIGHT);
@@ -6141,7 +6235,6 @@ impl Render for BrowserWindow {
             .children(library_panel)
             .children(hover_sidebar)
             .children(pinned)
-            .children(indicator)
             .children({
                 // A divider, focus change or overlay can move, hide or reveal a pending prompt.
                 self.sync_permission_prompt(window, cx);
@@ -6202,33 +6295,16 @@ impl Render for BrowserWindow {
                         .inset_0()
                         .occlude()
                         .cursor_col_resize()
-                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                             // The edge follows the pointer from where its handle was taken, which lies beside it.
                             let Some((grab, width)) = this.resize_grab else { return };
                             let moved = event.position.x - grab;
                             let x = width + if this.sidebar_on_right { -moved } else { moved };
-                            // The floating sidebar does not hide below the width that hides the docked one.
-                            let floating = !this.sidebar_docked();
-                            if x < theme::SIDEBAR_COLLAPSE_DRAG_WIDTH && !floating {
-                                // Dragged far enough in, the sidebar hides.
-                                this.resizing_sidebar = false;
-                                if this.sidebar_visible {
-                                    this.toggle_sidebar(&ToggleSidebar, window, cx);
-                                    this.show_action_note(
-                                        crate::ui::settings::shortcuts::command_label("toggleSidebar")
-                                            .map(|keys| crate::ui::settings::tf("browser.toast.sidebar_tip", &[&keys]))
-                                            .unwrap_or_else(|| crate::ui::settings::t("browser.toast.sidebar_hidden")),
-                                        crate::ui::settings::t("browser.menu.show_sidebar"),
-                                        page_note::NoteAction::ShowSidebar,
-                                        cx,
-                                    );
-                                }
-                            } else {
-                                this.sidebar_width = this
-                                    .sidebar_handle
-                                    .snap_width(x, theme::SIDEBAR_WIDTH)
-                                    .clamp(theme::SIDEBAR_WIDTH, theme::SIDEBAR_MAX_WIDTH);
-                            }
+                            // Stop hard at the platform's narrowest expanded sidebar width; rail/hide use the toggle.
+                            this.sidebar_width = this
+                                .sidebar_handle
+                                .snap_width(x, theme::SIDEBAR_WIDTH)
+                                .clamp(theme::sidebar_min_width(), theme::SIDEBAR_MAX_WIDTH);
                             cx.notify();
                         }))
                         .on_mouse_up(
@@ -6384,7 +6460,29 @@ pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement 
 
 #[cfg(test)]
 mod split_visibility_tests {
-    use super::{command_bar_needs_popup, defer_page_show, page_visibility_changes};
+    use super::{
+        SidebarMode, command_bar_needs_popup, defer_page_show, loading_indicator_center_x, page_visibility_changes,
+    };
+    use gpui::{Bounds, point, px, size};
+
+    #[test]
+    fn sidebar_mode_cycles_expanded_rail_hidden() {
+        assert_eq!(SidebarMode::Expanded.next(), SidebarMode::Rail);
+        assert_eq!(SidebarMode::Rail.next(), SidebarMode::Hidden);
+        assert_eq!(SidebarMode::Hidden.next(), SidebarMode::Expanded);
+        assert!(SidebarMode::Expanded.is_visible());
+        assert!(SidebarMode::Rail.is_visible());
+        assert!(!SidebarMode::Hidden.is_visible());
+    }
+
+    #[test]
+    fn loading_indicator_centers_on_address_pill_or_visible_page() {
+        let address = Bounds::new(point(px(400.), px(6.)), size(px(300.), px(28.)));
+        assert_eq!(loading_indicator_center_x(Some(address), px(228.), px(1000.)), px(550.));
+        assert_eq!(loading_indicator_center_x(None, px(228.), px(1000.)), px(728.));
+        let empty = Bounds::new(point(px(400.), px(6.)), size(px(0.), px(28.)));
+        assert_eq!(loading_indicator_center_x(Some(empty), px(228.), px(1000.)), px(728.));
+    }
 
     #[test]
     fn linux_keeps_the_first_field_in_its_owner_until_a_native_page_appears() {

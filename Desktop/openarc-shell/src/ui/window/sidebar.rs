@@ -483,6 +483,9 @@ impl BrowserWindow {
     }
 
     pub(super) fn render_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.sidebar_mode == super::SidebarMode::Rail {
+            return self.render_rail_sidebar(theme, window, cx);
+        }
         if let Some(rename) = &self.renaming {
             self.sync_sidebar_input(
                 &rename.input,
@@ -625,6 +628,477 @@ impl BrowserWindow {
             .into_any_element()
     }
 
+    /// The collapsed 60px icon-only rail: centered Favorites, tabs, folders (click opens preview), New Tab `+`,
+    /// and a vertical footer with Library, Space switcher, and New Space.
+    fn render_rail_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let rail_width = theme::SIDEBAR_RAIL_WIDTH;
+        let inner = rail_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let tile_h = px(36.);
+        let tile_radius = px(10.);
+        let controls = crate::ui::window_controls::window_controls(window, cx);
+        let top_header: AnyElement = if let Some(controls) = controls {
+            let style = ButtonStyle { symbol_weight: Weight::Semibold, ..ButtonStyle::sidebar_navigation(theme) };
+            let toggle = self.sidebar_toggle(style, theme, window, cx);
+            div()
+                .flex_none()
+                .w_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(8.))
+                .pb(px(6.))
+                .child(div().w_full().flex().justify_center().child(controls))
+                .child(toggle)
+                .into_any_element()
+        } else if self.toggle_in_strip() {
+            div()
+                .flex_none()
+                .h((self.strip_height() - theme::SIDEBAR_OUTER_PADDING).max(px(0.)))
+                .into_any_element()
+        } else {
+            let style = ButtonStyle { symbol_weight: Weight::Semibold, ..ButtonStyle::sidebar_navigation(theme) };
+            div()
+                .flex_none()
+                .w_full()
+                .flex()
+                .justify_center()
+                .pb(px(6.))
+                .child(self.sidebar_toggle(style, theme, window, cx))
+                .into_any_element()
+        };
+
+        let make_tab_tile = |tab_id: String, this: &Self, window: &mut Window, cx: &mut Context<Self>| -> Option<AnyElement> {
+            let tab = this.session.tab(&tab_id)?;
+            let id: SharedString = format!("browser.sidebar.rail.tab.{tab_id}").into();
+            let selected = !this.opens_new_tab() && this.session.shown_tab().is_some_and(|shown| shown.id() == tab_id);
+            let hovered = this.row_hovered(&id, window);
+            let title: SharedString = tab.display_title().into();
+            let tip_id = id.clone();
+            let tip_content = TooltipContent::new(title.clone());
+            let icon = match tab.record.system_image_name.as_deref() {
+                Some(name) => crate::ui::icon_picker::icon(
+                    name,
+                    f32::from(theme::FAVICON_SIZE),
+                    Weight::Semibold,
+                    theme.primary_text,
+                ),
+                None => tab_page_icon(tab.url(), Some(tab.id()), theme),
+            };
+            let hover_id = id.clone();
+            let select_id = tab_id.clone();
+            let close_id = tab_id.clone();
+            let menu_id = tab_id.clone();
+            let unread = this.unread_mail(&tab_id) > 0;
+            Some(
+                div()
+                    .id(id.clone())
+                    .role(Role::Button)
+                    .accessibility_id(format!("browser.sidebar.tab.{tab_id}"))
+                    .aria_label(title)
+                    .when(selected, |tile| tile.aria_selected(true))
+                    .relative()
+                    .flex_none()
+                    .w(inner)
+                    .h(tile_h)
+                    .rounded(tile_radius)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(selected, |tile| tile.bg(theme.row_selected))
+                    .when(!selected && hovered, |tile| tile.bg(theme.row_hover))
+                    .child(tooltip::anchor(&this.tooltips.anchors, tip_id.clone()))
+                    .child(div().flex().items_center().justify_center().size(px(18.)).child(icon))
+                    .when(unread, |tile| {
+                        tile.child(
+                            div().absolute().right(px(6.)).bottom(px(6.)).size(px(7.)).rounded_full().bg(
+                                if theme.dark { gpui::rgb(0xFF453A) } else { gpui::rgb(0xFF3B30) },
+                            ),
+                        )
+                    })
+                    .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                        this.set_hovered_row(&hover_id, *hovered, cx);
+                        tooltip::hover(
+                            this,
+                            tip_id.clone(),
+                            TooltipTarget::Button,
+                            tip_content.clone(),
+                            *hovered,
+                            window,
+                            cx,
+                        );
+                    }))
+                    .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.show_tab_menu(&menu_id, event.position, window, cx);
+                    }))
+                    .on_aux_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                        if event.is_middle_click() {
+                            cx.stop_propagation();
+                            this.close_tab_asking(&close_id, window, cx);
+                        }
+                    }))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.select_tab(&select_id, window, cx);
+                    }))
+                    .into_any_element(),
+            )
+        };
+
+        let favorites: Vec<AnyElement> = self
+            .session
+            .favorites()
+            .into_iter()
+            .take(COLUMNS * ROWS)
+            .filter_map(|id| make_tab_tile(id, self, window, cx))
+            .collect();
+
+        let space = self.session.selected_space().clone();
+        let (rows, _) = self.session.visible_rows(&space);
+        let mut items: Vec<AnyElement> = Vec::new();
+        for row in rows.pinned {
+            match row {
+                SidebarRow::Tab { id, .. } => {
+                    if let Some(tile) = make_tab_tile(id, self, window, cx) {
+                        items.push(tile);
+                    }
+                }
+                SidebarRow::Folder { id, title, shows_open_tabs, expanded, .. } => {
+                    let row_id: SharedString = format!("browser.sidebar.rail.folder.{id}").into();
+                    let hovered = self.row_hovered(&row_id, window);
+                    let tip_id = row_id.clone();
+                    let tip_content = TooltipContent::new(title.clone());
+                    let open = if expanded { 1. } else { 0. };
+                    let dots = shows_open_tabs && !expanded;
+                    let folder_icon: gpui::ImageSource = match folder_icon::image(
+                        open,
+                        dots,
+                        theme.sidebar_folder_stroke,
+                        theme.sidebar_folder_back,
+                        theme.sidebar_folder_fill,
+                        cx,
+                    ) {
+                        Some(image) => image.into(),
+                        None => folder_icon::icon(
+                            open,
+                            dots,
+                            theme.sidebar_folder_stroke,
+                            theme.sidebar_folder_back,
+                            theme.sidebar_folder_fill,
+                        )
+                        .into(),
+                    };
+                    let hover_id = row_id.clone();
+                    let preview_id = id.clone();
+                    let preview_anchor = row_id.clone();
+                    let menu_id = id.clone();
+                    items.push(
+                        div()
+                            .id(row_id.clone())
+                            .role(Role::Button)
+                            .accessibility_id(format!("browser.sidebar.folder.{id}"))
+                            .aria_label(title)
+                            .relative()
+                            .flex_none()
+                            .w(inner)
+                            .h(tile_h)
+                            .rounded(tile_radius)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .when(hovered, |tile| tile.bg(theme.row_hover))
+                            .child(tooltip::anchor(&self.tooltips.anchors, row_id))
+                            .child(gpui::img(folder_icon).size(px(21. + 2. * folder_icon::MARGIN)))
+                            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                                this.set_hovered_row(&hover_id, *hovered, cx);
+                                tooltip::hover(
+                                    this,
+                                    tip_id.clone(),
+                                    TooltipTarget::Button,
+                                    tip_content.clone(),
+                                    *hovered,
+                                    window,
+                                    cx,
+                                );
+                            }))
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                                    cx.stop_propagation();
+                                    if menu_id.starts_with(TODAY_FOLDER_PREFIX) {
+                                        this.show_today_folder_menu(&menu_id, event.position, window, cx);
+                                    } else {
+                                        this.show_folder_menu(&menu_id, event.position, window, cx);
+                                    }
+                                }),
+                            )
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.show_link_preview(
+                                    PreviewSource::Folder(preview_id.clone()),
+                                    &preview_anchor,
+                                    window,
+                                    cx,
+                                );
+                            }))
+                            .into_any_element(),
+                    );
+                }
+            }
+        }
+
+        if !favorites.is_empty() && !items.is_empty() {
+            items.insert(0, div().flex_none().w(px(24.)).h(px(1.)).my(px(2.)).bg(theme.sidebar_divider).into_any_element());
+        }
+
+        let new_tab_selected = self.opens_new_tab();
+        let new_tab_id: SharedString = "browser.sidebar.new-tab".into();
+        let new_tab_hovered = self.row_hovered(&new_tab_id, window);
+        let new_tab_tip_id = new_tab_id.clone();
+        let new_tab_tip = TooltipContent::new(t("browser.sidebar.new_tab")).keys(&["⌘", "T"]);
+        let plus = symbol(&theme::themed_symbol("plus"), theme::NEW_TAB_SYMBOL_SIZE, Weight::Regular);
+        items.push(
+            div()
+                .id(new_tab_id.clone())
+                .role(Role::Button)
+                .accessibility_id("browser.sidebar.new-tab")
+                .aria_label(t("browser.dock_menu.new_tab"))
+                .when(new_tab_selected, |tile| tile.aria_selected(true))
+                .flex_none()
+                .w(inner)
+                .h(tile_h)
+                .rounded(tile_radius)
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(new_tab_selected, |tile| tile.bg(theme.row_selected))
+                .when(!new_tab_selected && new_tab_hovered, |tile| tile.bg(theme.row_hover))
+                .child(tooltip::anchor(&self.tooltips.anchors, new_tab_id.clone()))
+                .child(svg().path(plus.path).w(plus.size.width).h(plus.size.height).text_color(theme.sidebar_dim_text))
+                .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                    this.set_hovered_row(&new_tab_id, *hovered, cx);
+                    tooltip::hover(
+                        this,
+                        new_tab_tip_id.clone(),
+                        TooltipTarget::Button,
+                        new_tab_tip.clone(),
+                        *hovered,
+                        window,
+                        cx,
+                    );
+                }))
+                .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx)))
+                .into_any_element(),
+        );
+
+        for id in rows.temporary {
+            if let Some(tile) = make_tab_tile(id, self, window, cx) {
+                items.push(tile);
+            }
+        }
+
+        let action = ButtonStyle::sidebar_dock_action(theme);
+        let downloading = self.has_active_downloads();
+        let library_tip = self.button_tooltip(
+            "browser.sidebar.library",
+            TooltipContent::new(if downloading {
+                ts("browser.library.downloads")
+            } else {
+                ts("browser.menu.view_library")
+            }),
+            cx,
+        );
+        let browser = cx.entity().downgrade();
+        let library_hovered = move |hovered: &bool, window: &mut Window, cx: &mut App| {
+            library_tip(hovered, window, cx);
+            browser
+                .update(cx, |this, cx| {
+                    this.library_glyph.set_hovered(*hovered);
+                    cx.notify();
+                })
+                .ok();
+        };
+        let library = chrome_button_hovered(
+            "browser.sidebar.library",
+            if downloading { "arrow.down.circle.fill" } else { "drawn.blank" },
+            action,
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+            library_hovered,
+        );
+        let glyph = (!downloading)
+            .then(|| {
+                self.library_glyph.image(
+                    theme.sidebar_chrome_foreground,
+                    theme.sidebar_chrome_pressed_foreground,
+                    window,
+                )
+            })
+            .flatten();
+        let side = crate::ui::library_glyph::SIDE;
+        let library = library
+            .children(glyph.map(|image| {
+                gpui::img(image)
+                    .absolute()
+                    .left((theme::SIDEBAR_CHROME_BUTTON_SIZE - px(side)) / 2.)
+                    .top((theme::SIDEBAR_CHROME_BUTTON_SIZE - px(side)) / 2.)
+                    .size(px(side))
+            }))
+            .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.library".into()))
+            .role(Role::Button)
+            .accessibility_id("browser.sidebar.library")
+            .aria_label(t("browser.menu.view_library"))
+            .on_click(cx.listener(|this, _, window, cx| this.library_button(window, cx)))
+            .when(downloading, |button| {
+                button.child(
+                    div()
+                        .absolute()
+                        .left(theme::SIDEBAR_CHROME_BUTTON_SIZE - px(11.))
+                        .top(px(6.))
+                        .size(px(5.))
+                        .rounded_full()
+                        .bg(theme.primary_text),
+                )
+            });
+
+        let space_button = (!self.is_spaceless()).then(|| {
+            let default_icon = openarc_core::sync::model::default_space_icon();
+            let icon = if space.system_image_name == default_icon {
+                "space.dot".to_owned()
+            } else {
+                space.system_image_name.clone()
+            };
+            let title = if space.title.is_empty() { t("browser.share.kind.space") } else { space.title.clone() };
+            let tip_id: SharedString = "browser.sidebar.rail.space".into();
+            let tip = self.button_tooltip(tip_id.clone(), TooltipContent::new(title.clone()), cx);
+            let mut style = ButtonStyle::sidebar_dock_space(theme);
+            style.foreground = theme.primary_text;
+            let space_id = space.id.clone();
+            chrome_button_hovered(tip_id.clone(), &icon, style, PressEffect::Compress, true, theme, window, cx, tip)
+                .child(tooltip::anchor(&self.tooltips.anchors, tip_id))
+                .role(Role::Button)
+                .accessibility_id("browser.sidebar.rail.space")
+                .aria_label(title)
+                .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.show_space_menu_from(&space_id, SpaceMenuSource::Dock, event.position, window, cx);
+                }))
+                .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                    this.show_rail_space_menu(event.position(), window, cx);
+                }))
+        });
+
+        let create_tip = self.button_tooltip(
+            "browser.sidebar.create-space",
+            TooltipContent::new(ts("browser.space.new_action")),
+            cx,
+        );
+        let create = chrome_button_hovered(
+            "browser.sidebar.create-space",
+            if self.create_menu.is_some() { "drawn.xmark" } else { "drawn.plus" },
+            action,
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+            create_tip,
+        )
+        .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.create-space".into()))
+        .role(Role::Button)
+        .accessibility_id("browser.sidebar.create-space")
+        .aria_label(t("browser.dock_menu.new_space"))
+        .on_click(cx.listener(|this, _, window, cx| this.toggle_create_menu(window, cx)));
+
+        let footer = div()
+            .flex_none()
+            .pt(px(8.))
+            .pb(px(2.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(4.))
+            .when(!theme::hides("library"), |footer| footer.child(library))
+            .when(!theme::hides("spaces"), |footer| footer.children(space_button))
+            .when(!theme::hides("library"), |footer| footer.child(create));
+
+        div()
+            .id("browser.sidebar")
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                this.sidebar_hovered = *hovered;
+                cx.notify();
+            }))
+            .w(rail_width)
+            .h_full()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .items_center()
+            .p(theme::SIDEBAR_OUTER_PADDING)
+            .relative()
+            .child(window_drag::area(BarPress::Drag))
+            .child(super::sidebar_drag::sidebar_bounds_watch())
+            .child(top_header)
+            .when(!favorites.is_empty(), |rail| {
+                rail.child(div().flex_none().flex().flex_col().items_center().gap(px(4.)).pb(px(6.)).children(favorites))
+            })
+            .child(
+                div()
+                    .id("browser.sidebar.rail-list")
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(4.))
+                    .children(items),
+            )
+            .child(footer)
+            .into_any_element()
+    }
+
+    fn show_rail_space_menu(
+        &mut self,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let selected = self.session.selected_space().id.clone();
+        let spaces: Vec<(String, String, bool)> = self
+            .session
+            .spaces
+            .iter()
+            .enumerate()
+            .map(|(index, space)| {
+                let title = if space.title.is_empty() {
+                    crate::ui::settings::tf("browser.space.default_title", &[&(index + 1).to_string()])
+                } else {
+                    space.title.clone()
+                };
+                (space.id.clone(), title, space.id == selected)
+            })
+            .collect();
+        let items: Vec<MenuItem> = spaces
+            .iter()
+            .map(|(_, title, checked)| {
+                let mut item = MenuItem::new(title.clone(), true);
+                item.checked = *checked;
+                item
+            })
+            .collect();
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(index) = anchor.show(cx, position, &items).await else { return };
+            let Some((id, _, _)) = spaces.get(index) else { return };
+            let id = id.clone();
+            this.update_in(cx, |this, window, cx| this.select_space(&id, window, cx)).ok();
+        })
+        .detach();
+    }
     /// The Favorites' height, when there are any: their rows of square tiles and the gaps between.
     fn favorites_height(&self) -> Option<Pixels> {
         let count = self.session.favorites().len().min(COLUMNS * ROWS);
@@ -4094,7 +4568,7 @@ impl BrowserWindow {
         };
         self.window_handle = Some(window.window_handle());
         let bounds = window.bounds();
-        let sidebar = if self.sidebar_visible { self.sidebar_width } else { px(0.) };
+        let sidebar = if self.sidebar_visible { self.effective_sidebar_width() } else { px(0.) };
         let x = self.from_sidebar_edge(sidebar + px(GAP), WIDTH, bounds.size.width);
         let mut origin = bounds.origin + gpui::point(x, px(ANCHOR_Y) - HEIGHT / 2.);
         if let Some(display) = window.display(cx) {

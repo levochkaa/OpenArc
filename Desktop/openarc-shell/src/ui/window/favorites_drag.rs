@@ -13,9 +13,14 @@ use openarc_core::sidebar::CoreSidebarItem;
 use crate::session::TabId;
 use crate::ui::motion::{Animated, Curve};
 
-/// Up to four tiles a row, two rows, 8 pt apart, as `BrowserSidebarAppTabGridLayout`.
+/// Up to four tiles a row, two rows, 8 pt apart, as `BrowserSidebarAppTabGridLayout`; when the sidebar is too
+/// narrow for comfortable 4-column tiles, fold to 2 columns with balanced card height instead of flat strips.
 pub(super) const COLUMNS: usize = 4;
 pub(super) const ROWS: usize = 2;
+const NARROW_COLUMNS: usize = 2;
+const MIN_FOUR_COLUMN_TILE: f32 = 38.;
+const NARROW_TILE_MIN_HEIGHT: f32 = 40.;
+const NARROW_TILE_MAX_HEIGHT: f32 = 46.;
 pub(super) const SPACING: f32 = 8.;
 /// How far from a slot's middle a point between slots still reaches it, as the list's gaps.
 const SNAP_DISTANCE: f32 = 36. * 0.62;
@@ -25,16 +30,27 @@ pub(super) const GUIDE_HEIGHT: f32 = 14.;
 pub(super) const GUIDE_GAP: f32 = 8.;
 pub(super) const ENTRY_HEIGHT: f32 = GUIDE_GAP + GUIDE_HEIGHT;
 
-/// The tiles' frames for `count` Favorites in a grid `width` wide: square tiles a quarter of the width less the gaps,
-/// a shorter row's tiles sharing its width.
+fn columns_for_width(width: f32) -> usize {
+    let four_side = (width - SPACING * (COLUMNS - 1) as f32) / COLUMNS as f32;
+    if four_side < MIN_FOUR_COLUMN_TILE { NARROW_COLUMNS } else { COLUMNS }
+}
+
+fn max_rows_for(columns: usize) -> usize {
+    (COLUMNS * ROWS).div_ceil(columns)
+}
+
+/// The tiles' frames for `count` Favorites in a grid `width` wide: square tiles a quarter of the width less the gaps
+/// at regular widths, folding to 2 balanced cards per row at narrow sidebar widths.
 pub(super) fn tile_frames(count: usize, width: f32) -> Vec<Bounds<Pixels>> {
     let count = count.min(COLUMNS * ROWS);
-    let side = tile_side(width);
+    let columns = columns_for_width(width);
+    let max_rows = max_rows_for(columns);
+    let side = tile_height(width, columns);
     let mut frames = Vec::with_capacity(count);
     let mut remaining = count;
     let mut row = 0;
-    while remaining > 0 && row < ROWS {
-        let in_row = remaining.min(COLUMNS);
+    while remaining > 0 && row < max_rows {
+        let in_row = remaining.min(columns);
         let tile_width = (width - SPACING * (in_row - 1) as f32) / in_row as f32;
         for column in 0..in_row {
             frames.push(Bounds::new(
@@ -48,17 +64,24 @@ pub(super) fn tile_frames(count: usize, width: f32) -> Vec<Bounds<Pixels>> {
     frames
 }
 
-fn tile_side(width: f32) -> f32 {
-    ((width - SPACING * (COLUMNS - 1) as f32) / COLUMNS as f32).max(0.)
+fn tile_height(width: f32, columns: usize) -> f32 {
+    if columns == NARROW_COLUMNS {
+        let two_width = ((width - SPACING) / 2.).max(0.);
+        (two_width * 0.68).clamp(NARROW_TILE_MIN_HEIGHT, NARROW_TILE_MAX_HEIGHT)
+    } else {
+        ((width - SPACING * (COLUMNS - 1) as f32) / COLUMNS as f32).max(0.)
+    }
 }
 
 /// The grid's height for `count` Favorites.
 pub(super) fn grid_height(count: usize, width: f32) -> f32 {
-    let rows = count.div_ceil(COLUMNS).min(ROWS);
+    let columns = columns_for_width(width);
+    let max_rows = max_rows_for(columns);
+    let rows = count.div_ceil(columns).min(max_rows);
     if rows == 0 {
         return 0.;
     }
-    tile_side(width) * rows as f32 + SPACING * (rows - 1) as f32
+    tile_height(width, columns) * rows as f32 + SPACING * (rows - 1) as f32
 }
 
 /// Where in the Favorites a drop would go: before `before`, or last; `slot` is the place among the tiles left.
@@ -94,8 +117,9 @@ pub(super) fn grid_slot(
             slots.push((index, (left, top, right, bottom)));
         }
     }
+    let columns = columns_for_width(width);
     if original_count > 0
-        && original_count.is_multiple_of(COLUMNS)
+        && original_count.is_multiple_of(columns)
         && remaining.len() == original_count
         && frames.len() > original_count
     {
@@ -334,6 +358,21 @@ mod tests {
 
     fn ids(names: &[&str]) -> Vec<TabId> {
         names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn narrow_sidebar_folds_favorites_to_balanced_two_column_cards() {
+        let frames = tile_frames(4, 136.);
+        assert_eq!(frames.len(), 4);
+        assert_eq!(f32::from(frames[0].size.width), 64.);
+        let height = f32::from(frames[0].size.height);
+        assert!((40.0..=46.0).contains(&height), "height={height}");
+        assert_eq!(f32::from(frames[2].origin.y), height + SPACING);
+        assert_eq!(grid_height(4, 136.), height * 2. + SPACING);
+        // Normal 228pt sidebar (inner 212pt) stays 4-column square tiles.
+        let wide = tile_frames(4, 212.);
+        assert_eq!(f32::from(wide[0].size.width), 47.);
+        assert_eq!(f32::from(wide[0].size.height), 47.);
     }
 
     #[test]

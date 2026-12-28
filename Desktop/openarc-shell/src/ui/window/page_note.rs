@@ -59,7 +59,6 @@ pub(super) enum NoteAction {
     BatterySettings,
     OpenSharedLink(std::rc::Rc<super::share::PublishedLink>),
     ExportError(String),
-    ShowSidebar,
     ViewFolder(String),
     /// Go to Space: shows the Space the tab moved to, with the tab.
     GoToSpace {
@@ -420,11 +419,6 @@ impl BrowserWindow {
                     unsafe {
                         openarc_native::commands::alert_sheet(view, &t("browser.notes.transfer_failed"), &message)
                     };
-                }
-            }
-            NoteAction::ShowSidebar => {
-                if !self.sidebar_visible {
-                    self.toggle_sidebar(&super::ToggleSidebar, window, cx);
                 }
             }
             NoteAction::ViewFolder(id) => self.view_restored_folder(&id, window, cx),

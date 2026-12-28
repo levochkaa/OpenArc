@@ -367,8 +367,9 @@ fn show<V: HasTooltips>(
         kind: super::popup_kind(window, anchor.center(), top_left - origin - point(margin, margin), None),
         focus: false,
         // A window that appears under the pointer, even for a moment, takes the hover from the one below: the Mac's
-        // opens hidden and shows once it takes no pointer (`ignore_mouse`); elsewhere a window shows as it opens.
-        show: !cfg!(target_os = "macos"),
+        // opens hidden and shows once it takes no pointer (`ignore_mouse`), and Windows opens hidden until its frame
+        // is stripped (`hide_window_frame` + `show_popup`) so no translucent system box flashes.
+        show: !cfg!(any(target_os = "macos", target_os = "windows")),
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,

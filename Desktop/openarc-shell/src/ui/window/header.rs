@@ -7,7 +7,7 @@ use std::time::Duration;
 use gpui::{AnyElement, Context, InteractiveElement as _, Role, Window, WindowControlArea, div, prelude::*, px, svg};
 
 use super::{
-    BrowserWindow, CommandBarAnchor, GoBack, GoForward, Reload, ToggleSidebar,
+    BrowserWindow, CommandBarAnchor, GoBack, GoForward, Reload, SidebarMode, ToggleSidebar,
     window_drag::{self, BarPress},
 };
 use crate::clock::Instant;
@@ -74,6 +74,21 @@ impl DeveloperReload {
             item("browser.menu.clear_cookies_and_refresh", Self::ClearCookies, None),
         ]
     }
+}
+
+fn sidebar_toggle_symbol(mode: SidebarMode, on_right: bool) -> &'static str {
+    match (mode, on_right) {
+        (SidebarMode::Expanded, false) => "drawn.sidebar-left-expanded",
+        (SidebarMode::Rail, false) => "drawn.sidebar-left-rail",
+        (SidebarMode::Hidden, false) => "drawn.sidebar-left-hidden",
+        (SidebarMode::Expanded, true) => "drawn.sidebar-right-expanded",
+        (SidebarMode::Rail, true) => "drawn.sidebar-right-rail",
+        (SidebarMode::Hidden, true) => "drawn.sidebar-right-hidden",
+    }
+}
+
+fn nav_wraps(inner_width: gpui::Pixels, leading_reserved: gpui::Pixels, nav_width: gpui::Pixels) -> bool {
+    leading_reserved + nav_width > inner_width
 }
 
 impl BrowserWindow {
@@ -242,7 +257,7 @@ impl BrowserWindow {
         )
     }
 
-    /// The button that shows and hides the sidebar, without its place.
+    /// The button that cycles the sidebar through expanded, icon-only rail, and hidden states.
     pub(super) fn sidebar_toggle(
         &self,
         style: ButtonStyle,
@@ -250,21 +265,19 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
+        let label = match self.sidebar_mode {
+            SidebarMode::Expanded => "Switch to Icon Sidebar".to_owned(),
+            SidebarMode::Rail => crate::ui::settings::strings::t("browser.sidebar.hide"),
+            SidebarMode::Hidden => crate::ui::settings::strings::t("browser.sidebar.show"),
+        };
         let toggle_tip = self.button_tooltip(
             "browser.sidebar.toggle",
-            TooltipContent {
-                keys: vec!["⌘".into(), "S".into()],
-                ..TooltipContent::new(if self.sidebar_visible {
-                    ts("browser.sidebar.hide")
-                } else {
-                    ts("browser.sidebar.show")
-                })
-            },
+            TooltipContent { keys: vec!["⌘".into(), "S".into()], ..TooltipContent::new(label.clone()) },
             cx,
         );
         chrome_button_hovered(
             "browser.sidebar.toggle",
-            if self.sidebar_on_right { "sidebar.right" } else { "sidebar.left" },
+            sidebar_toggle_symbol(self.sidebar_mode, self.sidebar_on_right),
             style,
             PressEffect::Compress,
             true,
@@ -276,11 +289,7 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.toggle".into()))
         .role(Role::Button)
         .accessibility_id("browser.sidebar.toggle")
-        .aria_label(crate::ui::settings::strings::t(if self.sidebar_visible {
-            "browser.sidebar.hide"
-        } else {
-            "browser.sidebar.show"
-        }))
+        .aria_label(label)
         // Keep the current pane or field focused when the press bubbles up to the window.
         .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
         .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)))
@@ -441,6 +450,18 @@ impl BrowserWindow {
         });
 
         let navigation = !toolbar && !theme::hides("navigationButtons");
+        let nav_width = step * 2. + theme::SIDEBAR_CHROME_BUTTON_SIZE + if developer { RELOAD_MENU_WIDTH } else { px(0.) } - theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
+        let leading_reserved = if self.header_in_strip() && self.toggle_in_strip() {
+            // App menu (6..38) + sidebar toggle (40..72) + gap (8) less sidebar outer padding (8).
+            px(72.)
+        } else if !self.toggle_in_strip() {
+            toggle_x + theme::SIDEBAR_CHROME_BUTTON_SIZE + px(4.)
+        } else {
+            px(0.)
+        };
+        let inner_width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let wrap_nav = navigation && nav_wraps(inner_width, leading_reserved, nav_width);
+        let nav_y = if wrap_nav { px(0.) } else { button_y };
         let options = (navigation && developer).then(|| {
             let key = RELOAD_OPTIONS;
             let title = crate::ui::settings::t("browser.developer.reload_options");
@@ -460,7 +481,7 @@ impl BrowserWindow {
                 .accessibility_id(key)
                 .aria_label(title)
                 .absolute()
-                .top(button_y + (theme::SIDEBAR_CHROME_BUTTON_SIZE - size) / 2.)
+                .top(nav_y + (theme::SIDEBAR_CHROME_BUTTON_SIZE - size) / 2.)
                 .map(|button| {
                     if mirrored {
                         button.left(nav_edge + step * 2. + theme::SIDEBAR_CHROME_BUTTON_SIZE - px(4.))
@@ -470,6 +491,30 @@ impl BrowserWindow {
                 })
                 .on_click(cx.listener(Self::show_reload_options))
         });
+        let back = back.top(nav_y);
+        let forward = forward.top(nav_y);
+        let reload = reload.top(nav_y);
+        let (inline_nav, wrapped_nav) = if navigation && wrap_nav {
+            (
+                None,
+                Some(
+                    div()
+                        .relative()
+                        .w_full()
+                        .h(theme::SIDEBAR_CHROME_BUTTON_SIZE)
+                        .flex_none()
+                        .child(window_drag::area(BarPress::DragOrDoubleClick))
+                        .child(back)
+                        .child(forward)
+                        .child(reload)
+                        .children(options),
+                ),
+            )
+        } else if navigation {
+            (Some((back, forward, reload, options)), None)
+        } else {
+            (None, None)
+        };
         let buttons = div()
             .relative()
             .w_full()
@@ -505,7 +550,9 @@ impl BrowserWindow {
             .children(toggle)
             // With the site toolbar the navigation buttons and the address row are the toolbar's; an interface theme
             // may hide the buttons.
-            .when(navigation, |row| row.child(back).child(forward).child(reload).children(options));
+            .when_some(inline_nav, |row, (back, forward, reload, options)| {
+                row.child(back).child(forward).child(reload).children(options)
+            });
 
         // Its empty places move the window, and a double click there zooms it, as AppKit's header does.
         div()
@@ -516,6 +563,7 @@ impl BrowserWindow {
             .gap(theme::SIDEBAR_SECTION_SPACING)
             .child(window_drag::area(BarPress::DragOrDoubleClick))
             .child(buttons)
+            .children(wrapped_nav)
             .children(self.profile_indicator(theme))
             // A Space being set up takes the address row away, as AppKit's header does.
             .when(self.space_draft.is_none() && !toolbar, |header| {
@@ -940,7 +988,26 @@ mod navigation_tests {
 
 #[cfg(test)]
 mod developer_reload_tests {
-    use super::DeveloperReload;
+    use super::{DeveloperReload, SidebarMode, nav_wraps, sidebar_toggle_symbol};
+    use gpui::px;
+
+    #[test]
+    fn header_navigation_wraps_when_sidebar_cannot_fit_one_row() {
+        assert!(nav_wraps(px(136.), px(72.), px(98.)));
+        assert!(!nav_wraps(px(212.), px(72.), px(98.)));
+        assert!(nav_wraps(px(153.), px(99.), px(98.)));
+        assert!(!nav_wraps(px(212.), px(99.), px(98.)));
+    }
+
+    #[test]
+    fn sidebar_toggle_uses_three_distinct_mirrored_symbols() {
+        assert_eq!(sidebar_toggle_symbol(SidebarMode::Expanded, false), "drawn.sidebar-left-expanded");
+        assert_eq!(sidebar_toggle_symbol(SidebarMode::Rail, false), "drawn.sidebar-left-rail");
+        assert_eq!(sidebar_toggle_symbol(SidebarMode::Hidden, false), "drawn.sidebar-left-hidden");
+        assert_eq!(sidebar_toggle_symbol(SidebarMode::Expanded, true), "drawn.sidebar-right-expanded");
+        assert_eq!(sidebar_toggle_symbol(SidebarMode::Rail, true), "drawn.sidebar-right-rail");
+        assert_eq!(sidebar_toggle_symbol(SidebarMode::Hidden, true), "drawn.sidebar-right-hidden");
+    }
     #[test]
     fn the_menu_only_marks_the_selected_action_and_leaves_the_separator_inert() {
         use DeveloperReload::*;

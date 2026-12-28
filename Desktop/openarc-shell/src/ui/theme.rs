@@ -3,11 +3,20 @@
 
 use gpui::{FontWeight, Pixels, Rgba, SharedString, Window, WindowAppearance, px};
 
-/// Sidebar width: the default and the least (`BrowserChromeModel.defaultSidebarWidth`).
+/// Sidebar width: the default (`BrowserChromeModel.defaultSidebarWidth`), minimums per platform, and the icon rail.
 pub const SIDEBAR_WIDTH: Pixels = px(228.);
-/// The widest the sidebar gets, and below which a drag hides it.
+/// Narrowest expanded sidebar on macOS (leaves room for the traffic light controls) and on Windows/Linux.
+pub const SIDEBAR_MIN_WIDTH_MAC: Pixels = px(169.);
+pub const SIDEBAR_MIN_WIDTH_OTHER: Pixels = px(152.);
+/// Width of the collapsed icon-only rail mode.
+pub const SIDEBAR_RAIL_WIDTH: Pixels = px(60.);
+/// The widest the sidebar gets.
 pub const SIDEBAR_MAX_WIDTH: Pixels = px(500.);
-pub const SIDEBAR_COLLAPSE_DRAG_WIDTH: Pixels = px(82.);
+
+/// Narrowest width the expanded sidebar can be dragged to on this platform.
+pub const fn sidebar_min_width() -> Pixels {
+    if cfg!(target_os = "macos") { SIDEBAR_MIN_WIDTH_MAC } else { SIDEBAR_MIN_WIDTH_OTHER }
+}
 /// The edge snaps to the default width within this distance.
 pub const SIDEBAR_SNAP_THRESHOLD: Pixels = px(14.);
 pub const SIDEBAR_OUTER_PADDING: Pixels = px(8.);
