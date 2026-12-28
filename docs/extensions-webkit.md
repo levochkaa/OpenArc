@@ -96,7 +96,7 @@ Each scene's `BrowserWebKitEngine` is one extension window (`BrowserWebKitExtens
 
 Clicks in a page count as a user gesture for `activeTab` (`shouldGrantPermissionsOnUserGesture`).
 
-The action list: the page menu's Extensions row on iPhone, the Extensions button in the address row on iPad. It shows each running extension's action icon, label and badge for the selected tab; a tap runs `performAction`, which opens the popup or fires `action.onClicked`. Manage Extensions opens Settings › Extensions.
+The action list: the page menu's Extensions row on iPhone, the Extensions button in the address row on iPad. It shows each running extension's action icon, label and badge for the selected tab; a tap runs `performAction`, which opens the popup or fires `action.onClicked`. Manage Extensions opens the list of extensions, in a sheet of its own over the page menu.
 
 ### Mac WebKit pages
 

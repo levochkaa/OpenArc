@@ -640,6 +640,13 @@ private func barHidden(
     }
 }
 
+@MainActor @Test(arguments: [
+    (59, nil, false), (60, nil, true), (20, 299, false), (20, 300, true), (0, 900, false), (-80, 900, false),
+] as [(CGFloat, CGFloat?, Bool)])
+func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, releaseSpeed: CGFloat?, closes: Bool) {
+    #expect(BrowserMobilePageMenuSheet.closes(distance: distance, releaseSpeed: releaseSpeed) == closes)
+}
+
 @MainActor @Test func pageMenuEndsWithDownloadsAndAppSettings() throws {
     let panel = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 900))
     // A file has neither another version of its site nor choices for one; Downloads and App Settings work on any page.

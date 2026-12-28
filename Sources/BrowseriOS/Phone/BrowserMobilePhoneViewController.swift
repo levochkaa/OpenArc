@@ -1724,10 +1724,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pagePanel.onTranslate = { [weak self] in
             if #available(iOS 18,*) { self?.closePanel { self?.toggleTranslation() } }
         }
-        // Settings open over the menu, which is still there when they close. Extensions and Downloads have them behind.
+        // Settings, Extensions and Downloads open over the menu, which is still there when they close.
         pagePanel.onAppSettings = { [weak self] in self?.showSettings() }
-        pagePanel.onManageExtensions = { [weak self] in self?.showSettings(opening: .extensions()) }
-        pagePanel.onDownloads = { [weak self] in self?.showSettings(opening: .downloads) }
+        pagePanel.onManageExtensions = { [weak self] in self?.showExtensionsOverPageMenu() }
+        pagePanel.onDownloads = { [weak self] in self?.showDownloadsOverPageMenu() }
         pagePanel.onContentHeightChange = { [weak self] layout in self?.resizePagePanel(layout) }
         NotificationCenter.default
             .publisher(for: UserDefaults.didChangeNotification)
@@ -3394,21 +3394,28 @@ final class BrowserMobilePhoneViewController: UIViewController {
         present(navigation, animated: true)
     }
 
-    /// Settings over the switcher or the page menu; `page` is the one they start on, with Settings behind it.
-    private func showSettings(opening page: BrowserMobilePhoneSettingsViewController.Page? = nil) {
+    /// Settings over the switcher or the page menu.
+    private func showSettings() {
         guard presentedViewController == nil else { return }
-        presentSettings(opening: page, from: self)
+        presentSettings(opening: nil, from: self)
     }
 
-    /// Opens Settings on an extension's page, over the extension's own page the link was in. Settings that are open
-    /// already, with the extension's options over them, come back to the front.
+    /// Opens Settings on an extension's page, over the extension's own page the link was in. Settings, or the list of
+    /// extensions, that are open already with the extension's options over them come back to the front.
     private func showExtensionSettings(id: String?) {
         var presenter: UIViewController = self
         while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
             presenter = presented
-            let settings = (presented as? UINavigationController)?.viewControllers.first
-            guard let settings = settings as? BrowserMobilePhoneSettingsViewController else { continue }
-            settings.show(.extensions(id: id), animated: false)
+            guard let navigation = presented as? UINavigationController else { continue }
+            if let settings = navigation.viewControllers.first as? BrowserMobilePhoneSettingsViewController {
+                settings.show(.extensions(id: id), animated: false)
+            } else if #available(iOS 18.4, *),
+                      let list = navigation.viewControllers.first as? BrowserMobileExtensionsViewController
+            {
+                list.show(id: id, animated: false)
+            } else {
+                continue
+            }
             if presented.presentedViewController != nil { presented.dismiss(animated: true) }
             return
         }
@@ -3427,6 +3434,38 @@ final class BrowserMobilePhoneViewController: UIViewController {
         navigation.sheetPresentationController?.preferredCornerRadius = 36
         if let page { controller.show(page, animated: false) }
         presenter.present(navigation, animated: true)
+    }
+
+    private func showDownloadsOverPageMenu() {
+        guard let downloads = workspace.downloads else { return }
+        let controller = BrowserMobileDownloadsViewController(downloads: downloads)
+        controller.workspace = workspace
+        controller.didOpenTab = { [weak self] in self?.showTabOpenedOverPanel() }
+        presentOverPageMenu(controller)
+    }
+
+    private func showExtensionsOverPageMenu() {
+        guard #available(iOS 18.4, *) else { return }
+        let controller = BrowserMobileExtensionsViewController()
+        controller.openURL = { [weak self] url in
+            self?.dismiss(animated: true) { [weak self] in
+                self?.workspace.openLinkInNewTab(url, inBackground: false)
+                self?.showTabOpenedOverPanel()
+            }
+        }
+        let done = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+            self?.dismiss(animated: true)
+        })
+        done.accessibilityLabel = String(mobile: "Done")
+        done.accessibilityIdentifier = "browser.extensions.done"
+        controller.navigationItem.rightBarButtonItem = done
+        presentOverPageMenu(controller)
+    }
+
+    /// Opens a sheet of its own; closing it, or the back swipe, leads back to the menu.
+    private func presentOverPageMenu(_ controller: UIViewController) {
+        guard presentedViewController == nil else { return }
+        present(BrowserMobilePageMenuSheet(rootViewController: controller), animated: true)
     }
 
     /// Shows the tab a sheet opened, over the switcher or the page menu the sheet came from.

@@ -152,7 +152,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     enum Page {
         /// The installed extensions, or the page of the one with this ID.
         case extensions(id: String? = nil)
-        case downloads
     }
 
     // MARK: Private
@@ -409,7 +408,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     func show(_ page: Page, animated: Bool) {
         switch page {
         case .extensions(let id): showExtensions(id: id, animated: animated)
-        case .downloads: pushDownloads(animated: animated)
         }
     }
 
@@ -419,11 +417,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         guard #available(iOS 18.4,*) else { return }
         let controller = BrowserMobileExtensionsViewController()
         controller.openURL = { [weak self] url in self?.openInNewTab(url) }
-        var pages: [UIViewController] = [self, controller]
-        if let id, controller.lists(id) {
-            pages.append(BrowserMobileExtensionDetailViewController(id: id, extensions: .shared))
-        }
-        navigationController?.setViewControllers(pages, animated: animated)
+        navigationController?.setViewControllers([self, controller], animated: animated && id == nil)
+        if id != nil { controller.show(id: id, animated: animated) }
     }
 
     private func updateSwitches() {
@@ -1056,16 +1051,16 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         if let showDownloads {
             showDownloads()
         } else {
-            pushDownloads(animated: true)
+            pushDownloads()
         }
     }
 
-    private func pushDownloads(animated: Bool) {
+    private func pushDownloads() {
         guard let downloads = workspace.downloads else { return }
         let controller = BrowserMobileDownloadsViewController(downloads: downloads)
         controller.workspace = workspace
         controller.didOpenTab = didOpenTab
-        navigationController?.pushViewController(controller, animated: animated)
+        navigationController?.pushViewController(controller, animated: true)
     }
 
     private func openArchive() {
