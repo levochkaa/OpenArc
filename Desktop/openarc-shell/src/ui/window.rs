@@ -4884,7 +4884,6 @@ impl BrowserWindow {
 
     /// The colors [`Self::render_theme_background`] lays over the window at `position`, bottom first, each with its
     /// own opacity: the Space's theme, and under it the one it fades from. None for a Space without a theme.
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     fn theme_tints_at(
         &self,
         theme: &Theme,

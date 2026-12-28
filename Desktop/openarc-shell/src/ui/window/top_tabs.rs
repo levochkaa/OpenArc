@@ -236,13 +236,14 @@ struct Moving {
     width: Animated,
 }
 
-/// A carried tab's place: the part, how many of its other places go before it, and the drop there.
+/// A carried tab's place: the part, how many of its other places go before it, and the drop there,
+/// none where it already is.
 #[derive(Clone, Debug, PartialEq)]
 struct Carried {
     tab: String,
     part: Part,
     slot: usize,
-    drop: DropProposal,
+    drop: Option<DropProposal>,
 }
 
 #[derive(Default)]
@@ -272,6 +273,9 @@ pub(super) struct TopTabs {
     carried: Option<Carried>,
     /// Where in the tab it was taken, from the tab's start.
     grab: Option<f32>,
+    /// The tab that was only an icon when it was pressed. It grows under the pointer, so it has no close button until
+    /// the pointer leaves it: a second press would close it.
+    pressed_icon: Option<String>,
     /// The shown tab's middle in the window.
     shown_center: Option<Pixels>,
     /// The floating sidebar was asked for, and the pointer has not come to it yet.
@@ -292,6 +296,7 @@ impl Default for TopTabs {
             other_width: 0.,
             carried: None,
             grab: None,
+            pressed_icon: None,
             shown_center: None,
             sidebar_held: false,
         }
@@ -627,9 +632,17 @@ impl BrowserWindow {
                 });
                 let slot = slot_at(left, left + width, current, frames);
                 let drop = self.landing(part, &places, slot);
-                self.session
-                    .can_drop_tabs_into(&dragged.tab, &dragged.tabs, drop.container.clone(), drop.before.clone())
-                    .then(|| Carried { tab: dragged.tab.clone(), part, slot, drop })
+                let moves = self.session.can_drop_tabs_into(
+                    &dragged.tab,
+                    &dragged.tabs,
+                    drop.container.clone(),
+                    drop.before.clone(),
+                );
+                let tab = dragged.tab.clone();
+                if moves {
+                    return Some(Carried { tab, part, slot, drop: Some(drop) });
+                }
+                own.map(|slot| Carried { tab, part, slot, drop: None })
             })
             .flatten();
         CARRIES.set(carried.is_some());
@@ -766,10 +779,11 @@ impl BrowserWindow {
                 .on_drop(cx.listener(|this, dragged: &DraggedTab, window, cx| {
                     CARRIES.set(false);
                     let Some(carried) = this.top_tabs.carried.take() else { return };
-                    if this.drop_with_extras(dragged, Some(carried.drop.clone()), window, cx) {
+                    let Some(drop) = carried.drop else { return cx.notify() };
+                    if this.drop_with_extras(dragged, Some(drop.clone()), window, cx) {
                         return;
                     }
-                    this.sidebar_drop = Some(carried.drop);
+                    this.sidebar_drop = Some(drop);
                     this.drop_in_list(dragged, window, cx);
                 }))
                 .children(parts)
@@ -789,9 +803,8 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         if !cx.has_active_drag() {
-            if self.top_tabs.carried.take().is_some() {
-                CARRIES.set(false);
-            }
+            CARRIES.set(false);
+            self.top_tabs.carried = None;
             self.top_tabs.grab = None;
         }
         let shown_tab = self.session.shown_tab().map(|tab| tab.id().to_owned()).filter(|_| !self.opens_new_tab());
@@ -1156,7 +1169,8 @@ impl BrowserWindow {
 
         // The close button at the tab's end; one of just an icon shows it in the icon's place, on the shown tab only,
         // so a press meant to show a tab never closes it.
-        let closes = hovered && part == Part::Today && !held && (!icon_only || shown) && !one_line;
+        let grew = self.top_tabs.pressed_icon.as_ref() == Some(&tab_id);
+        let closes = hovered && part == Part::Today && !held && (!icon_only || shown) && !one_line && !grew;
         let mut trailing = if closes && !icon_only { CLOSE + 10. } else { ICON_LEADING };
         let close = closes.then(|| {
             let close_id: SharedString = format!("browser.top-tabs.close.{tab_id}").into();
@@ -1326,6 +1340,14 @@ impl BrowserWindow {
         } else {
             hovered.then_some(theme.row_hover)
         };
+        // The window's color under a carried tab.
+        let ground = if held {
+            let middle = self.top_tabs.view(part).left + start + width / 2.;
+            let tints = self.theme_tints_at(theme, window.viewport_size(), point(px(middle), HEIGHT / 2.));
+            tints.into_iter().fold(theme.solid_background, |ground, tint| crate::ui::space_theme::over(tint, ground))
+        } else {
+            theme.solid_background
+        };
         let bar_height = f32::from(self.strip_height());
         let shape_top = (bar_height - TAB_HEIGHT) / 2.;
         let shape = joined.then(|| {
@@ -1353,7 +1375,7 @@ impl BrowserWindow {
             tip.caption = self.session.tab(&tab_id).map(|tab| tab.display_url().into());
         }
         let tip = self.button_tooltip(id.clone(), tip, cx);
-        let hover_id = id.clone();
+        let (hover_id, hover_tab) = (id.clone(), tab_id.clone());
         let (press_id, click_id, menu_id, middle_id) =
             (tab_id.clone(), tab_id.clone(), tab_id.clone(), tab_id.clone());
         let menu_panes = panes.to_vec();
@@ -1383,7 +1405,7 @@ impl BrowserWindow {
                                 spread_radius: px(0.),
                                 inset: false,
                             };
-                            tab.child(card(theme.solid_background).shadow(vec![shadow]))
+                            tab.child(card(ground).shadow(vec![shadow]))
                         })
                         .child(card(fill))
                     })
@@ -1423,7 +1445,14 @@ impl BrowserWindow {
             .on_hover({
                 let browser = cx.entity().downgrade();
                 move |hovered, window, cx| {
-                    browser.update(cx, |this, cx| this.set_hovered_row(&hover_id, *hovered, cx)).ok();
+                    browser
+                        .update(cx, |this, cx| {
+                            if !*hovered && this.top_tabs.pressed_icon.as_ref() == Some(&hover_tab) {
+                                this.top_tabs.pressed_icon = None;
+                            }
+                            this.set_hovered_row(&hover_id, *hovered, cx);
+                        })
+                        .ok();
                     tip(hovered, window, cx);
                 }
             })
@@ -1431,6 +1460,9 @@ impl BrowserWindow {
                 let motion = motion.clone();
                 cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                     cx.stop_propagation();
+                    if icon_only && !shown {
+                        this.top_tabs.pressed_icon = Some(press_id.clone());
+                    }
                     set_press(&motion, true, cx);
                     tooltip::dismiss(this, cx);
                     this.select_on_press(&press_id, event, window, cx);
@@ -1481,6 +1513,8 @@ impl BrowserWindow {
                     browser
                         .update(cx, |this, cx| {
                             this.top_tabs.grab = Some(taken.x.into());
+                            // It starts over the bar: no preview until it leaves.
+                            CARRIES.set(true);
                             this.tab_drag_began(&dragged.tab, keeps_pick, window, cx);
                         })
                         .ok();
