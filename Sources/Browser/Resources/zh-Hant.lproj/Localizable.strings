@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "側邊欄位置";
 "browser.settings.tabs_position" = "分頁位置";
 "browser.settings.tabs_position.top" = "頂端";
-"browser.settings.top_tabs_look" = "分頁樣式";
-"browser.settings.top_tabs_look.floating" = "浮動";
-"browser.settings.top_tabs_look.joined" = "與頁面相連";
-"browser.settings.top_tabs_look.one_line" = "單行";
 "browser.settings.top_tabs_width" = "分頁寬度";
 "browser.settings.top_tabs_width.shrink" = "縮小為圖示";
 "browser.settings.top_tabs_width.scroll" = "捲動";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "工具列";
 "browser.settings.toolbar.sidebar" = "在側邊欄中";
 "browser.settings.toolbar.sidebar.detail" = "網址和按鈕位於標籤頁上方。";
+"browser.settings.toolbar.none" = "無工具列";
+"browser.settings.toolbar.none.detail" = "按一下開啟的標籤頁即可編輯網址。";
 "browser.settings.toolbar.page" = "與頁面相符";
 "browser.settings.toolbar.page.detail" = "頁面上方的列，採用頁面的顏色。";
 "browser.settings.toolbar.openarc.detail" = "採用視窗顏色的列。";

@@ -35,13 +35,23 @@ wait 'browser.onboarding.counter "Step 3 of 5"' --gone
 expect 'browser.onboarding.title "Make it yours"'
 expect browser.onboarding.sidebar.left --state checked
 expect browser.onboarding.sidebar.left --level-with browser.onboarding.sidebar.right
-# Tabs along the top have their own toolbar, so that choice goes.
+expect browser.onboarding.tabs-width.shrink --gone
+expect browser.onboarding.toolbar --state not-checked
+# Tabs along the top ask how wide they are, and come with a toolbar.
 click browser.onboarding.sidebar.top
 wait browser.onboarding.sidebar.top --state checked
-wait browser.onboarding.toolbar --gone
+wait browser.onboarding.tabs-width.shrink --state checked
+expect browser.onboarding.tabs-width.shrink --left-of browser.onboarding.tabs-width.scroll
+expect browser.onboarding.tabs-width.shrink --above browser.onboarding.toolbar
+expect browser.onboarding.toolbar --state checked
+expect browser.onboarding.toolbar --above 'button "Continue"'
+expect 'button "Continue"' --inside browser.onboarding
+click browser.onboarding.tabs-width.scroll
+wait browser.onboarding.tabs-width.scroll --state checked
+expect browser.onboarding.tabs-width.shrink --state not-checked
 click browser.onboarding.sidebar.right
 wait browser.onboarding.sidebar.right --state checked
-wait browser.onboarding.toolbar
+wait browser.onboarding.tabs-width.shrink --gone
 expect browser.onboarding.sidebar.left --state not-checked
 expect browser.onboarding.sidebar.left --above browser.onboarding.toolbar
 expect browser.onboarding.toolbar --left-of browser.onboarding.bookmarks

@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Sivupalkin sijainti";
 "browser.settings.tabs_position" = "Välilehtien sijainti";
 "browser.settings.tabs_position.top" = "Ylhäällä";
-"browser.settings.top_tabs_look" = "Välilehtien tyyli";
-"browser.settings.top_tabs_look.floating" = "Kelluvat";
-"browser.settings.top_tabs_look.joined" = "Yhdistetty sivuun";
-"browser.settings.top_tabs_look.one_line" = "Yksi rivi";
 "browser.settings.top_tabs_width" = "Välilehtien leveys";
 "browser.settings.top_tabs_width.shrink" = "Kutista kuvakkeiksi";
 "browser.settings.top_tabs_width.scroll" = "Vieritä";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Työkalupalkki";
 "browser.settings.toolbar.sidebar" = "Sivupalkissa";
 "browser.settings.toolbar.sidebar.detail" = "Osoite ja painikkeet pysyvät välilehtien yläpuolella.";
+"browser.settings.toolbar.none" = "Ei työkalupalkkia";
+"browser.settings.toolbar.none.detail" = "Muokkaa osoitetta klikkaamalla avointa välilehteä.";
 "browser.settings.toolbar.page" = "Sivun mukaan";
 "browser.settings.toolbar.page.detail" = "Palkki sivun yläpuolella sen väreissä.";
 "browser.settings.toolbar.openarc.detail" = "Palkki ikkunan väreissä.";

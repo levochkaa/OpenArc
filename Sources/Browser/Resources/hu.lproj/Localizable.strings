@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Oldalsáv helyzete";
 "browser.settings.tabs_position" = "Lapok helyzete";
 "browser.settings.tabs_position.top" = "Felül";
-"browser.settings.top_tabs_look" = "Lapok stílusa";
-"browser.settings.top_tabs_look.floating" = "Lebegő";
-"browser.settings.top_tabs_look.joined" = "Az oldalhoz kapcsolt";
-"browser.settings.top_tabs_look.one_line" = "Egy sor";
 "browser.settings.top_tabs_width" = "Lapok szélessége";
 "browser.settings.top_tabs_width.shrink" = "Kicsinyítés ikonokra";
 "browser.settings.top_tabs_width.scroll" = "Görgetés";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Eszköztár";
 "browser.settings.toolbar.sidebar" = "Az oldalsávon";
 "browser.settings.toolbar.sidebar.detail" = "A cím és a gombok a lapok felett maradnak.";
+"browser.settings.toolbar.none" = "Nincs eszköztár";
+"browser.settings.toolbar.none.detail" = "A cím szerkesztéséhez kattintson a megnyitott lapra.";
 "browser.settings.toolbar.page" = "Az oldalhoz igazodó";
 "browser.settings.toolbar.page.detail" = "Sáv az oldal felett, annak színeiben.";
 "browser.settings.toolbar.openarc.detail" = "Sáv az ablak színeiben.";

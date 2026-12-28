@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "사이드바 위치";
 "browser.settings.tabs_position" = "탭 위치";
 "browser.settings.tabs_position.top" = "위쪽";
-"browser.settings.top_tabs_look" = "탭 스타일";
-"browser.settings.top_tabs_look.floating" = "떠 있는 탭";
-"browser.settings.top_tabs_look.joined" = "페이지에 연결";
-"browser.settings.top_tabs_look.one_line" = "한 줄";
 "browser.settings.top_tabs_width" = "탭 너비";
 "browser.settings.top_tabs_width.shrink" = "아이콘으로 축소";
 "browser.settings.top_tabs_width.scroll" = "스크롤";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "툴바";
 "browser.settings.toolbar.sidebar" = "사이드바에";
 "browser.settings.toolbar.sidebar.detail" = "주소와 버튼이 탭 위에 있습니다.";
+"browser.settings.toolbar.none" = "툴바 없음";
+"browser.settings.toolbar.none.detail" = "열려 있는 탭을 클릭하면 주소를 편집할 수 있습니다.";
 "browser.settings.toolbar.page" = "페이지에 맞춤";
 "browser.settings.toolbar.page.detail" = "페이지 위에 페이지 색상으로 표시되는 막대입니다.";
 "browser.settings.toolbar.openarc.detail" = "윈도우 색상으로 표시되는 막대입니다.";

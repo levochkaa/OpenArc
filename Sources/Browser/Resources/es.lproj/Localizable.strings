@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Posición de la barra lateral";
 "browser.settings.tabs_position" = "Posición de las pestañas";
 "browser.settings.tabs_position.top" = "Arriba";
-"browser.settings.top_tabs_look" = "Estilo de las pestañas";
-"browser.settings.top_tabs_look.floating" = "Flotantes";
-"browser.settings.top_tabs_look.joined" = "Unidas a la página";
-"browser.settings.top_tabs_look.one_line" = "Una línea";
 "browser.settings.top_tabs_width" = "Ancho de las pestañas";
 "browser.settings.top_tabs_width.shrink" = "Reducir a iconos";
 "browser.settings.top_tabs_width.scroll" = "Desplazar";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Barra de herramientas";
 "browser.settings.toolbar.sidebar" = "En la barra lateral";
 "browser.settings.toolbar.sidebar.detail" = "La dirección y los botones quedan sobre tus pestañas.";
+"browser.settings.toolbar.none" = "Sin barra de herramientas";
+"browser.settings.toolbar.none.detail" = "Haz clic en la pestaña abierta para editar su dirección.";
 "browser.settings.toolbar.page" = "A juego con la página";
 "browser.settings.toolbar.page.detail" = "Una barra sobre la página, con sus colores.";
 "browser.settings.toolbar.openarc.detail" = "Una barra con los colores de la ventana.";

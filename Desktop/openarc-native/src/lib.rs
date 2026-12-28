@@ -954,6 +954,8 @@ pub struct MenuEntry {
     share_file: *const std::ffi::c_char,
     share_service: *const std::ffi::c_char,
     alternate: bool,
+    image: *const u8,
+    image_length: usize,
 }
 
 /// A menu item's shortcut keys, as the shim takes them.
@@ -979,6 +981,8 @@ pub struct MenuItem {
     pub own_shortcut: bool,
     /// An SF Symbol shown as its image.
     pub symbol: Option<String>,
+    /// A picture (PNG) shown as its image at 16 pt, such as a page's icon.
+    pub image: Option<Vec<u8>>,
     /// Makes it a submenu of the system's sharing services for this address, with this subject. A service chosen
     /// shares there and then.
     pub share: Option<(String, String)>,
@@ -1012,6 +1016,11 @@ impl MenuItem {
 
     pub fn symbol(mut self, name: &str) -> Self {
         self.symbol = Some(name.to_owned());
+        self
+    }
+
+    pub fn image(mut self, png: Vec<u8>) -> Self {
+        self.image = Some(png);
         self
     }
 
@@ -1076,6 +1085,8 @@ pub unsafe fn popup_menu(
             share_file: pointer(share_file),
             share_service: pointer(share_service),
             alternate: item.alternate,
+            image: item.image.as_ref().map_or(std::ptr::null(), |image| image.as_ptr()),
+            image_length: item.image.as_ref().map_or(0, Vec::len),
         })
         .collect();
     // SAFETY: the entries and their strings outlive the call; the caller vouches for the view.

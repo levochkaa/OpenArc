@@ -1,0 +1,24 @@
+openarc settings set tabs-position top
+openarc open {site}/red.html
+openarc open {site}/green.html
+wait browser.top-tabs
+# Until the person chooses, tabs along the top have a toolbar with the address.
+expect browser.site-toolbar.url
+expect 'browser.top-tabs.tab.* "Green"' --above browser.site-toolbar.url
+press Mod+,
+click browser.settings.pane.appearance
+wait browser.settings.toolbar.page --state checked
+click browser.settings.toolbar.none
+wait browser.settings.toolbar.none --state checked
+press Mod+W
+# Without it the bar has the page's buttons, and the shown tab keeps its title and opens the address.
+wait browser.site.back --inside browser.top-tabs
+expect browser.site.reload --left-of 'browser.top-tabs.tab.* "Red"'
+expect 'browser.top-tabs.tab.* "Green"' --left-of browser.site.controls
+click 'browser.top-tabs.tab.* "Red"'
+wait --settled
+expect browser.command.current-page-query --gone
+click 'browser.top-tabs.tab.* "Red"'
+wait browser.command.current-page-query
+press Escape
+wait browser.command.current-page-query --gone

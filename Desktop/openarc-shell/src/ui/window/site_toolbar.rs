@@ -15,7 +15,6 @@ use openarc_core::toolbar::{toolbar_items, toolbar_mirror_pairs, toolbar_spans, 
 use super::{
     BrowserWindow, CommandBarAnchor, GoBack, GoForward, Reload,
     site_controls::SiteControlsHost as _,
-    top_tabs::TabsLook,
     window_drag::{self, BarPress},
 };
 use crate::ui::settings::ts;
@@ -183,8 +182,7 @@ pub(super) fn command_action(id: &str) -> Option<Box<dyn gpui::Action>> {
 impl BrowserWindow {
     /// The menu and toggle track the preference even when the developer bar replaces the address.
     pub(super) fn site_toolbar_enabled(&self) -> bool {
-        // Tabs along the top leave the address no other place, but for the look whose shown tab holds it.
-        self.tabs_look().map_or_else(|| prefs::flag(TOOLBAR_KEY, false), |look| look != TabsLook::OneLine)
+        prefs::site_toolbar()
     }
 
     pub(super) fn shows_site_toolbar(&self) -> bool {
@@ -192,8 +190,7 @@ impl BrowserWindow {
     }
 
     pub(super) fn page_toolbar(&self) -> bool {
-        !self.bars.customizing
-            && (self.tabs_look() == Some(TabsLook::Joined) || !prefs::flag(prefs::key::OPENARC_TOOLBAR, false))
+        !self.bars.customizing && !prefs::flag(prefs::key::OPENARC_TOOLBAR, false)
     }
 
     /// The colors of what lies on the page's own color above it.
@@ -380,13 +377,7 @@ impl BrowserWindow {
     /// View ▸ Show Toolbar / Hide Toolbar (⇧⌘D).
     pub(super) fn toggle_site_toolbar(&mut self, _: &ToggleSiteToolbar, _: &mut Window, cx: &mut Context<Self>) {
         let shown = self.site_toolbar_enabled();
-        if self.tabs_look().is_some() {
-            // Without a toolbar the shown tab holds the address.
-            let look = if shown { TabsLook::OneLine } else { TabsLook::Floating };
-            prefs::set_text(prefs::key::TOP_TABS_LOOK, Some(look.value()));
-        } else {
-            prefs::set_flag(TOOLBAR_KEY, !shown);
-        }
+        prefs::set_flag(TOOLBAR_KEY, !shown);
         if shown {
             self.end_toolbar_customization(cx);
         }
@@ -1339,7 +1330,7 @@ impl BrowserWindow {
 
     /// Where a toolbar item shows in the window, while the toolbar shows it.
     pub(super) fn toolbar_item_bounds(&self, item: &str) -> Option<gpui::Bounds<Pixels>> {
-        if !self.shows_site_toolbar() && self.tabs_look() != Some(TabsLook::OneLine) {
+        if !self.shows_site_toolbar() && !self.bar_has_page_buttons() {
             return None;
         }
         self.bars.laid_out.iter().find(|(laid, _)| laid == item).map(|(_, bounds)| *bounds)

@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Position der Seitenleiste";
 "browser.settings.tabs_position" = "Position der Tabs";
 "browser.settings.tabs_position.top" = "Oben";
-"browser.settings.top_tabs_look" = "Tab-Stil";
-"browser.settings.top_tabs_look.floating" = "Schwebend";
-"browser.settings.top_tabs_look.joined" = "Mit der Seite verbunden";
-"browser.settings.top_tabs_look.one_line" = "Eine Zeile";
 "browser.settings.top_tabs_width" = "Tab-Breite";
 "browser.settings.top_tabs_width.shrink" = "Auf Symbole verkleinern";
 "browser.settings.top_tabs_width.scroll" = "Scrollen";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Symbolleiste";
 "browser.settings.toolbar.sidebar" = "In der Seitenleiste";
 "browser.settings.toolbar.sidebar.detail" = "Adresse und Tasten bleiben über Ihren Tabs.";
+"browser.settings.toolbar.none" = "Keine Symbolleiste";
+"browser.settings.toolbar.none.detail" = "Klicken Sie auf den geöffneten Tab, um die Adresse zu bearbeiten.";
 "browser.settings.toolbar.page" = "Passend zur Seite";
 "browser.settings.toolbar.page.detail" = "Eine Leiste über der Seite in ihren Farben.";
 "browser.settings.toolbar.openarc.detail" = "Eine Leiste in den Farben des Fensters.";

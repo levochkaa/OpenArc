@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Position de la barre latérale";
 "browser.settings.tabs_position" = "Position des onglets";
 "browser.settings.tabs_position.top" = "En haut";
-"browser.settings.top_tabs_look" = "Style des onglets";
-"browser.settings.top_tabs_look.floating" = "Flottants";
-"browser.settings.top_tabs_look.joined" = "Reliés à la page";
-"browser.settings.top_tabs_look.one_line" = "Une seule ligne";
 "browser.settings.top_tabs_width" = "Largeur des onglets";
 "browser.settings.top_tabs_width.shrink" = "Réduire aux icônes";
 "browser.settings.top_tabs_width.scroll" = "Faire défiler";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Barre d’outils";
 "browser.settings.toolbar.sidebar" = "Dans la barre latérale";
 "browser.settings.toolbar.sidebar.detail" = "L’adresse et les boutons restent au-dessus de vos onglets.";
+"browser.settings.toolbar.none" = "Sans barre d’outils";
+"browser.settings.toolbar.none.detail" = "Cliquez sur l’onglet ouvert pour modifier son adresse.";
 "browser.settings.toolbar.page" = "Assortie à la page";
 "browser.settings.toolbar.page.detail" = "Une barre au-dessus de la page, dans ses couleurs.";
 "browser.settings.toolbar.openarc.detail" = "Une barre aux couleurs de la fenêtre.";

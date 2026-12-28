@@ -3,21 +3,20 @@
 //! their icons fit, or keep a readable width and scroll. The sidebar stays a click or the window's edge away: it
 //! floats out over the page with the Library, the folders and the Spaces.
 //!
-//! The bar comes in three looks ([`TabsLook`]): tabs that float over the toolbar as the sidebar's rows do, a shown tab
-//! joined to the toolbar in the page's color, and one line whose shown tab holds the address. On Windows and Linux the
-//! bar lies in the window's own strip (`title_strip.rs`).
+//! The toolbar goes under the bar and is the same setting as with a sidebar. With no toolbar the bar has the page's
+//! buttons too, and a press on the shown tab edits its address. On Windows and Linux the bar lies in the window's own
+//! strip (`title_strip.rs`).
 
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
-    AnyElement, Context, InteractiveElement as _, MouseButton, PathBuilder, Pixels, Role, SharedString, Window, canvas,
-    div, point, prelude::*, px,
+    AnyElement, Context, InteractiveElement as _, MouseButton, Pixels, Role, SharedString, Window, div, point, prelude::*, px,
 };
 use openarc_core::sidebar::{CoreSidebarContainer, CoreSidebarItem, CoreSidebarSection};
 
 use super::{
     BrowserWindow, CommandBarAnchor, DraggedTab, NewTab,
-    sidebar::{folder_glyph, row_press, set_press, tab_page_icon},
+    sidebar::{folder_glyph, row_press, set_press, tab_menu_item, tab_page_icon},
     sidebar_drop::{DropFeedback, DropProposal},
     window_drag::{self, BarPress},
 };
@@ -49,45 +48,12 @@ const TITLED_TAB: f32 = 64.;
 const ICON_LEADING: f32 = 10.;
 const TITLE_GAP: f32 = 8.;
 const CLOSE: f32 = 20.;
-/// A joined tab's feet, which round it into the toolbar.
-const FOOT: f32 = 8.;
-const JOINED_RADIUS: f32 = 10.;
+/// What a part shows past its ends, for a carried tab's shadow.
+const SPILL: f32 = 8.;
 /// Tabs that scroll fade over this width at the bar's ends.
 const EDGE_FADE: f32 = 28.;
 /// Pinned tabs take at most this share of the bar, and scroll past it.
 const PINNED_SHARE: f32 = 0.45;
-
-/// The bar's three looks (`browser.settings.topTabsLook`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TabsLook {
-    /// Tabs as the sidebar's rows, over the toolbar and the page.
-    Floating,
-    /// The shown tab grows out of the toolbar, in the page's color.
-    Joined,
-    /// No toolbar: the shown tab holds the address, with the page's buttons beside the tabs.
-    OneLine,
-}
-
-impl TabsLook {
-    pub(crate) fn stored() -> Self {
-        let looks = [Self::Floating, Self::Joined, Self::OneLine];
-        let stored = prefs::choice(prefs::key::TOP_TABS_LOOK, &looks.map(Self::value), "floating");
-        looks.into_iter().find(|look| look.value() == stored).unwrap_or(Self::Floating)
-    }
-
-    pub(crate) fn value(self) -> &'static str {
-        match self {
-            Self::Floating => "floating",
-            Self::Joined => "joined",
-            Self::OneLine => "one-line",
-        }
-    }
-
-    /// The look Settings asks for, `None` with the tabs in the sidebar.
-    fn wanted() -> Option<Self> {
-        prefs::tabs_on_top().then(Self::stored)
-    }
-}
 
 /// How wide the tabs may be.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,17 +61,14 @@ pub(super) struct Limits {
     pub(super) min: f32,
     pub(super) max: f32,
     pub(super) shown_min: f32,
-    /// The shown tab's own width, whatever the others get (the one that holds the address).
-    pub(super) shown_width: Option<f32>,
 }
 
 impl Limits {
-    fn of(look: TabsLook, scrolls: bool, available: f32) -> Self {
+    fn of(scrolls: bool) -> Self {
         Self {
             min: if scrolls { 132. } else { ICON_TAB },
             max: 208.,
             shown_min: if scrolls { 132. } else { 112. },
-            shown_width: (look == TabsLook::OneLine).then(|| (available * 0.36).clamp(180., 380.)),
         }
     }
 }
@@ -128,7 +91,7 @@ pub(super) fn widths(rooms: &[Room], available: f32, limits: &Limits) -> Vec<f32
     let share = |room: f32, count: usize| (room / count.max(1) as f32 * 2.).floor() / 2.;
     let free = (available - gaps - fixed).max(0.);
     let even = share(free, tabs).clamp(limits.min, limits.max.max(limits.min));
-    let shown = limits.shown_width.unwrap_or_else(|| even.max(limits.shown_min));
+    let shown = even.max(limits.shown_min);
     let other = if has_shown {
         share(free - shown, tabs - 1).clamp(limits.min, limits.max.max(limits.min))
     } else {
@@ -256,12 +219,12 @@ struct View {
 
 /// The bar's state in a window.
 pub(super) struct TopTabs {
-    /// The look in this frame, `None` with the tabs in the sidebar.
-    look: Option<TabsLook>,
+    /// The tabs are in the bar in this frame, not in the sidebar.
+    on: bool,
     scrolls: bool,
     places: HashMap<String, Moving>,
     /// The Space and width the places were laid out for: in another one they stand at once.
-    laid_out: Option<(String, f32, TabsLook, bool)>,
+    laid_out: Option<(String, f32, bool)>,
     pinned: View,
     today: View,
     /// The tab last scrolled to.
@@ -285,7 +248,7 @@ pub(super) struct TopTabs {
 impl Default for TopTabs {
     fn default() -> Self {
         Self {
-            look: TabsLook::wanted(),
+            on: prefs::tabs_on_top(),
             scrolls: false,
             places: HashMap::new(),
             laid_out: None,
@@ -325,52 +288,19 @@ fn text_width(text: &str, size: Pixels, weight: gpui::FontWeight, window: &Windo
     window.text_system().shape_line(line.into(), size, &[run], None).width.into()
 }
 
-/// The joined tab: round at its top, its feet curving out into the toolbar under it.
-fn joined_shape(width: f32, height: f32, color: gpui::Rgba) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let (left, top) = (bounds.left() + px(FOOT), bounds.top());
-            let (right, bottom) = (left + px(width), top + px(height));
-            let (foot, round) = (px(FOOT), px(JOINED_RADIUS.min(width / 2.)));
-            let (small, large) = (point(foot, foot), point(round, round));
-            let mut path = PathBuilder::fill();
-            path.move_to(point(left - foot, bottom));
-            path.arc_to(small, px(0.), false, false, point(left, bottom - foot));
-            path.line_to(point(left, top + round));
-            path.arc_to(large, px(0.), false, true, point(left + round, top));
-            path.line_to(point(right - round, top));
-            path.arc_to(large, px(0.), false, true, point(right, top + round));
-            path.line_to(point(right, bottom - foot));
-            path.arc_to(small, px(0.), false, false, point(right + foot, bottom));
-            path.close();
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
-        },
-    )
-    .absolute()
-    .left(px(-FOOT))
-    .top_0()
-    .w(px(width + 2. * FOOT))
-    .h(px(height))
-}
-
 impl BrowserWindow {
     /// Reads, for this frame, where Settings puts the tabs. The docked sidebar slides away for a bar and comes back
     /// after it.
     pub(super) fn track_top_tabs(&mut self, cx: &mut Context<Self>) {
-        let look = TabsLook::wanted();
+        let on = prefs::tabs_on_top();
         self.top_tabs.scrolls = prefs::top_tabs_scroll();
-        if self.top_tabs.look != look {
-            if self.top_tabs.look.is_none() || look.is_none() {
-                tooltip::dismiss(self, cx);
-                self.sidebar_pin = None;
-                self.drop_hover_sidebar();
-            }
-            self.top_tabs.look = look;
+        if self.top_tabs.on != on {
+            tooltip::dismiss(self, cx);
+            self.sidebar_pin = None;
+            self.drop_hover_sidebar();
+            self.top_tabs.on = on;
         }
-        let hidden = if look.is_some() || !self.sidebar_visible { 1. } else { 0. };
+        let hidden = if on || !self.sidebar_visible { 1. } else { 0. };
         if self.sidebar_hidden.target() != hidden {
             self.sidebar_hidden.set(hidden, Curve::SIDEBAR);
         }
@@ -385,17 +315,17 @@ impl BrowserWindow {
 
     /// The window shows its tabs along the top. A page in fullscreen covers them.
     pub(super) fn tabs_on_top(&self) -> bool {
-        self.top_tabs.look.is_some() && !self.is_page_fullscreen()
+        self.top_tabs.on && !self.is_page_fullscreen()
     }
 
-    /// The bar's look, whether or not a page covers it.
-    pub(super) fn tabs_look(&self) -> Option<TabsLook> {
-        self.top_tabs.look
+    /// The window keeps its tabs along the top, whether or not a page covers them.
+    pub(super) fn keeps_tabs_on_top(&self) -> bool {
+        self.top_tabs.on
     }
 
-    /// The shown tab stands on the toolbar in its color.
-    pub(super) fn joined_tab(&self) -> bool {
-        self.top_tabs.look == Some(TabsLook::Joined) && self.shows_site_toolbar() && self.page_toolbar()
+    /// With no toolbar under the bar, the bar has the page's buttons and its shown tab edits the address.
+    pub(super) fn bar_has_page_buttons(&self) -> bool {
+        self.tabs_on_top() && !self.site_toolbar_enabled()
     }
 
     /// The toolbar in the page's color comes right under the tabs, before the bookmarks bar.
@@ -403,17 +333,16 @@ impl BrowserWindow {
         self.tabs_on_top() && self.shows_site_toolbar() && self.page_toolbar()
     }
 
-    /// Where the loading bar goes: over a joined tab, under any other.
+    /// Where the loading bar goes: under the shown tab.
     pub(super) fn loading_place(&self, height: f32) -> Option<(Option<Pixels>, Pixels)> {
         self.tabs_on_top().then(|| {
-            let top = if self.joined_tab() { px(2.) } else { self.strip_height() - px(height + 0.5) };
-            (self.top_tabs.shown_center, top)
+            (self.top_tabs.shown_center, self.strip_height() - px(height + 0.5))
         })
     }
 
     /// The sidebar stands beside the page or, with a bar, floats out over it.
     pub(super) fn sidebar_shows(&self) -> bool {
-        if self.top_tabs.look.is_some() { self.hover_sidebar.target() == 1. } else { self.sidebar_visible }
+        if self.top_tabs.on { self.hover_sidebar.target() == 1. } else { self.sidebar_visible }
     }
 
     /// A floating sidebar asked for by its button or shortcut waits for the pointer to come to it (`inside`) before
@@ -684,7 +613,10 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let look = self.top_tabs.look.filter(|_| self.tabs_on_top())?;
+        if !self.tabs_on_top() {
+            return None;
+        }
+        let page_buttons = self.bar_has_page_buttons();
         let height = self.strip_height();
         let window_width = f32::from(window.viewport_size().width);
         let button_top = (height - BUTTON) / 2.;
@@ -718,7 +650,7 @@ impl BrowserWindow {
             parts.push(button.absolute().left(px(x)).top(button_top).into_any_element());
             x += step;
         }
-        if look == TabsLook::OneLine {
+        if page_buttons {
             for item in ["back", "forward", "reload"] {
                 if let Some(button) = self.toolbar_button(item, theme, window, cx) {
                     let side = theme::CHROME_BUTTON_SIZE;
@@ -729,21 +661,34 @@ impl BrowserWindow {
         }
         x += 6.;
         let mut right = end;
-        if look == TabsLook::OneLine {
+        if page_buttons {
             let side = theme::CHROME_BUTTON_SIZE;
-            for button in self.one_line_buttons(theme, window, cx) {
+            let top = (height - side) / 2.;
+            for button in self.trailing_page_buttons(theme, window, cx) {
                 right -= f32::from(side);
-                parts.push(button.absolute().left(px(right)).top((height - side) / 2.).into_any_element());
+                parts.push(button.absolute().left(px(right)).top(top).into_any_element());
+                right -= 2.;
+            }
+            if let Some(button) = self.toolbar_button("siteControls", theme, window, cx) {
+                right -= f32::from(side);
+                let bounds = gpui::Bounds::new(point(px(right), top), gpui::size(side, side));
+                self.bars.laid_out = vec![("siteControls".to_owned(), bounds)];
+                parts.push(button.absolute().left(px(right)).top(top).into_any_element());
                 right -= 2.;
             }
         }
         // The list of every tab, once some are out of sight.
-        if self.part_reach() {
+        let lists_tabs = self.part_reach();
+        if lists_tabs {
             right -= f32::from(BUTTON);
             let button = self.all_tabs_button(style, theme, window, cx);
             parts.push(button.absolute().left(px(right)).top(button_top).into_any_element());
         }
-        let tabs = self.lay_out_tabs(look, x, right, theme, window, cx);
+        let tabs = self.lay_out_tabs(x, right, theme, window, cx);
+        // The layout decides whether the list's button shows, which the next frame draws.
+        if self.part_reach() != lists_tabs {
+            window.request_animation_frame();
+        }
         Some(
             div()
                 .id("browser.top-tabs")
@@ -795,7 +740,6 @@ impl BrowserWindow {
     /// The tabs between `left` and `right`, and New Tab after the last one.
     fn lay_out_tabs(
         &mut self,
-        look: TabsLook,
         left: f32,
         right: f32,
         theme: &Theme,
@@ -813,12 +757,12 @@ impl BrowserWindow {
         let plus = f32::from(BUTTON) + 4.;
         // The pinned part: icons, as wide as they need up to their share of the bar.
         let pinned_rooms: Vec<Room> = pinned.iter().map(|place| Room::Fixed(self.pinned_width(place))).collect();
-        let pinned_widths = widths(&pinned_rooms, 0., &Limits::of(look, false, 0.));
+        let pinned_widths = widths(&pinned_rooms, 0., &Limits::of(false));
         let pinned_length = length(&pinned_widths);
         let pinned_room = pinned_length.min(((right - left) * PINNED_SHARE).floor());
         let today_left = left + pinned_room + if pinned.is_empty() { 0. } else { DIVIDER_ROOM };
         let today_room = (right - today_left - plus).max(0.);
-        let mut limits = Limits::of(look, self.top_tabs.scrolls, today_room);
+        let mut limits = Limits::of(self.top_tabs.scrolls);
         if let Some(held) = self.top_tabs.held_width {
             limits.max = limits.max.min(held.max(limits.min));
         }
@@ -842,9 +786,8 @@ impl BrowserWindow {
         }
         let today_length = length(&today_widths);
 
-        // In another Space, look or width the places stand at once; otherwise they move there.
-        let laid_out =
-            (self.session.selected_space().id.clone(), right - left, look, self.top_tabs.scrolls);
+        // In another Space or width the places stand at once; otherwise they move there.
+        let laid_out = (self.session.selected_space().id.clone(), right - left, self.top_tabs.scrolls);
         let at_once = self.top_tabs.laid_out.as_ref() != Some(&laid_out);
         self.top_tabs.laid_out = Some(laid_out);
         let curve = self.row_curve();
@@ -907,8 +850,8 @@ impl BrowserWindow {
 
         self.top_tabs.shown_center = None;
         let mut parts = vec![
-            self.render_part(Part::Pinned, &pinned, shown_tab.as_deref(), look, theme, window, cx),
-            self.render_part(Part::Today, &today, shown_tab.as_deref(), look, theme, window, cx),
+            self.render_part(Part::Pinned, &pinned, shown_tab.as_deref(), theme, window, cx),
+            self.render_part(Part::Today, &today, shown_tab.as_deref(), theme, window, cx),
         ];
         let height = f32::from(self.strip_height());
         if !pinned.is_empty() {
@@ -963,7 +906,6 @@ impl BrowserWindow {
         part: Part,
         places: &[Place],
         shown: Option<&str>,
-        look: TabsLook,
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -991,7 +933,7 @@ impl BrowserWindow {
                 under.push(
                     div()
                         .absolute()
-                        .left(px(FOOT + start))
+                        .left(px(SPILL + start))
                         .top(px(tab_top))
                         .w(px((last + width - start).max(0.)))
                         .h(px(TAB_HEIGHT))
@@ -1017,7 +959,7 @@ impl BrowserWindow {
                     under.push(
                         div()
                             .absolute()
-                            .left(px(FOOT + end + (TAB_GAP - 1.) / 2.))
+                            .left(px(SPILL + end + (TAB_GAP - 1.) / 2.))
                             .top(px((height - 14.) / 2.))
                             .w(px(1.))
                             .h(px(14.))
@@ -1030,7 +972,7 @@ impl BrowserWindow {
         let mut tabs: Vec<AnyElement> = Vec::new();
         let mut over: Option<AnyElement> = None;
         for (place, &(start, width)) in places.iter().zip(&frames) {
-            if start + width < -FOOT || start > room + FOOT || width < 1. {
+            if start + width < -SPILL || start > room + SPILL || width < 1. {
                 continue;
             }
             let shown_here = is_shown(place);
@@ -1040,7 +982,7 @@ impl BrowserWindow {
             }
             let content = match &place.kind {
                 Kind::Tab { id, panes } => {
-                    self.render_tab(place, id, panes, part, shown_here, start, width, look, theme, window, cx)
+                    self.render_tab(place, id, panes, part, shown_here, start, width, theme, window, cx)
                 }
                 Kind::Folder { id, title, expanded, dots } => self.render_folder(
                     place,
@@ -1064,7 +1006,7 @@ impl BrowserWindow {
             };
             let placed = div()
                 .absolute()
-                .left(px(FOOT + start))
+                .left(px(SPILL + start))
                 .top_0()
                 .w(px(width))
                 .h(px(height))
@@ -1091,9 +1033,9 @@ impl BrowserWindow {
                 Part::Today => "browser.top-tabs.others",
             })
             .absolute()
-            .left(px(left - FOOT))
+            .left(px(left - SPILL))
             .top_0()
-            .w(px(room + 2. * FOOT))
+            .w(px(room + 2. * SPILL))
             .h(px(height))
             .overflow_hidden()
             .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| this.scroll_part(part, event, cx)))
@@ -1113,7 +1055,6 @@ impl BrowserWindow {
         shown: bool,
         start: f32,
         width: f32,
-        look: TabsLook,
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1124,11 +1065,8 @@ impl BrowserWindow {
         let Some(tab) = self.session.tab(&tab_id) else { return div().into_any_element() };
         let id = place_id(place);
         let hovered = self.row_hovered(&id, window);
-        let joined = shown && self.joined_tab();
-        // Not while the tab is still growing into its place.
-        let one_line = shown && look == TabsLook::OneLine && part == Part::Today && width >= 120.;
-        let page_theme = self.page_bar_theme();
-        let ink = if joined { &page_theme } else { theme };
+        // With no toolbar the address opens from the shown tab, over it.
+        let edits_address = shown && self.bar_has_page_buttons();
         let split = panes.len() > 1;
         let title: SharedString = if split {
             let titles = panes.iter().filter_map(|pane| self.session.tab(pane)).map(|tab| tab.display_title());
@@ -1150,8 +1088,8 @@ impl BrowserWindow {
             .iter()
             .filter_map(|pane| self.session.tab(pane))
             .map(|tab| match tab.record.system_image_name.as_deref() {
-                Some(name) => crate::ui::icon_picker::icon(name, 14., Weight::Semibold, ink.primary_text),
-                None => tab_page_icon(tab.url(), Some(tab.id()), ink),
+                Some(name) => crate::ui::icon_picker::icon(name, 14., Weight::Semibold, theme.primary_text),
+                None => tab_page_icon(tab.url(), Some(tab.id()), theme),
             })
             .map(|icon| {
                 div()
@@ -1170,8 +1108,8 @@ impl BrowserWindow {
         // The close button at the tab's end; one of just an icon shows it in the icon's place, on the shown tab only,
         // so a press meant to show a tab never closes it.
         let grew = self.top_tabs.pressed_icon.as_ref() == Some(&tab_id);
-        let closes = hovered && part == Part::Today && !held && (!icon_only || shown) && !one_line && !grew;
-        let mut trailing = if closes && !icon_only { CLOSE + 10. } else { ICON_LEADING };
+        let closes = hovered && part == Part::Today && !held && (!icon_only || shown) && !grew;
+        let trailing = if closes && !icon_only { CLOSE + 10. } else { ICON_LEADING };
         let close = closes.then(|| {
             let close_id: SharedString = format!("browser.top-tabs.close.{tab_id}").into();
             let mut tip = TooltipContent::new(t("browser.tab.archive_tooltip"));
@@ -1187,11 +1125,11 @@ impl BrowserWindow {
                     size: px(CLOSE),
                     symbol_size: 10.,
                     swallows_press: true,
-                    ..ButtonStyle::sidebar_close(ink)
+                    ..ButtonStyle::sidebar_close(theme)
                 },
                 PressEffect::None,
                 true,
-                ink,
+                theme,
                 window,
                 cx,
                 tip,
@@ -1223,12 +1161,12 @@ impl BrowserWindow {
                     .top(px(TAB_HEIGHT / 2. + 1.))
                     .size(px(12.))
                     .rounded_full()
-                    .bg(ink.solid_background)
+                    .bg(theme.solid_background)
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(
-                        gpui::svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(ink.primary_text),
+                        gpui::svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(theme.primary_text),
                     )
                     .into_any_element();
             }
@@ -1242,10 +1180,10 @@ impl BrowserWindow {
             chrome_button_hovered(
                 speaker_id.clone(),
                 symbol_name,
-                ButtonStyle { size: px(22.), swallows_press: true, ..ButtonStyle::sidebar_close(ink) },
+                ButtonStyle { size: px(22.), swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
                 PressEffect::None,
                 true,
-                ink,
+                theme,
                 window,
                 cx,
                 tip,
@@ -1265,39 +1203,8 @@ impl BrowserWindow {
             }))
             .into_any_element()
         });
-        // The tab that holds the address ends with the page's own buttons.
-        let mut address_buttons: Vec<AnyElement> = Vec::new();
-        if one_line {
-            let mut right = 2.;
-            for item in ["siteControls", "copyLink"] {
-                if item == "copyLink" && !hovered {
-                    continue;
-                }
-                let Some(button) = self.toolbar_button(item, theme, window, cx) else { continue };
-                let side = f32::from(theme::CHROME_BUTTON_SIZE);
-                if item == "siteControls" {
-                    let x = self.top_tabs.view(part).left + start + width - right - side;
-                    let top = (f32::from(self.strip_height()) - side) / 2.;
-                    let bounds = gpui::Bounds::new(point(px(x), px(top)), gpui::size(px(side), px(side)));
-                    self.bars.laid_out = vec![(item.to_owned(), bounds)];
-                }
-                address_buttons.push(
-                    button
-                        .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                            window.prevent_default();
-                            cx.stop_propagation();
-                        })
-                        .absolute()
-                        .right(px(right))
-                        .top(px((TAB_HEIGHT - side) / 2.))
-                        .into_any_element(),
-                );
-                right += side;
-            }
-            trailing = right + 4.;
-        }
         let dangerous =
-            one_line && self.tab_security(&tab_id) == openarc_core::web::security::CorePageSecurity::Dangerous;
+            edits_address && !icon_only && self.tab_security(&tab_id) == openarc_core::web::security::CorePageSecurity::Dangerous;
         let lock = dangerous.then(|| {
             let glyph = symbol("lock.slash.fill", 11., Weight::Semibold);
             let lock = gpui::svg()
@@ -1311,7 +1218,6 @@ impl BrowserWindow {
             title_x += f32::from(glyph.size.width) + 5.;
             lock
         });
-        let label: SharedString = if one_line { self.toolbar_title().into() } else { title.clone() };
         let title_width = width - title_x - trailing;
         let text = (!icon_only && title_width > 6.).then(|| {
             div()
@@ -1324,13 +1230,11 @@ impl BrowserWindow {
                 .whitespace_nowrap()
                 .when_some(theme::row_font_family(cx), |title, family| title.font_family(family))
                 .when(shown, |title| title.font_weight(gpui::FontWeight::MEDIUM))
-                .text_color(if joined || one_line { ink.current_url_text } else { ink.sidebar_row_text })
-                .child(super::row_title::row_title(label, px(title_width), px(17.)))
+                .text_color(theme.sidebar_row_text)
+                .child(super::row_title::row_title(title.clone(), px(title_width), px(17.)))
         });
 
-        let fill = if joined {
-            None
-        } else if shown {
+        let fill = if shown {
             Some(theme.row_selected)
         } else if picked {
             let a = theme.row_selected.a * super::sidebar_pick::PICKED_FILL_SCALE;
@@ -1348,17 +1252,6 @@ impl BrowserWindow {
         } else {
             theme.solid_background
         };
-        let bar_height = f32::from(self.strip_height());
-        let shape_top = (bar_height - TAB_HEIGHT) / 2.;
-        let shape = joined.then(|| {
-            div()
-                .absolute()
-                .left_0()
-                .top_0()
-                .w_full()
-                .h(px(bar_height - shape_top))
-                .child(joined_shape(width, bar_height - shape_top, self.toolbar_color()))
-        });
         let carried_tabs = self.drag_tabs_of(&tab_id);
         let dragged = DraggedTab {
             incognito: self.is_incognito(),
@@ -1371,7 +1264,7 @@ impl BrowserWindow {
             tile: icon_only.then(|| gpui::size(px(ICON_TAB), px(TAB_HEIGHT))),
         };
         let mut tip = TooltipContent::new(title.clone());
-        if !one_line && self.session.tab(&tab_id).is_some_and(|tab| !tab.display_url().is_empty()) {
+        if self.session.tab(&tab_id).is_some_and(|tab| !tab.display_url().is_empty()) {
             tip.caption = self.session.tab(&tab_id).map(|tab| tab.display_url().into());
         }
         let tip = self.button_tooltip(id.clone(), tip, cx);
@@ -1388,7 +1281,6 @@ impl BrowserWindow {
             .when(shown || picked, |tab| tab.aria_selected(true))
             .relative()
             .size_full()
-            .children(shape)
             .child(
                 div()
                     .scale_content(scale)
@@ -1437,9 +1329,8 @@ impl BrowserWindow {
             )
             .children(speaker.filter(|_| !hides_icon))
             .children(close)
-            .children(address_buttons)
             .child(tooltip::anchor(&self.tooltips.anchors, id))
-            .when(one_line, |tab| {
+            .when(edits_address, |tab| {
                 tab.child(tooltip::anchor(&self.tooltips.anchors, "browser.site-toolbar.url".into()))
             })
             .on_hover({
@@ -1482,7 +1373,7 @@ impl BrowserWindow {
                 let shown = !this.opens_new_tab() && this.session.shown_tab().is_some_and(|tab| tab.id() == click_id);
                 if !shown {
                     this.select_tab(&click_id, window, cx);
-                } else if one_line {
+                } else if edits_address {
                     this.open_location_from_address(CommandBarAnchor::Toolbar, window, cx);
                 }
             }))
@@ -1677,16 +1568,18 @@ impl BrowserWindow {
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
         .on_click(cx.listener(move |this, _, window, cx| {
             let selected = this.session.selected_space().id.clone();
-            let spaces: Vec<_> = this
+            let (spaces, items) = this
                 .session
                 .spaces()
                 .iter()
                 .map(|space| {
-                    let icon = Some(space.system_image_name.clone()).filter(|icon| *icon != default_icon);
-                    (space.id.clone(), space.title.clone(), icon, space.id == selected)
+                    let mut item = openarc_native::MenuItem::new(space.title.clone(), true);
+                    item.checked = space.id == selected;
+                    item.symbol = Some(space.system_image_name.clone()).filter(|icon| *icon != default_icon);
+                    (space.id.clone(), item)
                 })
-                .collect();
-            this.pick_from_list("browser.top-tabs.space", spaces, Self::select_space, window, cx);
+                .unzip();
+            this.pick_from_list("browser.top-tabs.space", spaces, items, Self::select_space, window, cx);
         }))
     }
 
@@ -1709,25 +1602,26 @@ impl BrowserWindow {
             .on_click(cx.listener(|this, _, window, cx| {
                 let shown = this.session.shown_tab().map(|tab| tab.id().to_owned());
                 let places = this.pinned_places().into_iter().chain(this.today_places(cx));
-                let tabs = places
+                let (tabs, items) = places
                     .filter_map(|place| match place.kind {
                         Kind::Tab { id, .. } => {
-                            let title = this.session.tab(&id)?.display_title();
-                            let checked = shown.as_ref() == Some(&id);
-                            Some((id, title, None, checked))
+                            let mut item = tab_menu_item(this.session.tab(&id)?);
+                            item.checked = shown.as_ref() == Some(&id);
+                            Some((id, item))
                         }
                         _ => None,
                     })
-                    .collect();
-                this.pick_from_list("browser.top-tabs.all", tabs, Self::select_tab, window, cx);
+                    .unzip();
+                this.pick_from_list("browser.top-tabs.all", tabs, items, Self::select_tab, window, cx);
             }))
     }
 
-    /// A menu under the button `id` with one row for each of `rows` (id, title, symbol, checked), and what a pick does.
+    /// A menu under the button `id` with a row of `items` for each of `ids`, and what a pick does.
     fn pick_from_list(
         &mut self,
         id: &'static str,
-        rows: Vec<(String, String, Option<String>, bool)>,
+        ids: Vec<String>,
+        items: Vec<openarc_native::MenuItem>,
         pick: impl Fn(&mut Self, &str, &mut Window, &mut Context<Self>) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1736,26 +1630,15 @@ impl BrowserWindow {
         let Some(button) = self.tooltips.anchors.borrow().get(id).copied() else { return };
         tooltip::dismiss(self, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let items: Vec<openarc_native::MenuItem> = rows
-                .iter()
-                .map(|(_, title, symbol, checked)| {
-                    let mut item = openarc_native::MenuItem::new(title.clone(), true);
-                    item.checked = *checked;
-                    match symbol {
-                        Some(symbol) => item.symbol(symbol),
-                        None => item,
-                    }
-                })
-                .collect();
             let position = button.bottom_left() + point(px(0.), px(4.));
-            let Some(row) = anchor.show(cx, position, &items).await.and_then(|index| rows.get(index)) else { return };
-            this.update_in(cx, |this, window, cx| pick(this, &row.0, window, cx)).ok();
+            let Some(id) = anchor.show(cx, position, &items).await.and_then(|index| ids.get(index)) else { return };
+            this.update_in(cx, |this, window, cx| pick(this, id, window, cx)).ok();
         })
         .detach();
     }
 
     /// The buttons a toolbar would hold past the address, from the bar's end: Chat, then the pinned extensions.
-    fn one_line_buttons(
+    fn trailing_page_buttons(
         &mut self,
         theme: &Theme,
         window: &mut Window,
@@ -1785,11 +1668,19 @@ fn place_id(place: &Place) -> SharedString {
 mod tests {
     use super::*;
 
-    const SHRINKS: Limits = Limits { min: 36., max: 208., shown_min: 112., shown_width: None };
-    const SCROLLS: Limits = Limits { min: 132., max: 208., shown_min: 132., shown_width: None };
+    const SHRINKS: Limits = Limits { min: 36., max: 208., shown_min: 112. };
+    const SCROLLS: Limits = Limits { min: 132., max: 208., shown_min: 132. };
 
     fn tabs(count: usize) -> Vec<Room> {
         (0..count).map(|index| Room::Tab { shown: index == 0 }).collect()
+    }
+
+    #[test]
+    fn a_long_title_is_cut_in_the_list_of_all_tabs() {
+        use super::super::sidebar::menu_title;
+        assert_eq!(menu_title("React"), "React");
+        assert_eq!(menu_title(&"é".repeat(60)), "é".repeat(60));
+        assert_eq!(menu_title(&"é".repeat(61)), format!("{}…", "é".repeat(59)));
     }
 
     #[test]
@@ -1823,10 +1714,10 @@ mod tests {
     }
 
     #[test]
-    fn folders_keep_their_width_and_the_tab_with_the_address_its_own() {
+    fn folders_keep_their_width_as_the_tabs_share_the_rest() {
         let rooms = [Room::Fixed(90.), Room::Tab { shown: true }, Room::Tab { shown: false }];
-        assert_eq!(widths(&rooms, 700., &Limits { shown_width: Some(300.), ..SHRINKS }), [90., 300., 208.]);
-        assert_eq!(starts(&[90., 300., 208.]), [0., 92., 394.]);
+        assert_eq!(widths(&rooms, 394., &SHRINKS), [90., 150., 150.]);
+        assert_eq!(starts(&[90., 150., 150.]), [0., 92., 244.]);
     }
 
     #[test]

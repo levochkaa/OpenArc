@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Sidebar position";
 "browser.settings.tabs_position" = "Tab position";
 "browser.settings.tabs_position.top" = "On Top";
-"browser.settings.top_tabs_look" = "Tab style";
-"browser.settings.top_tabs_look.floating" = "Floating";
-"browser.settings.top_tabs_look.joined" = "Joined to the Page";
-"browser.settings.top_tabs_look.one_line" = "One Line";
 "browser.settings.top_tabs_width" = "Tab width";
 "browser.settings.top_tabs_width.shrink" = "Shrink to Icons";
 "browser.settings.top_tabs_width.scroll" = "Scroll";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Toolbar";
 "browser.settings.toolbar.sidebar" = "In the Sidebar";
 "browser.settings.toolbar.sidebar.detail" = "The address and buttons stay above your tabs.";
+"browser.settings.toolbar.none" = "No Toolbar";
+"browser.settings.toolbar.none.detail" = "Click the open tab to edit its address.";
 "browser.settings.toolbar.page" = "Matches the Page";
 "browser.settings.toolbar.page.detail" = "A bar over the page, in its colours.";
 "browser.settings.toolbar.openarc.detail" = "A bar in the window’s colours.";

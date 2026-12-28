@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "サイドバーの位置";
 "browser.settings.tabs_position" = "タブの位置";
 "browser.settings.tabs_position.top" = "上部";
-"browser.settings.top_tabs_look" = "タブのスタイル";
-"browser.settings.top_tabs_look.floating" = "フローティング";
-"browser.settings.top_tabs_look.joined" = "ページとつなげる";
-"browser.settings.top_tabs_look.one_line" = "1行";
 "browser.settings.top_tabs_width" = "タブの幅";
 "browser.settings.top_tabs_width.shrink" = "アイコンまで縮小";
 "browser.settings.top_tabs_width.scroll" = "スクロール";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "ツールバー";
 "browser.settings.toolbar.sidebar" = "サイドバー内";
 "browser.settings.toolbar.sidebar.detail" = "アドレスとボタンはタブの上に表示されます。";
+"browser.settings.toolbar.none" = "ツールバーなし";
+"browser.settings.toolbar.none.detail" = "開いているタブをクリックすると、アドレスを編集できます。";
 "browser.settings.toolbar.page" = "ページに合わせる";
 "browser.settings.toolbar.page.detail" = "ページの上に、ページの色で表示されるバーです。";
 "browser.settings.toolbar.openarc.detail" = "ウインドウの色で表示されるバーです。";

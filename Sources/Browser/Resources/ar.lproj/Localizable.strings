@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "موضع الشريط الجانبي";
 "browser.settings.tabs_position" = "موضع علامات التبويب";
 "browser.settings.tabs_position.top" = "في الأعلى";
-"browser.settings.top_tabs_look" = "نمط علامات التبويب";
-"browser.settings.top_tabs_look.floating" = "عائمة";
-"browser.settings.top_tabs_look.joined" = "متصلة بالصفحة";
-"browser.settings.top_tabs_look.one_line" = "سطر واحد";
 "browser.settings.top_tabs_width" = "عرض علامات التبويب";
 "browser.settings.top_tabs_width.shrink" = "التقليص إلى أيقونات";
 "browser.settings.top_tabs_width.scroll" = "التمرير";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "شريط الأدوات";
 "browser.settings.toolbar.sidebar" = "في الشريط الجانبي";
 "browser.settings.toolbar.sidebar.detail" = "يبقى العنوان والأزرار فوق علامات التبويب.";
+"browser.settings.toolbar.none" = "بدون شريط أدوات";
+"browser.settings.toolbar.none.detail" = "انقر على علامة التبويب المفتوحة لتعديل عنوانها.";
 "browser.settings.toolbar.page" = "مطابق للصفحة";
 "browser.settings.toolbar.page.detail" = "شريط فوق الصفحة بألوانها.";
 "browser.settings.toolbar.openarc.detail" = "شريط بألوان النافذة.";

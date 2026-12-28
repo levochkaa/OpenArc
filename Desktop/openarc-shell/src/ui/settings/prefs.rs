@@ -264,6 +264,12 @@ pub fn set_tabs_on_top(top: bool) {
     set_text(key::TABS_POSITION, Some(if top { "top" } else { "sidebar" }));
 }
 
+/// The toolbar shows over pages. Until the person chooses, only under tabs along the top, where the address has no
+/// sidebar to be in.
+pub fn site_toolbar() -> bool {
+    flag(crate::ui::window::SITE_TOOLBAR_KEY, tabs_on_top())
+}
+
 /// Tabs along the top keep a readable width and scroll, instead of shrinking to their icons.
 pub fn top_tabs_scroll() -> bool {
     choice(key::TOP_TABS_WIDTH, &["shrink", "scroll"], "shrink") == "scroll"
@@ -277,7 +283,6 @@ pub mod key {
     pub const APPEARANCE: &str = "browser.settings.appearancePreference";
     pub const SIDEBAR_POSITION: &str = "browser.settings.sidebarPosition";
     pub const TABS_POSITION: &str = "browser.settings.tabsPosition";
-    pub const TOP_TABS_LOOK: &str = "browser.settings.topTabsLook";
     pub const TOP_TABS_WIDTH: &str = "browser.settings.topTabsWidth";
     pub const WARN_BEFORE_QUITTING: &str = "browser.settings.warnBeforeQuitting";
     pub const SEARCH_ENGINE: &str = "browser.settings.searchEngine";

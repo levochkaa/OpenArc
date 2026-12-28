@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Vị trí thanh bên";
 "browser.settings.tabs_position" = "Vị trí tab";
 "browser.settings.tabs_position.top" = "Ở trên cùng";
-"browser.settings.top_tabs_look" = "Kiểu tab";
-"browser.settings.top_tabs_look.floating" = "Nổi";
-"browser.settings.top_tabs_look.joined" = "Liền với trang";
-"browser.settings.top_tabs_look.one_line" = "Một hàng";
 "browser.settings.top_tabs_width" = "Chiều rộng tab";
 "browser.settings.top_tabs_width.shrink" = "Thu nhỏ thành biểu tượng";
 "browser.settings.top_tabs_width.scroll" = "Cuộn";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Thanh công cụ";
 "browser.settings.toolbar.sidebar" = "Trong thanh bên";
 "browser.settings.toolbar.sidebar.detail" = "Địa chỉ và các nút nằm phía trên các tab.";
+"browser.settings.toolbar.none" = "Không có thanh công cụ";
+"browser.settings.toolbar.none.detail" = "Bấm vào tab đang mở để sửa địa chỉ.";
 "browser.settings.toolbar.page" = "Hợp với trang";
 "browser.settings.toolbar.page.detail" = "Một thanh phía trên trang, theo màu của trang.";
 "browser.settings.toolbar.openarc.detail" = "Một thanh theo màu của cửa sổ.";

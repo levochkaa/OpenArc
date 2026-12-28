@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "സൈഡ്‌ബാർ സ്ഥാനം";
 "browser.settings.tabs_position" = "ടാബുകളുടെ സ്ഥാനം";
 "browser.settings.tabs_position.top" = "മുകളിൽ";
-"browser.settings.top_tabs_look" = "ടാബ് ശൈലി";
-"browser.settings.top_tabs_look.floating" = "ഒഴുകുന്നത്";
-"browser.settings.top_tabs_look.joined" = "പേജിനോട് ചേർന്നത്";
-"browser.settings.top_tabs_look.one_line" = "ഒറ്റ വരി";
 "browser.settings.top_tabs_width" = "ടാബിന്റെ വീതി";
 "browser.settings.top_tabs_width.shrink" = "ഐക്കണുകളായി ചുരുക്കുക";
 "browser.settings.top_tabs_width.scroll" = "സ്ക്രോൾ";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "ടൂൾബാർ";
 "browser.settings.toolbar.sidebar" = "സൈഡ്ബാറിൽ";
 "browser.settings.toolbar.sidebar.detail" = "വിലാസവും ബട്ടണുകളും ടാബുകൾക്ക് മുകളിൽ നിൽക്കും.";
+"browser.settings.toolbar.none" = "ടൂൾബാർ ഇല്ല";
+"browser.settings.toolbar.none.detail" = "വിലാസം എഡിറ്റ് ചെയ്യാൻ തുറന്ന ടാബിൽ ക്ലിക്ക് ചെയ്യുക.";
 "browser.settings.toolbar.page" = "പേജിനോട് ചേരുന്നത്";
 "browser.settings.toolbar.page.detail" = "പേജിനു മുകളിൽ അതിന്റെ നിറങ്ങളിൽ ഒരു ബാർ.";
 "browser.settings.toolbar.openarc.detail" = "വിൻഡോയുടെ നിറങ്ങളിൽ ഒരു ബാർ.";

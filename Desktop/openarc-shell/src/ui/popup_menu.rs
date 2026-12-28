@@ -34,6 +34,8 @@ struct Entry {
     children: Rc<Vec<Entry>>,
     /// The item shown in its place while Alt is held ([`MenuItem::alternate`]).
     alternate: Option<Rc<Entry>>,
+    /// The item's own picture ([`MenuItem::image`]), decoded once.
+    picture: Option<std::sync::Arc<gpui::RenderImage>>,
 }
 
 impl Entry {
@@ -70,7 +72,9 @@ fn tree(items: &[MenuItem]) -> Vec<Entry> {
             if item.share.is_some() || item.share_file.is_some() {
                 continue;
             }
-            let entry = Entry { index: *next - 1, item: item.clone(), children: Rc::default(), alternate: None };
+            let picture = item.image.as_deref().and_then(super::favicons::decode);
+            let entry =
+                Entry { index: *next - 1, item: item.clone(), children: Rc::default(), alternate: None, picture };
             if item.alternate {
                 if let Some(last) = entries.last_mut().filter(|last| !last.is_separator()) {
                     last.alternate = Some(Rc::new(entry));
@@ -205,7 +209,27 @@ fn shortcut_label(item: &MenuItem) -> Option<String> {
 /// Between the card's edge and the titles: room for the checkmarks and the pictures where a row has one.
 fn title_inset(entries: &[Entry], style: &Style) -> f32 {
     let marked = |entry: &Entry| entry.item.checked || entry.item.symbol.is_some();
-    if entries.iter().any(marked) { style.check_column } else { style.text_inset }
+    if pictured(entries) {
+        style.check_column + PICTURE_COLUMN
+    } else if entries.iter().any(marked) {
+        style.check_column
+    } else {
+        style.text_inset
+    }
+}
+
+/// The rows' pictures and symbols take a column of their own after the checkmarks, so a checked row shows both.
+fn pictured(entries: &[Entry]) -> bool {
+    entries.iter().any(|entry| entry.picture.is_some() || (entry.item.checked && entry.item.symbol.is_some()))
+}
+
+/// A picture's side in a menu, and the column it takes.
+const PICTURE_SIZE: f32 = 16.;
+const PICTURE_COLUMN: f32 = 24.;
+
+/// A symbol or an emoji in a row, level with the letters, which stand low in their line.
+fn row_symbol(name: &str, color: Rgba) -> impl IntoElement {
+    div().mt(px(1.)).child(super::icon_picker::icon(name, SYMBOL_SIZE, Weight::Regular, color))
 }
 
 /// How large a row's picture is.
@@ -568,6 +592,8 @@ impl Render for MenuPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let style = self.style;
         let leading = title_inset(&self.entries, &style);
+        let pictured = pictured(&self.entries);
+        let mark_width = if pictured { leading - PICTURE_COLUMN } else { leading };
         let rows = (0..self.entries.len()).filter_map(|position| self.shown(position).map(|entry| (position, entry)));
         let rows = rows.map(|(position, entry)| {
             let height = px(style.height_of(entry));
@@ -628,28 +654,30 @@ impl Render for MenuPanel {
                         .items_center()
                         .child(
                             div()
-                                .w(px(leading - style.highlight_inset))
+                                .w(px(mark_width - style.highlight_inset))
                                 .flex()
                                 .justify_center()
                                 .text_size(px(style.font_size))
                                 .text_color(color)
                                 .map(|mark| match &entry.item.symbol {
                                     _ if entry.item.checked => mark.child("✓"),
-                                    Some(name) => {
-                                        let glyph = super::symbols::symbol(name, SYMBOL_SIZE, Weight::Regular);
-                                        mark.items_center().child(
-                                            gpui::svg()
-                                                // Level with the letters, which stand low in their line.
-                                                .mt(px(1.))
-                                                .path(glyph.path)
-                                                .w(glyph.size.width)
-                                                .h(glyph.size.height)
-                                                .text_color(color),
-                                        )
-                                    }
-                                    None => mark,
+                                    Some(name) if !pictured => mark.items_center().child(row_symbol(name, color)),
+                                    _ => mark,
                                 }),
                         )
+                        .when(pictured, |row| {
+                            let picture = entry.picture.clone();
+                            let symbol = entry.item.symbol.as_deref().filter(|_| picture.is_none());
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .w(px(PICTURE_COLUMN))
+                                    .flex()
+                                    .items_center()
+                                    .children(picture.map(|picture| gpui::img(picture).size(px(PICTURE_SIZE))))
+                                    .children(symbol.map(|name| row_symbol(name, color))),
+                            )
+                        })
                         .child(div().flex_1().text_size(px(style.font_size)).text_color(color).truncate().child(title))
                         .children(trailing.map(|trailing| {
                             div()

@@ -1989,7 +1989,7 @@
         }
       ],
       "expect": [
-        "The sidebar gives way to the bar along the window's top, and the settings for its look and width show under the choice",
+        "The sidebar gives way to the bar along the window's top, and the setting for the tabs' width shows under the choice",
         "With Shrink every tab is in sight, left of the New Tab button",
         "With Scroll the tabs keep a width that shows their titles, and All Tabs shows beside New Tab",
         "Red scrolls into sight when it is chosen"
@@ -2011,6 +2011,69 @@
         ],
         "linux": [
           "script/regression/journeys/tabs-along-top-shrink-or-scroll.ui",
+          "Desktop/openarc-shell/src/ui/window/top_tabs.rs"
+        ]
+      },
+      "status": {
+        "macos-gpui": "partly",
+        "windows": "uncovered",
+        "linux": "partly"
+      }
+    },
+    {
+      "id": "tabs-along-top-without-toolbar",
+      "area": "tabs",
+      "title": "Tabs along the top without a toolbar: the bar has the page's buttons, and a press on the shown tab edits its address",
+      "platforms": [
+        "macos-gpui",
+        "windows",
+        "linux"
+      ],
+      "priority": "p1",
+      "preconditions": [
+        "Settings ▸ Appearance ▸ Tabs is Top, the toolbar was never chosen",
+        "Temporary tabs Red and Green, Green shown"
+      ],
+      "steps": [
+        {
+          "do": "click",
+          "target": "Settings ▸ Appearance ▸ Toolbar, No Toolbar (`browser.settings.toolbar.none`)",
+          "detail": ""
+        },
+        {
+          "do": "click",
+          "target": "Tab Red in the bar (`browser.top-tabs.tab.`)",
+          "detail": ""
+        },
+        {
+          "do": "click",
+          "target": "Tab Red again",
+          "detail": ""
+        }
+      ],
+      "expect": [
+        "At first the toolbar with the address shows under the tabs",
+        "Without it Back, Forward and Reload stand before the tabs and the site controls after them, and each tab keeps its title",
+        "The first press shows Red and opens nothing",
+        "The second opens the command bar with Red's address over the tab"
+      ],
+      "needs": [
+        "geometry"
+      ],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": [],
+        "windows": [],
+        "linux": []
+      },
+      "exercised_by": {
+        "macos-gpui": [
+          "script/regression/journeys/tabs-along-top-without-toolbar.ui",
+          "Desktop/openarc-shell/src/ui/window/top_tabs.rs"
+        ],
+        "linux": [
+          "script/regression/journeys/tabs-along-top-without-toolbar.ui",
           "Desktop/openarc-shell/src/ui/window/top_tabs.rs"
         ]
       },

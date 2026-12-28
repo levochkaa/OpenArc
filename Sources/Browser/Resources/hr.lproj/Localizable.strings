@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Položaj bočne trake";
 "browser.settings.tabs_position" = "Položaj kartica";
 "browser.settings.tabs_position.top" = "Na vrhu";
-"browser.settings.top_tabs_look" = "Stil kartica";
-"browser.settings.top_tabs_look.floating" = "Plutajuće";
-"browser.settings.top_tabs_look.joined" = "Spojene sa stranicom";
-"browser.settings.top_tabs_look.one_line" = "Jedan redak";
 "browser.settings.top_tabs_width" = "Širina kartica";
 "browser.settings.top_tabs_width.shrink" = "Smanji na ikone";
 "browser.settings.top_tabs_width.scroll" = "Pomicanje";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Alatna traka";
 "browser.settings.toolbar.sidebar" = "U bočnoj traci";
 "browser.settings.toolbar.sidebar.detail" = "Adresa i tipke ostaju iznad kartica.";
+"browser.settings.toolbar.none" = "Bez alatne trake";
+"browser.settings.toolbar.none.detail" = "Kliknite otvorenu karticu da biste uredili njezinu adresu.";
 "browser.settings.toolbar.page" = "U skladu sa stranicom";
 "browser.settings.toolbar.page.detail" = "Traka iznad stranice u njezinim bojama.";
 "browser.settings.toolbar.openarc.detail" = "Traka u bojama prozora.";

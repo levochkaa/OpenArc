@@ -505,6 +505,18 @@ pub fn png(page_url: &str, side: u32) -> Option<Vec<u8>> {
     encode_png(image, side)
 }
 
+/// An icon a row shows, as a PNG for a menu's row, sharp on a Retina screen.
+pub(crate) fn menu_png(icon: &RenderImage) -> Option<Vec<u8>> {
+    let size = icon.size(0);
+    let mut pixels = icon.as_bytes(0)?.to_vec();
+    // GPUI keeps BGRA.
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    let image = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, pixels)?;
+    encode_png(image::DynamicImage::ImageRgba8(image), 32)
+}
+
 /// `image` fitted into `side` pixels a side, keeping its shape, as a PNG.
 pub(crate) fn encode_png(image: image::DynamicImage, side: u32) -> Option<Vec<u8>> {
     let image =
@@ -595,6 +607,18 @@ mod tests {
         }
         assert!(icon(url).is_some());
         forget(url);
+    }
+
+    #[test]
+    fn a_menus_icon_keeps_its_colors() {
+        let mut data = Vec::new();
+        image::RgbaImage::from_pixel(64, 64, image::Rgba([200, 100, 50, 255]))
+            .write_to(&mut std::io::Cursor::new(&mut data), image::ImageFormat::Png)
+            .expect("a PNG encodes");
+        let icon = super::decode(&data).expect("the icon decodes");
+        let menu = image::load_from_memory(&super::menu_png(&icon).expect("a PNG")).expect("it decodes").into_rgba8();
+        assert_eq!((menu.width(), menu.height()), (32, 32));
+        assert_eq!(menu.get_pixel(16, 16).0, [200, 100, 50, 255]);
     }
 
     #[test]

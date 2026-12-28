@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "பக்கப்பட்டி நிலை";
 "browser.settings.tabs_position" = "தாவல்களின் நிலை";
 "browser.settings.tabs_position.top" = "மேலே";
-"browser.settings.top_tabs_look" = "தாவல் பாணி";
-"browser.settings.top_tabs_look.floating" = "மிதப்பவை";
-"browser.settings.top_tabs_look.joined" = "பக்கத்துடன் இணைந்தவை";
-"browser.settings.top_tabs_look.one_line" = "ஒரே வரி";
 "browser.settings.top_tabs_width" = "தாவல் அகலம்";
 "browser.settings.top_tabs_width.shrink" = "ஐகான்களாகச் சுருக்கு";
 "browser.settings.top_tabs_width.scroll" = "உருட்டு";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "கருவிப்பட்டி";
 "browser.settings.toolbar.sidebar" = "பக்கப்பட்டியில்";
 "browser.settings.toolbar.sidebar.detail" = "முகவரியும் பொத்தான்களும் உங்கள் தாவல்களுக்கு மேலே இருக்கும்.";
+"browser.settings.toolbar.none" = "கருவிப்பட்டி இல்லை";
+"browser.settings.toolbar.none.detail" = "முகவரியைத் திருத்த, திறந்துள்ள தாவலைக் கிளிக் செய்யவும்.";
 "browser.settings.toolbar.page" = "பக்கத்துடன் பொருந்தும்";
 "browser.settings.toolbar.page.detail" = "பக்கத்தின் மேலே அதன் நிறங்களில் ஒரு பட்டி.";
 "browser.settings.toolbar.openarc.detail" = "சாளரத்தின் நிறங்களில் ஒரு பட்டி.";

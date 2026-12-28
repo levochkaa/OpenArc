@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "సైడ్‌బార్ స్థానం";
 "browser.settings.tabs_position" = "ట్యాబ్‌ల స్థానం";
 "browser.settings.tabs_position.top" = "పైన";
-"browser.settings.top_tabs_look" = "ట్యాబ్ శైలి";
-"browser.settings.top_tabs_look.floating" = "తేలియాడేవి";
-"browser.settings.top_tabs_look.joined" = "పేజీతో కలిసినవి";
-"browser.settings.top_tabs_look.one_line" = "ఒకే వరుస";
 "browser.settings.top_tabs_width" = "ట్యాబ్ వెడల్పు";
 "browser.settings.top_tabs_width.shrink" = "చిహ్నాలుగా కుదించు";
 "browser.settings.top_tabs_width.scroll" = "స్క్రోల్";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "టూల్‌బార్";
 "browser.settings.toolbar.sidebar" = "సైడ్‌బార్‌లో";
 "browser.settings.toolbar.sidebar.detail" = "చిరునామా, బటన్‌లు మీ ట్యాబ్‌ల పైన ఉంటాయి.";
+"browser.settings.toolbar.none" = "టూల్‌బార్ లేదు";
+"browser.settings.toolbar.none.detail" = "చిరునామాను సవరించడానికి తెరిచి ఉన్న ట్యాబ్‌ను క్లిక్ చేయండి.";
 "browser.settings.toolbar.page" = "పేజీకి సరిపోలుతుంది";
 "browser.settings.toolbar.page.detail" = "పేజీ పైన దాని రంగులలో ఒక బార్.";
 "browser.settings.toolbar.openarc.detail" = "విండో రంగులలో ఒక బార్.";

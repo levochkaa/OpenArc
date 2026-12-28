@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Kenar çubuğu konumu";
 "browser.settings.tabs_position" = "Sekme konumu";
 "browser.settings.tabs_position.top" = "Üstte";
-"browser.settings.top_tabs_look" = "Sekme stili";
-"browser.settings.top_tabs_look.floating" = "Yüzen";
-"browser.settings.top_tabs_look.joined" = "Sayfayla Birleşik";
-"browser.settings.top_tabs_look.one_line" = "Tek Satır";
 "browser.settings.top_tabs_width" = "Sekme genişliği";
 "browser.settings.top_tabs_width.shrink" = "Simgelere Küçült";
 "browser.settings.top_tabs_width.scroll" = "Kaydır";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Araç Çubuğu";
 "browser.settings.toolbar.sidebar" = "Kenar Çubuğunda";
 "browser.settings.toolbar.sidebar.detail" = "Adres ve düğmeler sekmelerinizin üzerinde kalır.";
+"browser.settings.toolbar.none" = "Araç Çubuğu Yok";
+"browser.settings.toolbar.none.detail" = "Adresini düzenlemek için açık sekmeyi tıklayın.";
 "browser.settings.toolbar.page" = "Sayfaya Uyumlu";
 "browser.settings.toolbar.page.detail" = "Sayfanın üzerinde, onun renklerinde bir çubuk.";
 "browser.settings.toolbar.openarc.detail" = "Pencerenin renklerinde bir çubuk.";

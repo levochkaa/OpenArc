@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "侧边栏位置";
 "browser.settings.tabs_position" = "标签页位置";
 "browser.settings.tabs_position.top" = "顶部";
-"browser.settings.top_tabs_look" = "标签页样式";
-"browser.settings.top_tabs_look.floating" = "悬浮";
-"browser.settings.top_tabs_look.joined" = "与页面相连";
-"browser.settings.top_tabs_look.one_line" = "单行";
 "browser.settings.top_tabs_width" = "标签页宽度";
 "browser.settings.top_tabs_width.shrink" = "缩小为图标";
 "browser.settings.top_tabs_width.scroll" = "滚动";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "工具栏";
 "browser.settings.toolbar.sidebar" = "在侧边栏中";
 "browser.settings.toolbar.sidebar.detail" = "地址和按钮位于标签页上方。";
+"browser.settings.toolbar.none" = "无工具栏";
+"browser.settings.toolbar.none.detail" = "点按打开的标签页即可编辑地址。";
 "browser.settings.toolbar.page" = "与页面一致";
 "browser.settings.toolbar.page.detail" = "页面上方的栏，采用页面的颜色。";
 "browser.settings.toolbar.openarc.detail" = "采用窗口颜色的栏。";

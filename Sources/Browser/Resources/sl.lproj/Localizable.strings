@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Položaj stranske vrstice";
 "browser.settings.tabs_position" = "Položaj zavihkov";
 "browser.settings.tabs_position.top" = "Na vrhu";
-"browser.settings.top_tabs_look" = "Slog zavihkov";
-"browser.settings.top_tabs_look.floating" = "Lebdeči";
-"browser.settings.top_tabs_look.joined" = "Združeni s stranjo";
-"browser.settings.top_tabs_look.one_line" = "Ena vrstica";
 "browser.settings.top_tabs_width" = "Širina zavihkov";
 "browser.settings.top_tabs_width.shrink" = "Skrči na ikone";
 "browser.settings.top_tabs_width.scroll" = "Drsenje";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Orodna vrstica";
 "browser.settings.toolbar.sidebar" = "V stranski vrstici";
 "browser.settings.toolbar.sidebar.detail" = "Naslov in gumbi ostanejo nad zavihki.";
+"browser.settings.toolbar.none" = "Brez orodne vrstice";
+"browser.settings.toolbar.none.detail" = "Kliknite odprti zavihek, da uredite njegov naslov.";
 "browser.settings.toolbar.page" = "Usklajena s stranjo";
 "browser.settings.toolbar.page.detail" = "Vrstica nad stranjo v njenih barvah.";
 "browser.settings.toolbar.openarc.detail" = "Vrstica v barvah okna.";

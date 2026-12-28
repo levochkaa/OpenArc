@@ -458,14 +458,7 @@ pub(super) fn tab_page_icon(url: &str, tab: Option<&str>, theme: &Theme) -> AnyE
     // Chromium's own pages show their symbol in the internal pages' blue (a clock for History, a gear for Settings),
     // or Chromium's page icon, by address on every engine, as the Mac app's `BrowserFaviconFallbackStyle`.
     if let Some(host) = openarc_core::web::internal_urls::internal_url_host(url.to_owned()) {
-        let symbol = match host.as_str() {
-            "history" => Some("clock.arrow.circlepath"),
-            "settings" => Some("gearshape.fill"),
-            "downloads" => Some("arrow.down.to.line"),
-            "bookmarks" => Some("star.fill"),
-            _ => None,
-        };
-        if let Some(symbol) = symbol {
+        if let Some(symbol) = internal_page_symbol(&host) {
             let glyph =
                 crate::ui::symbols::symbol(&theme::themed_symbol(symbol), 13., crate::ui::symbols::Weight::Semibold);
             let side = f32::from(theme::FAVICON_SIZE);
@@ -491,6 +484,54 @@ pub(super) fn tab_page_icon(url: &str, tab: Option<&str>, theme: &Theme) -> AnyE
     match favicons::tab_icon(url, tab) {
         Some(image) => gpui::img(image).size_full().into_any_element(),
         None => fallback_icon(theme),
+    }
+}
+
+fn internal_page_symbol(host: &str) -> Option<&'static str> {
+    match host {
+        "history" => Some("clock.arrow.circlepath"),
+        "settings" => Some("gearshape.fill"),
+        "downloads" => Some("arrow.down.to.line"),
+        "bookmarks" => Some("star.fill"),
+        _ => None,
+    }
+}
+
+/// The most characters of a tab's title a menu shows, so that one long title does not widen it past the window.
+const MENU_TITLE_LIMIT: usize = 60;
+
+/// A tab's title as a menu shows it: cut at the end past [`MENU_TITLE_LIMIT`].
+pub(super) fn menu_title(title: &str) -> String {
+    if title.chars().count() <= MENU_TITLE_LIMIT {
+        return title.to_owned();
+    }
+    let kept: String = title.chars().take(MENU_TITLE_LIMIT - 1).collect();
+    format!("{}…", kept.trim_end())
+}
+
+/// A menu's row for a tab, with the icon its own row shows.
+pub(super) fn tab_menu_item(tab: &crate::session::Tab) -> openarc_native::MenuItem {
+    let item = openarc_native::MenuItem::new(menu_title(&tab.display_title()), true);
+    let url = tab.url();
+    if let Some(name) = tab.record.system_image_name.as_deref() {
+        return item.symbol(name);
+    }
+    if crate::easels::easel_id(url).is_some() {
+        return item.symbol("scribble.variable");
+    }
+    if crate::notes::note_id(url).is_some() {
+        return item.symbol("note.text");
+    }
+    let icon = match openarc_core::web::internal_urls::internal_url_host(url.to_owned()) {
+        Some(host) => match internal_page_symbol(&host) {
+            Some(symbol) => return item.symbol(symbol),
+            None => favicons::web_ui_icon(),
+        },
+        None => favicons::tab_icon(url, Some(tab.id())),
+    };
+    match icon.and_then(|icon| favicons::menu_png(&icon)) {
+        Some(icon) => item.image(icon),
+        None => item.symbol("globe"),
     }
 }
 

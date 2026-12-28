@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Positie van zijbalk";
 "browser.settings.tabs_position" = "Positie van tabbladen";
 "browser.settings.tabs_position.top" = "Bovenaan";
-"browser.settings.top_tabs_look" = "Tabbladstijl";
-"browser.settings.top_tabs_look.floating" = "Zwevend";
-"browser.settings.top_tabs_look.joined" = "Verbonden met de pagina";
-"browser.settings.top_tabs_look.one_line" = "Eén regel";
 "browser.settings.top_tabs_width" = "Tabbladbreedte";
 "browser.settings.top_tabs_width.shrink" = "Verkleinen tot pictogrammen";
 "browser.settings.top_tabs_width.scroll" = "Scrollen";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Werkbalk";
 "browser.settings.toolbar.sidebar" = "In de zijbalk";
 "browser.settings.toolbar.sidebar.detail" = "Het adres en de knoppen blijven boven je tabbladen.";
+"browser.settings.toolbar.none" = "Geen werkbalk";
+"browser.settings.toolbar.none.detail" = "Klik op het geopende tabblad om het adres te bewerken.";
 "browser.settings.toolbar.page" = "Passend bij de pagina";
 "browser.settings.toolbar.page.detail" = "Een balk boven de pagina in de kleuren ervan.";
 "browser.settings.toolbar.openarc.detail" = "Een balk in de kleuren van het venster.";

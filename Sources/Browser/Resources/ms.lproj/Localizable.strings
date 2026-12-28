@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Kedudukan bar sisi";
 "browser.settings.tabs_position" = "Kedudukan tab";
 "browser.settings.tabs_position.top" = "Di Atas";
-"browser.settings.top_tabs_look" = "Gaya tab";
-"browser.settings.top_tabs_look.floating" = "Terapung";
-"browser.settings.top_tabs_look.joined" = "Bercantum dengan Halaman";
-"browser.settings.top_tabs_look.one_line" = "Satu Baris";
 "browser.settings.top_tabs_width" = "Lebar tab";
 "browser.settings.top_tabs_width.shrink" = "Kecilkan kepada Ikon";
 "browser.settings.top_tabs_width.scroll" = "Tatal";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Bar Alat";
 "browser.settings.toolbar.sidebar" = "Dalam Bar Sisi";
 "browser.settings.toolbar.sidebar.detail" = "Alamat dan butang kekal di atas tab anda.";
+"browser.settings.toolbar.none" = "Tiada Bar Alat";
+"browser.settings.toolbar.none.detail" = "Klik tab yang terbuka untuk mengedit alamatnya.";
 "browser.settings.toolbar.page" = "Sepadan dengan Halaman";
 "browser.settings.toolbar.page.detail" = "Bar di atas halaman, dalam warnanya.";
 "browser.settings.toolbar.openarc.detail" = "Bar dalam warna tetingkap.";

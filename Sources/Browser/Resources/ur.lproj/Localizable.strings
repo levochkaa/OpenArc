@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "سائڈبار کی جگہ";
 "browser.settings.tabs_position" = "ٹیبز کی جگہ";
 "browser.settings.tabs_position.top" = "اوپر";
-"browser.settings.top_tabs_look" = "ٹیبز کا انداز";
-"browser.settings.top_tabs_look.floating" = "تیرتے ہوئے";
-"browser.settings.top_tabs_look.joined" = "صفحے سے جڑے ہوئے";
-"browser.settings.top_tabs_look.one_line" = "ایک سطر";
 "browser.settings.top_tabs_width" = "ٹیبز کی چوڑائی";
 "browser.settings.top_tabs_width.shrink" = "آئیکنز تک سکیڑیں";
 "browser.settings.top_tabs_width.scroll" = "اسکرول";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "ٹول بار";
 "browser.settings.toolbar.sidebar" = "سائڈبار میں";
 "browser.settings.toolbar.sidebar.detail" = "پتہ اور بٹن آپ کے ٹیبز کے اوپر رہتے ہیں۔";
+"browser.settings.toolbar.none" = "ٹول بار نہیں";
+"browser.settings.toolbar.none.detail" = "پتہ تبدیل کرنے کے لیے کھلے ٹیب پر کلک کریں۔";
 "browser.settings.toolbar.page" = "صفحے کے مطابق";
 "browser.settings.toolbar.page.detail" = "صفحے کے اوپر اسی کے رنگوں میں ایک بار۔";
 "browser.settings.toolbar.openarc.detail" = "ونڈو کے رنگوں میں ایک بار۔";

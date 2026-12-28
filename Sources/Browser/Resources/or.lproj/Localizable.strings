@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "ସାଇଡ୍ ବାରର ସ୍ଥାନ";
 "browser.settings.tabs_position" = "ଟ୍ୟାବର ସ୍ଥାନ";
 "browser.settings.tabs_position.top" = "ଉପରେ";
-"browser.settings.top_tabs_look" = "ଟ୍ୟାବ୍ ଶୈଳୀ";
-"browser.settings.top_tabs_look.floating" = "ଭାସମାନ";
-"browser.settings.top_tabs_look.joined" = "ପୃଷ୍ଠା ସହ ଯୋଡ଼ା";
-"browser.settings.top_tabs_look.one_line" = "ଗୋଟିଏ ଧାଡ଼ି";
 "browser.settings.top_tabs_width" = "ଟ୍ୟାବର ଓସାର";
 "browser.settings.top_tabs_width.shrink" = "ଆଇକନ୍ ପର୍ଯ୍ୟନ୍ତ ଛୋଟ କରନ୍ତୁ";
 "browser.settings.top_tabs_width.scroll" = "ସ୍କ୍ରୋଲ୍";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "ଟୁଲବାର";
 "browser.settings.toolbar.sidebar" = "ସାଇଡବାରରେ";
 "browser.settings.toolbar.sidebar.detail" = "ଠିକଣା ଏବଂ ବଟନ୍ ଆପଣଙ୍କ ଟ୍ୟାବ୍ ଉପରେ ରହେ।";
+"browser.settings.toolbar.none" = "ଟୁଲବାର ନାହିଁ";
+"browser.settings.toolbar.none.detail" = "ଠିକଣା ସମ୍ପାଦନ କରିବାକୁ ଖୋଲା ଟ୍ୟାବରେ କ୍ଲିକ୍ କରନ୍ତୁ।";
 "browser.settings.toolbar.page" = "ପୃଷ୍ଠା ସହ ମେଳ";
 "browser.settings.toolbar.page.detail" = "ପୃଷ୍ଠା ଉପରେ ତାହାର ରଙ୍ଗରେ ଏକ ବାର୍।";
 "browser.settings.toolbar.openarc.detail" = "ୱିଣ୍ଡୋର ରଙ୍ଗରେ ଏକ ବାର୍।";

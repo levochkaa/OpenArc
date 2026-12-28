@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Posição da barra lateral";
 "browser.settings.tabs_position" = "Posição das guias";
 "browser.settings.tabs_position.top" = "Em cima";
-"browser.settings.top_tabs_look" = "Estilo das guias";
-"browser.settings.top_tabs_look.floating" = "Flutuantes";
-"browser.settings.top_tabs_look.joined" = "Unidas à página";
-"browser.settings.top_tabs_look.one_line" = "Uma linha";
 "browser.settings.top_tabs_width" = "Largura das guias";
 "browser.settings.top_tabs_width.shrink" = "Reduzir a ícones";
 "browser.settings.top_tabs_width.scroll" = "Rolar";
@@ -771,7 +767,9 @@
 "browser.settings.previews" = "Pré-visualizações";
 "browser.settings.toolbar" = "Barra de ferramentas";
 "browser.settings.toolbar.sidebar" = "Na barra lateral";
-"browser.settings.toolbar.sidebar.detail" = "O endereço e os botões ficam acima das abas.";
+"browser.settings.toolbar.sidebar.detail" = "O endereço e os botões ficam acima das guias.";
+"browser.settings.toolbar.none" = "Sem barra de ferramentas";
+"browser.settings.toolbar.none.detail" = "Clique na guia aberta para editar o endereço.";
 "browser.settings.toolbar.page" = "Igual à página";
 "browser.settings.toolbar.page.detail" = "Uma barra acima da página, nas cores dela.";
 "browser.settings.toolbar.openarc.detail" = "Uma barra nas cores da janela.";

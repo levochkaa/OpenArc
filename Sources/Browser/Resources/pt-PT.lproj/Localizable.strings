@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Posição da barra lateral";
 "browser.settings.tabs_position" = "Posição dos separadores";
 "browser.settings.tabs_position.top" = "Em cima";
-"browser.settings.top_tabs_look" = "Estilo dos separadores";
-"browser.settings.top_tabs_look.floating" = "Flutuantes";
-"browser.settings.top_tabs_look.joined" = "Unidos à página";
-"browser.settings.top_tabs_look.one_line" = "Uma linha";
 "browser.settings.top_tabs_width" = "Largura dos separadores";
 "browser.settings.top_tabs_width.shrink" = "Reduzir a ícones";
 "browser.settings.top_tabs_width.scroll" = "Deslocar";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Barra de ferramentas";
 "browser.settings.toolbar.sidebar" = "Na barra lateral";
 "browser.settings.toolbar.sidebar.detail" = "O endereço e os botões ficam por cima dos separadores.";
+"browser.settings.toolbar.none" = "Sem barra de ferramentas";
+"browser.settings.toolbar.none.detail" = "Clique no separador aberto para editar o endereço.";
 "browser.settings.toolbar.page" = "Igual à página";
 "browser.settings.toolbar.page.detail" = "Uma barra por cima da página, nas suas cores.";
 "browser.settings.toolbar.openarc.detail" = "Uma barra nas cores da janela.";

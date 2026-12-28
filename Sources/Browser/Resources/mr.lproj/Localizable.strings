@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "साइडबारचे स्थान";
 "browser.settings.tabs_position" = "टॅबचे स्थान";
 "browser.settings.tabs_position.top" = "वर";
-"browser.settings.top_tabs_look" = "टॅबची शैली";
-"browser.settings.top_tabs_look.floating" = "तरंगते";
-"browser.settings.top_tabs_look.joined" = "पेजशी जोडलेले";
-"browser.settings.top_tabs_look.one_line" = "एक ओळ";
 "browser.settings.top_tabs_width" = "टॅबची रुंदी";
 "browser.settings.top_tabs_width.shrink" = "आयकॉनपर्यंत लहान करा";
 "browser.settings.top_tabs_width.scroll" = "स्क्रोल";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "टूलबार";
 "browser.settings.toolbar.sidebar" = "साइडबारमध्ये";
 "browser.settings.toolbar.sidebar.detail" = "पत्ता आणि बटणे तुमच्या टॅबच्या वर राहतात.";
+"browser.settings.toolbar.none" = "टूलबार नाही";
+"browser.settings.toolbar.none.detail" = "पत्ता संपादित करण्यासाठी उघड्या टॅबवर क्लिक करा.";
 "browser.settings.toolbar.page" = "पेजशी जुळणारा";
 "browser.settings.toolbar.page.detail" = "पेजच्या वर त्याच्याच रंगांतील बार.";
 "browser.settings.toolbar.openarc.detail" = "विंडोच्या रंगांतील बार.";

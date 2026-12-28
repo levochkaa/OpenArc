@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Poloha postranního panelu";
 "browser.settings.tabs_position" = "Poloha karet";
 "browser.settings.tabs_position.top" = "Nahoře";
-"browser.settings.top_tabs_look" = "Styl karet";
-"browser.settings.top_tabs_look.floating" = "Plovoucí";
-"browser.settings.top_tabs_look.joined" = "Spojené se stránkou";
-"browser.settings.top_tabs_look.one_line" = "Jeden řádek";
 "browser.settings.top_tabs_width" = "Šířka karet";
 "browser.settings.top_tabs_width.shrink" = "Zmenšit na ikony";
 "browser.settings.top_tabs_width.scroll" = "Posouvat";
@@ -771,7 +767,9 @@
 "browser.settings.previews" = "Náhledy";
 "browser.settings.toolbar" = "Panel nástrojů";
 "browser.settings.toolbar.sidebar" = "V postranním panelu";
-"browser.settings.toolbar.sidebar.detail" = "Adresa a tlačítka zůstávají nad panely.";
+"browser.settings.toolbar.sidebar.detail" = "Adresa a tlačítka zůstávají nad kartami.";
+"browser.settings.toolbar.none" = "Bez panelu nástrojů";
+"browser.settings.toolbar.none.detail" = "Kliknutím na otevřenou kartu upravíte její adresu.";
 "browser.settings.toolbar.page" = "Podle stránky";
 "browser.settings.toolbar.page.detail" = "Lišta nad stránkou v jejích barvách.";
 "browser.settings.toolbar.openarc.detail" = "Lišta v barvách okna.";

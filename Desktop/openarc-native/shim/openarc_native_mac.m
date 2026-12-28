@@ -768,7 +768,8 @@ uint8_t* oa_native_fetch_page(const char* url, const char* user_agent, const cha
 /// separator. `key` and `modifiers` (1 command, 2 shift, 4 option, 8 control) show its shortcut, `symbol` names an SF
 /// Symbol for its image, `share_url` makes it a submenu of the sharing services for that address, `header` makes it
 /// a section header, and `share_file` with `share_service` makes it that sharing service for the file at that path,
-/// with the service's image. `alternate` shows it in place of the item before it while Option is held.
+/// with the service's image. `alternate` shows it in place of the item before it while Option is held. `image` is a
+/// picture's file (PNG) shown at 16 pt.
 typedef struct oa_native_menu_item {
   const char* title;
   int32_t depth;
@@ -783,6 +784,8 @@ typedef struct oa_native_menu_item {
   const char* share_file;
   const char* share_service;
   bool alternate;
+  const uint8_t* image;
+  size_t image_length;
 } oa_native_menu_item;
 
 @interface OpenArcShellMenuTarget : NSObject
@@ -902,6 +905,22 @@ void oa_native_watch_page_escape(void* view, bool popup, bool (*callback)(void*,
   });
 }
 
+/// The picture of an icon name that holds an emoji (`emoji:` and the emoji), nil for a symbol's.
+static NSImage* OAEmojiImage(NSString* name) {
+  NSString* prefix = @"emoji:";
+  if (![name hasPrefix:prefix]) return nil;
+  NSAttributedString* text =
+      [[NSAttributedString alloc] initWithString:[name substringFromIndex:prefix.length]
+                                      attributes:@{NSFontAttributeName : [NSFont systemFontOfSize:13]}];
+  const NSSize size = text.size;
+  return [NSImage imageWithSize:NSMakeSize(16, 16)
+                        flipped:NO
+                 drawingHandler:^BOOL(NSRect bounds) {
+                   [text drawAtPoint:NSMakePoint((NSWidth(bounds) - size.width) / 2, (NSHeight(bounds) - size.height) / 2)];
+                   return YES;
+                 }];
+}
+
 /// Shows a context menu at `x`, `y` (points from the top left of `view`) and waits for it: the index of the item
 /// chosen, or -1. A sharing service chosen shares there and then.
 int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_menu_item* items, int32_t count,
@@ -965,7 +984,13 @@ int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_men
       entry.state = item.checked ? NSControlStateValueOn : NSControlStateValueOff;
       if (item.symbol) {
         NSString* name = [NSString stringWithUTF8String:item.symbol];
-        entry.image = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil] ?: [NSImage imageNamed:name];
+        entry.image = OAEmojiImage(name) ?: [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]
+                                         ?: [NSImage imageNamed:name];
+      }
+      if (item.image) {
+        NSImage* image = [[NSImage alloc] initWithData:[NSData dataWithBytes:item.image length:item.image_length]];
+        image.size = NSMakeSize(16, 16);
+        entry.image = image;
       }
       if (item.share_url) {
         NSString* address = [NSString stringWithUTF8String:item.share_url];

@@ -327,21 +327,20 @@ Settings ▸ Appearance ▸ Tabs, and the welcome's Make it yours step, put the 
 folders with their tabs in a tray, a divider, the temporary tabs, New Tab, and the Space's button when there are
 several.
 
-- **Look** (`browser.settings.topTabsLook`, `TabsLook`): `floating`, tabs on the window's color over the toolbar;
-  `joined`, the shown tab grows out of the toolbar in its color; `one-line`, no toolbar, the shown tab holds the
-  address and the bar has Back, Forward and Reload.
+- **Toolbar**: the same setting as with a sidebar (Settings ▸ Appearance ▸ Toolbar, View ▸ Show Toolbar). Until the
+  person chooses, tabs along the top have one (`prefs::site_toolbar`). It comes right under the tabs, before the
+  bookmarks bar (`toolbar_leads`). Without one the bar also has Back, Forward, Reload, the site controls and the
+  pinned extensions (`bar_has_page_buttons`), and a press on the shown tab opens its address over the tab.
 - **Width** (`browser.settings.topTabsWidth`): `shrink` narrows the tabs down to their icons, and only then scrolls;
-  `scroll` keeps a width that shows titles, fades at the ends, and adds All Tabs, a list of every tab. `widths` is the
-  arithmetic for both. A close by the pointer keeps the others' width until the pointer leaves the bar, so the next
+  `scroll` keeps a width that shows titles, fades at the ends, and adds All Tabs, a list of every tab with its icon. `widths` is the
+  arithmetic for both. The welcome asks for it too. A close by the pointer keeps the others' width until the pointer leaves the bar, so the next
   close button comes under it.
 - **Drag**: over the bar the tab itself moves with the pointer and the drag preview is hidden (`carry_over_bar`,
   `move_carried`). Past the divider it pins, on a folder it goes in, over the page it opens a split as from the
   sidebar.
 - The sidebar stays reachable: its button and ⌘S float it over the page (`toggle_floating_sidebar`), as the window's
   edge does.
-- The toolbar comes right under the tabs, before the bookmarks bar (`toolbar_leads`). Joined has it in the page's
-  color, whatever the toolbar setting says.
-- `state` of the control file has `top_tabs`; the bar's controls are `browser.top-tabs.*`.
+- `state` of the control file has `top_tabs` (true or false); the bar's controls are `browser.top-tabs.*`.
 
 ## Open at Login
 

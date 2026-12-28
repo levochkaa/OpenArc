@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "מיקום סרגל הצד";
 "browser.settings.tabs_position" = "מיקום הכרטיסיות";
 "browser.settings.tabs_position.top" = "למעלה";
-"browser.settings.top_tabs_look" = "סגנון הכרטיסיות";
-"browser.settings.top_tabs_look.floating" = "צפות";
-"browser.settings.top_tabs_look.joined" = "מחוברות לדף";
-"browser.settings.top_tabs_look.one_line" = "שורה אחת";
 "browser.settings.top_tabs_width" = "רוחב הכרטיסיות";
 "browser.settings.top_tabs_width.shrink" = "צמצום לסמלים";
 "browser.settings.top_tabs_width.scroll" = "גלילה";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "סרגל כלים";
 "browser.settings.toolbar.sidebar" = "בסרגל הצד";
 "browser.settings.toolbar.sidebar.detail" = "הכתובת והכפתורים נשארים מעל הכרטיסיות.";
+"browser.settings.toolbar.none" = "ללא סרגל כלים";
+"browser.settings.toolbar.none.detail" = "לחצו על הכרטיסייה הפתוחה כדי לערוך את הכתובת שלה.";
 "browser.settings.toolbar.page" = "תואם לדף";
 "browser.settings.toolbar.page.detail" = "סרגל מעל הדף, בצבעיו.";
 "browser.settings.toolbar.openarc.detail" = "סרגל בצבעי החלון.";

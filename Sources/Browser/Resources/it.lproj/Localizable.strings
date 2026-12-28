@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Posizione della barra laterale";
 "browser.settings.tabs_position" = "Posizione delle schede";
 "browser.settings.tabs_position.top" = "In alto";
-"browser.settings.top_tabs_look" = "Stile delle schede";
-"browser.settings.top_tabs_look.floating" = "Fluttuanti";
-"browser.settings.top_tabs_look.joined" = "Unite alla pagina";
-"browser.settings.top_tabs_look.one_line" = "Una riga";
 "browser.settings.top_tabs_width" = "Larghezza delle schede";
 "browser.settings.top_tabs_width.shrink" = "Riduci a icone";
 "browser.settings.top_tabs_width.scroll" = "Scorri";
@@ -771,7 +767,9 @@
 "browser.settings.previews" = "Anteprime";
 "browser.settings.toolbar" = "Barra degli strumenti";
 "browser.settings.toolbar.sidebar" = "Nella barra laterale";
-"browser.settings.toolbar.sidebar.detail" = "L’indirizzo e i pulsanti restano sopra i pannelli.";
+"browser.settings.toolbar.sidebar.detail" = "L’indirizzo e i pulsanti restano sopra le schede.";
+"browser.settings.toolbar.none" = "Nessuna barra degli strumenti";
+"browser.settings.toolbar.none.detail" = "Fai clic sulla scheda aperta per modificarne l’indirizzo.";
 "browser.settings.toolbar.page" = "In tinta con la pagina";
 "browser.settings.toolbar.page.detail" = "Una barra sopra la pagina, nei suoi colori.";
 "browser.settings.toolbar.openarc.detail" = "Una barra nei colori della finestra.";

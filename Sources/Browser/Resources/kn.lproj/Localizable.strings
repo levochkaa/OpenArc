@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "ಸೈಡ್‌ಬಾರ್ ಸ್ಥಾನ";
 "browser.settings.tabs_position" = "ಟ್ಯಾಬ್ ಸ್ಥಾನ";
 "browser.settings.tabs_position.top" = "ಮೇಲೆ";
-"browser.settings.top_tabs_look" = "ಟ್ಯಾಬ್ ಶೈಲಿ";
-"browser.settings.top_tabs_look.floating" = "ತೇಲುವ";
-"browser.settings.top_tabs_look.joined" = "ಪುಟಕ್ಕೆ ಸೇರಿದ";
-"browser.settings.top_tabs_look.one_line" = "ಒಂದು ಸಾಲು";
 "browser.settings.top_tabs_width" = "ಟ್ಯಾಬ್ ಅಗಲ";
 "browser.settings.top_tabs_width.shrink" = "ಐಕಾನ್‌ಗಳಿಗೆ ಕುಗ್ಗಿಸಿ";
 "browser.settings.top_tabs_width.scroll" = "ಸ್ಕ್ರಾಲ್";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "ಟೂಲ್‌ಬಾರ್";
 "browser.settings.toolbar.sidebar" = "ಸೈಡ್‌ಬಾರ್‌ನಲ್ಲಿ";
 "browser.settings.toolbar.sidebar.detail" = "ವಿಳಾಸ ಮತ್ತು ಬಟನ್‌ಗಳು ನಿಮ್ಮ ಟ್ಯಾಬ್‌ಗಳ ಮೇಲೆ ಇರುತ್ತವೆ.";
+"browser.settings.toolbar.none" = "ಟೂಲ್‌ಬಾರ್ ಇಲ್ಲ";
+"browser.settings.toolbar.none.detail" = "ವಿಳಾಸವನ್ನು ಎಡಿಟ್ ಮಾಡಲು ತೆರೆದಿರುವ ಟ್ಯಾಬ್ ಕ್ಲಿಕ್ ಮಾಡಿ.";
 "browser.settings.toolbar.page" = "ಪುಟಕ್ಕೆ ಹೊಂದುತ್ತದೆ";
 "browser.settings.toolbar.page.detail" = "ಪುಟದ ಮೇಲೆ ಅದರದೇ ಬಣ್ಣಗಳಲ್ಲಿ ಒಂದು ಬಾರ್.";
 "browser.settings.toolbar.openarc.detail" = "ವಿಂಡೋದ ಬಣ್ಣಗಳಲ್ಲಿ ಒಂದು ಬಾರ್.";

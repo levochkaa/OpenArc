@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Posició de la barra lateral";
 "browser.settings.tabs_position" = "Posició de les pestanyes";
 "browser.settings.tabs_position.top" = "A dalt";
-"browser.settings.top_tabs_look" = "Estil de les pestanyes";
-"browser.settings.top_tabs_look.floating" = "Flotants";
-"browser.settings.top_tabs_look.joined" = "Unides a la pàgina";
-"browser.settings.top_tabs_look.one_line" = "Una línia";
 "browser.settings.top_tabs_width" = "Amplada de les pestanyes";
 "browser.settings.top_tabs_width.shrink" = "Reduir a icones";
 "browser.settings.top_tabs_width.scroll" = "Desplaçar";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Barra d’eines";
 "browser.settings.toolbar.sidebar" = "A la barra lateral";
 "browser.settings.toolbar.sidebar.detail" = "L’adreça i els botons queden damunt de les pestanyes.";
+"browser.settings.toolbar.none" = "Sense barra d’eines";
+"browser.settings.toolbar.none.detail" = "Fes clic a la pestanya oberta per editar-ne l’adreça.";
 "browser.settings.toolbar.page" = "A joc amb la pàgina";
 "browser.settings.toolbar.page.detail" = "Una barra damunt de la pàgina, amb els seus colors.";
 "browser.settings.toolbar.openarc.detail" = "Una barra amb els colors de la finestra.";

@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Sidefeltets plassering";
 "browser.settings.tabs_position" = "Fanenes plassering";
 "browser.settings.tabs_position.top" = "Øverst";
-"browser.settings.top_tabs_look" = "Fanestil";
-"browser.settings.top_tabs_look.floating" = "Svevende";
-"browser.settings.top_tabs_look.joined" = "Koblet til siden";
-"browser.settings.top_tabs_look.one_line" = "Én linje";
 "browser.settings.top_tabs_width" = "Fanebredde";
 "browser.settings.top_tabs_width.shrink" = "Krymp til ikoner";
 "browser.settings.top_tabs_width.scroll" = "Rull";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Verktøylinje";
 "browser.settings.toolbar.sidebar" = "I sidefeltet";
 "browser.settings.toolbar.sidebar.detail" = "Adressen og knappene blir over fanene dine.";
+"browser.settings.toolbar.none" = "Ingen verktøylinje";
+"browser.settings.toolbar.none.detail" = "Klikk på den åpne fanen for å redigere adressen.";
 "browser.settings.toolbar.page" = "Som siden";
 "browser.settings.toolbar.page.detail" = "En linje over siden i sidens farger.";
 "browser.settings.toolbar.openarc.detail" = "En linje i vinduets farger.";

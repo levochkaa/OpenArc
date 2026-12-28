@@ -3721,7 +3721,7 @@ impl BrowserWindow {
     }
 
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
-        if self.tabs_look().is_some() {
+        if self.keeps_tabs_on_top() {
             self.toggle_floating_sidebar(cx);
             return;
         }
@@ -4127,7 +4127,7 @@ impl BrowserWindow {
         if let Some(anchor) = anchor
             && let Some(frame) = self.address_frame(anchor)
         {
-            if self.tabs_look() == Some(top_tabs::TabsLook::OneLine) {
+            if anchor == CommandBarAnchor::Toolbar && self.bar_has_page_buttons() {
                 return command_bar::tab_frame(frame, window.viewport_size().width);
             }
             return command_bar::compact_frame(

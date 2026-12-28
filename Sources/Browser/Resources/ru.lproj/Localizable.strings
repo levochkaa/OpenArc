@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Положение боковой панели";
 "browser.settings.tabs_position" = "Положение вкладок";
 "browser.settings.tabs_position.top" = "Сверху";
-"browser.settings.top_tabs_look" = "Вид вкладок";
-"browser.settings.top_tabs_look.floating" = "Парящие";
-"browser.settings.top_tabs_look.joined" = "Слитые со страницей";
-"browser.settings.top_tabs_look.one_line" = "В одну строку";
 "browser.settings.top_tabs_width" = "Ширина вкладок";
 "browser.settings.top_tabs_width.shrink" = "Сжимать до значков";
 "browser.settings.top_tabs_width.scroll" = "Прокручивать";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Панель инструментов";
 "browser.settings.toolbar.sidebar" = "На боковой панели";
 "browser.settings.toolbar.sidebar.detail" = "Адрес и кнопки остаются над вкладками.";
+"browser.settings.toolbar.none" = "Без панели инструментов";
+"browser.settings.toolbar.none.detail" = "Нажмите на открытую вкладку, чтобы изменить адрес.";
 "browser.settings.toolbar.page" = "В цвет страницы";
 "browser.settings.toolbar.page.detail" = "Панель над страницей в её цветах.";
 "browser.settings.toolbar.openarc.detail" = "Панель в цветах окна.";

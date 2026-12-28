@@ -1283,7 +1283,7 @@ impl BrowserWindow {
         let extras = format!("{extras},\"renaming\":{}", optional(self.renaming_row()));
         let draft = self.space_draft.as_ref().map(|draft| draft.name.read(cx).text().to_owned());
         let extras = format!("{extras},\"space_draft\":{}", optional(draft));
-        let extras = format!("{extras},\"top_tabs\":{}", self.tabs_look().map_or("null".into(), |l| text(l.value())));
+        let extras = format!("{extras},\"top_tabs\":{}", self.keeps_tabs_on_top());
         let extras = format!("{extras}{}", self.gesture_state(window));
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",

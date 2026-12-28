@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Розташування бічної панелі";
 "browser.settings.tabs_position" = "Розташування вкладок";
 "browser.settings.tabs_position.top" = "Угорі";
-"browser.settings.top_tabs_look" = "Вигляд вкладок";
-"browser.settings.top_tabs_look.floating" = "Плаваючі";
-"browser.settings.top_tabs_look.joined" = "Злиті зі сторінкою";
-"browser.settings.top_tabs_look.one_line" = "В один рядок";
 "browser.settings.top_tabs_width" = "Ширина вкладок";
 "browser.settings.top_tabs_width.shrink" = "Стискати до значків";
 "browser.settings.top_tabs_width.scroll" = "Прокручувати";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Панель інструментів";
 "browser.settings.toolbar.sidebar" = "У бічній панелі";
 "browser.settings.toolbar.sidebar.detail" = "Адреса й кнопки залишаються над вкладками.";
+"browser.settings.toolbar.none" = "Без панелі інструментів";
+"browser.settings.toolbar.none.detail" = "Натисніть відкриту вкладку, щоб змінити адресу.";
 "browser.settings.toolbar.page" = "У колір сторінки";
 "browser.settings.toolbar.page.detail" = "Панель над сторінкою в її кольорах.";
 "browser.settings.toolbar.openarc.detail" = "Панель у кольорах вікна.";

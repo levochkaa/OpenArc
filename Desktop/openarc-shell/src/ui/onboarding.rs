@@ -34,6 +34,8 @@ const IMPORT_GAP: f32 = 24.;
 /// The picture cards: two or three of them across the 724 pt between the margins.
 const CARD_GAP: f32 = 16.;
 const LOOK_CARD: f32 = 354.;
+/// A row of a small picture with a title beside it.
+const OPTION_HEIGHT: f32 = 60. + 2. * CARD_INSET;
 const BLOCKER_CARD: f32 = 230.;
 /// The tile around a card's picture, whose corners run along the tile's own.
 const CARD_INSET: f32 = 5.;
@@ -369,6 +371,10 @@ impl Onboarding {
 
     /// The window's content height for a step: at least the first step's, growing with the browsers found.
     fn height_for(step: Step, profiles: &[CoreDetectedImport], selected: Option<&CoreDetectedImport>) -> f32 {
+        // Tabs along the top ask how wide they are, in a row of its own.
+        if step == Step::Look && prefs::tabs_on_top() {
+            return MINIMUM_HEIGHT + OPTION_HEIGHT + CARD_GAP;
+        }
         if step != Step::Import || profiles.is_empty() {
             return MINIMUM_HEIGHT;
         }
@@ -1517,7 +1523,7 @@ impl Onboarding {
         let top = prefs::tabs_on_top();
         let side = if top { "top" } else { prefs::choice(prefs::key::SIDEBAR_POSITION, &["left", "right"], "left") };
         let card = (2. * LOOK_CARD + CARD_GAP - 2. * CARD_GAP) / 3.;
-        let toolbar_on = prefs::flag("browser.settings.siteURLToolbarEnabled", false);
+        let toolbar_on = prefs::site_toolbar();
         let bookmarks_on = prefs::flag(prefs::key::BOOKMARKS_BAR, false);
         let choice = |value: &'static str, title: String, cx: &mut Context<Self>| {
             let selected = side == value;
@@ -1548,11 +1554,12 @@ impl Onboarding {
                     if selected { FontWeight::SEMIBOLD } else { FontWeight::NORMAL },
                     palette::INK,
                 )))
-                .on_click(cx.listener(move |_, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     prefs::set_tabs_on_top(value == "top");
                     if value != "top" {
                         prefs::set_text(prefs::key::SIDEBAR_POSITION, Some(value));
                     }
+                    this.fit(window);
                     crate::ui::window::windows::redraw_all(cx);
                     cx.notify();
                 }))
@@ -1588,22 +1595,66 @@ impl Onboarding {
                         cx.notify();
                     }))
             };
+        // What more tabs along the top than fit do.
+        let widths = top.then(|| {
+            let scrolls = prefs::top_tabs_scroll();
+            let width = |value: &'static str, drawing: Drawing, cx: &mut Context<Self>| {
+                let title = t(&format!("browser.settings.top_tabs_width.{value}"));
+                let selected = scrolls == (value == "scroll");
+                let id = SharedString::from(format!("browser.onboarding.tabs-width.{value}"));
+                div()
+                    .id(id.clone())
+                    .role(Role::RadioButton)
+                    .accessibility_id(id)
+                    .aria_label(SharedString::from(title.clone()))
+                    .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
+                    .relative()
+                    .w(px(LOOK_CARD))
+                    .p(px(CARD_INSET))
+                    .pr(px(14.))
+                    .rounded(px(14.))
+                    .bg(rgb(palette::TILE))
+                    .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
+                    .when(selected, |tile| tile.child(ring()))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(drawings::draw(drawing, 96., 60., CARD_PICTURE_RADIUS, &paint()))
+                    .child(div().flex_1().min_w_0().child(label(
+                        title,
+                        13.,
+                        if selected { FontWeight::SEMIBOLD } else { FontWeight::NORMAL },
+                        palette::INK,
+                    )))
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        prefs::set_text(prefs::key::TOP_TABS_WIDTH, Some(value));
+                        crate::ui::window::windows::redraw_all(cx);
+                        cx.notify();
+                    }))
+            };
+            div()
+                .flex()
+                .flex_row()
+                .items_stretch()
+                .gap(px(CARD_GAP))
+                .child(width("shrink", Drawing::TabsShrink, cx))
+                .child(width("scroll", Drawing::TabsScroll, cx))
+        });
+        let toolbar_drawing = if top { Drawing::TopTabsPageToolbar } else { Drawing::PageToolbar };
         let options = div()
             .flex()
             .flex_row()
             .items_stretch()
             .gap(px(CARD_GAP))
-            // Tabs along the top come with a toolbar.
-            .when(!top, |options| {
-                options.child(option(
-                    "toolbar",
-                    t("browser.onboarding.show_toolbar"),
-                    toolbar_on,
-                    Drawing::PageToolbar,
-                    "browser.settings.siteURLToolbarEnabled",
-                    cx,
-                ))
-            })
+            .child(option(
+                "toolbar",
+                t("browser.onboarding.show_toolbar"),
+                toolbar_on,
+                toolbar_drawing,
+                crate::ui::window::SITE_TOOLBAR_KEY,
+                cx,
+            ))
             .child(option(
                 "bookmarks",
                 t("browser.settings.content.show_bookmarks_bar"),
@@ -1621,7 +1672,7 @@ impl Onboarding {
         self.paper_step(
             t("browser.onboarding.look_title"),
             Some(t("browser.onboarding.look_subtitle")),
-            Some(div().flex().flex_col().gap(px(CARD_GAP)).child(pictures).child(options).into_any_element()),
+            Some(div().flex().flex_col().gap(px(CARD_GAP)).child(pictures).children(widths).child(options).into_any_element()),
             None,
             vec![next.into_any_element()],
         )

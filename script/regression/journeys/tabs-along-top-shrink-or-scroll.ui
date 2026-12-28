@@ -3,9 +3,9 @@ press Mod+,
 click browser.settings.pane.appearance
 expect browser.settings.top-tabs-width --gone
 click browser.settings.tabs-position.top
-wait browser.settings.top-tabs-look
 wait browser.settings.top-tabs-width
-expect browser.settings.tabs-position --above browser.settings.top-tabs-look
+expect browser.settings.tabs-position --above browser.settings.top-tabs-width
+expect browser.settings.top-tabs-width.shrink --state checked
 press Mod+W
 wait browser.top-tabs
 openarc open {site}/green.html

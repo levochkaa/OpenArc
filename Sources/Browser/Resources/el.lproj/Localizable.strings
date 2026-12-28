@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Θέση πλαϊνής γραμμής";
 "browser.settings.tabs_position" = "Θέση καρτελών";
 "browser.settings.tabs_position.top" = "Επάνω";
-"browser.settings.top_tabs_look" = "Στιλ καρτελών";
-"browser.settings.top_tabs_look.floating" = "Αιωρούμενες";
-"browser.settings.top_tabs_look.joined" = "Ενωμένες με τη σελίδα";
-"browser.settings.top_tabs_look.one_line" = "Μία γραμμή";
 "browser.settings.top_tabs_width" = "Πλάτος καρτελών";
 "browser.settings.top_tabs_width.shrink" = "Σμίκρυνση σε εικονίδια";
 "browser.settings.top_tabs_width.scroll" = "Κύλιση";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Γραμμή εργαλείων";
 "browser.settings.toolbar.sidebar" = "Στην πλαϊνή γραμμή";
 "browser.settings.toolbar.sidebar.detail" = "Η διεύθυνση και τα κουμπιά μένουν πάνω από τις καρτέλες.";
+"browser.settings.toolbar.none" = "Χωρίς γραμμή εργαλείων";
+"browser.settings.toolbar.none.detail" = "Κάντε κλικ στην ανοιχτή καρτέλα για να επεξεργαστείτε τη διεύθυνσή της.";
 "browser.settings.toolbar.page" = "Όπως η σελίδα";
 "browser.settings.toolbar.page.detail" = "Μια γραμμή πάνω από τη σελίδα, στα χρώματά της.";
 "browser.settings.toolbar.openarc.detail" = "Μια γραμμή στα χρώματα του παραθύρου.";

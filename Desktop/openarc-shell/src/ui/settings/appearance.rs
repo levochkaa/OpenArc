@@ -11,7 +11,7 @@ use super::{
     prefs::key,
     refresh, t,
 };
-use crate::ui::window::{SITE_TOOLBAR_KEY, top_tabs::TabsLook};
+use crate::ui::window::SITE_TOOLBAR_KEY;
 
 pub(super) fn render(
     view: &mut SettingsWindow,
@@ -59,13 +59,13 @@ pub(super) fn render(
         .into_any_element(),
     ];
     sections.extend(tab_sections(colors));
-    let toolbar = toolbar_choices(colors);
     sections.extend([
         controls::group(t("browser.settings.sidebar_position"), vec![sidebar_choices(colors)], colors)
             .into_any_element(),
         controls::group(
             t("browser.settings.toolbar"),
-            toolbar.into_iter().chain([
+            vec![
+                toolbar_choices(colors),
                 controls::card(
                     vec![
                         picture_toggle(
@@ -92,8 +92,7 @@ pub(super) fn render(
                     colors,
                 )
                 .into_any_element(),
-            ])
-            .collect(),
+            ],
             colors,
         )
         .into_any_element(),
@@ -159,33 +158,21 @@ fn stored_choices(
     })
 }
 
-/// Where the tabs are, and for tabs along the top the bar's look and what it does with more of them than fit.
+/// Where the tabs are, and for tabs along the top what the bar does with more of them than fit.
 fn tab_sections(colors: &Colors) -> Vec<AnyElement> {
     let choice = |value, title: &str, drawing| Choice { value, title: t(title), detail: None, drawing };
     let top = prefs::tabs_on_top();
-    let look = TabsLook::stored();
     let mut sections = vec![(
         "tabs-position",
         "browser.settings.tabs_position",
         key::TABS_POSITION,
         vec![
             choice("sidebar", "browser.settings.toolbar.sidebar", Drawing::SidebarLeft),
-            choice("top", "browser.settings.tabs_position.top", Drawing::TopTabs(look)),
+            choice("top", "browser.settings.tabs_position.top", Drawing::TopTabs),
         ],
         if top { "top" } else { "sidebar" },
     )];
     if top {
-        sections.push((
-            "top-tabs-look",
-            "browser.settings.top_tabs_look",
-            key::TOP_TABS_LOOK,
-            vec![
-                choice("floating", "browser.settings.top_tabs_look.floating", Drawing::TopTabs(TabsLook::Floating)),
-                choice("joined", "browser.settings.top_tabs_look.joined", Drawing::TopTabs(TabsLook::Joined)),
-                choice("one-line", "browser.settings.top_tabs_look.one_line", Drawing::TopTabs(TabsLook::OneLine)),
-            ],
-            look.value(),
-        ));
         sections.push((
             "top-tabs-width",
             "browser.settings.top_tabs_width",
@@ -234,29 +221,28 @@ fn sidebar_choices(colors: &Colors) -> AnyElement {
 /// The toolbar's three states, kept as two flags: whether it shows (View ▸ Show Toolbar) and whether it takes the
 /// window's colors.
 fn toolbar_state() -> &'static str {
-    match (prefs::flag(SITE_TOOLBAR_KEY, false), prefs::flag(key::OPENARC_TOOLBAR, false)) {
+    match (prefs::site_toolbar(), prefs::flag(key::OPENARC_TOOLBAR, false)) {
+        (false, _) if prefs::tabs_on_top() => "none",
         (false, _) => "sidebar",
         (true, false) => "page",
         (true, true) => "openarc",
     }
 }
 
-/// Where the toolbar can be; `None` where the tabs' look decides it.
-fn toolbar_choices(colors: &Colors) -> Option<AnyElement> {
-    let mut options = vec![
-        ("sidebar", "browser.settings.toolbar.sidebar", Drawing::AddressInSidebar),
-        ("page", "browser.settings.toolbar.page", Drawing::PageToolbar),
-        ("openarc", "browser.settings.openarc_toolbar", Drawing::WindowToolbar),
+fn toolbar_choices(colors: &Colors) -> AnyElement {
+    let (none, page, window) = if prefs::tabs_on_top() {
+        let none = ("none", "browser.settings.toolbar.none", Drawing::TopTabsNoToolbar);
+        (none, Drawing::TopTabsPageToolbar, Drawing::TopTabsWindowToolbar)
+    } else {
+        let none = ("sidebar", "browser.settings.toolbar.sidebar", Drawing::AddressInSidebar);
+        (none, Drawing::PageToolbar, Drawing::WindowToolbar)
+    };
+    let options = [
+        none,
+        ("page", "browser.settings.toolbar.page", page),
+        ("openarc", "browser.settings.openarc_toolbar", window),
     ];
-    let mut state = toolbar_state();
-    if prefs::tabs_on_top() {
-        if TabsLook::stored() != TabsLook::Floating {
-            return None;
-        }
-        options.remove(0);
-        state = if prefs::flag(key::OPENARC_TOOLBAR, false) { "openarc" } else { "page" };
-    }
-    Some(drawings::choices(
+    drawings::choices(
         "toolbar",
         &t("browser.settings.toolbar"),
         options
@@ -268,19 +254,17 @@ fn toolbar_choices(colors: &Colors) -> Option<AnyElement> {
                 drawing,
             })
             .collect(),
-        state,
+        toolbar_state(),
         colors,
         |value, cx| {
-            // Tabs along the top have their own toolbar; the sidebar's stays as it was chosen.
-            if !prefs::tabs_on_top() {
-                prefs::set_flag(SITE_TOOLBAR_KEY, value != "sidebar");
-            }
+            let shown = !matches!(value, "sidebar" | "none");
+            prefs::set_flag(SITE_TOOLBAR_KEY, shown);
             // Hidden, the toolbar keeps its style for when it shows again.
-            if value != "sidebar" {
+            if shown {
                 prefs::set_flag(key::OPENARC_TOOLBAR, value == "openarc");
             }
             crate::ui::window::windows::redraw_all(cx);
             refresh(cx);
         },
-    ))
+    )
 }

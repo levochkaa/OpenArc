@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Poziția barei laterale";
 "browser.settings.tabs_position" = "Poziția filelor";
 "browser.settings.tabs_position.top" = "Sus";
-"browser.settings.top_tabs_look" = "Stilul filelor";
-"browser.settings.top_tabs_look.floating" = "Plutitoare";
-"browser.settings.top_tabs_look.joined" = "Unite cu pagina";
-"browser.settings.top_tabs_look.one_line" = "Un singur rând";
 "browser.settings.top_tabs_width" = "Lățimea filelor";
 "browser.settings.top_tabs_width.shrink" = "Micșorare la pictograme";
 "browser.settings.top_tabs_width.scroll" = "Derulare";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Bară de instrumente";
 "browser.settings.toolbar.sidebar" = "În bara laterală";
 "browser.settings.toolbar.sidebar.detail" = "Adresa și butoanele rămân deasupra filelor.";
+"browser.settings.toolbar.none" = "Fără bară de instrumente";
+"browser.settings.toolbar.none.detail" = "Faceți clic pe fila deschisă pentru a-i edita adresa.";
 "browser.settings.toolbar.page" = "Asortată cu pagina";
 "browser.settings.toolbar.page.detail" = "O bară deasupra paginii, în culorile ei.";
 "browser.settings.toolbar.openarc.detail" = "O bară în culorile ferestrei.";

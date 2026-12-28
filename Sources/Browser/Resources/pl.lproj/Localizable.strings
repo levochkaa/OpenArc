@@ -338,10 +338,6 @@
 "browser.settings.sidebar_position" = "Pozycja paska bocznego";
 "browser.settings.tabs_position" = "Pozycja kart";
 "browser.settings.tabs_position.top" = "U góry";
-"browser.settings.top_tabs_look" = "Styl kart";
-"browser.settings.top_tabs_look.floating" = "Pływające";
-"browser.settings.top_tabs_look.joined" = "Połączone ze stroną";
-"browser.settings.top_tabs_look.one_line" = "Jeden wiersz";
 "browser.settings.top_tabs_width" = "Szerokość kart";
 "browser.settings.top_tabs_width.shrink" = "Zmniejszaj do ikon";
 "browser.settings.top_tabs_width.scroll" = "Przewijaj";
@@ -772,6 +768,8 @@
 "browser.settings.toolbar" = "Pasek narzędzi";
 "browser.settings.toolbar.sidebar" = "Na pasku bocznym";
 "browser.settings.toolbar.sidebar.detail" = "Adres i przyciski pozostają nad kartami.";
+"browser.settings.toolbar.none" = "Bez paska narzędzi";
+"browser.settings.toolbar.none.detail" = "Kliknij otwartą kartę, aby edytować jej adres.";
 "browser.settings.toolbar.page" = "Dopasowany do strony";
 "browser.settings.toolbar.page.detail" = "Pasek nad stroną w jej kolorach.";
 "browser.settings.toolbar.openarc.detail" = "Pasek w kolorach okna.";
