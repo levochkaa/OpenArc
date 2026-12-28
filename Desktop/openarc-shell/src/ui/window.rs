@@ -3728,9 +3728,14 @@ impl BrowserWindow {
         }
     }
 
-    fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
+    /// Shows or hides the sidebar, or keeps the open rail as the sidebar with titles.
+    fn toggle_sidebar(&mut self, _: &ToggleSidebar, window: &mut Window, cx: &mut Context<Self>) {
         if self.keeps_tabs_on_top() {
             self.toggle_floating_sidebar(cx);
+            return;
+        }
+        if self.keeps_rail_titles() {
+            self.toggle_sidebar_rail(&sidebar_width::ToggleSidebarRail, window, cx);
             return;
         }
         self.sidebar_visible = !self.sidebar_visible;
@@ -5290,6 +5295,12 @@ impl BrowserWindow {
         let hit = theme::SIDEBAR_OUTER_PADDING;
         let edge_left = if on_right { left } else { left + width - hit };
         let handle = self.render_sidebar_edge(edge_left, hit, hit / 2., (top, px(0.)), theme, cx);
+        // The pointer on its way to the strip's buttons is still over the sidebar.
+        let strip = (top > sidebar_top).then(|| {
+            div().id("browser.sidebar.strip").absolute().left(left).top(px(0.)).w(width).h(top).on_hover(
+                cx.listener(|this, hovered: &bool, window, cx| this.set_sidebar_hovered(*hovered, window, cx)),
+            )
+        });
         div()
             .absolute()
             .left(px(0.))
@@ -5317,6 +5328,7 @@ impl BrowserWindow {
                     .child(panel.over),
             )
             .children(header)
+            .children(strip)
             .child(handle)
             .into_any_element()
     }
@@ -5730,6 +5742,10 @@ impl Render for BrowserWindow {
             .then(|| sidebar.take())
             .flatten()
             .map(|sidebar| self.render_open_rail(sidebar, sidebar_left, &theme, window, cx));
+        // The open rail lies over the page's bars, and under the strip's buttons as the closed one does.
+        let strip_buttons = self.render_strip_buttons(&sidebar_theme, window, cx);
+        let (strip_buttons, buttons_over_rail) =
+            if open_rail.is_some() { (Vec::new(), strip_buttons) } else { (strip_buttons, Vec::new()) };
         let hover_sidebar = (!self.sidebar_docked() && hidden == 1. && library_shown == 0.)
             .then(|| self.render_hover_sidebar(&theme, &sidebar_theme, window, cx));
         let mut sidebar = sidebar;
@@ -6225,7 +6241,7 @@ impl Render for BrowserWindow {
                 let away = self.library_page_away(window_width, sidebar_content_left, library_shown);
                 self.render_chat_panel(&theme, &sidebar_theme, selected_theme, away, window, cx)
             })
-            .children(self.render_strip_buttons(&sidebar_theme, window, cx))
+            .children(strip_buttons)
             .children(self.render_top_tabs(&sidebar_theme, window, cx))
             .children(self.render_toolbar_palette(&theme, window, cx))
             .children(self.render_bookmark_panels(&theme, window, cx))
@@ -6238,6 +6254,7 @@ impl Render for BrowserWindow {
             .children(hover_sidebar)
             .children(pinned)
             .children(open_rail)
+            .children(buttons_over_rail)
             .children({
                 // With tabs along the top, at the shown one. Else over the address where the toolbar shows one, or over
                 // the page beside the panels, at the place the sidebar leaves it.

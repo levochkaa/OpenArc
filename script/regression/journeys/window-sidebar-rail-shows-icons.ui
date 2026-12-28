@@ -44,6 +44,32 @@ press Escape
 wait browser.sidebar.rename-tab.* --gone
 on macos-gpui: wait browser.sidebar.resize --value 76
 on windows linux: wait browser.sidebar.resize --value 60
+# It stays open for the pointer on its button, which keeps the titles as the shortcut does, and the page makes room.
+mark page
+hover button Green
+wait browser.sidebar.close-tab.*
+hover browser.sidebar.toggle
+wait --settled
+expect browser.sidebar.resize --value 228
+click browser.sidebar.toggle
+hover page
+wait --settled
+expect browser.sidebar.resize --value 228
+on macos-gpui: expect page --moved 152,0 --grew -152,0
+on windows linux: expect page --moved 168,0 --grew -168,0
+drag browser.sidebar.resize -140,0
+hover page
+wait --settled
+hover button Green
+wait browser.sidebar.close-tab.*
+press Mod+S
+hover page
+wait --settled
+expect browser.sidebar.resize --value 228
+expect browser.sidebar.url
+drag browser.sidebar.resize -140,0
+hover page
+wait --settled
 # Hidden and shown again, and after a new start, it is as it was left.
 press Mod+S
 wait browser.sidebar.url --gone
@@ -59,6 +85,6 @@ on macos-gpui: expect browser.sidebar.resize --value 76
 on windows linux: expect browser.sidebar.resize --value 60
 press Mod+T
 fill browser.command.query "show titles in sidebar"
-wait button "Show Titles in Sidebar"
-click button "Show Titles in Sidebar"
+wait browser.command.suggestion.command|toggleSidebarRail|*
+click browser.command.suggestion.command|toggleSidebarRail|*
 wait browser.sidebar.resize --value 228

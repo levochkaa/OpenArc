@@ -685,7 +685,7 @@ impl BrowserWindow {
             .child(sideways_wheel)
             .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
                 // GPUI takes hover away for a drag; AppKit's sidebar keeps it while its tab is carried over it.
-                if !*hovered && cx.has_active_drag() {
+                if !*hovered && (cx.has_active_drag() || this.in_strip_over_rail(window.mouse_position())) {
                     return;
                 }
                 this.set_sidebar_hovered(*hovered, window, cx);

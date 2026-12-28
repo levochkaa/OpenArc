@@ -8,6 +8,7 @@ use gpui::{AnyElement, Context, InteractiveElement as _, Role, Window, WindowCon
 
 use super::{
     BrowserWindow, CommandBarAnchor, GoBack, GoForward, Reload, ToggleSidebar,
+    sidebar_width::ToggleSidebarRail,
     window_drag::{self, BarPress},
 };
 use crate::clock::Instant;
@@ -368,7 +369,7 @@ impl BrowserWindow {
         )
     }
 
-    /// The button that shows and hides the sidebar, without its place.
+    /// The button that shows and hides the sidebar, and gives the rail its titles, without its place.
     pub(super) fn sidebar_toggle(
         &self,
         style: ButtonStyle,
@@ -376,16 +377,16 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
+        let label = if self.button_shows_titles() {
+            "browser.menu.show_sidebar_titles"
+        } else if self.sidebar_shows() {
+            "browser.sidebar.hide"
+        } else {
+            "browser.sidebar.show"
+        };
         let toggle_tip = self.button_tooltip(
             "browser.sidebar.toggle",
-            TooltipContent {
-                keys: vec!["⌘".into(), "S".into()],
-                ..TooltipContent::new(if self.sidebar_shows() {
-                    ts("browser.sidebar.hide")
-                } else {
-                    ts("browser.sidebar.show")
-                })
-            },
+            TooltipContent { keys: vec!["⌘".into(), "S".into()], ..TooltipContent::new(ts(label)) },
             cx,
         );
         chrome_button_hovered(
@@ -402,14 +403,16 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.toggle".into()))
         .role(Role::Button)
         .accessibility_id("browser.sidebar.toggle")
-        .aria_label(crate::ui::settings::strings::t(if self.sidebar_shows() {
-            "browser.sidebar.hide"
-        } else {
-            "browser.sidebar.show"
-        }))
+        .aria_label(crate::ui::settings::strings::t(label))
         // Keep the current pane or field focused when the press bubbles up to the window.
         .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
-        .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)))
+        .on_click(cx.listener(|this, _, window, cx| {
+            if this.button_shows_titles() {
+                this.toggle_sidebar_rail(&ToggleSidebarRail, window, cx);
+            } else {
+                this.toggle_sidebar(&ToggleSidebar, window, cx);
+            }
+        }))
     }
 
     pub(super) fn render_header(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

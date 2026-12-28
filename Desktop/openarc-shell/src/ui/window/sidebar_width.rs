@@ -267,6 +267,25 @@ impl BrowserWindow {
             && (self.sidebar_sizing.hover.open || self.renaming.is_some())
     }
 
+    /// ⌘S keeps the titles the open rail shows instead of hiding them.
+    pub(super) fn keeps_rail_titles(&self) -> bool {
+        self.rail_opens() && self.sidebar_sizing.after_hiding.is_none()
+    }
+
+    /// The sidebar's button gives the rail its titles: the pointer that presses it has opened the rail, or was quicker.
+    pub(super) fn button_shows_titles(&self) -> bool {
+        self.sidebar_rail() && self.sidebar_docked()
+    }
+
+    /// The window's strip over the open rail, whose own part starts under it.
+    pub(super) fn in_strip_over_rail(&self, at: gpui::Point<Pixels>) -> bool {
+        self.rail_open()
+            && self.header_in_strip()
+            && !self.sidebar_on_right
+            && (px(0.)..self.strip_height()).contains(&at.y)
+            && (px(0.)..self.sidebar_covered()).contains(&at.x)
+    }
+
     /// What was opened from the rail's titles stands at them: they stay with the pointer over it.
     fn holds_rail_open(&self) -> bool {
         self.site_controls.is_open()
@@ -436,7 +455,7 @@ impl BrowserWindow {
         self.close_rail(self.sidebar_hovered);
         tooltip::dismiss(self, cx);
         // Asked for while the sidebar is away, it comes back as asked.
-        if !self.sidebar_visible {
+        if !self.sidebar_shows() {
             self.toggle_sidebar(&super::ToggleSidebar, window, cx);
         }
         cx.notify();
