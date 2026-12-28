@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "இவை அனைத்தையும் பின்னர் அமைப்புகளில் மாற்றலாம்.";
 "browser.onboarding.sidebar_left" = "இடதுபுறத்தில் பக்கப்பட்டி";
 "browser.onboarding.sidebar_right" = "வலதுபுறத்தில் பக்கப்பட்டி";
+"browser.onboarding.tabs_on_top" = "மேலே தாவல்கள்";
 "browser.onboarding.show_toolbar" = "பக்கங்களுக்கு மேலே ஒரு கருவிப்பட்டியைக் காட்டு";
 "browser.onboarding.default_title" = "இணைப்புகளை இங்கே திறக்கவா?";
 "browser.onboarding.default_subtitle" = "பிற ஆப்ஸிலிருந்து வரும் இணைப்புகள் OpenArcஇல் திறக்க, அதை உங்கள் இயல்பு உலாவியாக்குங்கள்.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "ஸ்பிளிட் வியூவின் திசையமைவை மாற்று";
 "browser.split.button" = "ஸ்பிளிட் வியூ";
 "browser.settings.sidebar_position" = "பக்கப்பட்டி நிலை";
+"browser.settings.tabs_position" = "தாவல்களின் நிலை";
+"browser.settings.tabs_position.top" = "மேலே";
+"browser.settings.top_tabs_look" = "தாவல் பாணி";
+"browser.settings.top_tabs_look.floating" = "மிதப்பவை";
+"browser.settings.top_tabs_look.joined" = "பக்கத்துடன் இணைந்தவை";
+"browser.settings.top_tabs_look.one_line" = "ஒரே வரி";
+"browser.settings.top_tabs_width" = "தாவல் அகலம்";
+"browser.settings.top_tabs_width.shrink" = "ஐகான்களாகச் சுருக்கு";
+"browser.settings.top_tabs_width.scroll" = "உருட்டு";
+"browser.top_tabs.all" = "அனைத்துத் தாவல்கள்";
 "browser.split.move_left" = "இடதுபுறம் நகர்த்து";
 "browser.split.move_right" = "வலதுபுறம் நகர்த்து";
 "browser.split.move_up" = "மேலே நகர்த்து";

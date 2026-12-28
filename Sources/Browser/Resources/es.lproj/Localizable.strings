@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Puedes cambiar todo esto más tarde en Configuración.";
 "browser.onboarding.sidebar_left" = "Barra lateral a la izquierda";
 "browser.onboarding.sidebar_right" = "Barra lateral a la derecha";
+"browser.onboarding.tabs_on_top" = "Pestañas arriba";
 "browser.onboarding.show_toolbar" = "Mostrar una barra de herramientas encima de las páginas";
 "browser.onboarding.default_title" = "¿Abrir enlaces aquí?";
 "browser.onboarding.default_subtitle" = "Haz de OpenArc tu navegador predeterminado para que los enlaces de otras aplicaciones se abran en él.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Cambiar orientación de la vista dividida";
 "browser.split.button" = "Vista dividida";
 "browser.settings.sidebar_position" = "Posición de la barra lateral";
+"browser.settings.tabs_position" = "Posición de las pestañas";
+"browser.settings.tabs_position.top" = "Arriba";
+"browser.settings.top_tabs_look" = "Estilo de las pestañas";
+"browser.settings.top_tabs_look.floating" = "Flotantes";
+"browser.settings.top_tabs_look.joined" = "Unidas a la página";
+"browser.settings.top_tabs_look.one_line" = "Una línea";
+"browser.settings.top_tabs_width" = "Ancho de las pestañas";
+"browser.settings.top_tabs_width.shrink" = "Reducir a iconos";
+"browser.settings.top_tabs_width.scroll" = "Desplazar";
+"browser.top_tabs.all" = "Todas las pestañas";
 "browser.split.move_left" = "Mover a la izquierda";
 "browser.split.move_right" = "Mover a la derecha";
 "browser.split.move_up" = "Mover hacia arriba";

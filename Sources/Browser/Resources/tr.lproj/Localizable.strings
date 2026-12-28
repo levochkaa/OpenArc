@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Tüm bunları daha sonra Ayarlar'dan değiştirebilirsiniz.";
 "browser.onboarding.sidebar_left" = "Kenar Çubuğu Solda";
 "browser.onboarding.sidebar_right" = "Kenar Çubuğu Sağda";
+"browser.onboarding.tabs_on_top" = "Sekmeler Üstte";
 "browser.onboarding.show_toolbar" = "Sayfaların üstünde araç çubuğu göster";
 "browser.onboarding.default_title" = "Bağlantılar burada açılsın mı?";
 "browser.onboarding.default_subtitle" = "OpenArc'ı varsayılan tarayıcınız yapın, diğer uygulamalardaki bağlantılar burada açılsın.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Bölünmüş Görünüm Yönünü Değiştir";
 "browser.split.button" = "Bölünmüş Görünüm";
 "browser.settings.sidebar_position" = "Kenar çubuğu konumu";
+"browser.settings.tabs_position" = "Sekme konumu";
+"browser.settings.tabs_position.top" = "Üstte";
+"browser.settings.top_tabs_look" = "Sekme stili";
+"browser.settings.top_tabs_look.floating" = "Yüzen";
+"browser.settings.top_tabs_look.joined" = "Sayfayla Birleşik";
+"browser.settings.top_tabs_look.one_line" = "Tek Satır";
+"browser.settings.top_tabs_width" = "Sekme genişliği";
+"browser.settings.top_tabs_width.shrink" = "Simgelere Küçült";
+"browser.settings.top_tabs_width.scroll" = "Kaydır";
+"browser.top_tabs.all" = "Tüm Sekmeler";
 "browser.split.move_left" = "Sola Taşı";
 "browser.split.move_right" = "Sağa Taşı";
 "browser.split.move_up" = "Yukarı Taşı";

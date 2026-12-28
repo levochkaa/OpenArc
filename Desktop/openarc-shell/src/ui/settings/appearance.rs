@@ -11,7 +11,7 @@ use super::{
     prefs::key,
     refresh, t,
 };
-use crate::ui::window::SITE_TOOLBAR_KEY;
+use crate::ui::window::{SITE_TOOLBAR_KEY, top_tabs::TabsLook};
 
 pub(super) fn render(
     view: &mut SettingsWindow,
@@ -57,12 +57,15 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
+    ];
+    sections.extend(tab_sections(colors));
+    let toolbar = toolbar_choices(colors);
+    sections.extend([
         controls::group(t("browser.settings.sidebar_position"), vec![sidebar_choices(colors)], colors)
             .into_any_element(),
         controls::group(
             t("browser.settings.toolbar"),
-            vec![
-                toolbar_choices(colors),
+            toolbar.into_iter().chain([
                 controls::card(
                     vec![
                         picture_toggle(
@@ -89,7 +92,8 @@ pub(super) fn render(
                     colors,
                 )
                 .into_any_element(),
-            ],
+            ])
+            .collect(),
             colors,
         )
         .into_any_element(),
@@ -108,7 +112,7 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-    ];
+    ]);
     sections.extend(super::icon::render(view, colors, window, cx));
     sections
 }
@@ -137,6 +141,69 @@ fn appearance_choices(colors: &Colors) -> AnyElement {
             refresh(cx);
         },
     )
+}
+
+/// A setting chosen from drawings, kept as the value's own text under `key`.
+fn stored_choices(
+    id: &'static str,
+    title: &str,
+    key: &'static str,
+    options: Vec<Choice>,
+    current: &str,
+    colors: &Colors,
+) -> AnyElement {
+    drawings::choices(id, &t(title), options, current, colors, move |value, cx| {
+        prefs::set_text(key, Some(value));
+        crate::ui::window::windows::redraw_all(cx);
+        refresh(cx);
+    })
+}
+
+/// Where the tabs are, and for tabs along the top the bar's look and what it does with more of them than fit.
+fn tab_sections(colors: &Colors) -> Vec<AnyElement> {
+    let choice = |value, title: &str, drawing| Choice { value, title: t(title), detail: None, drawing };
+    let top = prefs::tabs_on_top();
+    let look = TabsLook::stored();
+    let mut sections = vec![(
+        "tabs-position",
+        "browser.settings.tabs_position",
+        key::TABS_POSITION,
+        vec![
+            choice("sidebar", "browser.settings.toolbar.sidebar", Drawing::SidebarLeft),
+            choice("top", "browser.settings.tabs_position.top", Drawing::TopTabs(look)),
+        ],
+        if top { "top" } else { "sidebar" },
+    )];
+    if top {
+        sections.push((
+            "top-tabs-look",
+            "browser.settings.top_tabs_look",
+            key::TOP_TABS_LOOK,
+            vec![
+                choice("floating", "browser.settings.top_tabs_look.floating", Drawing::TopTabs(TabsLook::Floating)),
+                choice("joined", "browser.settings.top_tabs_look.joined", Drawing::TopTabs(TabsLook::Joined)),
+                choice("one-line", "browser.settings.top_tabs_look.one_line", Drawing::TopTabs(TabsLook::OneLine)),
+            ],
+            look.value(),
+        ));
+        sections.push((
+            "top-tabs-width",
+            "browser.settings.top_tabs_width",
+            key::TOP_TABS_WIDTH,
+            vec![
+                choice("shrink", "browser.settings.top_tabs_width.shrink", Drawing::TabsShrink),
+                choice("scroll", "browser.settings.top_tabs_width.scroll", Drawing::TabsScroll),
+            ],
+            if prefs::top_tabs_scroll() { "scroll" } else { "shrink" },
+        ));
+    }
+    sections
+        .into_iter()
+        .map(|(id, title, key, options, current)| {
+            let choices = stored_choices(id, title, key, options, current, colors);
+            controls::group(t(title), vec![choices], colors).into_any_element()
+        })
+        .collect()
 }
 
 fn sidebar_choices(colors: &Colors) -> AnyElement {
@@ -174,13 +241,22 @@ fn toolbar_state() -> &'static str {
     }
 }
 
-fn toolbar_choices(colors: &Colors) -> AnyElement {
-    let options = [
+/// Where the toolbar can be; `None` where the tabs' look decides it.
+fn toolbar_choices(colors: &Colors) -> Option<AnyElement> {
+    let mut options = vec![
         ("sidebar", "browser.settings.toolbar.sidebar", Drawing::AddressInSidebar),
         ("page", "browser.settings.toolbar.page", Drawing::PageToolbar),
         ("openarc", "browser.settings.openarc_toolbar", Drawing::WindowToolbar),
     ];
-    drawings::choices(
+    let mut state = toolbar_state();
+    if prefs::tabs_on_top() {
+        if TabsLook::stored() != TabsLook::Floating {
+            return None;
+        }
+        options.remove(0);
+        state = if prefs::flag(key::OPENARC_TOOLBAR, false) { "openarc" } else { "page" };
+    }
+    Some(drawings::choices(
         "toolbar",
         &t("browser.settings.toolbar"),
         options
@@ -192,10 +268,13 @@ fn toolbar_choices(colors: &Colors) -> AnyElement {
                 drawing,
             })
             .collect(),
-        toolbar_state(),
+        state,
         colors,
         |value, cx| {
-            prefs::set_flag(SITE_TOOLBAR_KEY, value != "sidebar");
+            // Tabs along the top have their own toolbar; the sidebar's stays as it was chosen.
+            if !prefs::tabs_on_top() {
+                prefs::set_flag(SITE_TOOLBAR_KEY, value != "sidebar");
+            }
             // Hidden, the toolbar keeps its style for when it shows again.
             if value != "sidebar" {
                 prefs::set_flag(key::OPENARC_TOOLBAR, value == "openarc");
@@ -203,5 +282,5 @@ fn toolbar_choices(colors: &Colors) -> AnyElement {
             crate::ui::window::windows::redraw_all(cx);
             refresh(cx);
         },
-    )
+    ))
 }

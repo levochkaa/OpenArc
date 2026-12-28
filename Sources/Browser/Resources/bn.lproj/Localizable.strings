@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "আপনি পরে সেটিংস থেকে এই সব পরিবর্তন করতে পারেন।";
 "browser.onboarding.sidebar_left" = "বাম দিকে সাইডবার";
 "browser.onboarding.sidebar_right" = "ডানদিকে সাইডবার";
+"browser.onboarding.tabs_on_top" = "উপরে ট্যাব";
 "browser.onboarding.show_toolbar" = "পৃষ্ঠাগুলির উপরে একটি টুলবার দেখান";
 "browser.onboarding.default_title" = "লিঙ্ক এখানে খুলবেন?";
 "browser.onboarding.default_subtitle" = "OpenArc-কে আপনার ডিফল্ট ব্রাউজার করুন, যাতে অন্যান্য অ্যাপের লিঙ্ক এতে খোলে।";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "স্প্লিট ভিউয়ের দিক বদলান";
 "browser.split.button" = "স্প্লিট ভিউ";
 "browser.settings.sidebar_position" = "সাইডবারের অবস্থান";
+"browser.settings.tabs_position" = "ট্যাবের অবস্থান";
+"browser.settings.tabs_position.top" = "উপরে";
+"browser.settings.top_tabs_look" = "ট্যাবের ধরন";
+"browser.settings.top_tabs_look.floating" = "ভাসমান";
+"browser.settings.top_tabs_look.joined" = "পৃষ্ঠার সঙ্গে যুক্ত";
+"browser.settings.top_tabs_look.one_line" = "এক লাইনে";
+"browser.settings.top_tabs_width" = "ট্যাবের প্রস্থ";
+"browser.settings.top_tabs_width.shrink" = "আইকনে সংকুচিত";
+"browser.settings.top_tabs_width.scroll" = "স্ক্রল";
+"browser.top_tabs.all" = "সব ট্যাব";
 "browser.split.move_left" = "বামে সরান";
 "browser.split.move_right" = "ডানদিকে সরান";
 "browser.split.move_up" = "উপরে সরান";

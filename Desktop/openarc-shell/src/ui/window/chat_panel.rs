@@ -541,7 +541,7 @@ impl BrowserWindow {
         let border = floating
             .then_some(gpui::Rgba { a: chrome.sidebar_overlay_border.a * opacity, ..chrome.sidebar_overlay_border });
         // Under the window's own strip the docked panel's content starts level with the page, a floating one's frame.
-        let top = if self.has_strip() { self.strip_height() - vertical_padding * (1. - overlay) } else { inset };
+        let top = if self.strip_height() > px(0.) { self.strip_height() - vertical_padding * (1. - overlay) } else { inset };
         let height = (window_height - top - inset).max(px(0.));
         let frame = gpui::Bounds::new(gpui::point(frame_left, top), gpui::size(width, height));
         let layers = (overlay > 0.).then(|| self.floating_panel(theme, true, frame, radius, border, window, cx));

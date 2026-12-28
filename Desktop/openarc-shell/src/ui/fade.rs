@@ -18,11 +18,18 @@ pub enum FadeEdge {
 /// `child`, laid out as it is, drawn fully up to `width` before `inset` from `edge` and fading to nothing at `inset`
 /// from it; past that it is not drawn.
 pub fn fade_toward(edge: FadeEdge, inset: Pixels, width: Pixels, child: impl IntoElement) -> Fade {
-    Fade { child: child.into_any_element(), edge, inset, width, remains: 0. }
+    Fade { child: child.into_any_element(), line: None, edge, inset, width, remains: 0. }
+}
+
+/// `child` drawn fully at `from` and fading to nothing at `to`, both places in the window.
+pub fn fade_between(from: Point<Pixels>, to: Point<Pixels>, child: impl IntoElement) -> Fade {
+    Fade { line: Some((from, to)), ..fade_toward(FadeEdge::Trailing, gpui::px(0.), gpui::px(0.), child) }
 }
 
 pub struct Fade {
     child: AnyElement,
+    /// The fade's own line in the window, whatever the child's bounds.
+    line: Option<(Point<Pixels>, Point<Pixels>)>,
     edge: FadeEdge,
     inset: Pixels,
     width: Pixels,
@@ -97,7 +104,7 @@ impl Element for Fade {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let (start, end) = fade_line(bounds, self.edge, self.inset, self.width);
+        let (start, end) = self.line.unwrap_or_else(|| fade_line(bounds, self.edge, self.inset, self.width));
         window
             .with_content_fade(Some(ContentFade::new(start, end, self.remains)), |window| self.child.paint(window, cx));
     }

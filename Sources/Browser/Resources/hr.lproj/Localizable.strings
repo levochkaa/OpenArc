@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Sve to možete kasnije promijeniti u Postavkama.";
 "browser.onboarding.sidebar_left" = "Bočna traka s lijeve strane";
 "browser.onboarding.sidebar_right" = "Bočna traka s desne strane";
+"browser.onboarding.tabs_on_top" = "Kartice na vrhu";
 "browser.onboarding.show_toolbar" = "Prikaži alatnu traku iznad stranica";
 "browser.onboarding.default_title" = "Otvarati veze ovdje?";
 "browser.onboarding.default_subtitle" = "Postavite OpenArc kao zadani preglednik kako bi se veze iz drugih aplikacija otvarale u njemu.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Promijeni orijentaciju podijeljenog prikaza";
 "browser.split.button" = "Podijeljeni prikaz";
 "browser.settings.sidebar_position" = "Položaj bočne trake";
+"browser.settings.tabs_position" = "Položaj kartica";
+"browser.settings.tabs_position.top" = "Na vrhu";
+"browser.settings.top_tabs_look" = "Stil kartica";
+"browser.settings.top_tabs_look.floating" = "Plutajuće";
+"browser.settings.top_tabs_look.joined" = "Spojene sa stranicom";
+"browser.settings.top_tabs_look.one_line" = "Jedan redak";
+"browser.settings.top_tabs_width" = "Širina kartica";
+"browser.settings.top_tabs_width.shrink" = "Smanji na ikone";
+"browser.settings.top_tabs_width.scroll" = "Pomicanje";
+"browser.top_tabs.all" = "Sve kartice";
 "browser.split.move_left" = "Pomakni lijevo";
 "browser.split.move_right" = "Pomakni desno";
 "browser.split.move_up" = "Pomakni gore";

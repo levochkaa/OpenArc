@@ -78,19 +78,25 @@ impl BrowserWindow {
         self.windows.strip
     }
 
-    /// What the strip takes of the window's top.
+    /// What the strip, or the tabs along the top, take of the window's top.
     pub(super) fn strip_height(&self) -> Pixels {
-        if self.windows.strip { caption::HEIGHT } else { px(0.) }
+        if self.windows.strip {
+            caption::HEIGHT
+        } else if self.tabs_on_top() {
+            super::top_tabs::HEIGHT
+        } else {
+            px(0.)
+        }
     }
 
     /// The top of what fills the window beside the sidebar: the page without bars, the chat, a side panel.
     pub(super) fn content_top(&self) -> Pixels {
-        if self.windows.strip { caption::HEIGHT } else { self.content_edge() }
+        if self.strip_height() > px(0.) { self.strip_height() } else { self.content_edge() }
     }
 
     /// The OpenArc toolbar is the strip itself, in place of the title.
     pub(super) fn toolbar_in_strip(&self) -> bool {
-        self.windows.strip && self.shows_site_toolbar() && !self.page_toolbar()
+        self.windows.strip && !self.tabs_on_top() && self.shows_site_toolbar() && !self.page_toolbar()
     }
 
     /// The docked sidebar's top: on the left its header lies in the strip, on the right under the window's buttons. A
@@ -102,12 +108,13 @@ impl BrowserWindow {
 
     /// The floating sidebar's top.
     pub(super) fn floating_top(&self) -> Pixels {
-        if self.windows.strip { caption::HEIGHT } else { super::HOVER_SIDEBAR_INSET }
+        if self.strip_height() > px(0.) { self.strip_height() } else { super::HOVER_SIDEBAR_INSET }
     }
 
     /// The sidebar's header lies in the strip, its buttons centered there.
     pub(super) fn header_in_strip(&self) -> bool {
         self.windows.strip
+            && !self.tabs_on_top()
             && (!self.sidebar_on_right || self.shows_site_toolbar())
             && (self.sidebar_visible || self.sidebar_hidden.value() < 1.)
     }
@@ -115,7 +122,7 @@ impl BrowserWindow {
     /// The strip holds the sidebar toggle: always for a sidebar on the left, and for one on the right while it is
     /// away or a toolbar shows; docked there without one, its own header has it.
     pub(super) fn toggle_in_strip(&self) -> bool {
-        self.windows.strip && (!self.sidebar_on_right || !self.sidebar_visible || self.shows_site_toolbar())
+        self.windows.strip && (!self.sidebar_on_right || !self.sidebar_docked() || self.shows_site_toolbar())
     }
 
     fn caption_buttons(window: &Window) -> impl Iterator<Item = CaptionButton> + use<> {
@@ -155,7 +162,13 @@ impl BrowserWindow {
             self.session.shown_tab().map_or_else(|| self.title_without_tab(), |tab| tab.display_title()).into();
         let (left, width) = self.strip_span(content_left + px(4.), window);
         // The toolbar fades in over the title's place.
-        let opacity = if self.page_toolbar() { 1. } else { 1. - self.toolbar_opacity() };
+        let opacity = if self.tabs_on_top() {
+            0.
+        } else if self.page_toolbar() {
+            1.
+        } else {
+            1. - self.toolbar_opacity()
+        };
         let color = if window.is_window_active() {
             sidebar_theme.sidebar_row_text
         } else {

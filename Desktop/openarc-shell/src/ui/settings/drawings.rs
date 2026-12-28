@@ -8,6 +8,7 @@ use super::{controls::Colors, registry};
 use crate::ui::{
     symbols::{self, Weight},
     theme,
+    window::top_tabs::TabsLook,
 };
 
 /// What a drawing shows. A switch's is what it turns on, whatever its state.
@@ -19,6 +20,11 @@ pub(crate) enum Drawing {
     Automatic,
     SidebarLeft,
     SidebarRight,
+    /// Tabs along the window's top, in one of the bar's looks.
+    TopTabs(TabsLook),
+    /// More tabs than fit: narrowed to their icons, or running past the bar's end.
+    TabsShrink,
+    TabsScroll,
     /// Where the address and the page's buttons are.
     AddressInSidebar,
     PageToolbar,
@@ -34,6 +40,7 @@ pub(crate) enum Drawing {
     ChatButton,
     /// The window with everything the welcome lets a person choose.
     Window {
+        top: bool,
         right: bool,
         toolbar: bool,
         bookmarks: bool,
@@ -262,6 +269,67 @@ impl Frame {
     }
 }
 
+/// A window with its tabs along the top, down to the page under its bars.
+fn tabs_on_top(sheet: &mut Sheet, look: TabsLook, bookmarks: bool, palette: &Palette, accent: Rgba) -> Page {
+    let (x, w) = (MARGIN, sheet.width - 2. * MARGIN);
+    let (tab_y, tab_h) = (6., 11.);
+    let mut from = x + 3.;
+    for _ in 0..2 {
+        sheet.fill(from, tab_y + 1.5, 8., 8., 2.5, palette.line);
+        from += 13.;
+    }
+    from += 3.;
+    let shown = if look == TabsLook::OneLine { w * 0.42 } else { w * 0.24 };
+    let page_y = 21.;
+    match look {
+        TabsLook::Floating => {
+            sheet.fill(from, tab_y, shown, tab_h, 4., accent);
+            sheet.fill(from + 5., tab_y + 4., shown * 0.5, 3., 1.5, gpui::rgba(0xffffffc0));
+        }
+        TabsLook::Joined => {
+            sheet.fill(from, tab_y, shown, tab_h, 4., rgb(SITE));
+            sheet.fill(from, tab_y + 6., shown, page_y - tab_y - 4., 0., rgb(SITE));
+            sheet.fill(from + 5., tab_y + 5., shown * 0.5, 3., 1.5, rgb(SITE_LINE));
+        }
+        TabsLook::OneLine => {
+            sheet.outlined(from, tab_y, shown, tab_h, 4., palette.floating, accent, 1.);
+            sheet.fill(from + 6., tab_y + 4., shown * 0.45, 3., 1.5, palette.line);
+        }
+    }
+    from += shown + 7.;
+    let rest = x + w - from;
+    let count = if look == TabsLook::OneLine { 2 } else { 3 };
+    let each = rest / count as f32;
+    for index in 0..count {
+        sheet.fill(from + index as f32 * each, tab_y + 3.5, each - 8., 4., 2., palette.line);
+    }
+    let toolbar = look != TabsLook::OneLine;
+    sheet.fill(x, page_y, w, HEIGHT - MARGIN - page_y, 5., palette.page);
+    let mut y = page_y;
+    // One color from the toolbar down through the page's own top.
+    let color = if toolbar { 32. } else { 18. } + if bookmarks { 9. } else { 0. };
+    sheet.fill(x, y, w, color, 5., rgb(SITE));
+    sheet.fill(x, y + color - 8., w, 8., 0., rgb(SITE));
+    if toolbar {
+        for dot in 0..2 {
+            sheet.fill(x + 5. + dot as f32 * 9., y + 4., 6., 6., 3., rgb(SITE_LINE));
+        }
+        sheet.fill(x + 26., y + 2.5, w - 31., 9., 4., rgb(0x5f9f9c));
+        y += 14.;
+    }
+    if bookmarks {
+        let mut from = x + 5.;
+        for share in [0.2, 0.28, 0.16] {
+            sheet.fill(from, y + 2., w * share - 7., 4., 2., rgb(SITE_LINE));
+            from += w * share;
+        }
+        y += 9.;
+    }
+    sheet.fill(x + 8., y + 6., w * 0.4, 5., 2.5, rgb(SITE_LINE));
+    let top = page_y + color;
+    Page { x, y: top, w, h: HEIGHT - MARGIN - top }
+}
+
 fn text_lines(sheet: &mut Sheet, x: f32, y: f32, w: f32, count: usize, color: Rgba) {
     for index in 0..count {
         let share = [1., 0.84, 0.94, 0.6][index % 4];
@@ -318,6 +386,37 @@ pub(crate) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, paint
             text_lines(&mut sheet, page.x + 9., page.y + 11., page.w * 0.6, 3, palette.page_line);
             let left = frame.sidebar_x();
             sheet.fill(left, 25., SIDEBAR - MARGIN - 2., 5., 2.5, accent);
+        }
+        Drawing::TopTabs(look) => {
+            let page = tabs_on_top(&mut sheet, look, false, &palette, accent);
+            text_lines(&mut sheet, page.x + 8., page.y + 9., page.w * 0.6, 3, palette.page_line);
+        }
+        Drawing::TabsShrink | Drawing::TabsScroll => {
+            // The bar alone, larger, over the top of a page.
+            let width = sheet.width;
+            let (y, h) = (17., 22.);
+            let shown = if drawing == Drawing::TabsShrink { 58. } else { 64. };
+            sheet.fill(10., y, shown, h, 7., accent);
+            sheet.fill(17., y + 7., 8., 8., 2.5, gpui::rgb(0xffffff));
+            sheet.fill(30., y + 9., shown - 30., 4., 2., gpui::rgba(0xffffffc0));
+            let mut from = 10. + shown + 6.;
+            if drawing == Drawing::TabsShrink {
+                while from + 14. <= width - 10. {
+                    sheet.fill(from, y + 5., 12., 12., 3.5, palette.line);
+                    from += 19.;
+                }
+            } else {
+                let mut faint = [1., 0.75, 0.4, 0.15].into_iter();
+                while from < width {
+                    let alpha = faint.next().unwrap_or(0.15);
+                    let color = Rgba { a: alpha, ..palette.line };
+                    sheet.fill(from, y + 5., 12., 12., 3.5, color);
+                    sheet.fill(from + 17., y + 9., 30., 4., 2., color);
+                    from += 60.;
+                }
+            }
+            sheet.fill(MARGIN, 52., width - 2. * MARGIN, HEIGHT - 52. - MARGIN, 5., palette.page);
+            text_lines(&mut sheet, MARGIN + 9., 64., (width - 2. * MARGIN) * 0.6, 3, palette.page_line);
         }
         Drawing::AddressInSidebar => {
             let page = whole.draw(&mut sheet, &palette, accent);
@@ -432,7 +531,11 @@ pub(crate) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, paint
             sheet.fill(26., 46.5, width * 0.36, 7., 3.5, palette.line);
             sheet.symbol("bubble.left.fill", width - 43., 41., 18., accent);
         }
-        Drawing::Window { right, toolbar, bookmarks } => {
+        Drawing::Window { top: true, bookmarks, .. } => {
+            let page = tabs_on_top(&mut sheet, TabsLook::stored(), bookmarks, &palette, accent);
+            text_lines(&mut sheet, page.x + 9., page.y + 9., page.w * 0.6, 3, palette.page_line);
+        }
+        Drawing::Window { right, toolbar, bookmarks, .. } => {
             let toolbar = if toolbar { Toolbar::Page } else { Toolbar::None };
             let frame = Frame { right, toolbar, bookmarks, ..whole };
             let page = frame.draw(&mut sheet, &palette, accent);

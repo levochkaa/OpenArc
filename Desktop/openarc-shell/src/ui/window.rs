@@ -461,6 +461,10 @@ impl Render for DraggedFolder {
 impl Render for DraggedTab {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let _icons = favicons::private_scope(self.incognito);
+        // Over the bar along the window's top the tab itself moves.
+        if top_tabs::carries_tab() {
+            return div().into_any_element();
+        }
         let theme = Theme::for_window(window);
         let preview = match self.tile {
             Some(size) => sidebar_drag::tile_preview(&self.url, size, &theme),
@@ -471,7 +475,7 @@ impl Render for DraggedTab {
             .accessibility_id("browser.sidebar.drag-preview")
             .role(Role::Image)
             .aria_label(self.title.clone());
-        sidebar_drag::clip_to_sidebar(preview.into_any_element(), window)
+        sidebar_drag::clip_to_sidebar(preview.into_any_element(), window).into_any_element()
     }
 }
 
@@ -597,6 +601,7 @@ mod tab_sleep;
 mod undo;
 mod update_toast;
 mod whats_new_card;
+pub(crate) mod top_tabs;
 pub(crate) mod window_drag;
 pub mod windows;
 
@@ -627,7 +632,7 @@ impl BrowserWindow {
             browser
                 .update(cx, |this, cx| {
                     // A sliding button can pass under the pointer and unmount before hover-out.
-                    if *hovered && !this.sidebar_visible && this.sidebar_hidden.is_running() {
+                    if *hovered && !this.sidebar_docked() && this.sidebar_hidden.is_running() {
                         return;
                     }
                     crate::ui::tooltip::hover(
@@ -831,6 +836,8 @@ pub struct BrowserWindow {
     sidebar_visible: bool,
     /// 0 with the sidebar beside the page, 1 with it gone; moves between them.
     sidebar_hidden: Animated,
+    /// The tabs along the window's top, when Settings puts them there.
+    top_tabs: top_tabs::TopTabs,
     /// The window's background as last set: blurred (Settings' blurred background) and dark, or solid.
     background_mode: Option<(bool, bool, bool)>,
     /// How often the blurred background went away behind the shell's back ([`Self::note_lost_blur`]).
@@ -1192,7 +1199,8 @@ impl BrowserWindow {
             tab_sleep: Default::default(),
             mini_players: Default::default(),
             sidebar_visible: true,
-            sidebar_hidden: Animated::new(0.),
+            sidebar_hidden: Animated::new(if crate::ui::settings::prefs::tabs_on_top() { 1. } else { 0. }),
+            top_tabs: top_tabs::TopTabs::default(),
             background_mode: None,
             blur_losses: 0,
             #[cfg(target_os = "macos")]
@@ -3360,7 +3368,7 @@ impl BrowserWindow {
     pub(crate) fn menu_state(&self, window: &Window, cx: &Context<Self>) -> super::app_menu::MenuState {
         let space = self.session.selected_space();
         super::app_menu::MenuState {
-            sidebar_visible: self.sidebar_visible,
+            sidebar_visible: self.sidebar_shows(),
             sidebar_on_right: self.sidebar_on_right,
             pinned_collapsed: space.is_pinned_section_collapsed,
             shown_pinned: self.session.shown_tab().is_some_and(|tab| tab.is_pinned()),
@@ -3713,6 +3721,10 @@ impl BrowserWindow {
     }
 
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
+        if self.tabs_look().is_some() {
+            self.toggle_floating_sidebar(cx);
+            return;
+        }
         self.sidebar_visible = !self.sidebar_visible;
         // The floating sidebar gives way to the pinned one.
         let floating = self.hover_sidebar.value();
@@ -4115,6 +4127,9 @@ impl BrowserWindow {
         if let Some(anchor) = anchor
             && let Some(frame) = self.address_frame(anchor)
         {
+            if self.tabs_look() == Some(top_tabs::TabsLook::OneLine) {
+                return command_bar::tab_frame(frame, window.viewport_size().width);
+            }
             return command_bar::compact_frame(
                 frame,
                 window.viewport_size().width,
@@ -5175,10 +5190,13 @@ impl BrowserWindow {
                 let view = view.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                     let from_edge = if on_right { window_width - event.position.x } else { event.position.x };
-                    if phase != gpui::DispatchPhase::Capture || from_edge <= limit {
+                    if phase != gpui::DispatchPhase::Capture {
                         return;
                     }
                     view.update(cx, |this, cx| {
+                        if this.holds_floating_sidebar(from_edge <= limit) || from_edge <= limit {
+                            return;
+                        }
                         if this.hover_sidebar.target() == 1. && !this.resizing_sidebar {
                             this.hover_sidebar.set(0., Curve::FLOATING_SIDEBAR);
                             cx.notify();
@@ -5401,6 +5419,7 @@ impl Render for BrowserWindow {
         }
         self.renders += 1;
         self.sidebar_on_right = crate::ui::settings::prefs::sidebar_on_right();
+        self.track_top_tabs(cx);
         // The address row notes in this render whether it shows the search prompt (`window/header.rs`).
         self.address_placeholder_before = self.address_placeholder.take();
         if self.renders % 100 == 1 {
@@ -5511,7 +5530,7 @@ impl Render for BrowserWindow {
         let sidebar_left = self.from_sidebar_edge(from * hidden, self.sidebar_width, window_width);
         // In full screen with the sidebar away the page fills the screen, without the window's insets and corners.
         self.windows.fills_screen =
-            page_fullscreen || (window.is_fullscreen() && !self.sidebar_visible && library_shown == 0.);
+            page_fullscreen || (window.is_fullscreen() && !self.sidebar_docked() && library_shown == 0. && !self.tabs_on_top());
         let inset = self.content_edge();
         let sidebar_content_left = self.sidebar_width + (inset - self.sidebar_width) * hidden;
         let (library_reserved, library_width_edge) = self.library_page_edges(window_width, sidebar_content_left);
@@ -5664,17 +5683,14 @@ impl Render for BrowserWindow {
             |_| sidebar_theme.sidebar_row_text,
         );
         let final_left = self.sidebar_width + (inset - self.sidebar_width) * self.sidebar_hidden.target();
-        let indicator = self.loading_indicator.render(
-            self.from_sidebar_edge(final_left + (window_width - final_left - inset) / 2., px(0.), window_width),
-            // In the window's strip, along the page under it.
-            if self.has_strip() {
-                self.strip_height() - px(loading_indicator::HEIGHT + 1.)
-            } else {
-                px(loading_indicator::TOP)
-            },
-            indicator_color,
-            window,
-        );
+        let middle = self.from_sidebar_edge(final_left + (window_width - final_left - inset) / 2., px(0.), window_width);
+        // In the window's strip, along the page under it; with tabs along the top, at the shown one.
+        let (middle, indicator_top) = match self.loading_place(loading_indicator::HEIGHT) {
+            Some((tab, top)) => (tab.unwrap_or(middle), top),
+            None if self.has_strip() => (middle, self.strip_height() - px(loading_indicator::HEIGHT + 1.)),
+            None => (middle, px(loading_indicator::TOP)),
+        };
+        let indicator = self.loading_indicator.render(middle, indicator_top, indicator_color, window);
         let page_frame = gpui::Bounds::new(
             point(content_left, self.page_top()),
             gpui::size(content_width, window.viewport_size().height - self.page_top() - inset),
@@ -5686,6 +5702,7 @@ impl Render for BrowserWindow {
                 && !self.shows_site_toolbar()
                 && !self.shows_bookmarks_bar()
                 && !self.bars.developer
+                && !self.tabs_on_top()
                 && split.is_none()
                 && self.shown_page().is_some())
             .then(|| gpui::Bounds::new(page_frame.origin, gpui::size(content_width, px(window_drag::PAGE_TOP_STRIP))));
@@ -5716,6 +5733,8 @@ impl Render for BrowserWindow {
                 }
             }
         }
+        // The page's color starts with its toolbar; under tabs along the top the bookmarks bar lies on it too.
+        let page_color_top = if self.toolbar_leads() { self.bars_top() } else { self.page_top() - px(32.) };
         let root = div()
             .id("browser-window")
             // The tab switcher's Escape works while it is open.
@@ -5873,8 +5892,9 @@ impl Render for BrowserWindow {
                 // A single held tab shows its page while over the sidebar; past it the page shown before comes
                 // back, as AppKit's `showPageUnderDrag` does, so a drop on the page can open the tab beside it.
                 if single && let Some(previous) = this.tab_before_drag.clone() {
-                    let over_sidebar = sidebar_drag::last_sidebar_bounds(window)
-                        .is_some_and(|sidebar| sidebar.contains(&event.event.position));
+                    let over_sidebar = event.event.position.y < this.strip_height()
+                        || sidebar_drag::last_sidebar_bounds(window)
+                            .is_some_and(|sidebar| sidebar.contains(&event.event.position));
                     let wanted = if over_sidebar { tab.clone() } else { previous };
                     // Only a page of the Space shown: once the held tab has switched Spaces at the sidebar's edge,
                     // its page and the one before stay in the Space it left.
@@ -5890,8 +5910,8 @@ impl Render for BrowserWindow {
                 }
                 let over_page = single
                     && this.split_area.is_some_and(|area| {
-                        let x = event.event.position.x;
-                        x >= area.origin.x && x <= area.right()
+                        let gpui::Point { x, y } = event.event.position;
+                        x >= area.origin.x && x <= area.right() && (y >= area.origin.y || !this.tabs_on_top())
                     });
                 let drop = over_page.then(|| this.page_drop_at(&tab, event.event.position)).flatten();
                 if this.page_drop != drop {
@@ -5961,9 +5981,9 @@ impl Render for BrowserWindow {
                     div()
                         .absolute()
                         .left(content_left)
-                        .top(self.page_top() - px(32.))
+                        .top(page_color_top)
                         .w(content_width)
-                        .h(px(32.) + theme::CONTENT_RADIUS)
+                        .h(self.page_top() - page_color_top + theme::CONTENT_RADIUS)
                         .when(!self.windows.fills_screen, |d| d.rounded_t(theme::CONTENT_RADIUS))
                         .bg(self.toolbar_color()),
                 )
@@ -6002,7 +6022,8 @@ impl Render for BrowserWindow {
                             && library_shown == 0.
                             && self.hover_sidebar.value() <= 0.
                             && self.hover_sidebar.target() == 0.
-                            && !page_fullscreen;
+                            && !page_fullscreen
+                            && !self.tabs_on_top();
                         let split = self.render_split(
                             &group,
                             &theme,
@@ -6114,7 +6135,10 @@ impl Render for BrowserWindow {
             })
             // The site toolbar and the bookmarks bar over the page, along its frame.
             .children(self.render_site_toolbar(content_left, content_width, &theme, window, cx))
-            .children(self.render_bookmarks_bar(content_left, content_width, &theme, window, cx))
+            .children({
+                let theme = if self.toolbar_leads() { self.page_bar_theme() } else { theme };
+                self.render_bookmarks_bar(content_left, content_width, &theme, window, cx)
+            })
             .when(self.bars.developer, |root| {
                 let Some(tab) = self.session.shown_tab() else { return root };
                 let height = px(developer_toolbar::HEIGHT);
@@ -6131,6 +6155,7 @@ impl Render for BrowserWindow {
                 self.render_chat_panel(&theme, &sidebar_theme, selected_theme, away, window, cx)
             })
             .children(self.render_strip_buttons(&sidebar_theme, window, cx))
+            .children(self.render_top_tabs(&sidebar_theme, window, cx))
             .children(self.render_toolbar_palette(&theme, window, cx))
             .children(self.render_bookmark_panels(&theme, window, cx))
             .children(self.render_page_drop(cx))

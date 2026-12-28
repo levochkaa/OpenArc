@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "ਤੁਸੀਂ ਇਹ ਸਭ ਬਾਅਦ ਵਿੱਚ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬਦਲ ਸਕਦੇ ਹੋ।";
 "browser.onboarding.sidebar_left" = "ਸਾਈਡਬਾਰ ਖੱਬੇ ਪਾਸੇ";
 "browser.onboarding.sidebar_right" = "ਸਾਈਡਬਾਰ ਸੱਜੇ ਪਾਸੇ";
+"browser.onboarding.tabs_on_top" = "ਟੈਬਾਂ ਉੱਪਰ";
 "browser.onboarding.show_toolbar" = "ਪੰਨਿਆਂ ਦੇ ਉੱਪਰ ਟੂਲਬਾਰ ਦਿਖਾਓ";
 "browser.onboarding.default_title" = "ਲਿੰਕ ਇੱਥੇ ਖੋਲ੍ਹਣੇ ਹਨ?";
 "browser.onboarding.default_subtitle" = "OpenArc ਨੂੰ ਆਪਣਾ ਡਿਫੌਲਟ ਬ੍ਰਾਊਜ਼ਰ ਬਣਾਓ, ਤਾਂ ਜੋ ਹੋਰ ਐਪਾਂ ਦੇ ਲਿੰਕ ਇਸ ਵਿੱਚ ਖੁੱਲ੍ਹਣ।";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "ਸਪਲਿਟ ਵਿਊ ਦੀ ਦਿਸ਼ਾ ਬਦਲੋ";
 "browser.split.button" = "ਸਪਲਿਟ ਵਿਊ";
 "browser.settings.sidebar_position" = "ਸਾਈਡਬਾਰ ਸਥਿਤੀ";
+"browser.settings.tabs_position" = "ਟੈਬਾਂ ਦੀ ਸਥਿਤੀ";
+"browser.settings.tabs_position.top" = "ਉੱਪਰ";
+"browser.settings.top_tabs_look" = "ਟੈਬਾਂ ਦੀ ਸ਼ੈਲੀ";
+"browser.settings.top_tabs_look.floating" = "ਤੈਰਦੀਆਂ";
+"browser.settings.top_tabs_look.joined" = "ਪੰਨੇ ਨਾਲ ਜੁੜੀਆਂ";
+"browser.settings.top_tabs_look.one_line" = "ਇੱਕ ਲਾਈਨ";
+"browser.settings.top_tabs_width" = "ਟੈਬਾਂ ਦੀ ਚੌੜਾਈ";
+"browser.settings.top_tabs_width.shrink" = "ਆਈਕਨਾਂ ਤੱਕ ਸੁੰਗੇੜੋ";
+"browser.settings.top_tabs_width.scroll" = "ਸਕ੍ਰੋਲ";
+"browser.top_tabs.all" = "ਸਾਰੀਆਂ ਟੈਬਾਂ";
 "browser.split.move_left" = "ਖੱਬੇ ਮੂਵ ਕਰੋ";
 "browser.split.move_right" = "ਸੱਜੇ ਮੂਵ ਕਰੋ";
 "browser.split.move_up" = "ਉੱਪਰ ਮੂਵ ਕਰੋ";

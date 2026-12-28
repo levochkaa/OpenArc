@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "אתה יכול לשנות את כל זה מאוחר יותר בהגדרות.";
 "browser.onboarding.sidebar_left" = "סרגל צד משמאל";
 "browser.onboarding.sidebar_right" = "סרגל צד מימין";
+"browser.onboarding.tabs_on_top" = "כרטיסיות למעלה";
 "browser.onboarding.show_toolbar" = "הצג סרגל כלים מעל הדפים";
 "browser.onboarding.default_title" = "לפתוח קישורים כאן?";
 "browser.onboarding.default_subtitle" = "הפוך את OpenArc לדפדפן ברירת המחדל שלך, כדי שקישורים מאפליקציות אחרות ייפתחו בו.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "החלף את כיוון התצוגה המפוצלת";
 "browser.split.button" = "תצוגה מפוצלת";
 "browser.settings.sidebar_position" = "מיקום סרגל הצד";
+"browser.settings.tabs_position" = "מיקום הכרטיסיות";
+"browser.settings.tabs_position.top" = "למעלה";
+"browser.settings.top_tabs_look" = "סגנון הכרטיסיות";
+"browser.settings.top_tabs_look.floating" = "צפות";
+"browser.settings.top_tabs_look.joined" = "מחוברות לדף";
+"browser.settings.top_tabs_look.one_line" = "שורה אחת";
+"browser.settings.top_tabs_width" = "רוחב הכרטיסיות";
+"browser.settings.top_tabs_width.shrink" = "צמצום לסמלים";
+"browser.settings.top_tabs_width.scroll" = "גלילה";
+"browser.top_tabs.all" = "כל הכרטיסיות";
 "browser.split.move_left" = "העבר שמאלה";
 "browser.split.move_right" = "העבר ימינה";
 "browser.split.move_up" = "העבר למעלה";

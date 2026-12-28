@@ -1,0 +1,45 @@
+openarc open {site}/red.html
+press Mod+,
+click browser.settings.pane.appearance
+expect browser.settings.top-tabs-width --gone
+click browser.settings.tabs-position.top
+wait browser.settings.top-tabs-look
+wait browser.settings.top-tabs-width
+expect browser.settings.tabs-position --above browser.settings.top-tabs-look
+press Mod+W
+wait browser.top-tabs
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/orange.html
+openarc open {site}/teal.html
+openarc open {site}/violet.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/orange.html
+openarc open {site}/teal.html
+openarc open {site}/violet.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/orange.html
+openarc open {site}/teal.html
+openarc open {site}/violet.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/orange.html
+openarc open {site}/teal.html
+openarc open {site}/violet.html
+wait --settled
+# Every tab stays in sight, as an icon at the least.
+expect 'browser.top-tabs.tab.* "Red"' --inside browser.top-tabs
+expect 'browser.top-tabs.tab.* "Red"' --left-of browser.top-tabs.new-tab
+expect browser.top-tabs.all --gone
+# Or they keep their width and scroll, with the shown one in sight.
+openarc settings set top-tabs-width scroll
+wait browser.top-tabs.all
+wait --settled
+expect 'browser.top-tabs.tab.* "Red"' --gone
+click browser.top-tabs.all
+click 'menuitem "Red"'
+wait 'browser.top-tabs.tab.* "Red"'
+wait --settled
+expect 'browser.top-tabs.tab.* "Red"' --inside browser.top-tabs

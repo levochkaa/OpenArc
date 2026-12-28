@@ -25,9 +25,10 @@ impl BrowserWindow {
         self.page_fullscreen.shown.is_some()
     }
 
-    /// The sidebar stands beside the page. A page in fullscreen covers it, and it floats out over the page.
+    /// The sidebar stands beside the page. A page in fullscreen covers it, and with the tabs along the window's top it
+    /// has no such place: then it floats out over the page.
     pub(super) fn sidebar_docked(&self) -> bool {
-        self.sidebar_visible && !self.is_page_fullscreen()
+        self.sidebar_visible && !self.is_page_fullscreen() && self.tabs_look().is_none()
     }
 
     /// Sends the floating sidebar away at once.

@@ -423,7 +423,7 @@ impl BrowserWindow {
                 }
             }
             NoteAction::ShowSidebar => {
-                if !self.sidebar_visible {
+                if !self.sidebar_docked() {
                     self.toggle_sidebar(&super::ToggleSidebar, window, cx);
                 }
             }

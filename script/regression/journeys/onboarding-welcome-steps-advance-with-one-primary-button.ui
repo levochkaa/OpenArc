@@ -35,8 +35,13 @@ wait 'browser.onboarding.counter "Step 3 of 5"' --gone
 expect 'browser.onboarding.title "Make it yours"'
 expect browser.onboarding.sidebar.left --state checked
 expect browser.onboarding.sidebar.left --level-with browser.onboarding.sidebar.right
+# Tabs along the top have their own toolbar, so that choice goes.
+click browser.onboarding.sidebar.top
+wait browser.onboarding.sidebar.top --state checked
+wait browser.onboarding.toolbar --gone
 click browser.onboarding.sidebar.right
 wait browser.onboarding.sidebar.right --state checked
+wait browser.onboarding.toolbar
 expect browser.onboarding.sidebar.left --state not-checked
 expect browser.onboarding.sidebar.left --above browser.onboarding.toolbar
 expect browser.onboarding.toolbar --left-of browser.onboarding.bookmarks

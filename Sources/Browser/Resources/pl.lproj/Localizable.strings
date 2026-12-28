@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Możesz to wszystko zmienić później w Ustawieniach.";
 "browser.onboarding.sidebar_left" = "Pasek boczny po lewej stronie";
 "browser.onboarding.sidebar_right" = "Pasek boczny po prawej stronie";
+"browser.onboarding.tabs_on_top" = "Karty u góry";
 "browser.onboarding.show_toolbar" = "Pokaż pasek narzędzi nad stronami";
 "browser.onboarding.default_title" = "Otworzyć linki tutaj?";
 "browser.onboarding.default_subtitle" = "Ustaw OpenArc jako domyślną przeglądarkę, aby linki z innych aplikacji otwierały się w niej.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Przełącz orientację widoku podzielonego";
 "browser.split.button" = "Widok podzielony";
 "browser.settings.sidebar_position" = "Pozycja paska bocznego";
+"browser.settings.tabs_position" = "Pozycja kart";
+"browser.settings.tabs_position.top" = "U góry";
+"browser.settings.top_tabs_look" = "Styl kart";
+"browser.settings.top_tabs_look.floating" = "Pływające";
+"browser.settings.top_tabs_look.joined" = "Połączone ze stroną";
+"browser.settings.top_tabs_look.one_line" = "Jeden wiersz";
+"browser.settings.top_tabs_width" = "Szerokość kart";
+"browser.settings.top_tabs_width.shrink" = "Zmniejszaj do ikon";
+"browser.settings.top_tabs_width.scroll" = "Przewijaj";
+"browser.top_tabs.all" = "Wszystkie karty";
 "browser.split.move_left" = "Przesuń w lewo";
 "browser.split.move_right" = "Przesuń w prawo";
 "browser.split.move_up" = "Przesuń w górę";

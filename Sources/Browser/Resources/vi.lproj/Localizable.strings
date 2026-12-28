@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Bạn có thể thay đổi tất cả những mục này sau trong Cài đặt.";
 "browser.onboarding.sidebar_left" = "Thanh bên ở bên trái";
 "browser.onboarding.sidebar_right" = "Thanh bên ở bên phải";
+"browser.onboarding.tabs_on_top" = "Tab ở trên cùng";
 "browser.onboarding.show_toolbar" = "Hiển thị thanh công cụ phía trên trang";
 "browser.onboarding.default_title" = "Mở liên kết tại đây?";
 "browser.onboarding.default_subtitle" = "Đặt OpenArc làm trình duyệt mặc định để liên kết từ các ứng dụng khác mở tại đây.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Đổi hướng chia màn hình";
 "browser.split.button" = "Chia màn hình";
 "browser.settings.sidebar_position" = "Vị trí thanh bên";
+"browser.settings.tabs_position" = "Vị trí tab";
+"browser.settings.tabs_position.top" = "Ở trên cùng";
+"browser.settings.top_tabs_look" = "Kiểu tab";
+"browser.settings.top_tabs_look.floating" = "Nổi";
+"browser.settings.top_tabs_look.joined" = "Liền với trang";
+"browser.settings.top_tabs_look.one_line" = "Một hàng";
+"browser.settings.top_tabs_width" = "Chiều rộng tab";
+"browser.settings.top_tabs_width.shrink" = "Thu nhỏ thành biểu tượng";
+"browser.settings.top_tabs_width.scroll" = "Cuộn";
+"browser.top_tabs.all" = "Tất cả tab";
 "browser.split.move_left" = "Di chuyển sang trái";
 "browser.split.move_right" = "Di chuyển sang phải";
 "browser.split.move_up" = "Di chuyển lên";

@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Du kan ændre alt dette senere i Indstillinger.";
 "browser.onboarding.sidebar_left" = "Sidebjælke til venstre";
 "browser.onboarding.sidebar_right" = "Sidebjælke til højre";
+"browser.onboarding.tabs_on_top" = "Faner øverst";
 "browser.onboarding.show_toolbar" = "Vis en værktøjslinje over siderne";
 "browser.onboarding.default_title" = "Åbne links her?";
 "browser.onboarding.default_subtitle" = "Gør OpenArc til din standardbrowser, så links fra andre apps åbnes i den.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Skift retning på opdelt visning";
 "browser.split.button" = "Opdelt visning";
 "browser.settings.sidebar_position" = "Sidebjælkens placering";
+"browser.settings.tabs_position" = "Fanernes placering";
+"browser.settings.tabs_position.top" = "Øverst";
+"browser.settings.top_tabs_look" = "Fanestil";
+"browser.settings.top_tabs_look.floating" = "Svævende";
+"browser.settings.top_tabs_look.joined" = "Forbundet med siden";
+"browser.settings.top_tabs_look.one_line" = "Én linje";
+"browser.settings.top_tabs_width" = "Fanebredde";
+"browser.settings.top_tabs_width.shrink" = "Formindsk til ikoner";
+"browser.settings.top_tabs_width.scroll" = "Rul";
+"browser.top_tabs.all" = "Alle faner";
 "browser.split.move_left" = "Flyt til venstre";
 "browser.split.move_right" = "Flyt til højre";
 "browser.split.move_up" = "Flyt op";

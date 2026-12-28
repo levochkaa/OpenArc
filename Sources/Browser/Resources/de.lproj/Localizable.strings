@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Sie können dies alles später in den Einstellungen ändern.";
 "browser.onboarding.sidebar_left" = "Seitenleiste links";
 "browser.onboarding.sidebar_right" = "Seitenleiste rechts";
+"browser.onboarding.tabs_on_top" = "Tabs oben";
 "browser.onboarding.show_toolbar" = "Symbolleiste über den Seiten anzeigen";
 "browser.onboarding.default_title" = "Links hier öffnen?";
 "browser.onboarding.default_subtitle" = "Machen Sie OpenArc zu Ihrem Standardbrowser, damit Links aus anderen Apps darin geöffnet werden.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Ausrichtung der geteilten Ansicht wechseln";
 "browser.split.button" = "Geteilte Ansicht";
 "browser.settings.sidebar_position" = "Position der Seitenleiste";
+"browser.settings.tabs_position" = "Position der Tabs";
+"browser.settings.tabs_position.top" = "Oben";
+"browser.settings.top_tabs_look" = "Tab-Stil";
+"browser.settings.top_tabs_look.floating" = "Schwebend";
+"browser.settings.top_tabs_look.joined" = "Mit der Seite verbunden";
+"browser.settings.top_tabs_look.one_line" = "Eine Zeile";
+"browser.settings.top_tabs_width" = "Tab-Breite";
+"browser.settings.top_tabs_width.shrink" = "Auf Symbole verkleinern";
+"browser.settings.top_tabs_width.scroll" = "Scrollen";
+"browser.top_tabs.all" = "Alle Tabs";
 "browser.split.move_left" = "Nach links verschieben";
 "browser.split.move_right" = "Nach rechts verschieben";
 "browser.split.move_up" = "Nach oben verschieben";

@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Puoi modificare tutto questo in seguito in Impostazioni.";
 "browser.onboarding.sidebar_left" = "Barra laterale a sinistra";
 "browser.onboarding.sidebar_right" = "Barra laterale a destra";
+"browser.onboarding.tabs_on_top" = "Schede in alto";
 "browser.onboarding.show_toolbar" = "Mostra una barra degli strumenti sopra le pagine";
 "browser.onboarding.default_title" = "Aprire i collegamenti qui?";
 "browser.onboarding.default_subtitle" = "Imposta OpenArc come browser predefinito, in modo che i collegamenti di altre app si aprano al suo interno.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Cambia l'orientamento della vista divisa";
 "browser.split.button" = "Vista divisa";
 "browser.settings.sidebar_position" = "Posizione della barra laterale";
+"browser.settings.tabs_position" = "Posizione delle schede";
+"browser.settings.tabs_position.top" = "In alto";
+"browser.settings.top_tabs_look" = "Stile delle schede";
+"browser.settings.top_tabs_look.floating" = "Fluttuanti";
+"browser.settings.top_tabs_look.joined" = "Unite alla pagina";
+"browser.settings.top_tabs_look.one_line" = "Una riga";
+"browser.settings.top_tabs_width" = "Larghezza delle schede";
+"browser.settings.top_tabs_width.shrink" = "Riduci a icone";
+"browser.settings.top_tabs_width.scroll" = "Scorri";
+"browser.top_tabs.all" = "Tutte le schede";
 "browser.split.move_left" = "Sposta a sinistra";
 "browser.split.move_right" = "Sposta a destra";
 "browser.split.move_up" = "Sposta in alto";

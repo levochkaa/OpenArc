@@ -873,7 +873,7 @@ impl BrowserWindow {
                 root.child(self.render_library_section_button(candidate, candidate == section, y, theme, window, cx));
             y += stride;
         }
-        if let Some(controls) = window_controls::window_controls(window, cx) {
+        if let Some(controls) = window_controls::window_controls(window, cx).filter(|_| !self.tabs_on_top()) {
             root = root.child(div().absolute().left(px(16.)).top(px(21.)).child(controls));
         }
         let back = chrome_button(

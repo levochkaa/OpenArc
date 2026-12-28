@@ -1883,6 +1883,144 @@
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
+      "id": "tabs-along-top-drag-and-pin",
+      "area": "tabs",
+      "title": "Tabs along the top move by a drag in the bar, and a pinned one is an icon before the others",
+      "platforms": [
+        "macos-gpui",
+        "windows",
+        "linux"
+      ],
+      "priority": "p1",
+      "preconditions": [
+        "Settings ▸ Appearance ▸ Tabs is Top",
+        "Temporary tabs Red, Green and Blue"
+      ],
+      "steps": [
+        {
+          "do": "drag",
+          "target": "Tab Red in the bar (`browser.top-tabs.tab.`)",
+          "detail": "past the middle of Blue, then release"
+        },
+        {
+          "do": "right-click",
+          "target": "Tab Red",
+          "detail": "choose Pin Tab"
+        },
+        {
+          "do": "hover",
+          "target": "Tab Green",
+          "detail": ""
+        },
+        {
+          "do": "click",
+          "target": "Close button of the Green tab (`browser.top-tabs.close.`)",
+          "detail": ""
+        }
+      ],
+      "expect": [
+        "While it is held the tab itself moves along the bar under the pointer, and the others make room for it",
+        "After the drop the order is Green, Blue, Red",
+        "Pinned, Red is 36 pt wide, shows no title and stands left of the others",
+        "The Green tab is gone and Blue stays; the other tabs keep their width until the pointer leaves the bar"
+      ],
+      "needs": [
+        "real-pointer",
+        "geometry"
+      ],
+      "why_synthetic_input_misses_it": "The carried tab follows the system's pointer frame by frame; a drop sent through the control file skips the way there.",
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": [],
+        "windows": [],
+        "linux": []
+      },
+      "exercised_by": {
+        "macos-gpui": [
+          "script/regression/journeys/tabs-along-top-drag-and-pin.ui",
+          "Desktop/openarc-shell/src/ui/window/top_tabs.rs"
+        ],
+        "linux": [
+          "script/regression/journeys/tabs-along-top-drag-and-pin.ui",
+          "Desktop/openarc-shell/src/ui/window/top_tabs.rs"
+        ]
+      },
+      "status": {
+        "macos-gpui": "partly",
+        "windows": "uncovered",
+        "linux": "partly"
+      }
+    },
+    {
+      "id": "tabs-along-top-shrink-or-scroll",
+      "area": "tabs",
+      "title": "Many tabs along the top shrink to icons, or keep their width and scroll with the shown one in sight",
+      "platforms": [
+        "macos-gpui",
+        "windows",
+        "linux"
+      ],
+      "priority": "p1",
+      "preconditions": [
+        "Tabs in the sidebar",
+        "One temporary tab Red"
+      ],
+      "steps": [
+        {
+          "do": "click",
+          "target": "Settings ▸ Appearance ▸ Tabs, Top (`browser.settings.tabs-position.top`)",
+          "detail": ""
+        },
+        {
+          "do": "command",
+          "target": "OpenArc",
+          "detail": "open twenty more pages"
+        },
+        {
+          "do": "click",
+          "target": "Settings ▸ Appearance ▸ Tab Width, Scroll (`browser.settings.top-tabs-width.scroll`)",
+          "detail": ""
+        },
+        {
+          "do": "click",
+          "target": "All Tabs button (`browser.top-tabs.all`)",
+          "detail": "choose Red"
+        }
+      ],
+      "expect": [
+        "The sidebar gives way to the bar along the window's top, and the settings for its look and width show under the choice",
+        "With Shrink every tab is in sight, left of the New Tab button",
+        "With Scroll the tabs keep a width that shows their titles, and All Tabs shows beside New Tab",
+        "Red scrolls into sight when it is chosen"
+      ],
+      "needs": [
+        "geometry"
+      ],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": [],
+        "windows": [],
+        "linux": []
+      },
+      "exercised_by": {
+        "macos-gpui": [
+          "script/regression/journeys/tabs-along-top-shrink-or-scroll.ui",
+          "Desktop/openarc-shell/src/ui/window/top_tabs.rs"
+        ],
+        "linux": [
+          "script/regression/journeys/tabs-along-top-shrink-or-scroll.ui",
+          "Desktop/openarc-shell/src/ui/window/top_tabs.rs"
+        ]
+      },
+      "status": {
+        "macos-gpui": "partly",
+        "windows": "uncovered",
+        "linux": "partly"
+      }
+    },
+    {
       "id": "tabs-close-button-closes-tab",
       "area": "tabs",
       "title": "A click on a tab's close button removes the tab at once, and new tabs and reload keep working",

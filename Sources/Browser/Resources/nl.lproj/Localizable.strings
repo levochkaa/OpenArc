@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Je kunt dit allemaal later wijzigen in Instellingen.";
 "browser.onboarding.sidebar_left" = "Zijbalk links";
 "browser.onboarding.sidebar_right" = "Zijbalk rechts";
+"browser.onboarding.tabs_on_top" = "Tabbladen bovenaan";
 "browser.onboarding.show_toolbar" = "Werkbalk boven pagina's tonen";
 "browser.onboarding.default_title" = "Links hier openen?";
 "browser.onboarding.default_subtitle" = "Maak OpenArc je standaardbrowser, zodat links uit andere apps daarin worden geopend.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Richting van gesplitste weergave wijzigen";
 "browser.split.button" = "Gesplitste weergave";
 "browser.settings.sidebar_position" = "Positie van zijbalk";
+"browser.settings.tabs_position" = "Positie van tabbladen";
+"browser.settings.tabs_position.top" = "Bovenaan";
+"browser.settings.top_tabs_look" = "Tabbladstijl";
+"browser.settings.top_tabs_look.floating" = "Zwevend";
+"browser.settings.top_tabs_look.joined" = "Verbonden met de pagina";
+"browser.settings.top_tabs_look.one_line" = "Eén regel";
+"browser.settings.top_tabs_width" = "Tabbladbreedte";
+"browser.settings.top_tabs_width.shrink" = "Verkleinen tot pictogrammen";
+"browser.settings.top_tabs_width.scroll" = "Scrollen";
+"browser.top_tabs.all" = "Alle tabbladen";
 "browser.split.move_left" = "Naar links verplaatsen";
 "browser.split.move_right" = "Naar rechts verplaatsen";
 "browser.split.move_up" = "Omhoog verplaatsen";

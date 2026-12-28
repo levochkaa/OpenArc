@@ -71,6 +71,7 @@ const INDEX: &[(Pane, &str, On)] = {
         (Pane::Appearance, "browser.settings.general.adaptive_dark_mode", All),
         (Pane::Appearance, "browser.settings.general.blurred_background", All),
         (Pane::Appearance, "browser.settings.general.theme", All),
+        (Pane::Appearance, "browser.settings.tabs_position", All),
         (Pane::Appearance, "browser.settings.sidebar_position", All),
         (Pane::Appearance, "browser.settings.toolbar", All),
         (Pane::Appearance, "browser.settings.toolbar_full_url", All),

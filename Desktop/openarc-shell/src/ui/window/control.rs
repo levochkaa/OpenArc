@@ -42,7 +42,8 @@
 //!                              points from its top left, and its pixels per point; the chat panel's own
 //!                              `browser.chat-panel.toggle`, its edge's `.resize` and the window's edge's `.reveal` too
 //!   anchors                    the ids of the elements with a tooltip the window laid out last
-//!   tab-anchor <title>         the same for a tab's row in the sidebar, by the start of its title
+//!   tab-anchor <title>         the same for a tab's row in the sidebar or its tab along the top, by the start of
+//!                              its title
 //!   tab-close-anchor <title>   the same for the row's close button, there while the pointer is on the row
 //!   command-bar-row <index>    the same for a suggestion's row of the open command bar
 //!   hover <id>|off             moves the pointer onto the middle of the element with a tooltip whose id is this
@@ -242,11 +243,16 @@ impl BrowserWindow {
                 let tab = tabs.iter().find(|tab| tab.display_title().starts_with(argument));
                 let id = tab.ok_or_else(|| format!("no tab {argument}"))?.id();
                 // A pane of a Split View is a chip of the split's row.
-                return Ok(vec![format!("browser.sidebar.tab.{id}"), format!("browser.sidebar.split-member.{id}")]);
+                let mut ids = vec![format!("browser.sidebar.tab.{id}"), format!("browser.sidebar.split-member.{id}")];
+                ids.push(self.top_tab_id(id));
+                return Ok(ids);
             }
             "press-folder" => {
                 let folder = self.folder_titled(argument).ok_or_else(|| format!("no folder {argument}"))?.0;
-                format!("browser.sidebar.folder.{folder}")
+                return Ok(vec![
+                    format!("browser.sidebar.folder.{folder}"),
+                    format!("browser.top-tabs.folder.{folder}"),
+                ]);
             }
             "press-space-header" => format!("browser.sidebar.space-header.{}", self.session.selected_space().id),
             "permission" if ["allow", "block"].contains(&argument) => format!("browser.site-permission.{argument}"),
@@ -408,8 +414,12 @@ impl BrowserWindow {
                     .tabs()
                     .iter()
                     .find(|tab| tab.display_title().starts_with(argument))
-                    .map(|tab| format!("browser.sidebar.tab.{}", tab.id()));
-                match id.and_then(|id| self.tooltips.anchors.borrow().get(id.as_str()).copied()) {
+                    .map(|tab| tab.id());
+                let anchors = self.tooltips.anchors.borrow();
+                match id.and_then(|id| {
+                    let row = anchors.get(format!("browser.sidebar.tab.{id}").as_str());
+                    row.or_else(|| anchors.get(self.top_tab_id(id).as_str())).copied()
+                }) {
                     Some(bounds) => format!(
                         "{} {} {} {} {}",
                         f32::from(bounds.origin.x),
@@ -1273,13 +1283,14 @@ impl BrowserWindow {
         let extras = format!("{extras},\"renaming\":{}", optional(self.renaming_row()));
         let draft = self.space_draft.as_ref().map(|draft| draft.name.read(cx).text().to_owned());
         let extras = format!("{extras},\"space_draft\":{}", optional(draft));
+        let extras = format!("{extras},\"top_tabs\":{}", self.tabs_look().map_or("null".into(), |l| text(l.value())));
         let extras = format!("{extras}{}", self.gesture_state(window));
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",
             text(&space.title),
             text(&shown.map(|tab| tab.display_title()).unwrap_or_default()),
             text(shown.map_or("", |tab| tab.url())),
-            self.sidebar_visible,
+            self.sidebar_shows(),
             space.is_pinned_section_collapsed,
             self.command_bar.is_some(),
             self.find_bar.is_some(),

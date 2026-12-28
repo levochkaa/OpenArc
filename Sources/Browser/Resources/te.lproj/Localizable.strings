@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "మీరు వీటన్నింటిని తర్వాత సెట్టింగ్‌లలో మార్చవచ్చు.";
 "browser.onboarding.sidebar_left" = "ఎడమవైపు సైడ్‌బార్";
 "browser.onboarding.sidebar_right" = "కుడివైపు సైడ్‌బార్";
+"browser.onboarding.tabs_on_top" = "పైన ట్యాబ్‌లు";
 "browser.onboarding.show_toolbar" = "పేజీల పైన టూల్‌బార్‌ను చూపించండి";
 "browser.onboarding.default_title" = "లింక్‌లను ఇక్కడ తెరవాలా?";
 "browser.onboarding.default_subtitle" = "ఇతర యాప్‌లలోని లింక్‌లు OpenArcలో తెరుచుకునేలా దాన్ని మీ డిఫాల్ట్ బ్రౌజర్‌గా చేసుకోండి.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "స్ప్లిట్ వ్యూ ఓరియంటేషన్‌ను మార్చండి";
 "browser.split.button" = "స్ప్లిట్ వ్యూ";
 "browser.settings.sidebar_position" = "సైడ్‌బార్ స్థానం";
+"browser.settings.tabs_position" = "ట్యాబ్‌ల స్థానం";
+"browser.settings.tabs_position.top" = "పైన";
+"browser.settings.top_tabs_look" = "ట్యాబ్ శైలి";
+"browser.settings.top_tabs_look.floating" = "తేలియాడేవి";
+"browser.settings.top_tabs_look.joined" = "పేజీతో కలిసినవి";
+"browser.settings.top_tabs_look.one_line" = "ఒకే వరుస";
+"browser.settings.top_tabs_width" = "ట్యాబ్ వెడల్పు";
+"browser.settings.top_tabs_width.shrink" = "చిహ్నాలుగా కుదించు";
+"browser.settings.top_tabs_width.scroll" = "స్క్రోల్";
+"browser.top_tabs.all" = "అన్ని ట్యాబ్‌లు";
 "browser.split.move_left" = "ఎడమకు తరలించండి";
 "browser.split.move_right" = "కుడికి తరలించండి";
 "browser.split.move_up" = "పైకి తరలించండి";

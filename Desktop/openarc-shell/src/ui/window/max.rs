@@ -1376,7 +1376,7 @@ impl BrowserWindow {
         self.max.rename_shown = Some(rename.clone());
         let viewport = window.viewport_size();
         let height = px(RENAME_CARD_HEIGHT);
-        let (x, y, width) = if self.sidebar_visible {
+        let (x, y, width) = if self.sidebar_docked() {
             let sidebar_x = if self.sidebar_on_right { viewport.width - self.sidebar_width } else { px(0.) };
             (sidebar_x + px(8.), viewport.height - height - px(52.), (self.sidebar_width - px(16.)).max(px(180.)))
         } else {

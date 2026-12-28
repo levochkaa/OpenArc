@@ -15,6 +15,7 @@ use openarc_core::toolbar::{toolbar_items, toolbar_mirror_pairs, toolbar_spans, 
 use super::{
     BrowserWindow, CommandBarAnchor, GoBack, GoForward, Reload,
     site_controls::SiteControlsHost as _,
+    top_tabs::TabsLook,
     window_drag::{self, BarPress},
 };
 use crate::ui::settings::ts;
@@ -182,7 +183,8 @@ pub(super) fn command_action(id: &str) -> Option<Box<dyn gpui::Action>> {
 impl BrowserWindow {
     /// The menu and toggle track the preference even when the developer bar replaces the address.
     pub(super) fn site_toolbar_enabled(&self) -> bool {
-        prefs::flag(TOOLBAR_KEY, false)
+        // Tabs along the top leave the address no other place, but for the look whose shown tab holds it.
+        self.tabs_look().map_or_else(|| prefs::flag(TOOLBAR_KEY, false), |look| look != TabsLook::OneLine)
     }
 
     pub(super) fn shows_site_toolbar(&self) -> bool {
@@ -190,7 +192,17 @@ impl BrowserWindow {
     }
 
     pub(super) fn page_toolbar(&self) -> bool {
-        !self.bars.customizing && !prefs::flag(prefs::key::OPENARC_TOOLBAR, false)
+        !self.bars.customizing
+            && (self.tabs_look() == Some(TabsLook::Joined) || !prefs::flag(prefs::key::OPENARC_TOOLBAR, false))
+    }
+
+    /// The colors of what lies on the page's own color above it.
+    pub(super) fn page_bar_theme(&self) -> Theme {
+        let mut colors = if self.bars.color & 0x1000000 != 0 { Theme::dark() } else { Theme::light() };
+        colors.current_url_row = gpui::transparent_black().into();
+        colors.current_url_text = if colors.dark { gpui::rgba(0xffffffbf) } else { gpui::rgba(0x000000bf) };
+        colors.secondary_text = gpui::Rgba { a: 0.54, ..colors.current_url_text };
+        colors
     }
 
     pub(super) fn toolbar_color(&self) -> gpui::Rgba {
@@ -308,7 +320,7 @@ impl BrowserWindow {
     /// The top of the first bar under the window's own strip, or of the first in the window: the window's inset, at
     /// least the sidebar's padding when a bar shows (`chromeTopInset`).
     pub(super) fn bars_top(&self) -> Pixels {
-        if self.has_strip() {
+        if self.strip_height() > px(0.) {
             return self.strip_height();
         }
         let edge = self.content_edge();
@@ -334,6 +346,10 @@ impl BrowserWindow {
 
     /// The bookmarks bar's top, under the toolbar when it shows.
     pub(super) fn bookmarks_bar_top(&self) -> Pixels {
+        // Under tabs along the top the toolbar comes first, and the bookmarks bar follows it on the page's color.
+        if self.toolbar_leads() {
+            return self.bars_top() + PAGE_BAR_HEIGHT + BAR_GAP / 2.;
+        }
         let above = self.shows_site_toolbar() && !self.page_toolbar() && !self.toolbar_in_strip();
         self.bars_top() + if above { BAR_HEIGHT + BAR_GAP } else { px(0.) }
     }
@@ -364,7 +380,13 @@ impl BrowserWindow {
     /// View ▸ Show Toolbar / Hide Toolbar (⇧⌘D).
     pub(super) fn toggle_site_toolbar(&mut self, _: &ToggleSiteToolbar, _: &mut Window, cx: &mut Context<Self>) {
         let shown = self.site_toolbar_enabled();
-        prefs::set_flag(TOOLBAR_KEY, !shown);
+        if self.tabs_look().is_some() {
+            // Without a toolbar the shown tab holds the address.
+            let look = if shown { TabsLook::OneLine } else { TabsLook::Floating };
+            prefs::set_text(prefs::key::TOP_TABS_LOOK, Some(look.value()));
+        } else {
+            prefs::set_flag(TOOLBAR_KEY, !shown);
+        }
         if shown {
             self.end_toolbar_customization(cx);
         }
@@ -372,8 +394,10 @@ impl BrowserWindow {
     }
 
     /// View ▸ Customize Toolbar…: the toolbar shows while it is customized.
-    pub(super) fn customize_toolbar(&mut self, _: &CustomizeToolbar, _: &mut Window, cx: &mut Context<Self>) {
-        prefs::set_flag(TOOLBAR_KEY, true);
+    pub(super) fn customize_toolbar(&mut self, _: &CustomizeToolbar, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.site_toolbar_enabled() {
+            self.toggle_site_toolbar(&ToggleSiteToolbar, window, cx);
+        }
         self.bars.customizing = true;
         super::windows::redraw_all(cx);
     }
@@ -437,6 +461,10 @@ impl BrowserWindow {
         let shown = self.shows_site_toolbar();
         let adaptive = self.page_toolbar();
         self.sample_toolbar(shown && adaptive, cx);
+        if !shown && self.tabs_on_top() {
+            // The tabs already stand where it would fade out.
+            self.bars.toolbar = Some(Animated::new(0.));
+        }
         let opacity = Self::bar_opacity(&mut self.bars.toolbar, shown, window);
         if !shown && opacity == 0. {
             self.bars.laid_out.clear();
@@ -445,19 +473,19 @@ impl BrowserWindow {
             }
             return None;
         }
-        let top = if adaptive {
+        let in_strip = self.has_strip() && !self.tabs_on_top() && !adaptive;
+        let top = if self.toolbar_leads() {
+            self.bars_top()
+        } else if adaptive {
             self.page_top() - PAGE_BAR_HEIGHT
-        } else if self.has_strip() {
+        } else if in_strip {
             (self.strip_height() - BAR_HEIGHT) / 2.
         } else {
             self.bars_top()
         };
         // In the window's own strip the toolbar takes the title's place, up to the window's buttons.
-        let (left, width) = if self.has_strip() && !adaptive { self.strip_span(left, window) } else { (left, width) };
-        let mut colors = if self.bars.color & 0x1000000 != 0 { Theme::dark() } else { Theme::light() };
-        colors.current_url_row = gpui::transparent_black().into();
-        colors.current_url_text = if colors.dark { gpui::rgba(0xffffffbf) } else { gpui::rgba(0x000000bf) };
-        colors.secondary_text = gpui::Rgba { a: 0.54, ..colors.current_url_text };
+        let (left, width) = if in_strip { self.strip_span(left, window) } else { (left, width) };
+        let colors = self.page_bar_theme();
         let theme = if adaptive { &colors } else { theme };
         let customizing = self.bars.customizing;
         let plugin_buttons = crate::plugins::toolbar_buttons(cx);
@@ -601,18 +629,11 @@ impl BrowserWindow {
             }
         }
         if shows_chat {
-            let id = "browser.site.chat";
-            let tip = self.button_tooltip(id, TooltipContent::new(ts("browser.menu.show_chat")).keys(&["⌘", "B"]), cx);
             children.push(
-                chrome_button_hovered(id, "text.bubble", style, PressEffect::Compress, true, theme, window, cx, tip)
-                    .child(tooltip::anchor(&self.tooltips.anchors, id.into()))
-                    .role(Role::Button)
-                    .accessibility_id(id)
-                    .aria_label(crate::ui::settings::strings::t("browser.menu.show_chat"))
+                self.toolbar_chat_button(style, theme, window, cx)
                     .absolute()
                     .left(self.from_sidebar_edge(width - px(padding + size), px(size), width))
                     .top(offset)
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle_chat(window, cx)))
                     .into_any_element(),
             );
         }
@@ -656,7 +677,24 @@ impl BrowserWindow {
         )
     }
 
-    fn toolbar_title(&self) -> String {
+    pub(super) fn toolbar_chat_button(
+        &self,
+        style: ButtonStyle,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let id = "browser.site.chat";
+        let tip = self.button_tooltip(id, TooltipContent::new(ts("browser.menu.show_chat")).keys(&["⌘", "B"]), cx);
+        chrome_button_hovered(id, "text.bubble", style, PressEffect::Compress, true, theme, window, cx, tip)
+            .child(tooltip::anchor(&self.tooltips.anchors, id.into()))
+            .role(Role::Button)
+            .accessibility_id(id)
+            .aria_label(crate::ui::settings::strings::t("browser.menu.show_chat"))
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_chat(window, cx)))
+    }
+
+    pub(super) fn toolbar_title(&self) -> String {
         let full = prefs::flag(prefs::key::TOOLBAR_FULL_URL, false);
         let tab = self.session.shown_tab();
         match tab {
@@ -806,14 +844,14 @@ impl BrowserWindow {
 
     /// One of the toolbar's buttons: Back, Forward, Reload or Stop, Copy Link, Split View, the site control center or
     /// a command.
-    fn toolbar_button(
+    pub(super) fn toolbar_button(
         &mut self,
         item: &str,
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Stateful<gpui::Div>> {
-        let style = ButtonStyle::toolbar(theme, self.page_toolbar());
+        let style = ButtonStyle::toolbar(theme, self.site_toolbar_enabled() && self.page_toolbar());
         let tab = self.session.shown_tab();
         let has_tab = tab.is_some();
         let customizing = self.bars.customizing;
@@ -1000,7 +1038,7 @@ impl BrowserWindow {
     }
 
     /// A pinned extension's button in the toolbar: its icon, its popup on a press and its menu on a right click.
-    fn toolbar_extension_button(
+    pub(super) fn toolbar_extension_button(
         &self,
         extension: crate::extensions::Extension,
         theme: &Theme,
@@ -1010,7 +1048,7 @@ impl BrowserWindow {
         let id: gpui::SharedString = format!("browser.extensions.pinned.{}", extension.id).into();
         let tip = self.button_tooltip(id.clone(), TooltipContent::new(extension.name.clone()), cx);
         let icon = extension_icon(extension.icon.clone(), theme);
-        let style = ButtonStyle::toolbar(theme, self.page_toolbar());
+        let style = ButtonStyle::toolbar(theme, self.site_toolbar_enabled() && self.page_toolbar());
         let open = extension.id.clone();
         let menu = extension.id.clone();
         let customizing = self.bars.customizing;
@@ -1301,7 +1339,7 @@ impl BrowserWindow {
 
     /// Where a toolbar item shows in the window, while the toolbar shows it.
     pub(super) fn toolbar_item_bounds(&self, item: &str) -> Option<gpui::Bounds<Pixels>> {
-        if !self.shows_site_toolbar() {
+        if !self.shows_site_toolbar() && self.tabs_look() != Some(TabsLook::OneLine) {
             return None;
         }
         self.bars.laid_out.iter().find(|(laid, _)| laid == item).map(|(_, bounds)| *bounds)

@@ -1,0 +1,23 @@
+openarc settings set tabs-position top
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+wait browser.top-tabs
+expect browser.sidebar --gone
+expect 'browser.top-tabs.tab.* "Red"' --left-of 'browser.top-tabs.tab.* "Green"'
+expect 'browser.top-tabs.tab.* "Green"' --left-of 'browser.top-tabs.tab.* "Blue"'
+# A drag along the bar changes the order.
+drag 'browser.top-tabs.tab.* "Red"' 'browser.top-tabs.tab.* "Blue"' --at 0.9,0.5
+wait --settled
+expect 'browser.top-tabs.tab.* "Green"' --left-of 'browser.top-tabs.tab.* "Red"'
+expect 'browser.top-tabs.tab.* "Blue"' --left-of 'browser.top-tabs.tab.* "Red"'
+# A pinned tab is an icon before the others.
+rclick 'browser.top-tabs.tab.* "Red"'
+click 'menuitem "Pin Tab"'
+wait --settled
+expect 'browser.top-tabs.tab.* "Red"' --width 36
+expect 'browser.top-tabs.tab.* "Red"' --left-of 'browser.top-tabs.tab.* "Green"'
+hover 'browser.top-tabs.tab.* "Green"'
+click browser.top-tabs.close.*
+wait 'browser.top-tabs.tab.* "Green"' --gone
+expect 'browser.top-tabs.tab.* "Blue"'

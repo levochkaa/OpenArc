@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Poți schimba toate acestea mai târziu în Setări.";
 "browser.onboarding.sidebar_left" = "Bara laterală în stânga";
 "browser.onboarding.sidebar_right" = "Bara laterală în dreapta";
+"browser.onboarding.tabs_on_top" = "File sus";
 "browser.onboarding.show_toolbar" = "Afișează o bară de instrumente deasupra paginilor";
 "browser.onboarding.default_title" = "Deschizi linkurile aici?";
 "browser.onboarding.default_subtitle" = "Setează OpenArc ca browser prestabilit, pentru ca linkurile din alte aplicații să se deschidă în el.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Schimbă orientarea vizualizării divizate";
 "browser.split.button" = "Vizualizare divizată";
 "browser.settings.sidebar_position" = "Poziția barei laterale";
+"browser.settings.tabs_position" = "Poziția filelor";
+"browser.settings.tabs_position.top" = "Sus";
+"browser.settings.top_tabs_look" = "Stilul filelor";
+"browser.settings.top_tabs_look.floating" = "Plutitoare";
+"browser.settings.top_tabs_look.joined" = "Unite cu pagina";
+"browser.settings.top_tabs_look.one_line" = "Un singur rând";
+"browser.settings.top_tabs_width" = "Lățimea filelor";
+"browser.settings.top_tabs_width.shrink" = "Micșorare la pictograme";
+"browser.settings.top_tabs_width.scroll" = "Derulare";
+"browser.top_tabs.all" = "Toate filele";
 "browser.split.move_left" = "Mută la stânga";
 "browser.split.move_right" = "Mută la dreapta";
 "browser.split.move_up" = "Mută în sus";

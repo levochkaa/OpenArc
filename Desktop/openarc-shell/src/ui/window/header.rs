@@ -254,7 +254,7 @@ impl BrowserWindow {
             "browser.sidebar.toggle",
             TooltipContent {
                 keys: vec!["⌘".into(), "S".into()],
-                ..TooltipContent::new(if self.sidebar_visible {
+                ..TooltipContent::new(if self.sidebar_shows() {
                     ts("browser.sidebar.hide")
                 } else {
                     ts("browser.sidebar.show")
@@ -276,7 +276,7 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.toggle".into()))
         .role(Role::Button)
         .accessibility_id("browser.sidebar.toggle")
-        .aria_label(crate::ui::settings::strings::t(if self.sidebar_visible {
+        .aria_label(crate::ui::settings::strings::t(if self.sidebar_shows() {
             "browser.sidebar.hide"
         } else {
             "browser.sidebar.show"
@@ -287,6 +287,10 @@ impl BrowserWindow {
     }
 
     pub(super) fn render_header(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // The bar of tabs along the window's top has the buttons, and the toolbar under it the address.
+        if self.tabs_on_top() {
+            return div().flex().flex_col().flex_none().children(self.profile_indicator(theme)).into_any_element();
+        }
         let tab = self.session.shown_tab();
         let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
         let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);

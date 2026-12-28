@@ -1514,13 +1514,20 @@ impl Onboarding {
     /// The sidebar's side as two large pictures of the window, with the two bars shown in them as they are chosen below.
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let active = window.is_window_active();
-        let side = prefs::choice(prefs::key::SIDEBAR_POSITION, &["left", "right"], "left");
+        let top = prefs::tabs_on_top();
+        let side = if top { "top" } else { prefs::choice(prefs::key::SIDEBAR_POSITION, &["left", "right"], "left") };
+        let card = (2. * LOOK_CARD + CARD_GAP - 2. * CARD_GAP) / 3.;
         let toolbar_on = prefs::flag("browser.settings.siteURLToolbarEnabled", false);
         let bookmarks_on = prefs::flag(prefs::key::BOOKMARKS_BAR, false);
         let choice = |value: &'static str, title: String, cx: &mut Context<Self>| {
             let selected = side == value;
-            let drawing = Drawing::Window { right: value == "right", toolbar: toolbar_on, bookmarks: bookmarks_on };
-            let picture = drawings::draw(drawing, LOOK_CARD - 2. * CARD_INSET, 126., CARD_PICTURE_RADIUS, &paint());
+            let drawing = Drawing::Window {
+                top: value == "top",
+                right: value == "right",
+                toolbar: toolbar_on,
+                bookmarks: bookmarks_on,
+            };
+            let picture = drawings::draw(drawing, card - 2. * CARD_INSET, 126., CARD_PICTURE_RADIUS, &paint());
             div()
                 .id(SharedString::from(format!("browser.onboarding.sidebar.{value}")))
                 .role(Role::RadioButton)
@@ -1528,7 +1535,7 @@ impl Onboarding {
                 .aria_label(SharedString::from(title.clone()))
                 .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
                 .relative()
-                .w(px(LOOK_CARD))
+                .w(px(card))
                 .p(px(CARD_INSET))
                 .rounded(px(14.))
                 .bg(rgb(palette::TILE))
@@ -1542,7 +1549,10 @@ impl Onboarding {
                     palette::INK,
                 )))
                 .on_click(cx.listener(move |_, _, _, cx| {
-                    prefs::set_text(prefs::key::SIDEBAR_POSITION, Some(value));
+                    prefs::set_tabs_on_top(value == "top");
+                    if value != "top" {
+                        prefs::set_text(prefs::key::SIDEBAR_POSITION, Some(value));
+                    }
                     crate::ui::window::windows::redraw_all(cx);
                     cx.notify();
                 }))
@@ -1552,7 +1562,8 @@ impl Onboarding {
             .flex_row()
             .gap(px(CARD_GAP))
             .child(choice("left", t("browser.onboarding.sidebar_left"), cx))
-            .child(choice("right", t("browser.onboarding.sidebar_right"), cx));
+            .child(choice("right", t("browser.onboarding.sidebar_right"), cx))
+            .child(choice("top", t("browser.onboarding.tabs_on_top"), cx));
         let option =
             |id: &str, title: String, on: bool, drawing: Drawing, key: &'static str, cx: &mut Context<Self>| {
                 let id = format!("browser.onboarding.{id}");
@@ -1582,14 +1593,17 @@ impl Onboarding {
             .flex_row()
             .items_stretch()
             .gap(px(CARD_GAP))
-            .child(option(
-                "toolbar",
-                t("browser.onboarding.show_toolbar"),
-                toolbar_on,
-                Drawing::PageToolbar,
-                "browser.settings.siteURLToolbarEnabled",
-                cx,
-            ))
+            // Tabs along the top come with a toolbar.
+            .when(!top, |options| {
+                options.child(option(
+                    "toolbar",
+                    t("browser.onboarding.show_toolbar"),
+                    toolbar_on,
+                    Drawing::PageToolbar,
+                    "browser.settings.siteURLToolbarEnabled",
+                    cx,
+                ))
+            })
             .child(option(
                 "bookmarks",
                 t("browser.settings.content.show_bookmarks_bar"),

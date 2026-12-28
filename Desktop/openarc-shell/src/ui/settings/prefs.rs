@@ -254,6 +254,21 @@ pub fn set_sidebar_on_right(right: bool) {
     set_text(key::SIDEBAR_POSITION, Some(if right { "right" } else { "left" }));
 }
 
+/// The tabs stand along the window's top instead of in the docked sidebar (Settings ▸ Appearance ▸ Tabs), read as each
+/// window lays out.
+pub fn tabs_on_top() -> bool {
+    choice(key::TABS_POSITION, &["sidebar", "top"], "sidebar") == "top"
+}
+
+pub fn set_tabs_on_top(top: bool) {
+    set_text(key::TABS_POSITION, Some(if top { "top" } else { "sidebar" }));
+}
+
+/// Tabs along the top keep a readable width and scroll, instead of shrinking to their icons.
+pub fn top_tabs_scroll() -> bool {
+    choice(key::TOP_TABS_WIDTH, &["shrink", "scroll"], "shrink") == "scroll"
+}
+
 /// The keys, as `BrowserUserPreferencesStore.Key` and the classes that keep their own settings name them.
 pub mod key {
     pub const AUTOMATIC_UPDATES: &str = "browser.settings.automaticUpdatesEnabled";
@@ -261,6 +276,9 @@ pub mod key {
     pub const UPDATE_EDITION: &str = "browser.settings.updateEdition";
     pub const APPEARANCE: &str = "browser.settings.appearancePreference";
     pub const SIDEBAR_POSITION: &str = "browser.settings.sidebarPosition";
+    pub const TABS_POSITION: &str = "browser.settings.tabsPosition";
+    pub const TOP_TABS_LOOK: &str = "browser.settings.topTabsLook";
+    pub const TOP_TABS_WIDTH: &str = "browser.settings.topTabsWidth";
     pub const WARN_BEFORE_QUITTING: &str = "browser.settings.warnBeforeQuitting";
     pub const SEARCH_ENGINE: &str = "browser.settings.searchEngine";
     pub const SHOW_AI_SEARCH: &str = "browser.settings.showsAISearchSuggestion";

@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "나중에 설정에서 이 모든 내용을 변경할 수 있습니다.";
 "browser.onboarding.sidebar_left" = "왼쪽 사이드바";
 "browser.onboarding.sidebar_right" = "오른쪽 사이드바";
+"browser.onboarding.tabs_on_top" = "위쪽 탭";
 "browser.onboarding.show_toolbar" = "페이지 위에 툴바 표시";
 "browser.onboarding.default_title" = "링크를 여기에서 열까요?";
 "browser.onboarding.default_subtitle" = "OpenArc를 기본 브라우저로 설정하면 다른 앱의 링크가 OpenArc에서 열립니다.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "분할 보기 방향 전환";
 "browser.split.button" = "분할 보기";
 "browser.settings.sidebar_position" = "사이드바 위치";
+"browser.settings.tabs_position" = "탭 위치";
+"browser.settings.tabs_position.top" = "위쪽";
+"browser.settings.top_tabs_look" = "탭 스타일";
+"browser.settings.top_tabs_look.floating" = "떠 있는 탭";
+"browser.settings.top_tabs_look.joined" = "페이지에 연결";
+"browser.settings.top_tabs_look.one_line" = "한 줄";
+"browser.settings.top_tabs_width" = "탭 너비";
+"browser.settings.top_tabs_width.shrink" = "아이콘으로 축소";
+"browser.settings.top_tabs_width.scroll" = "스크롤";
+"browser.top_tabs.all" = "모든 탭";
 "browser.split.move_left" = "왼쪽으로 이동";
 "browser.split.move_right" = "오른쪽으로 이동";
 "browser.split.move_up" = "위로 이동";

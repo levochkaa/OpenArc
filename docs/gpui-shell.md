@@ -320,6 +320,29 @@ installed sites and the other windows keep the system's.
   keys (Copy, Paste) and those only the Mac has are left out.
 - On Linux the strip's window also resizes by its edges.
 
+## Tabs along the top
+
+Settings ▸ Appearance ▸ Tabs, and the welcome's Make it yours step, put the tabs in a 42 pt bar along the window's top
+(`ui/window/top_tabs.rs`) in place of the docked sidebar. The bar shows the selected Space: pinned tabs as icons, open
+folders with their tabs in a tray, a divider, the temporary tabs, New Tab, and the Space's button when there are
+several.
+
+- **Look** (`browser.settings.topTabsLook`, `TabsLook`): `floating`, tabs on the window's color over the toolbar;
+  `joined`, the shown tab grows out of the toolbar in its color; `one-line`, no toolbar, the shown tab holds the
+  address and the bar has Back, Forward and Reload.
+- **Width** (`browser.settings.topTabsWidth`): `shrink` narrows the tabs down to their icons, and only then scrolls;
+  `scroll` keeps a width that shows titles, fades at the ends, and adds All Tabs, a list of every tab. `widths` is the
+  arithmetic for both. A close by the pointer keeps the others' width until the pointer leaves the bar, so the next
+  close button comes under it.
+- **Drag**: over the bar the tab itself moves with the pointer and the drag preview is hidden (`carry_over_bar`,
+  `move_carried`). Past the divider it pins, on a folder it goes in, over the page it opens a split as from the
+  sidebar.
+- The sidebar stays reachable: its button and ⌘S float it over the page (`toggle_floating_sidebar`), as the window's
+  edge does.
+- The toolbar comes right under the tabs, before the bookmarks bar (`toolbar_leads`). Joined has it in the page's
+  color, whatever the toolbar setting says.
+- `state` of the control file has `top_tabs`; the bar's controls are `browser.top-tabs.*`.
+
 ## Open at Login
 
 Settings ▸ General has Open at Login on macOS and Linux (`openarc-native/src/login_item.rs`). The Mac uses

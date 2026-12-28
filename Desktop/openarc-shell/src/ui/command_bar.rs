@@ -88,6 +88,8 @@ const COMPACT_SYMBOL_SIZE: f32 = 13.;
 const COMPACT_TEXT_ALLOWANCE: Pixels = px(104.);
 const COMPACT_MAXIMUM_WINDOW_FRACTION: f32 = 0.5;
 const COMPACT_VIEWPORT_PADDING: Pixels = px(12.);
+/// The least width of the command bar opened from a tab along the window's top.
+const TAB_MINIMUM_WIDTH: Pixels = px(440.);
 /// The instant answer's card above the list (`BrowserInstantAnswerCardView`), and the gap above it.
 const ANSWER_HEIGHT: Pixels = px(66.);
 const ANSWER_TOP_GAP: Pixels = px(8.);
@@ -1395,6 +1397,15 @@ pub fn compact_frame(
     (x, anchor.origin.y.max(outer), width)
 }
 
+/// The command bar opened from the address in a tab along the window's top: over the tab and at least
+/// `TAB_MINIMUM_WIDTH` wide, moved left where it would not fit.
+pub fn tab_frame(tab: gpui::Bounds<Pixels>, window: Pixels) -> (Pixels, Pixels, Pixels) {
+    let room = (window - COMPACT_VIEWPORT_PADDING * 2.).max(px(0.));
+    let width = tab.size.width.max(TAB_MINIMUM_WIDTH).min(room);
+    let x = tab.origin.x.min(window - COMPACT_VIEWPORT_PADDING - width).max(COMPACT_VIEWPORT_PADDING.min(window));
+    (x, tab.origin.y, width)
+}
+
 fn panel_height_with(field_height: Pixels, rows: usize, answer: bool) -> Pixels {
     let visible = rows.min(MAXIMUM_VISIBLE_SUGGESTIONS);
     let answer_height = if answer { px(1.) + ANSWER_TOP_GAP + ANSWER_HEIGHT } else { px(0.) };
@@ -2392,7 +2403,7 @@ mod row_id_tests {
 
 #[cfg(test)]
 mod compact_tests {
-    use super::compact_frame;
+    use super::{COMPACT_VIEWPORT_PADDING, TAB_MINIMUM_WIDTH, compact_frame, tab_frame};
     use gpui::{Bounds, point, px, size};
 
     #[test]
@@ -2411,6 +2422,14 @@ mod compact_tests {
         let pill = Bounds::new(point(px(1060.), px(46.)), size(px(212.), px(34.)));
         let (x, _, width) = compact_frame(pill, px(1280.), px(228.), px(80.), false);
         assert_eq!((x, width), (px(1272.) - px(456.), px(456.)));
+    }
+
+    #[test]
+    fn a_tabs_address_has_room_to_type() {
+        let tab = |x: f32, width: f32| Bounds::new(point(px(x), px(5.)), size(px(width), px(32.)));
+        assert_eq!(tab_frame(tab(300., 380.), px(1280.)), (px(300.), px(5.), TAB_MINIMUM_WIDTH));
+        let (x, _, width) = tab_frame(tab(420., 180.), px(640.));
+        assert_eq!((x + width, width), (px(640.) - COMPACT_VIEWPORT_PADDING, TAB_MINIMUM_WIDTH));
     }
 
     #[test]

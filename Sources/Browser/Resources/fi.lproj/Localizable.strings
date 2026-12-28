@@ -158,6 +158,7 @@
 "browser.onboarding.look_subtitle" = "Voit muuttaa tätä kaikkea myöhemmin asetuksista.";
 "browser.onboarding.sidebar_left" = "Sivupalkki vasemmalla";
 "browser.onboarding.sidebar_right" = "Sivupalkki oikealla";
+"browser.onboarding.tabs_on_top" = "Välilehdet ylhäällä";
 "browser.onboarding.show_toolbar" = "Näytä työkalupalkki sivujen yläpuolella";
 "browser.onboarding.default_title" = "Avataanko linkit täällä?";
 "browser.onboarding.default_subtitle" = "Tee OpenArcista oletusselaimesi, jotta muiden sovellusten linkit avautuvat siihen.";
@@ -335,6 +336,16 @@
 "browser.menu.toggle_split_orientation" = "Vaihda jaetun näkymän suunta";
 "browser.split.button" = "Jaettu näkymä";
 "browser.settings.sidebar_position" = "Sivupalkin sijainti";
+"browser.settings.tabs_position" = "Välilehtien sijainti";
+"browser.settings.tabs_position.top" = "Ylhäällä";
+"browser.settings.top_tabs_look" = "Välilehtien tyyli";
+"browser.settings.top_tabs_look.floating" = "Kelluvat";
+"browser.settings.top_tabs_look.joined" = "Yhdistetty sivuun";
+"browser.settings.top_tabs_look.one_line" = "Yksi rivi";
+"browser.settings.top_tabs_width" = "Välilehtien leveys";
+"browser.settings.top_tabs_width.shrink" = "Kutista kuvakkeiksi";
+"browser.settings.top_tabs_width.scroll" = "Vieritä";
+"browser.top_tabs.all" = "Kaikki välilehdet";
 "browser.split.move_left" = "Siirrä vasemmalle";
 "browser.split.move_right" = "Siirrä oikealle";
 "browser.split.move_up" = "Siirrä ylös";

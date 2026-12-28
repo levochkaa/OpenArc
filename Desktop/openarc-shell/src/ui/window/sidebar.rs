@@ -112,7 +112,7 @@ pub struct RowMotion {
 }
 
 /// The row's press scale now, asking for frames while it moves.
-fn row_press(id: &SharedString, window: &mut Window, cx: &mut App) -> (Entity<RowMotion>, f32) {
+pub(super) fn row_press(id: &SharedString, window: &mut Window, cx: &mut App) -> (Entity<RowMotion>, f32) {
     let motion = window
         .use_keyed_state(SharedString::from(format!("press-{id}")), cx, |_, _| RowMotion { press: Animated::new(0.) });
     let (press, running) = {
@@ -125,11 +125,71 @@ fn row_press(id: &SharedString, window: &mut Window, cx: &mut App) -> (Entity<Ro
     (motion, 1. - (1. - theme::ROW_PRESSED_SCALE) * press)
 }
 
-fn set_press(motion: &Entity<RowMotion>, pressed: bool, cx: &mut App) {
+pub(super) fn set_press(motion: &Entity<RowMotion>, pressed: bool, cx: &mut App) {
     motion.update(cx, |motion, cx| {
         motion.press.set(if pressed { 1. } else { 0. }, Curve::ROW_PRESS);
         cx.notify();
     });
+}
+
+/// A folder's icon in a 21 pt square, `open` of the way open, with three dots on its front for tabs it still shows.
+/// A folder with an icon of its own shows it on the folder's front panel, which it swings open with, in the folder's
+/// line color, and gives its place to the dots (`BrowserFolderIconView.setIcon`).
+pub(super) fn folder_glyph(
+    open: f32,
+    dots: bool,
+    own_icon: Option<&str>,
+    theme: &Theme,
+    cx: &mut App,
+) -> AnyElement {
+    let (stroke, back, fill) = (theme.sidebar_folder_stroke, theme.sidebar_folder_back, theme.sidebar_folder_fill);
+    let folder: gpui::ImageSource = match folder_icon::image(open, dots, stroke, back, fill, cx) {
+        Some(image) => image.into(),
+        None => folder_icon::icon(open, dots, stroke, back, fill).into(),
+    };
+    let square = (21. - folder_icon::SIDE) / 2.;
+    let front_icon = own_icon.filter(|_| !dots).map(|name| {
+        let (x, y, box_width, box_height) = folder_icon::own_icon_box(open);
+        let placed = div()
+            .absolute()
+            .left(px(square + x))
+            .top(px(square + y))
+            .w(px(box_width))
+            .h(px(box_height))
+            .flex()
+            .items_center()
+            .justify_center();
+        if openarc_core::icon_catalog::emoji_of(name.to_owned()).is_some() {
+            placed.child(crate::ui::icon_picker::icon(name, box_height - 2., Weight::Bold, stroke))
+        } else {
+            // Drawn large and scaled into the panel, as AppKit draws it at 24 points.
+            let drawn = symbol(&theme::themed_symbol(name), 24., Weight::Bold);
+            let scale = (box_width / f32::from(drawn.size.width)).min(box_height / f32::from(drawn.size.height));
+            placed.child(
+                gpui::svg()
+                    .path(drawn.path)
+                    .w(drawn.size.width * scale)
+                    .h(drawn.size.height * scale)
+                    .text_color(stroke),
+            )
+        }
+    });
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .relative()
+        // The open panels reach past the icon's square, as AppKit's layers do.
+        .child(
+            gpui::img(folder)
+                .absolute()
+                .left(px(square - folder_icon::MARGIN))
+                .top(px(square - folder_icon::MARGIN))
+                .size(px(folder_icon::SIDE + 2. * folder_icon::MARGIN)),
+        )
+        .children(front_icon)
+        .into_any_element()
 }
 
 /// What a row shows; its layout is the same for every kind.
@@ -1893,7 +1953,7 @@ impl BrowserWindow {
     /// A plain press on a tab not shown shows it at once, as the AppKit row's `selectOnPress` does; a press on the
     /// tab shown still renames it on release, and a picked row waits for the release, as a drag from it carries the
     /// pick.
-    fn select_on_press(
+    pub(super) fn select_on_press(
         &mut self,
         tab: &str,
         event: &gpui::MouseDownEvent,
@@ -1922,7 +1982,7 @@ impl BrowserWindow {
     /// Whether the row with this id shows the pointer over it: only in the key window, as the AppKit rows track the
     /// pointer (`activeInKeyWindow`), and not after a drag until the pointer moves, as AppKit's tracking areas see
     /// nothing until then once its dragging session ends.
-    fn row_hovered(&self, id: &str, window: &Window) -> bool {
+    pub(super) fn row_hovered(&self, id: &str, window: &Window) -> bool {
         self.controlled_hover.as_deref() == Some(id)
             || ((crate::agent::shows_hover(window) || self.previews_row(id))
                 && self.hover_rest.is_none()
@@ -2553,27 +2613,61 @@ impl BrowserWindow {
             let browser = cx.entity().downgrade();
             let keeps_pick = carried.keeps_pick;
             move |dragged, _, window, cx| {
-                let tab = dragged.tab.clone();
-                browser
-                    .update(cx, |this, cx| {
-                        if !keeps_pick {
-                            this.clear_pick();
-                        }
-                        if !keeps_pick && this.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
-                            // The page shown before comes back while the tab is held past the sidebar.
-                            this.tab_before_drag = this.session.shown_tab().map(|shown| shown.id().to_owned());
-                            this.select_tab(&tab, window, cx);
-                        } else if !keeps_pick && this.selected_on_press.as_deref() == Some(tab.as_str()) {
-                            // The press already showed the tab: the page before it is the one to come back, as
-                            // AppKit's `activateSingleDraggedTab` keeps it.
-                            this.tab_before_drag = this.shown_before_press.clone().filter(|previous| *previous != tab);
-                        }
-                    })
-                    .ok();
+                browser.update(cx, |this, cx| this.tab_drag_began(&dragged.tab, keeps_pick, window, cx)).ok();
                 cx.new(|_| dragged.clone())
             }
         })
         .into_any_element()
+    }
+
+    /// How far a folder's icon is open now: it opens with the folder over 0.25 s, and while a tab carried over the row
+    /// would go in.
+    pub(super) fn folder_openness(&mut self, id: &str, expanded: bool, window: &mut Window) -> f32 {
+        let target = if expanded || self.folder_drop_lit(id) { 1. } else { 0. };
+        let openness = self.folder_openness.entry(id.to_owned()).or_insert_with(|| Animated::new(target));
+        openness.set(target, Curve::STANDARD);
+        if openness.is_running() {
+            window.request_animation_frame();
+        }
+        openness.value()
+    }
+
+    /// The menu of a pinned folder or one of Today's.
+    pub(super) fn show_any_folder_menu(
+        &mut self,
+        folder: &str,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if folder.starts_with(TODAY_FOLDER_PREFIX) {
+            self.show_today_folder_menu(folder, position, window, cx);
+        } else {
+            self.show_folder_menu(folder, position, window, cx);
+        }
+    }
+
+    /// A held tab shows its page as it leaves its place; tabs picked together leave the page shown.
+    pub(super) fn tab_drag_began(
+        &mut self,
+        tab: &str,
+        keeps_pick: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if keeps_pick {
+            return;
+        }
+        self.clear_pick();
+        if self.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
+            // The page shown before comes back while the tab is held past the sidebar.
+            self.tab_before_drag = self.session.shown_tab().map(|shown| shown.id().to_owned());
+            self.select_tab(tab, window, cx);
+        } else if self.selected_on_press.as_deref() == Some(tab) {
+            // The press already showed the tab: the page before it is the one to come back, as AppKit's
+            // `activateSingleDraggedTab` keeps it.
+            self.tab_before_drag = self.shown_before_press.clone().filter(|previous| previous != tab);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2594,39 +2688,9 @@ impl BrowserWindow {
         let indent = theme::FOLDER_INDENT * depth as f32;
         let folder = id.to_owned();
         let hover_id = row_id.clone();
-        // The icon opens with the folder over 0.25 s, and while a tab carried over the row would go in.
-        let open_target = expanded || self.folder_drop_lit(id);
-        let openness = self
-            .folder_openness
-            .entry(id.to_owned())
-            .or_insert_with(|| Animated::new(if open_target { 1. } else { 0. }));
-        openness.set(if open_target { 1. } else { 0. }, Curve::STANDARD);
+        let open = self.folder_openness(id, expanded, window);
         // Three dots on its front while it is closed with some of its tabs shown under it.
         let dots = shows_open_tabs && !expanded;
-        let (open, opening) = (openness.value(), openness.is_running());
-        if opening {
-            window.request_animation_frame();
-        }
-        let folder_icon: gpui::ImageSource = match folder_icon::image(
-            open,
-            dots,
-            theme.sidebar_folder_stroke,
-            theme.sidebar_folder_back,
-            theme.sidebar_folder_fill,
-            cx,
-        ) {
-            Some(image) => image.into(),
-            None => folder_icon::icon(
-                open,
-                dots,
-                theme.sidebar_folder_stroke,
-                theme.sidebar_folder_back,
-                theme.sidebar_folder_fill,
-            )
-            .into(),
-        };
-        // A folder with an icon of its own shows it on the folder's front panel, which it swings open with, in the
-        // folder's line color, and gives its place to the dots (`BrowserFolderIconView.setIcon`).
         let own_icon = self
             .session
             .folders
@@ -2662,57 +2726,7 @@ impl BrowserWindow {
                 semibold: true,
                 title_color: theme.sidebar_row_text,
                 title_x: indent + theme::row_title_x() + px(2.),
-                icon: Some({
-                    let square = (21. - folder_icon::SIDE) / 2.;
-                    let front_icon = own_icon.as_deref().filter(|_| !dots).map(|name| {
-                        let (x, y, box_width, box_height) = folder_icon::own_icon_box(open);
-                        let placed = div()
-                            .absolute()
-                            .left(px(square + x))
-                            .top(px(square + y))
-                            .w(px(box_width))
-                            .h(px(box_height))
-                            .flex()
-                            .items_center()
-                            .justify_center();
-                        if openarc_core::icon_catalog::emoji_of(name.to_owned()).is_some() {
-                            placed.child(crate::ui::icon_picker::icon(
-                                name,
-                                box_height - 2.,
-                                Weight::Bold,
-                                theme.sidebar_folder_stroke,
-                            ))
-                        } else {
-                            // Drawn large and scaled into the panel, as AppKit draws it at 24 points.
-                            let drawn = symbol(&theme::themed_symbol(name), 24., Weight::Bold);
-                            let scale = (box_width / f32::from(drawn.size.width))
-                                .min(box_height / f32::from(drawn.size.height));
-                            placed.child(
-                                gpui::svg()
-                                    .path(drawn.path)
-                                    .w(drawn.size.width * scale)
-                                    .h(drawn.size.height * scale)
-                                    .text_color(theme.sidebar_folder_stroke),
-                            )
-                        }
-                    });
-                    div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .relative()
-                        // The open panels reach past the icon's square, as AppKit's layers do.
-                        .child(
-                            gpui::img(folder_icon)
-                                .absolute()
-                                .left(px(square - folder_icon::MARGIN))
-                                .top(px(square - folder_icon::MARGIN))
-                                .size(px(folder_icon::SIDE + 2. * folder_icon::MARGIN)),
-                        )
-                        .children(front_icon)
-                        .into_any_element()
-                }),
+                icon: Some(folder_glyph(open, dots, own_icon.as_deref(), theme, cx)),
                 icon_size: gpui::size(px(21.), px(21.)),
                 // A tab dragged over it lights it as the row shown, as it would go in at its top.
                 fill: if self.folder_drop_lit(id) {
@@ -2761,11 +2775,7 @@ impl BrowserWindow {
             let menu_folder = id.to_owned();
             cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                 cx.stop_propagation();
-                if menu_folder.starts_with(TODAY_FOLDER_PREFIX) {
-                    this.show_today_folder_menu(&menu_folder, event.position, window, cx);
-                } else {
-                    this.show_folder_menu(&menu_folder, event.position, window, cx);
-                }
+                this.show_any_folder_menu(&menu_folder, event.position, window, cx);
             })
         })
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -3299,7 +3309,7 @@ impl BrowserWindow {
     }
 
     /// The tab's menu, as the AppKit interface's sidebar builds it (`tabMenu`), at the pointer.
-    fn show_tab_menu(
+    pub(super) fn show_tab_menu(
         &mut self,
         tab_id: &str,
         position: gpui::Point<Pixels>,
@@ -4094,7 +4104,7 @@ impl BrowserWindow {
         };
         self.window_handle = Some(window.window_handle());
         let bounds = window.bounds();
-        let sidebar = if self.sidebar_visible { self.sidebar_width } else { px(0.) };
+        let sidebar = if self.sidebar_docked() { self.sidebar_width } else { px(0.) };
         let x = self.from_sidebar_edge(sidebar + px(GAP), WIDTH, bounds.size.width);
         let mut origin = bounds.origin + gpui::point(x, px(ANCHOR_Y) - HEIGHT / 2.);
         if let Some(display) = window.display(cx) {
@@ -4743,7 +4753,7 @@ impl BrowserWindow {
     }
 
     /// The tab let go over the list lands where the line or the lit folder showed.
-    fn drop_in_list(&mut self, dragged: &DraggedTab, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_in_list(&mut self, dragged: &DraggedTab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(proposal) = self.sidebar_drop.take() else { return };
         // The folder that takes the tab shows its icon at rest at once, where AppKit's row lies flat on the drop.
         if let DropFeedback::Folder(folder) = &proposal.feedback {
@@ -4857,7 +4867,7 @@ impl BrowserWindow {
 
 impl BrowserWindow {
     /// The panes of the Split View a sidebar tab is in, when it has more than one.
-    fn split_row_members(&self, tab_id: &str) -> Option<Vec<String>> {
+    pub(super) fn split_row_members(&self, tab_id: &str) -> Option<Vec<String>> {
         self.session.split_group_of(tab_id).map(|group| group.tab_ids).filter(|members| members.len() > 1)
     }
 
@@ -5662,7 +5672,7 @@ enum SplitMenuAction {
 
 impl BrowserWindow {
     /// The row owns arrangement and bulk archive actions. Each submenu targets a specific pane.
-    fn show_split_menu(
+    pub(super) fn show_split_menu(
         &mut self,
         members: &[String],
         position: gpui::Point<Pixels>,
