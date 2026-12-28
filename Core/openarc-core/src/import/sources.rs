@@ -282,9 +282,9 @@ impl CoreImportSource {
                 }
                 items
             }
-            CoreImportEngine::Firefox => vec![Bookmarks, History, Passwords, SignIns, Spaces],
+            CoreImportEngine::Firefox => vec![Bookmarks, History, SiteSearches, Passwords, SignIns, Spaces],
             CoreImportEngine::Safari => vec![Bookmarks, History, Passwords],
-            CoreImportEngine::Orion => vec![Bookmarks, History],
+            CoreImportEngine::Orion => vec![Bookmarks, History, SignIns, Extensions, Spaces],
         };
         items.sort_by_key(|item| *item as u8);
         items

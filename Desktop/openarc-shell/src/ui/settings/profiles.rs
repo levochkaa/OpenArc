@@ -997,14 +997,11 @@ fn site_search_rows(
             refresh(cx);
         },
     );
-    // Import From: the Chromium browsers with a profile here.
+    // Import From: the Chromium and Firefox browsers with a profile here.
     let locations = super::advanced::import_locations();
     let sources: Vec<_> = openarc_core::import::CoreImportSource::ALL
         .into_iter()
-        .filter(|source| {
-            source.engine() == openarc_core::import::CoreImportEngine::Chromium
-                && !source.chromium_profile_directories(&locations).is_empty()
-        })
+        .filter(|source| !site_search_directories(*source, &locations).is_empty())
         .collect();
     let mut titles = vec![t("browser.settings.site_search.import")];
     titles.extend(sources.iter().map(|source| source.browser_name().to_owned()));
@@ -1027,20 +1024,18 @@ fn site_search_rows(
     rows
 }
 
-/// `BrowserSiteSearchImport`: the keyword searches of these Chromium profiles, the first one's winning a shared
+/// `BrowserSiteSearchImport`: the keyword searches of these Chromium or Firefox profiles, the first one's winning a shared
 /// keyword, merged into the stored ones. `None` when none of them has a `Web Data` file, else how many came.
 pub(crate) fn import_site_searches_from(directories: &[std::path::PathBuf]) -> Option<usize> {
     let mut directories = directories.to_vec();
     // Default first: its search wins a keyword two profiles share.
     directories.sort_by_key(|directory| directory.file_name().is_none_or(|name| name != "Default"));
-    let files: Vec<_> =
-        directories.iter().map(|directory| directory.join("Web Data")).filter(|file| file.exists()).collect();
-    if files.is_empty() {
-        return None;
-    }
+    let mut found = false;
     let mut imported: Vec<CoreSiteSearch> = Vec::new();
-    for file in &files {
-        for keyword in openarc_core::import::chromium::keywords(file).unwrap_or_default() {
+    for directory in &directories {
+        let Some(keywords) = openarc_core::import::profile_keywords(directory) else { continue };
+        found = true;
+        for keyword in keywords {
             let Some(search) = openarc_core::site_search::from_chromium(
                 keyword.name.as_deref(),
                 keyword.keyword.as_deref(),
@@ -1054,15 +1049,33 @@ pub(crate) fn import_site_searches_from(directories: &[std::path::PathBuf]) -> O
             }
         }
     }
+    if !found {
+        return None;
+    }
     if !imported.is_empty() {
         save_site_searches(openarc_core::site_search::merge(&imported, &site_searches()));
     }
     Some(imported.len())
 }
 
+/// The profiles of a browser that has site searches.
+fn site_search_directories(
+    source: openarc_core::import::CoreImportSource,
+    locations: &openarc_core::import::CoreImportLocations,
+) -> Vec<std::path::PathBuf> {
+    use openarc_core::import::CoreImportEngine;
+    match source.engine() {
+        CoreImportEngine::Chromium => source.chromium_profile_directories(locations),
+        CoreImportEngine::Firefox => {
+            source.import_profiles(locations).into_iter().map(|profile| profile.directory.into()).collect()
+        }
+        CoreImportEngine::Safari | CoreImportEngine::Orion => Vec::new(),
+    }
+}
+
 /// Import From ▸ a browser: its profiles' site searches, and an alert saying what came.
 fn import_site_searches(source: openarc_core::import::CoreImportSource, cx: &mut App) {
-    let directories = source.chromium_profile_directories(&super::advanced::import_locations());
+    let directories = site_search_directories(source, &super::advanced::import_locations());
     let message = match import_site_searches_from(&directories) {
         None => t("browser.settings.site_search.import.missing"),
         Some(0) => t("browser.settings.site_search.import.nothing"),

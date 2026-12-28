@@ -4,6 +4,7 @@
 
 pub mod arc;
 pub mod ardia;
+pub mod binary_cookies;
 pub mod chromium;
 pub mod chromium_session;
 pub mod cra;
@@ -236,14 +237,22 @@ pub fn import_profile_cookies(
     match source.engine() {
         CoreImportEngine::Chromium => key.map(|key| chromium::cookies(directory, &key, now)).unwrap_or_default(),
         CoreImportEngine::Firefox => firefox::cookies(directory, now),
-        CoreImportEngine::Safari | CoreImportEngine::Orion => Vec::new(),
+        CoreImportEngine::Orion => orion::cookies(directory, now),
+        CoreImportEngine::Safari => Vec::new(),
     }
 }
 
-/// Store pages for a Chromium profile's extensions.
+/// Chrome Web Store pages of a Chromium or Orion profile's extensions.
 #[uniffi::export(name = "core_import_extension_store_urls")]
 pub fn import_extension_store_urls(directory: String) -> Vec<String> {
-    chromium::extension_store_urls(profile_path(&directory))
+    let directory = profile_path(&directory);
+    orion::extension_store_urls(directory).unwrap_or_else(|| chromium::extension_store_urls(directory))
+}
+
+/// The searches with a keyword in a Chromium or Firefox profile; `None` when it keeps none in a file of its own.
+pub fn profile_keywords(directory: &Path) -> Option<Vec<chromium::CoreChromiumKeyword>> {
+    let file = directory.join("Web Data");
+    if foundation::exists(&file) { chromium::keywords(&file) } else { firefox::keywords(directory) }
 }
 
 /// Firefox profiles in a data folder.

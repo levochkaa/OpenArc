@@ -9141,7 +9141,7 @@
       "expect": [
         "The import step shows one tile for each browser that has data, with its icon and name; the most recently used one is first",
         "The browser without profile data has no tile",
-        "The options under the grid follow the selected browser: `Spaces and pinned tabs` for every browser but Safari and Orion, no `Passwords` or `Sign-ins (cookies)` for a source whose secrets cannot be read",
+        "The options under the grid follow the selected browser: `Spaces and pinned tabs` for every browser but Safari, no `Passwords` or `Sign-ins (cookies)` for a source whose secrets cannot be read",
         "Settings ▸ Advanced ▸ Import Data lists each found browser in exactly one row (one row for the Import from Arc, not one for bookmarks and another for Spaces), plus `Bookmarks File (HTML)`",
         "The row's `Import` opens the import window with that browser selected and its button reads `Import from <browser>`"
       ],

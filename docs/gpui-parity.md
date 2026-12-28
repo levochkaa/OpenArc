@@ -2675,8 +2675,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   on Windows and Linux. Point `OPENARC_IMPORT_HOME` at `Core/openarc-core/tests/fixtures/arc-profile` to check both Mac
   interfaces, or pass `import arc <home>` to GPUI. Debug copies read the stand-in from `.openarc-test-keychain/Arc Safe
   Storage`.
-- Every Chromium and Firefox browser's import offers Spaces and pinned tabs (`import::open_tabs`): a workspace of
-  Vivaldi, Opera, Opera GX or Floorp comes as a Space with all its tabs pinned and its named groups as folders; tabs
+- The import of every browser but Safari offers Spaces and pinned tabs (`import::open_tabs`): a workspace of
+  Vivaldi, Opera, Opera GX or Floorp, or a tab group of Orion, comes as a Space with all its tabs pinned and its named groups as folders; tabs
   pinned outside one go after the shown Space's own, another profile's into a Space of its name. The journey is
   `onboarding-import-brings-pinned-tabs-and-workspaces`.
 - Asking again to be the default browser (`BrowserDefaultBrowserPrompter`): `ui/default_browser_prompt.rs`. A

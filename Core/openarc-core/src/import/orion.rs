@@ -1,4 +1,5 @@
-//! Orion browser profiles, bookmarks (`favourites.plist`) and history (`history` SQLite database).
+//! Orion browser profiles, bookmarks (`favourites.plist`), history (`history` SQLite database), tab groups, pinned tabs,
+//! cookies and extensions. Its passwords are in a keychain group only its own apps read.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -7,6 +8,8 @@ use plist::{Dictionary, Value};
 use rusqlite::types::ValueRef;
 
 use super::foundation::{self as f};
+use super::open_tabs::ProfileTabs;
+use super::sidebar::{CoreImportedSidebarNode, CoreImportedSpace};
 use super::*;
 
 /// Seconds from 1970-01-01 to 2001-01-01 (Apple Core Data / WebKit reference date).
@@ -311,6 +314,105 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     era * 146_097 + doe as i64 - 719_468
 }
 
+/// Tab groups, saved in the profile or by iCloud's sync, as Spaces, and the pinned tabs every window shows.
+pub fn profile_tabs(profile_directory: &Path) -> ProfileTabs {
+    let mut seen = HashSet::new();
+    let mut groups: Vec<(i64, CoreImportedSpace)> = Vec::new();
+    for name in ["named_windows.plist", ".local_named_windows.plist"] {
+        for group in plist_list(&profile_directory.join(name)) {
+            let Some((group, info)) =
+                group.as_dictionary().and_then(|group| Some((group, group.get("windowInfo")?.as_dictionary()?)))
+            else {
+                continue;
+            };
+            if !dict_string(info, "namedWindowID").is_none_or(|id| seen.insert(id)) {
+                continue;
+            }
+            let mut tabs: Vec<&Dictionary> = group
+                .get("tabsInfo")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_dictionary)
+                .collect();
+            tabs.sort_by_key(|tab| dict_int(tab, "index").unwrap_or(i64::MAX));
+            let pinned = page_nodes(tabs);
+            if !pinned.is_empty() {
+                let title = dict_string(info, "name");
+                let space = CoreImportedSpace { title, icon: None, pinned, theme: None, profile_directory: None };
+                groups.push((dict_int(info, "index").unwrap_or(i64::MAX), space));
+            }
+        }
+    }
+    groups.sort_by_key(|(index, _)| *index);
+    let preferences = app_file(profile_directory, "Preferences", "plist").and_then(|file| Value::from_file(file).ok());
+    let pinned = preferences
+        .as_ref()
+        .and_then(Value::as_dictionary)
+        .and_then(|preferences| preferences.get("Pinned Tabs")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_dictionary);
+    ProfileTabs {
+        spaces: groups.into_iter().map(|(_, space)| space).collect(),
+        pinned: page_nodes(pinned),
+        favorites: Vec::new(),
+    }
+}
+
+/// Web pages among `tabs`, each address once.
+fn page_nodes<'a>(tabs: impl IntoIterator<Item = &'a Dictionary>) -> Vec<CoreImportedSidebarNode> {
+    let mut seen = HashSet::new();
+    tabs.into_iter()
+        .filter_map(|tab| {
+            let url_string = dict_string(tab, "url")
+                .filter(|url| matches!(f::url_scheme(url).as_deref(), Some("http" | "https")))?;
+            seen.insert(url_string.clone()).then(|| CoreImportedSidebarNode::Tab {
+                title: dict_string(tab, "titleOverride"),
+                saved_title: dict_string(tab, "title"),
+                url_string,
+            })
+        })
+        .collect()
+}
+
+/// The cookies of Orion's first profile. Another profile runs as an app of its own, whose name no file here tells.
+pub fn cookies(profile_directory: &Path, now: f64) -> Vec<CoreImportedCookie> {
+    app_file(profile_directory, "HTTPStorages", "binarycookies")
+        .and_then(|file| f::contents(&file))
+        .map(|data| binary_cookies::cookies(&data, now))
+        .unwrap_or_default()
+}
+
+/// What the system keeps for the app of Orion's first profile in `~/Library/<folder>`.
+fn app_file(profile_directory: &Path, folder: &str, extension: &str) -> Option<PathBuf> {
+    // ~/Library/Application Support/Orion/Defaults
+    let library = profile_directory.ends_with("Defaults").then(|| profile_directory.ancestors().nth(3))??;
+    ["com.kagi.kagimacOS", "com.kagi.kagimacOS.RC"]
+        .iter()
+        .map(|app| library.join(folder).join(format!("{app}.{extension}")))
+        .find(|file| f::exists(file))
+}
+
+/// Chrome Web Store pages of the profile's extensions; `None` when this is no Orion profile. Those from Firefox's store
+/// have no page here.
+pub fn extension_store_urls(profile_directory: &Path) -> Option<Vec<String>> {
+    let file = Value::from_file(profile_directory.join("Extensions/extensions.plist")).ok()?;
+    let extensions = file.as_dictionary()?.get("extensions")?.as_dictionary()?;
+    let mut ids: Vec<String> = extensions
+        .values()
+        .filter_map(Value::as_dictionary)
+        .filter(|extension| dict_string(extension, "store_type").as_deref() == Some("chrome"))
+        .filter_map(|extension| dict_string(extension, "store_id"))
+        .collect();
+    ids.sort();
+    Some(ids.into_iter().map(|id| format!("https://chromewebstore.google.com/detail/{id}")).collect())
+}
+
+fn plist_list(file: &Path) -> Vec<Value> {
+    Value::from_file(file).ok().and_then(Value::into_array).unwrap_or_default()
+}
+
 fn dict_string(dict: &Dictionary, key: &str) -> Option<String> {
     dict.get(key).and_then(Value::as_string).and_then(f::trimmed)
 }
@@ -405,5 +507,74 @@ mod tests {
         assert_eq!(hist[1].last_visit, 750_000_000.0 + REFERENCE_DATE_OFFSET);
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tab_groups_pins_cookies_and_store_extensions_come_from_their_files() {
+        let home = super::super::chromium_session::fixture::Folder::new("orion");
+        let profile = "Library/Application Support/Orion/Defaults";
+        let list = |body: &str| format!(r#"<?xml version="1.0"?><plist version="1.0">{body}</plist>"#);
+        let group = |id: &str, name: &str, index: i64, tabs: &str| {
+            format!(
+                "<dict><key>tabsInfo</key><array>{tabs}</array><key>windowInfo</key><dict><key>index</key>\
+                 <integer>{index}</integer><key>name</key><string>{name}</string><key>namedWindowID</key>\
+                 <string>{id}</string></dict></dict>"
+            )
+        };
+        let tab = |index: i64, title: &str, url: &str| {
+            format!(
+                "<dict><key>index</key><integer>{index}</integer><key>title</key><string>{title}</string>\
+                 <key>url</key><string>{url}</string></dict>"
+            )
+        };
+        let work = tab(1, "B", "https://b.example/") + &tab(0, "A", "https://a.example/") + &tab(2, "", "about:blank");
+        let local = group("1", "Work", 1, &work) + &group("2", "Empty", 2, "");
+        let synced = group("3", "Trips", 0, &tab(0, "", "https://trip.example/")) + &group("1", "Work", 1, &work);
+        home.write(&format!("{profile}/.local_named_windows.plist"), list(&format!("<array>{local}</array>")));
+        home.write(&format!("{profile}/named_windows.plist"), list(&format!("<array>{synced}</array>")));
+        home.write(
+            "Library/Preferences/com.kagi.kagimacOS.plist",
+            list(
+                "<dict><key>Pinned Tabs</key><array><dict><key>titleOverride</key><string>Mine</string><key>title</key>\
+                 <string></string><key>url</key><string>https://pin.example/</string></dict></array></dict>",
+            ),
+        );
+        let directory = home.0.join(profile);
+        let tabs = profile_tabs(&directory);
+        let page = |title: Option<&str>, saved: Option<&str>, url: &str| CoreImportedSidebarNode::Tab {
+            title: title.map(Into::into),
+            saved_title: saved.map(Into::into),
+            url_string: url.into(),
+        };
+        let titles: Vec<_> = tabs.spaces.iter().filter_map(|space| space.title.as_deref()).collect();
+        assert_eq!(titles, ["Trips", "Work"]);
+        assert_eq!(
+            tabs.spaces[1].pinned,
+            [page(None, Some("A"), "https://a.example/"), page(None, Some("B"), "https://b.example/")]
+        );
+        assert_eq!(tabs.pinned, [page(Some("Mine"), None, "https://pin.example/")]);
+
+        home.write(
+            "Library/HTTPStorages/com.kagi.kagimacOS.binarycookies",
+            include_bytes!("../../tests/fixtures/system.binarycookies"),
+        );
+        assert_eq!(cookies(&directory, 1_798_481_000.0).len(), 4);
+        // The files are the first profile's app's.
+        assert!(cookies(&directory.with_file_name("Second"), 1_798_481_000.0).is_empty());
+
+        assert_eq!(extension_store_urls(&directory), None);
+        let extension = |store: &str, id: &str| {
+            format!(
+                "<key>{id}</key><dict><key>store_type</key><string>{store}</string><key>store_id</key>\
+                 <string>{id}</string></dict>"
+            )
+        };
+        let extensions = extension("chrome", "abc") + &extension("firefox", "def");
+        home.write(
+            &format!("{profile}/Extensions/extensions.plist"),
+            list(&format!("<dict><key>extensions</key><dict>{extensions}</dict></dict>")),
+        );
+        let pages = vec!["https://chromewebstore.google.com/detail/abc".to_owned()];
+        assert_eq!(extension_store_urls(&directory), Some(pages));
     }
 }

@@ -247,6 +247,79 @@ pub fn cookies(profile_directory: &Path, now: f64) -> Vec<CoreImportedCookie> {
     .unwrap_or_default()
 }
 
+/// The searches the person can type a keyword for: search engines with one, those they added first, and bookmarks with a
+/// keyword and `%s` in their address. Engines that come with the browser keep no address in the profile. `None` without
+/// either file.
+pub fn keywords(profile_directory: &Path) -> Option<Vec<chromium::CoreChromiumKeyword>> {
+    let (engines, places) = (profile_directory.join("search.json.mozlz4"), profile_directory.join("places.sqlite"));
+    if !f::exists(&engines) && !f::exists(&places) {
+        return None;
+    }
+    let file = f::contents(&engines).and_then(|data| f::parse_json(&zen::decompress_mozlz4(&data)?));
+    let mut found: Vec<_> =
+        f::list(file.as_ref().and_then(|file| file.get("engines"))).iter().filter_map(engine_keyword).collect();
+    let bookmarks = f::read_copy(&places, |db| {
+        if !f::table_exists(db, "moz_keywords")? {
+            return Ok(Vec::new());
+        }
+        let mut statement = db.prepare(
+            "SELECT moz_keywords.keyword AS keyword, moz_places.url AS url,
+                    (SELECT title FROM moz_bookmarks WHERE fk = moz_places.id AND title != '' LIMIT 1) AS name
+             FROM moz_keywords JOIN moz_places ON moz_places.id = moz_keywords.place_id
+             WHERE COALESCE(moz_keywords.post_data, '') = '' ORDER BY moz_keywords.id",
+        )?;
+        let mut rows = statement.query([])?;
+        let mut found = Vec::new();
+        while let Some(row) = rows.next()? {
+            // `%S` is the same search without its encoding.
+            let Some(url) = f::text(row, "url").map(|url| url.replace("%s", SEARCH_TERMS).replace("%S", SEARCH_TERMS))
+            else {
+                continue;
+            };
+            if url.contains(SEARCH_TERMS) {
+                let (name, keyword) = (f::text(row, "name"), f::text(row, "keyword"));
+                found.push(chromium::CoreChromiumKeyword { name, keyword, url: Some(url) });
+            }
+        }
+        Ok(found)
+    });
+    found.extend(bookmarks.unwrap_or_default());
+    Some(found)
+}
+
+const SEARCH_TERMS: &str = "{searchTerms}";
+
+fn engine_keyword(engine: &serde_json::Value) -> Option<chromium::CoreChromiumKeyword> {
+    let known = engine.get("_metaData");
+    if known.and_then(|known| known.get("hidden")).and_then(serde_json::Value::as_bool) == Some(true) {
+        return None;
+    }
+    let results = f::list(engine.get("_urls")).iter().find(|url| {
+        let is = |key: &str, usual: &str| f::string(url.get(key)).is_none_or(|value| value.eq_ignore_ascii_case(usual));
+        is("type", "text/html") && is("method", "GET")
+    })?;
+    let mut url = f::string(results.get("template"))?.to_owned();
+    for parameter in f::list(results.get("params")) {
+        let (Some(name), Some(value)) = (f::string(parameter.get("name")), f::string(parameter.get("value"))) else {
+            continue;
+        };
+        url.push(if url.contains('?') { '&' } else { '?' });
+        url.push_str(&format!("{name}={value}"));
+    }
+    // Without a keyword of its own an engine is chosen from a list; its site's name serves, as in Chromium.
+    let host = || {
+        let rest = url.split_once("://")?.1;
+        let host = rest.split(['/', '?', '#']).next()?;
+        Some(host.strip_prefix("www.").unwrap_or(host).to_owned())
+    };
+    let keyword = f::string(known.and_then(|known| known.get("alias")))
+        .or_else(|| f::string(f::list(engine.get("_definedAliases")).first()))
+        .and_then(f::trimmed)
+        .or_else(host);
+    let name = f::string(engine.get("_name")).map(str::to_owned);
+    Some(chromium::CoreChromiumKeyword { name, keyword, url: Some(url) })
+}
+
 /// Firefox has 0 for None, 1 for Lax, 2 for Strict and 256 for unset. Chromium refuses None without Secure,
 /// so such a cookie stays unspecified.
 fn chromium_same_site(value: i64, is_secure: bool) -> i64 {
@@ -261,6 +334,52 @@ fn chromium_same_site(value: i64, is_secure: bool) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn searches_with_a_keyword_come_from_engines_and_bookmarks() {
+        let profile = super::super::chromium_session::fixture::Folder::new("firefox-keywords");
+        assert!(keywords(&profile.0).is_none());
+        let engines = r#"{"version": 14, "engines": [
+            {"id": "wikipedia", "_name": "Wikipedia (en)", "_isConfigEngine": true, "_metaData": {"alias": "w1"}},
+            {"_name": "My Docs", "_metaData": {"alias": "docs"}, "_definedAliases": [],
+             "_urls": [{"params": [], "template": "https://docs.example/find?q={searchTerms}&lang=en"}]},
+            {"_name": "Shop", "_metaData": {}, "_definedAliases": ["@shop"], "_urls": [
+                {"type": "application/x-suggestions+json", "template": "https://shop.example/suggest", "params": []},
+                {"type": "text/html", "template": "https://www.shop.example/s",
+                 "params": [{"name": "k", "value": "{searchTerms}"}, {"name": "ref", "value": "ff"}]}]},
+            {"_name": "Plain", "_urls": [{"params": [], "template": "https://www.plain.example/{searchTerms}"}]},
+            {"_name": "Post", "_urls": [{"method": "POST", "params": [], "template": "https://post.example/"}]},
+            {"_name": "Gone", "_metaData": {"hidden": true, "alias": "g"},
+             "_urls": [{"params": [], "template": "https://gone.example/{searchTerms}"}]}]}"#;
+        profile.write("search.json.mozlz4", zen::encode_mozlz4_uncompressed(engines.as_bytes()));
+        let places = rusqlite::Connection::open(profile.0.join("places.sqlite")).unwrap();
+        places
+            .execute_batch(
+                "CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT);
+                 CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, fk INTEGER, title TEXT);
+                 CREATE TABLE moz_keywords (id INTEGER PRIMARY KEY, keyword TEXT, place_id INTEGER, post_data TEXT);
+                 INSERT INTO moz_places VALUES (1, 'https://wiki.example/w?search=%s', NULL),
+                     (2, 'https://news.example/', 'News'), (3, 'https://form.example/%s', NULL);
+                 INSERT INTO moz_bookmarks VALUES (1, 1, 'Wiki search'), (2, 2, 'News');
+                 INSERT INTO moz_keywords VALUES (1, 'wk', 1, NULL), (2, 'n', 2, ''), (3, 'f', 3, 'q=%s');",
+            )
+            .unwrap();
+        drop(places);
+        let found: Vec<_> = keywords(&profile.0)
+            .unwrap()
+            .into_iter()
+            .map(|search| [search.name, search.keyword, search.url].map(Option::unwrap_or_default))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ["My Docs", "docs", "https://docs.example/find?q={searchTerms}&lang=en"],
+                ["Shop", "@shop", "https://www.shop.example/s?k={searchTerms}&ref=ff"],
+                ["Plain", "plain.example", "https://www.plain.example/{searchTerms}"],
+                ["Wiki search", "wk", "https://wiki.example/w?search={searchTerms}"],
+            ]
+        );
+    }
 
     #[test]
     fn ini_sections_keep_their_values() {

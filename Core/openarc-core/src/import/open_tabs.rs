@@ -1,5 +1,6 @@
 //! Pinned tabs of browsers without Spaces, and the workspaces of those that have them (Vivaldi, Opera, Floorp), from the
-//! windows a profile had open; for Dia, from its own database ([`super::dia`]).
+//! windows a profile had open; for Dia, from its own database ([`super::dia`]), and for
+//! Orion, from its tab groups ([`super::orion`]).
 //!
 //! A tab in a workspace comes with it, pinned or not: the browser keeps it there until the person closes it. Of the
 //! other open tabs only pinned ones do.
@@ -36,7 +37,8 @@ pub fn profile_tabs(source: CoreImportSource, directory: &Path, keys: Option<&Ch
         _ if source == CoreImportSource::Dia => return super::dia::profile_tabs(directory, keys),
         CoreImportEngine::Chromium => chromium_tabs(source, directory, keys),
         CoreImportEngine::Firefox => firefox_tabs(source, directory),
-        CoreImportEngine::Safari | CoreImportEngine::Orion => return ProfileTabs::default(),
+        CoreImportEngine::Orion => return super::orion::profile_tabs(directory),
+        CoreImportEngine::Safari => return ProfileTabs::default(),
     };
     let mut strips: HashMap<&str, Strip> = HashMap::new();
     let mut pinned = Strip::default();
