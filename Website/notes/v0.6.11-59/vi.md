@@ -1,0 +1,5 @@
+- Menu trang gọn gàng hơn: “Chặn” và “Quyền” có mục riêng, “Chế độ tối thích ứng” và “Thu gọn thanh dưới cùng” nằm trong “Tùy chọn hiển thị”, còn “Cài đặt ứng dụng” ở dưới cùng.
+- Khi mở “Tải xuống” từ menu trang, nút Quay lại sẽ đưa bạn về menu.
+- Thanh trạng thái không còn đổi theo màu thanh tải của trang web.
+- Menu trang vẫn dễ đọc khi bạn mở ngay sau khi chuyển thẻ.
+- Bạn có thể thêm địa chỉ email trong “Báo cáo câu trả lời” để nhận câu trả lời.

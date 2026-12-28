@@ -1,0 +1,5 @@
+- Sidemenyen er ryddigere: «Blokkering» og «Tillatelser» har egne deler, «Adaptiv mørk modus» og «Skjul bunnlinjen» ligger under «Visningsalternativer», og «Appinnstillinger» er nederst.
+- Når du åpner «Nedlastinger» fra sidemenyen, går Tilbake til menyen igjen.
+- Statuslinjen får ikke lenger fargen til lastelinjen på et nettsted.
+- Sidemenyen kan leses også når du åpner den rett etter et fanebytte.
+- Du kan legge til e-postadressen din i «Rapporter svar» for å få svar.

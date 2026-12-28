@@ -1,0 +1,5 @@
+- Sivuvalikko on selkeämpi: ”Esto” ja ”Käyttöoikeudet” ovat omina osioinaan, ”Mukautuva tumma tila” ja ”Kutista alapalkki” löytyvät kohdasta ”Näyttöasetukset”, ja ”Sovellusasetukset” on alimpana.
+- Kun avaat kohdan ”Lataukset” sivuvalikosta, Takaisin palaa valikkoon.
+- Tilapalkki ei enää saa väriään sivuston latauspalkista.
+- Sivuvalikko pysyy luettavana, kun avaat sen heti välilehden vaihtamisen jälkeen.
+- Voit lisätä sähköpostiosoitteesi kohtaan ”Ilmoita vastauksesta”, jos haluat vastauksen.

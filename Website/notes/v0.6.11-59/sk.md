@@ -1,0 +1,5 @@
+- Ponuka stránky je prehľadnejšia: „Blokovanie“ a „Povolenia“ majú vlastné sekcie, „Adaptívny tmavý režim“ a „Zbaliť spodnú lištu“ sú v časti „Možnosti zobrazenia“ a „Nastavenia aplikácie“ je úplne dole.
+- Keď otvoríte „Sťahovanie“ z ponuky stránky, Späť vás vráti do ponuky.
+- Stavový riadok už nepreberá farbu ukazovateľa načítania webu.
+- Ponuka stránky zostáva čitateľná, aj keď ju otvoríte hneď po prepnutí karty.
+- V časti „Nahlásiť odpoveď“ môžete uviesť svoj e-mail, aby ste dostali odpoveď.

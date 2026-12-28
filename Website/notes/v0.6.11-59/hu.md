@@ -1,0 +1,5 @@
+- Az oldalmenü áttekinthetőbb: a „Blokkolás” és az „Engedélyek” külön szakaszt kapott, az „Adaptív sötét mód” és az „Alsó sáv összecsukása” a „Megjelenítési beállítások” között található, az „Alkalmazásbeállítások” pedig legalul.
+- Ha az oldalmenüből nyitja meg a „Letöltések” listát, a Vissza a menübe visz.
+- Az állapotsor már nem veszi át a webhely betöltési sávjának színét.
+- Az oldalmenü olvasható marad, ha közvetlenül lapváltás után nyitja meg.
+- A „Válasz bejelentése” űrlapon megadhatja az e-mail-címét, ha választ szeretne kapni.

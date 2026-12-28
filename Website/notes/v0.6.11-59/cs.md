@@ -1,0 +1,5 @@
+- Nabídka stránky je přehlednější: „Blokování“ a „Oprávnění“ mají vlastní sekce, „Adaptivní tmavý režim“ a „Sbalit spodní lištu“ jsou v části „Možnosti zobrazení“ a „Nastavení aplikace“ je úplně dole.
+- Když otevřete „Stahování“ z nabídky stránky, Zpět vás vrátí do nabídky.
+- Stavový řádek už nepřebírá barvu ukazatele načítání webu.
+- Nabídka stránky zůstává čitelná, i když ji otevřete hned po přepnutí panelu.
+- V části „Nahlásit odpověď“ můžete uvést svůj e-mail, abyste dostali odpověď.

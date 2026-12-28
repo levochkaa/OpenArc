@@ -1,0 +1,5 @@
+- Menu halaman lebih rapi: “Pemblokiran” dan “Izin” punya bagian sendiri, “Mode Gelap Adaptif” dan “Ciutkan Bilah Bawah” ada di “Opsi Tampilan”, dan “Pengaturan Aplikasi” ada di paling bawah.
+- Jika “Unduhan” dibuka dari menu halaman, Kembali membawa Anda ke menu itu lagi.
+- Bilah status tidak lagi mengikuti warna bilah pemuatan situs.
+- Menu halaman tetap terbaca saat dibuka tepat setelah berpindah tab.
+- Anda dapat menambahkan alamat email di “Laporkan Jawaban” untuk mendapat balasan.

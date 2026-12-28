@@ -1,0 +1,5 @@
+- The page menu is tidier: Blocking and Permissions have sections of their own, Adaptive Dark Mode and Collapse Bottom Bar are in Display Options, and App Settings is at the bottom.
+- Back from Downloads, when you open it from the page menu, returns to the menu.
+- The status bar no longer takes the color of a site’s loading bar.
+- The page menu stays readable when you open it right after switching tabs.
+- You can add your email address in Report Answer to get a reply.

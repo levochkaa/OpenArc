@@ -1,0 +1,5 @@
+- Sidemenuen er mere overskuelig: “Blokering” og “Tilladelser” har deres egne sektioner, “Adaptiv mørk tilstand” og “Skjul bundlinje” ligger i “Visningsindstillinger”, og “Appindstillinger” er nederst.
+- Når du åbner “Downloads” fra sidemenuen, fører Tilbage til menuen igen.
+- Statuslinjen får ikke længere farve efter et websteds indlæsningslinje.
+- Sidemenuen kan læses, også når du åbner den lige efter et faneskift.
+- Du kan tilføje din mailadresse i “Rapporter svar” for at få svar.

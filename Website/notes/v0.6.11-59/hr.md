@@ -1,0 +1,5 @@
+- Izbornik stranice je pregledniji: „Blokiranje” i „Dopuštenja” imaju vlastite odjeljke, „Prilagodljivi tamni način rada” i „Sažmi donju traku” nalaze se pod „Opcije prikaza”, a „Postavke aplikacije” je na dnu.
+- Kad „Preuzimanja” otvorite iz izbornika stranice, Natrag vas vraća u izbornik.
+- Traka stanja više ne preuzima boju trake učitavanja web-lokacije.
+- Izbornik stranice ostaje čitljiv kad ga otvorite odmah nakon promjene kartice.
+- U „Prijavi odgovor” možete dodati svoju adresu e-pošte kako biste dobili odgovor.

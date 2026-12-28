@@ -1,0 +1,5 @@
+- O menu da página está mais organizado: “Bloqueio” e “Permissões” têm seções próprias, “Modo escuro adaptável” e “Recolher barra inferior” ficam em “Opções de exibição”, e “Configurações do aplicativo” fica no final.
+- Ao abrir “Downloads” pelo menu da página, Voltar retorna ao menu.
+- A barra de status não assume mais a cor da barra de carregamento de um site.
+- O menu da página continua legível quando você o abre logo depois de trocar de aba.
+- Você pode adicionar seu e-mail em “Denunciar resposta” para receber uma resposta.

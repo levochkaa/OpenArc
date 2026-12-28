@@ -1,0 +1,5 @@
+- O menu da página está mais arrumado: «Bloqueio» e «Permissões» têm secções próprias, «Modo escuro adaptável» e «Recolher barra inferior» estão em «Opções de visualização», e «Definições da aplicação» está no fundo.
+- Ao abrir «Transferências» a partir do menu da página, Retroceder volta ao menu.
+- A barra de estado já não assume a cor da barra de carregamento de um site.
+- O menu da página mantém-se legível quando o abre logo após mudar de separador.
+- Pode adicionar o seu e-mail em «Denunciar resposta» para receber uma resposta.

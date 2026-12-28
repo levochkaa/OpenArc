@@ -1,0 +1,5 @@
+- Meniul paginii este mai ordonat: „Blocare” și „Permisiuni” au secțiuni proprii, „Modul întunecat adaptiv” și „Restrânge bara de jos” sunt în „Opțiuni de afișare”, iar „Setările aplicației” este în partea de jos.
+- Când deschideți „Descărcări” din meniul paginii, Înapoi revine la meniu.
+- Bara de stare nu mai preia culoarea barei de încărcare a unui site.
+- Meniul paginii rămâne lizibil când îl deschideți imediat după schimbarea filei.
+- Puteți adăuga adresa de e-mail în „Raportează răspunsul” pentru a primi un răspuns.

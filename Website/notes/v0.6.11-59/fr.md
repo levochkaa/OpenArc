@@ -1,0 +1,5 @@
+- Le menu de la page est mieux rangé : « Blocage » et « Autorisations » ont leur propre section, « Mode sombre adaptatif » et « Réduire la barre inférieure » se trouvent dans « Options d’affichage », et « Paramètres de l’application » est tout en bas.
+- Si vous ouvrez « Téléchargements » depuis le menu de la page, Retour ramène au menu.
+- La barre d’état ne prend plus la couleur de la barre de chargement d’un site.
+- Le menu de la page reste lisible quand vous l’ouvrez juste après avoir changé d’onglet.
+- Vous pouvez ajouter votre adresse e-mail dans « Signaler la réponse » pour recevoir une réponse.

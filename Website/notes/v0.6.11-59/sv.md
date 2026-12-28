@@ -1,0 +1,5 @@
+- Sidmenyn är mer överskådlig: ”Blockering” och ”Behörigheter” har egna avsnitt, ”Adaptivt mörkt läge” och ”Fäll ihop nedre fältet” finns i ”Visningsalternativ” och ”Appinställningar” ligger längst ned.
+- När du öppnar ”Nedladdningar” från sidmenyn går Bakåt tillbaka till menyn.
+- Statusfältet får inte längre samma färg som en webbplats laddningsfält.
+- Sidmenyn går att läsa även när du öppnar den direkt efter ett flikbyte.
+- Du kan lägga till din e-postadress i ”Rapportera svar” för att få svar.

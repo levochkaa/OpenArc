@@ -1,0 +1,5 @@
+- El menú de la página está más ordenado: «Bloqueo» y «Permisos» tienen sección propia, «Modo oscuro adaptativo» y «Contraer barra inferior» están en «Opciones de visualización», y «Configuración de la aplicación» está al final.
+- Si abres «Descargas» desde el menú de la página, Atrás vuelve al menú.
+- La barra de estado ya no toma el color de la barra de carga de un sitio.
+- El menú de la página se lee bien al abrirlo justo después de cambiar de pestaña.
+- Puedes añadir tu correo electrónico en «Denunciar respuesta» para recibir una respuesta.

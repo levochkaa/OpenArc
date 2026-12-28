@@ -1,0 +1,5 @@
+- Il menu della pagina è più ordinato: «Blocco» e «Autorizzazioni» hanno sezioni proprie, «Modalità scura adattiva» e «Comprimi la barra inferiore» sono in «Opzioni di visualizzazione» e «Impostazioni dell’app» è in fondo.
+- Se apri «Download» dal menu della pagina, Indietro riporta al menu.
+- La barra di stato non prende più il colore della barra di caricamento di un sito.
+- Il menu della pagina resta leggibile quando lo apri subito dopo aver cambiato scheda.
+- Puoi aggiungere il tuo indirizzo email in «Segnala la risposta» per ricevere una risposta.

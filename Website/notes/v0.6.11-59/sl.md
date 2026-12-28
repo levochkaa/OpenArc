@@ -1,0 +1,5 @@
+- Meni strani je preglednejši: »Blokiranje« in »Dovoljenja« imata svoja razdelka, »Prilagodljiv temni način« in »Strni spodnjo vrstico« sta v razdelku »Možnosti prikaza«, »Nastavitve aplikacije« pa je na dnu.
+- Ko »Prenosi« odprete iz menija strani, vas Nazaj vrne v meni.
+- Vrstica stanja ne prevzame več barve vrstice nalaganja spletnega mesta.
+- Meni strani ostane berljiv, tudi če ga odprete takoj po menjavi zavihka.
+- V obrazec »Prijavi odgovor« lahko dodate svoj e-poštni naslov, da prejmete odgovor.

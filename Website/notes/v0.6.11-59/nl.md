@@ -1,0 +1,5 @@
+- Het paginamenu is overzichtelijker: ‘Blokkeren’ en ‘Machtigingen’ hebben eigen onderdelen, ‘Adaptieve donkere modus’ en ‘Onderste balk samenvouwen’ staan bij ‘Weergaveopties’ en ‘App-instellingen’ staat onderaan.
+- Als je ‘Downloads’ opent vanuit het paginamenu, brengt Terug je weer naar het menu.
+- De statusbalk neemt niet meer de kleur over van de laadbalk van een site.
+- Het paginamenu blijft leesbaar als je het meteen na het wisselen van tabblad opent.
+- Je kunt je e-mailadres toevoegen bij ‘Antwoord melden’ om antwoord te krijgen.

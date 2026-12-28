@@ -1,0 +1,5 @@
+- Das Seitenmenü ist übersichtlicher: „Blockierung“ und „Berechtigungen“ haben eigene Bereiche, „Adaptiver Dunkelmodus“ und „Untere Leiste einklappen“ stehen unter „Anzeigeoptionen“, und „App-Einstellungen“ steht ganz unten.
+- Wenn Sie „Downloads“ über das Seitenmenü öffnen, führt Zurück wieder zum Menü.
+- Die Statusleiste übernimmt nicht mehr die Farbe des Ladebalkens einer Website.
+- Das Seitenmenü bleibt lesbar, wenn Sie es direkt nach einem Tabwechsel öffnen.
+- Unter „Antwort melden“ können Sie Ihre E-Mail-Adresse angeben, um eine Antwort zu erhalten.

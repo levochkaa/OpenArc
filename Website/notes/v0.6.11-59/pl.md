@@ -1,0 +1,5 @@
+- Menu strony jest bardziej przejrzyste: „Blokowanie” i „Uprawnienia” mają własne sekcje, „Adaptacyjny tryb ciemny” i „Zwiń dolny pasek” są w sekcji „Opcje wyświetlania”, a „Ustawienia aplikacji” na samym dole.
+- Gdy otworzysz „Pobrane” z menu strony, Wstecz wraca do menu.
+- Pasek stanu nie przejmuje już koloru paska ładowania witryny.
+- Menu strony pozostaje czytelne, gdy otworzysz je zaraz po zmianie karty.
+- W sekcji „Zgłoś odpowiedź” możesz podać swój adres e-mail, aby otrzymać odpowiedź.

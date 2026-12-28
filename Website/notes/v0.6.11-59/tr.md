@@ -1,0 +1,5 @@
+- Sayfa menüsü daha düzenli: “Engelleme” ve “İzinler” kendi bölümlerinde, “Uyarlanabilir Koyu Mod” ve “Alt Çubuğu Daralt” “Görüntüleme Seçenekleri” içinde, “Uygulama Ayarları” ise en altta.
+- “İndirilenler” sayfa menüsünden açıldığında Geri, menüye döndürür.
+- Durum çubuğu artık sitenin yükleme çubuğunun rengini almıyor.
+- Sayfa menüsü, sekme değiştirdikten hemen sonra açıldığında da okunabilir.
+- Yanıt almak için “Yanıtı Bildir” bölümüne e-posta adresinizi ekleyebilirsiniz.

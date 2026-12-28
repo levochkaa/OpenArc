@@ -1,0 +1,5 @@
+- El menú de la pàgina està més endreçat: «Bloqueig» i «Permisos» tenen secció pròpia, «Mode fosc adaptatiu» i «Replega la barra inferior» són a «Opcions de visualització», i «Configuració de l’aplicació» és a baix de tot.
+- Si obriu «Baixades» des del menú de la pàgina, Enrere us torna al menú.
+- La barra d’estat ja no agafa el color de la barra de càrrega d’un lloc web.
+- El menú de la pàgina es llegeix bé quan l’obriu just després de canviar de pestanya.
+- Podeu afegir la vostra adreça electrònica a «Informa de la resposta» per rebre una resposta.

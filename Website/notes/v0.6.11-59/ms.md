@@ -1,0 +1,5 @@
+- Menu halaman lebih kemas: “Sekatan” dan “Kebenaran” mempunyai bahagian sendiri, “Mod Gelap Adaptif” dan “Runtuhkan Bar Bawah” berada dalam “Pilihan Paparan”, dan “Tetapan Apl” berada di bawah sekali.
+- Apabila “Muat turun” dibuka dari menu halaman, Kembali membawa anda semula ke menu.
+- Bar status tidak lagi mengikut warna bar pemuatan laman.
+- Menu halaman kekal boleh dibaca apabila dibuka sejurus selepas menukar tab.
+- Anda boleh menambah alamat e-mel dalam “Laporkan Jawapan” untuk menerima balasan.
