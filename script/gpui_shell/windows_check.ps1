@@ -87,6 +87,9 @@
 #   powershell -File windows_check.ps1 capture <handle> <png>
 #                                                          capture one of the shell's windows by its handle, as
 #                                                          PrintWindow draws it
+#   powershell -File windows_check.ps1 backdrop [<type>]   the backdrop Windows has set behind the shell's window
+#                                                          (DWM_SYSTEMBACKDROP_TYPE: 0 auto, 1 none, 2 Mica), after
+#                                                          setting this one from outside, as another program can
 #   powershell -File windows_check.ps1 processes           the shell's processes: id, name, command line
 #   powershell -File windows_check.ps1 titled-capture <title> <png>
 #                                                          capture the shell's window with this title (Settings, a
@@ -1408,6 +1411,21 @@ public static class ShellWindow {
     return lines.ToString();
   }
 
+  [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
+  static extern int GetBackdrop(IntPtr hwnd, int attribute, out int value, int size);
+  [DllImport("dwmapi.dll", EntryPoint = "DwmSetWindowAttribute")]
+  static extern int SetBackdrop(IntPtr hwnd, int attribute, ref int value, int size);
+
+  // The window's DWMWA_SYSTEMBACKDROP_TYPE, after setting `type` when one is given.
+  public static string Backdrop(IntPtr hwnd, string type) {
+    int value;
+    if (!string.IsNullOrEmpty(type)) {
+      value = int.Parse(type);
+      if (SetBackdrop(hwnd, 38, ref value, 4) != 0) return "could not set the backdrop";
+    }
+    return GetBackdrop(hwnd, 38, out value, 4) == 0 ? value.ToString() : "no backdrop attribute";
+  }
+
   // Every top-level window of these processes, shown or not: handle, visible, class, title.
   public static string All(uint[] pids) {
     var lines = new System.Text.StringBuilder();
@@ -1454,7 +1472,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "real-click", "real-close-titled", "real-move", "real-drag", "adopt", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "capture", "file-dialog", "file-dialog-choose", "settle", "free-front") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "real-click", "real-close-titled", "real-move", "real-drag", "adopt", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "backdrop", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "capture", "file-dialog", "file-dialog-choose", "settle", "free-front") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   if ($Action -eq "close") { [void](Owned-Processes) }
   if ($Action -eq "pip-shot") { $A2 = Shell-Data }  # The scheduled task does not inherit the session's environment.
@@ -1646,6 +1664,7 @@ function Invoke-Action([string]$Action, [string]$A1, [string]$A2, [string]$A3, [
       if ($A2) { $env:OPENARC_DATA_DIR = $A2 }
       [ShellWindow]::PipShot([uint32[]](@(Owned-Processes) | ForEach-Object { $_.Id }), $A1)
     }
+    "backdrop" { [ShellWindow]::Backdrop((Shell-Window), $A1) }
     "all-windows" { [ShellWindow]::All([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })) }
     "processes" {
       $ids = @(Shell-Processes | ForEach-Object { $_.Id })

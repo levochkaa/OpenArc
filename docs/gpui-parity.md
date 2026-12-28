@@ -2839,6 +2839,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   now**).
 - **Materials.** On the Mac the window blurs what lies behind it with the AppKit interface's material and tint
   while the blurred background setting is on (**Window**); Windows 11 shows Mica there (`platform::set_window_blur`),
+  asks for it again when another program took it from the window, and draws the window solid when it goes a second
+  time (`platform::window_blur_lost`, `windows_check.py --lost-backdrop`): the windows behind would show through,
   Linux has KWin blur behind it where the compositor offers that and draws it solid elsewhere. On the Mac, popovers
   show `NSPopover`'s material behind their card (`oa_native_popover_material`); Windows' context menus and popovers
   stand on the system's acrylic (`DWMSBT_TRANSIENTWINDOW`, `openarc_native::set_acrylic_backdrop`) as its own menus

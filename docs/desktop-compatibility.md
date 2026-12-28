@@ -185,6 +185,21 @@ On 2026-12-19, Debug builds of `8842611ba` on GPUI `ae352876787d` with patch `00
 Not run: the 5-Second Preview's card, whose hole changed with the zoom note's; a Windows window without Mica (the
 opaque path ran on Linux); a light window over Mica; the whole scenario. No emulated runs.
 
+## Mica taken from the window, 2026-12-28
+
+A Windows 11 user's picture showed the window behind OpenArc, sharp, through the sidebar and the title strip. The same
+picture comes on the build before the fix once the window's backdrop type (`DWMWA_SYSTEMBACKDROP_TYPE`) is set to auto
+or none from outside, as a program that restyles windows does. What took it on the user's computer is not known.
+The build is `6414a18fd` with the fix, Debug.
+
+| Platform | Runtime | Result | Notes |
+| --- | --- | --- | --- |
+| Windows 11 x86_64, 150 % | Native GPUI, Chrome | `--lost-backdrop` 4 of 4; `window` and 9 `floating-*` 10 of 10; 14 steps that failed before, with `window`, 15 of 15 | A checkerboard window stood behind: taken once, Mica is back; taken twice, the sidebar is solid. The whole scenario in four lanes ran on the fix's first version, which went solid at once: the failed steps passed alone on the final one, but the scenario was not repeated. `floating-panels-*` failed there twice; the cause was not found |
+| Ubuntu on WSL2 x86_64 | Native GPUI, Chrome on Xvfb | `window` and 9 `floating-*`: 10 of 10 | No Mica: only the shared drawing is checked |
+| macOS arm64 | Native GPUI, Chrome | `build.sh build`, `build.sh test` and the shell's tests passed | No scenario: the check never reports a loss there |
+
+Not checked: a high contrast theme, the energy saver, Windows on ARM, and a system that keeps the type but draws nothing.
+
 ## Touchpad gestures
 
 A script cannot make a precision touchpad's scroll on Windows, so `checks.py`'s `gesture-*` steps play each

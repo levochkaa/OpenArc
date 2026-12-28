@@ -1682,6 +1682,22 @@ pub fn window_blur(window: &Window, dark: bool) -> bool {
     true
 }
 
+/// Whether the blurred background [`set_window_blur`] asked for is gone from the window: on Windows Mica that never
+/// took or that another program replaced. Nothing is behind the window's drawing then but the other windows.
+pub fn window_blur_lost(window: &Window) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let window = native_window(window);
+        // SAFETY: the window's own live HWND, on its thread.
+        !window.is_null() && !unsafe { openarc_native::has_mica_backdrop(window) }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window;
+        false
+    }
+}
+
 // GPUI tints the Mica backdrop with the system appearance. An app override can put dark text on
 // dark Mica or light text on light Mica. Use the theme's own opaque color in either case.
 #[cfg(any(target_os = "windows", test))]

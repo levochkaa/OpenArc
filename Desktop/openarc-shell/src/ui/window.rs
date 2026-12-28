@@ -833,6 +833,8 @@ pub struct BrowserWindow {
     sidebar_hidden: Animated,
     /// The window's background as last set: blurred (Settings' blurred background) and dark, or solid.
     background_mode: Option<(bool, bool, bool)>,
+    /// How often the blurred background went away behind the shell's back ([`Self::note_lost_blur`]).
+    blur_losses: u8,
     #[cfg(target_os = "macos")]
     window_theme: Option<(WindowTheme, bool)>,
     #[cfg(target_os = "macos")]
@@ -1192,6 +1194,7 @@ impl BrowserWindow {
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
             background_mode: None,
+            blur_losses: 0,
             #[cfg(target_os = "macos")]
             window_theme: None,
             #[cfg(target_os = "macos")]
@@ -1335,6 +1338,9 @@ impl BrowserWindow {
         Self::observe_sight(window, cx);
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             this.pointer_after_activation = true;
+            if this.note_lost_blur(window) {
+                cx.notify();
+            }
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);
             crate::ui::sync::activation_changed(cx);
@@ -5078,9 +5084,25 @@ impl BrowserWindow {
     /// keeps its slate, and Linux the solid background unless its compositor blurs (Windows shows Mica).
     fn blurred_background(&self, window: &Window, dark: bool) -> bool {
         !crate::WINDOWLESS
+            && self.blur_losses < 2
             && crate::platform::window_blur(window, dark)
             && !self.windows.incognito
             && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::BLURRED_BACKGROUND, true)
+    }
+
+    /// Notices that the blurred background the window has set is gone, and whether it just did. The window paints
+    /// nothing under the Space's theme over a blurred background, so the windows behind it would show through. The
+    /// next frame asks for the blur again the first time. A program that takes it once more would go on doing so:
+    /// the window keeps its solid color from then on.
+    fn note_lost_blur(&mut self, window: &Window) -> bool {
+        let set = matches!(self.background_mode, Some((true, _, false)));
+        if !set || !crate::platform::window_blur_lost(window) {
+            return false;
+        }
+        self.blur_losses += 1;
+        self.background_mode = None;
+        log::warn!("the window's blurred background is gone ({} times)", self.blur_losses);
+        true
     }
 
     /// The hidden sidebar's leading edge, and the sidebar floating out over the page from it, as AppKit's hover
@@ -5524,6 +5546,7 @@ impl Render for BrowserWindow {
         // Settings' blurred background, on by default as in the Mac app: what lies behind the window shows blurred
         // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate. Linux
         // keeps the solid background unless its compositor blurs.
+        self.note_lost_blur(window);
         let blurred = self.blurred_background(window, theme.dark);
         #[cfg(target_os = "macos")]
         let native_theme = self.update_window_theme(window, if blurred { 0 } else { theme.solid_background.into() });
@@ -5674,6 +5697,23 @@ impl Render for BrowserWindow {
                 window.set_background_appearance(WindowBackgroundAppearance::Transparent);
             } else {
                 crate::platform::set_window_blur(window, blurred, theme.dark);
+                // A program that restyles new windows gets to this one a moment later, when nothing may draw it.
+                if cfg!(target_os = "windows") && blurred {
+                    cx.spawn_in(window, async move |this, cx| {
+                        for wait in [300, 1_000, 4_000] {
+                            cx.background_executor().timer(std::time::Duration::from_millis(wait)).await;
+                            let noticed = this.update_in(cx, |this, window, cx| {
+                                if this.note_lost_blur(window) {
+                                    cx.notify();
+                                }
+                            });
+                            if noticed.is_err() {
+                                return;
+                            }
+                        }
+                    })
+                    .detach();
+                }
             }
         }
         let root = div()

@@ -15,6 +15,7 @@ folder and sign-ins (`--runtime-suffix`), which it takes out of the credential s
 
   script/gpui_shell/windows_check.py --engine=webkit --page-keys  Ctrl+, handled by the page, then by Settings
   script/gpui_shell/windows_check.py --split-keys  switch split panes from the sidebar and the page
+  script/gpui_shell/windows_check.py --lost-backdrop  another program takes Mica from the window: back once, then solid
   script/gpui_shell/windows_check.py --portrait  check the Portrait card over the page (requires Pillow)
 
 Needs `script/gpui_shell.sh windows-build` with the Chrome engine laid out, and `parity.py prepare` for the fixture.
@@ -111,7 +112,7 @@ POSTED_INPUT = {
 # What the run's helper does in the desktop session; the rest starts apps, switches the keyboard's input method or drags
 # from a window of its own, in a process of its own.
 HELPED = {
-    "adopt", "all-windows", "click", "close", "drag", "file-dialog", "file-dialog-choose", "focused", "front-restore",
+    "adopt", "all-windows", "backdrop", "click", "close", "drag", "file-dialog", "file-dialog-choose", "focused", "front-restore",
     "key", "move", "pip-shot", "pointer", "processes", "rclick", "real-click", "real-close-titled", "real-drag",
     "real-input", "real-move", "screen-shot", "settle", "shot", "text", "titled", "titled-capture", "titled-close",
     "titled-shot", "wheel", "wheel-delta", "window-info", "windows",
@@ -913,6 +914,42 @@ class Windows(Driver):
         ssh(WSL, f"curl -s -o /dev/null --max-time 10 {shlex.quote('http://127.0.0.1:1455' + target)}", check=False)
 
 
+def lost_backdrop_steps(driver: Windows):
+    """Mica goes from the window without a word to the shell, as a program that restyles every window takes it. The
+    windows behind would show through the sidebar, so the shell has to notice at its next frame. It asks for Mica again
+    the first time. Taken once more it draws its solid color, which it tells by setting no backdrop (1) itself, and
+    stays there."""
+    def backdrop(wanted: str):
+        def check(state: dict) -> list[str]:
+            found = ""
+            if not wait(lambda: backdrop_now(wanted), 5):
+                found = windows("backdrop").strip()
+            return [f"the backdrop is {found}, not {wanted}"] if found else []
+        return check
+
+    def backdrop_now(wanted: str) -> bool:
+        return windows("backdrop").strip() == wanted
+
+    def take() -> None:
+        # Auto, which draws nothing behind the content either and is never the shell's own choice.
+        if windows("backdrop", "0").strip() != "0":
+            raise RuntimeError("could not take the backdrop")
+        driver.command("action openarc::ToggleSidebar")
+        driver.command("action openarc::ToggleSidebar")
+
+    def redraw() -> None:
+        driver.command("action openarc::NextSpace")
+        driver.command("action openarc::PreviousSpace")
+
+    return [
+        # The window follows the system's appearance, so it stands on Mica.
+        ("backdrop-mica", lambda: driver.command("appearance system"), backdrop("2")),
+        ("backdrop-back", take, backdrop("2")),
+        ("backdrop-solid", take, backdrop("1")),
+        ("backdrop-stays-solid", redraw, backdrop("1")),
+    ]
+
+
 def portrait_steps(driver: Windows):
     """Exercise the native page's keyboard handoff and the GPUI controls over it without using the clipboard."""
     def card():
@@ -1071,6 +1108,8 @@ if __name__ == "__main__":
         selected.extend(profile_extension_steps(driver, lambda: ssh(WSL, f'mkdir "{MOUNT}/{DATA}/Chrome/Profile 1"')))
     if "--portrait" in arguments:
         selected.extend(portrait_steps(driver))
+    if "--lost-backdrop" in arguments:
+        selected.extend(lost_backdrop_steps(driver))
     if "--page-keys" in arguments:
         selected.extend(page_key_steps(driver))
     if "--split-keys" in arguments:

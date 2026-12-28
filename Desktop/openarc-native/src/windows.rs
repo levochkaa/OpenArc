@@ -580,6 +580,31 @@ pub unsafe fn set_acrylic_backdrop(popup: *mut c_void, dark: Option<bool>) -> bo
     set(SYSTEM_BACKDROP_TYPE, TRANSIENT_WINDOW) == 0
 }
 
+/// Whether the system still has Mica (`DWMSBT_MAINWINDOW`) set behind `window`. Another program can change it from
+/// outside, as those that restyle every window's backdrop do, and Windows sends no message about it.
+///
+/// # Safety
+///
+/// `window` must be a live HWND.
+pub unsafe fn has_mica_backdrop(window: *mut c_void) -> bool {
+    use windows_sys::Win32::Graphics::Dwm::DwmGetWindowAttribute;
+    /// `DWMWA_SYSTEMBACKDROP_TYPE`.
+    const SYSTEM_BACKDROP_TYPE: u32 = 38;
+    /// `DWMSBT_MAINWINDOW`.
+    const MAIN_WINDOW: u32 = 2;
+    let mut backdrop = 0u32;
+    // SAFETY: the caller vouches for the window; the attribute writes one u32.
+    let read = unsafe {
+        DwmGetWindowAttribute(
+            window,
+            SYSTEM_BACKDROP_TYPE,
+            (&raw mut backdrop).cast(),
+            std::mem::size_of::<u32>() as u32,
+        )
+    };
+    read == 0 && backdrop == MAIN_WINDOW
+}
+
 /// The window property that keeps a pop-up's own procedure while [`pass_pointer_through`] stands before it.
 const PASSED_PROCEDURE: *const u16 = w!("OpenArc.PassedProcedure");
 
