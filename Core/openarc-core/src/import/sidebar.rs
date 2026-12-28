@@ -9,6 +9,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::foundation::{self as f};
+use super::sources::ImportPlatform;
 use super::*;
 
 /// The most colors a Space theme keeps.
@@ -371,6 +372,13 @@ pub fn load_with(
     let Some(folder) = source.sidebar_directory(locations) else { return Err(CoreSidebarImportError::Missing) };
     match source {
         CoreImportSource::Arc => super::arc::sidebar(&read(&folder.join("StorableSidebar.json"))?, symbols),
+        CoreImportSource::Ardia => {
+            let file = folder.join("session.json");
+            // The first Linux builds kept only the Chromium data in the config folder.
+            let later = Path::new(&locations.home).join(".local/share/ardia-gpui/session.json");
+            let file = if f::exists(&file) { file } else { later };
+            super::ardia::session(&read(&file)?, ImportPlatform::current() == ImportPlatform::Windows)
+        }
         CoreImportSource::Cra => super::cra::cra_sidebar(&read(&folder.join("sidebar.json"))?),
         CoreImportSource::Crest => super::cra::crest_session(&folder.join("ControlPlane/session.sqlite")),
         _ => Err(CoreSidebarImportError::Missing),

@@ -3,6 +3,7 @@
 //! Chromium browser seals its values with, and whether it draws a symbol of some name.
 
 pub mod arc;
+pub mod ardia;
 pub mod chromium;
 pub mod cra;
 mod entities;

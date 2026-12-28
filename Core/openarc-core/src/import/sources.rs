@@ -264,7 +264,7 @@ impl CoreImportSource {
 
     /// Whether the browser keeps Spaces in files of its own that can be read.
     pub fn keeps_sidebar_files(self) -> bool {
-        matches!(self, Self::Arc | Self::Cra | Self::Crest | Self::Zen)
+        matches!(self, Self::Arc | Self::Ardia | Self::Cra | Self::Crest | Self::Zen)
     }
 
     /// What can come across, in `CoreImportItem` order. Firefox passwords require a profile without a Primary Password.
@@ -465,7 +465,7 @@ impl CoreImportSource {
     }
 
     /// The folder that holds the browser's sidebar files next to its Chromium data (Arc's `StorableSidebar.json`,
-    /// Cra's `sidebar.json`, Crest's `ControlPlane`): the data folder's parent.
+    /// Ardia's `session.json`, Cra's `sidebar.json`, Crest's `ControlPlane`): the data folder's parent.
     pub fn sidebar_directory(self, locations: &CoreImportLocations) -> Option<PathBuf> {
         self.data_directory(locations)?.parent().map(Path::to_path_buf)
     }
@@ -502,6 +502,8 @@ impl CoreImportSource {
                         // Crest's `Default` serves only private windows; each of its Spaces has a profile.
                         (name == "Default" && self != Self::Crest
                             || name.starts_with("Profile ")
+                            // Ardia's on Windows.
+                            || (self == Self::Ardia && name.starts_with("Ardia "))
                             || name.starts_with("Crest-"))
                         .then_some((name, folder))
                     })
@@ -580,8 +582,8 @@ impl CoreImportSource {
             }
         }
         let root_paths: HashSet<String> = roots.iter().map(|root| f::standardized(root)).collect();
-        // Cra names its profiles, and Crest's are named for their Spaces, in their own files.
-        let sidebar_names = if matches!(self, Self::Cra | Self::Crest) {
+        // Cra names its profiles, and Ardia's and Crest's are named for their Spaces, in their own files.
+        let sidebar_names = if matches!(self, Self::Ardia | Self::Cra | Self::Crest) {
             super::sidebar::load(self, locations).map(|sidebar| sidebar.profile_names).unwrap_or_default()
         } else {
             HashMap::new()
