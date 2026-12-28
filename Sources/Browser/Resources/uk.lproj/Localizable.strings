@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Бічна панель ліворуч";
 "browser.onboarding.sidebar_right" = "Бічна панель праворуч";
 "browser.onboarding.tabs_on_top" = "Вкладки вгорі";
-"browser.onboarding.show_toolbar" = "Показати панель інструментів над сторінками";
 "browser.onboarding.default_title" = "Відкривати посилання тут?";
 "browser.onboarding.default_subtitle" = "Зробіть OpenArc браузером за умовчанням, щоб у ньому відкривалися посилання з інших програм.";
 "browser.onboarding.default_done" = "OpenArc — ваш браузер за умовчанням";

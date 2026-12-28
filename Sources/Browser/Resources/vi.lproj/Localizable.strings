@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Thanh bên ở bên trái";
 "browser.onboarding.sidebar_right" = "Thanh bên ở bên phải";
 "browser.onboarding.tabs_on_top" = "Tab ở trên cùng";
-"browser.onboarding.show_toolbar" = "Hiển thị thanh công cụ phía trên trang";
 "browser.onboarding.default_title" = "Mở liên kết tại đây?";
 "browser.onboarding.default_subtitle" = "Đặt OpenArc làm trình duyệt mặc định để liên kết từ các ứng dụng khác mở tại đây.";
 "browser.onboarding.default_done" = "OpenArc là trình duyệt mặc định của bạn";

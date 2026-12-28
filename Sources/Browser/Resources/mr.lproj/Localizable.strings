@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "डावीकडे साइडबार";
 "browser.onboarding.sidebar_right" = "उजवीकडे साइडबार";
 "browser.onboarding.tabs_on_top" = "वर टॅब";
-"browser.onboarding.show_toolbar" = "पृष्ठांच्या वर टूलबार दाखवा";
 "browser.onboarding.default_title" = "लिंक येथे उघडायच्या?";
 "browser.onboarding.default_subtitle" = "OpenArc ला तुमचा डीफॉल्ट ब्राउझर बनवा, म्हणजे इतर ॲप्समधील लिंक त्यात उघडतील.";
 "browser.onboarding.default_done" = "OpenArc हा तुमचा डीफॉल्ट ब्राउझर आहे";

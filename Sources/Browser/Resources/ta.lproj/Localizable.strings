@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "இடதுபுறத்தில் பக்கப்பட்டி";
 "browser.onboarding.sidebar_right" = "வலதுபுறத்தில் பக்கப்பட்டி";
 "browser.onboarding.tabs_on_top" = "மேலே தாவல்கள்";
-"browser.onboarding.show_toolbar" = "பக்கங்களுக்கு மேலே ஒரு கருவிப்பட்டியைக் காட்டு";
 "browser.onboarding.default_title" = "இணைப்புகளை இங்கே திறக்கவா?";
 "browser.onboarding.default_subtitle" = "பிற ஆப்ஸிலிருந்து வரும் இணைப்புகள் OpenArcஇல் திறக்க, அதை உங்கள் இயல்பு உலாவியாக்குங்கள்.";
 "browser.onboarding.default_done" = "OpenArc உங்கள் இயல்பு உலாவியாக உள்ளது";

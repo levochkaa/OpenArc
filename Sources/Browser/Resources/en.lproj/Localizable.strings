@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Sidebar on the Left";
 "browser.onboarding.sidebar_right" = "Sidebar on the Right";
 "browser.onboarding.tabs_on_top" = "Tabs on Top";
-"browser.onboarding.show_toolbar" = "Show a toolbar above pages";
 "browser.onboarding.default_title" = "Open links here?";
 "browser.onboarding.default_subtitle" = "Make OpenArc your default browser, so links from other apps open in it.";
 "browser.onboarding.default_done" = "OpenArc is your default browser";

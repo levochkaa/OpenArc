@@ -45,7 +45,7 @@ pub(crate) enum Drawing {
     Window {
         top: bool,
         right: bool,
-        toolbar: bool,
+        toolbar: Toolbar,
         bookmarks: bool,
     },
     /// What the blocker takes out of pages: gone from the page, or still there.
@@ -190,8 +190,8 @@ impl Sheet {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Toolbar {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Toolbar {
     None,
     Page,
     Window,
@@ -292,8 +292,7 @@ fn tabs_on_top(
     }
     from += 3.;
     let shown = w * 0.24;
-    let (tab, title) =
-        if marks_toolbar { (palette.floating, palette.line) } else { (accent, gpui::rgba(0xffffffc0)) };
+    let (tab, title) = if marks_toolbar { (palette.floating, palette.line) } else { (accent, gpui::rgba(0xffffffc0)) };
     sheet.fill(from, tab_y, shown, tab_h, 4., tab);
     sheet.fill(from + 5., tab_y + 4., shown * 0.5, 3., 1.5, title);
     from += shown + 7.;
@@ -547,12 +546,10 @@ pub(crate) fn draw(drawing: Drawing, width: f32, height: f32, radius: f32, paint
             sheet.symbol("bubble.left.fill", width - 43., 41., 18., accent);
         }
         Drawing::Window { top: true, toolbar, bookmarks, .. } => {
-            let toolbar = if toolbar { Toolbar::Page } else { Toolbar::None };
             let page = tabs_on_top(&mut sheet, toolbar, bookmarks, false, &palette, accent);
             text_lines(&mut sheet, page.x + 9., page.y + 9., page.w * 0.6, 3, palette.page_line);
         }
         Drawing::Window { right, toolbar, bookmarks, .. } => {
-            let toolbar = if toolbar { Toolbar::Page } else { Toolbar::None };
             let frame = Frame { right, toolbar, bookmarks, ..whole };
             let page = frame.draw(&mut sheet, &palette, accent);
             let top = if toolbar == Toolbar::Page { 42. } else { 12. };

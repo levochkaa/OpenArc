@@ -14,7 +14,8 @@ use gpui::{
 use openarc_core::import::{CoreImportEngine, CoreImportItem, CoreImportSource, sources::CoreDetectedImport};
 
 use super::settings::{
-    drawings::{self, Drawing, Paint},
+    appearance,
+    drawings::{self, Drawing, Paint, Toolbar},
     prefs, t, tf,
 };
 use super::window::{BrowserWindow, CloseTab, CloseWindow, windows};
@@ -36,6 +37,11 @@ const CARD_GAP: f32 = 16.;
 const LOOK_CARD: f32 = 354.;
 /// A row of a small picture with a title beside it.
 const OPTION_HEIGHT: f32 = 60. + 2. * CARD_INSET;
+/// The name over a row of choices.
+const ROW_NAME: f32 = 16.;
+const ROW_NAME_GAP: f32 = 8.;
+/// The look step without its rows of choices.
+const LOOK_HEIGHT: f32 = 504.;
 const BLOCKER_CARD: f32 = 230.;
 /// The tile around a card's picture, whose corners run along the tile's own.
 const CARD_INSET: f32 = 5.;
@@ -371,9 +377,10 @@ impl Onboarding {
 
     /// The window's content height for a step: at least the first step's, growing with the browsers found.
     fn height_for(step: Step, profiles: &[CoreDetectedImport], selected: Option<&CoreDetectedImport>) -> f32 {
-        // Tabs along the top ask how wide they are, in a row of its own.
-        if step == Step::Look && prefs::tabs_on_top() {
-            return MINIMUM_HEIGHT + OPTION_HEIGHT + CARD_GAP;
+        if step == Step::Look {
+            // The toolbar's row, and with tabs along the top the one with their width.
+            let rows = if prefs::tabs_on_top() { 2. } else { 1. };
+            return LOOK_HEIGHT + rows * (ROW_NAME + ROW_NAME_GAP + OPTION_HEIGHT + CARD_GAP);
         }
         if step != Step::Import || profiles.is_empty() {
             return MINIMUM_HEIGHT;
@@ -1517,23 +1524,23 @@ impl Onboarding {
             .into_any_element()
     }
 
-    /// The sidebar's side as two large pictures of the window, with the two bars shown in them as they are chosen below.
+    /// Where the tabs are, as large pictures of the window, with the two bars shown in them as they are chosen below.
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let active = window.is_window_active();
         let top = prefs::tabs_on_top();
         let side = if top { "top" } else { prefs::choice(prefs::key::SIDEBAR_POSITION, &["left", "right"], "left") };
         let card = (2. * LOOK_CARD + CARD_GAP - 2. * CARD_GAP) / 3.;
-        let toolbar_on = prefs::site_toolbar();
+        let toolbar = match appearance::toolbar_state() {
+            "page" => Toolbar::Page,
+            "openarc" => Toolbar::Window,
+            _ => Toolbar::None,
+        };
         let bookmarks_on = prefs::flag(prefs::key::BOOKMARKS_BAR, false);
         let choice = |value: &'static str, title: String, cx: &mut Context<Self>| {
             let selected = side == value;
-            let drawing = Drawing::Window {
-                top: value == "top",
-                right: value == "right",
-                toolbar: toolbar_on,
-                bookmarks: bookmarks_on,
-            };
-            let picture = drawings::draw(drawing, card - 2. * CARD_INSET, 126., CARD_PICTURE_RADIUS, &paint());
+            let drawing =
+                Drawing::Window { top: value == "top", right: value == "right", toolbar, bookmarks: bookmarks_on };
+            let picture = drawings::draw(drawing, card - 2. * CARD_INSET, 110., CARD_PICTURE_RADIUS, &paint());
             div()
                 .id(SharedString::from(format!("browser.onboarding.sidebar.{value}")))
                 .role(Role::RadioButton)
@@ -1571,98 +1578,44 @@ impl Onboarding {
             .child(choice("left", t("browser.onboarding.sidebar_left"), cx))
             .child(choice("right", t("browser.onboarding.sidebar_right"), cx))
             .child(choice("top", t("browser.onboarding.tabs_on_top"), cx));
-        let option =
-            |id: &str, title: String, on: bool, drawing: Drawing, key: &'static str, cx: &mut Context<Self>| {
-                let id = format!("browser.onboarding.{id}");
-                checked(id, &title, on)
-                    .w(px(LOOK_CARD))
-                    .p(px(CARD_INSET))
-                    .pr(px(14.))
-                    .rounded(px(14.))
-                    .bg(rgb(palette::TILE))
-                    .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(12.))
-                    .child(drawings::draw(drawing, 96., 60., CARD_PICTURE_RADIUS, &paint()))
-                    .child(div().flex_1().min_w_0().child(label(title, 13., FontWeight::NORMAL, palette::INK)))
-                    .child(check_box(on, active))
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        prefs::set_flag(key, !on);
-                        // The browser window behind the welcome shows the bar at once.
-                        crate::ui::window::windows::redraw_all(cx);
-                        cx.notify();
-                    }))
-            };
         // What more tabs along the top than fit do.
         let widths = top.then(|| {
-            let scrolls = prefs::top_tabs_scroll();
-            let width = |value: &'static str, drawing: Drawing, cx: &mut Context<Self>| {
-                let title = t(&format!("browser.settings.top_tabs_width.{value}"));
-                let selected = scrolls == (value == "scroll");
-                let id = SharedString::from(format!("browser.onboarding.tabs-width.{value}"));
-                div()
-                    .id(id.clone())
-                    .role(Role::RadioButton)
-                    .accessibility_id(id)
-                    .aria_label(SharedString::from(title.clone()))
-                    .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
-                    .relative()
-                    .w(px(LOOK_CARD))
-                    .p(px(CARD_INSET))
-                    .pr(px(14.))
-                    .rounded(px(14.))
-                    .bg(rgb(palette::TILE))
-                    .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
-                    .when(selected, |tile| tile.child(ring()))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(12.))
-                    .child(drawings::draw(drawing, 96., 60., CARD_PICTURE_RADIUS, &paint()))
-                    .child(div().flex_1().min_w_0().child(label(
-                        title,
-                        13.,
-                        if selected { FontWeight::SEMIBOLD } else { FontWeight::NORMAL },
-                        palette::INK,
-                    )))
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        prefs::set_text(prefs::key::TOP_TABS_WIDTH, Some(value));
-                        crate::ui::window::windows::redraw_all(cx);
-                        cx.notify();
-                    }))
-            };
-            div()
-                .flex()
-                .flex_row()
-                .items_stretch()
-                .gap(px(CARD_GAP))
-                .child(width("shrink", Drawing::TabsShrink, cx))
-                .child(width("scroll", Drawing::TabsScroll, cx))
+            let options = [("shrink", Drawing::TabsShrink), ("scroll", Drawing::TabsScroll)]
+                .map(|(value, drawing)| (value, t(&format!("browser.settings.top_tabs_width.{value}")), drawing));
+            let chosen = if prefs::top_tabs_scroll() { "scroll" } else { "shrink" };
+            let pick = |value| prefs::set_text(prefs::key::TOP_TABS_WIDTH, Some(value));
+            Self::choice_row("tabs-width", t("browser.settings.top_tabs_width"), &options, chosen, pick, cx)
         });
-        let toolbar_drawing = if top { Drawing::TopTabsPageToolbar } else { Drawing::PageToolbar };
-        let options = div()
+        let toolbars = appearance::toolbar_options().map(|(value, title, drawing)| (value, t(title), drawing));
+        let toolbars = Self::choice_row(
+            "toolbar",
+            t("browser.settings.toolbar"),
+            &toolbars,
+            appearance::toolbar_state(),
+            appearance::set_toolbar,
+            cx,
+        );
+        let title = t("browser.settings.content.show_bookmarks_bar");
+        let bookmarks = checked("browser.onboarding.bookmarks".to_owned(), &title, bookmarks_on)
+            .w_full()
+            .p(px(CARD_INSET))
+            .pr(px(14.))
+            .rounded(px(14.))
+            .bg(rgb(palette::TILE))
+            .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
             .flex()
             .flex_row()
-            .items_stretch()
-            .gap(px(CARD_GAP))
-            .child(option(
-                "toolbar",
-                t("browser.onboarding.show_toolbar"),
-                toolbar_on,
-                toolbar_drawing,
-                crate::ui::window::SITE_TOOLBAR_KEY,
-                cx,
-            ))
-            .child(option(
-                "bookmarks",
-                t("browser.settings.content.show_bookmarks_bar"),
-                bookmarks_on,
-                Drawing::BookmarksBar,
-                prefs::key::BOOKMARKS_BAR,
-                cx,
-            ));
+            .items_center()
+            .gap(px(12.))
+            .child(drawings::draw(Drawing::BookmarksBar, 96., 60., CARD_PICTURE_RADIUS, &paint()))
+            .child(div().flex_1().min_w_0().child(label(title, 13., FontWeight::NORMAL, palette::INK)))
+            .child(check_box(bookmarks_on, active))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                prefs::set_flag(prefs::key::BOOKMARKS_BAR, !bookmarks_on);
+                // The browser window behind the welcome shows the bar at once.
+                crate::ui::window::windows::redraw_all(cx);
+                cx.notify();
+            }));
         let next = button(
             t("browser.onboarding.continue"),
             ButtonStyle::Primary,
@@ -1672,10 +1625,74 @@ impl Onboarding {
         self.paper_step(
             t("browser.onboarding.look_title"),
             Some(t("browser.onboarding.look_subtitle")),
-            Some(div().flex().flex_col().gap(px(CARD_GAP)).child(pictures).children(widths).child(options).into_any_element()),
+            Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(CARD_GAP))
+                    .child(pictures)
+                    .children(widths)
+                    .child(toolbars)
+                    .child(bookmarks)
+                    .into_any_element(),
+            ),
             None,
             vec![next.into_any_element()],
         )
+    }
+
+    /// A row of small pictures under its name, of which one is chosen: each option's value, title and picture.
+    fn choice_row(
+        id: &str,
+        name: String,
+        options: &[(&'static str, String, Drawing)],
+        chosen: &str,
+        pick: fn(&'static str),
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let count = options.len() as f32;
+        let card = (2. * LOOK_CARD + CARD_GAP - (count - 1.) * CARD_GAP) / count;
+        let cards = options.iter().map(|(value, title, drawing)| {
+            let value = *value;
+            let selected = chosen == value;
+            let id = SharedString::from(format!("browser.onboarding.{id}.{value}"));
+            let weight = if selected { FontWeight::SEMIBOLD } else { FontWeight::NORMAL };
+            // Lets the line break after a hyphen: "OpenArc-Symbolleiste" is wider than its card.
+            let shown = title.replace('-', "-\u{200b}");
+            div()
+                .id(id.clone())
+                .role(Role::RadioButton)
+                .accessibility_id(id)
+                .aria_label(SharedString::from(title.clone()))
+                .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
+                .relative()
+                .w(px(card))
+                .p(px(CARD_INSET))
+                .pr(px(10.))
+                .rounded(px(14.))
+                .bg(rgb(palette::TILE))
+                .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
+                .when(selected, |tile| tile.child(ring()))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(12.))
+                .child(drawings::draw(*drawing, 96., 60., CARD_PICTURE_RADIUS, &paint()))
+                .child(div().flex_1().min_w_0().child(label(shown, 13., weight, palette::INK)))
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    pick(value);
+                    // The browser window behind the welcome shows the choice at once.
+                    crate::ui::window::windows::redraw_all(cx);
+                    cx.notify();
+                }))
+        });
+        let cards = div().flex().flex_row().items_stretch().gap(px(CARD_GAP)).children(cards);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(ROW_NAME_GAP))
+            .child(div().h(px(ROW_NAME)).child(label(name, 13., FontWeight::SEMIBOLD, palette::INK)))
+            .child(cards)
     }
 
     fn default_browser(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

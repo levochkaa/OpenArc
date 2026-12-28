@@ -220,7 +220,7 @@ fn sidebar_choices(colors: &Colors) -> AnyElement {
 
 /// The toolbar's three states, kept as two flags: whether it shows (View ▸ Show Toolbar) and whether it takes the
 /// window's colors.
-fn toolbar_state() -> &'static str {
+pub(crate) fn toolbar_state() -> &'static str {
     match (prefs::site_toolbar(), prefs::flag(key::OPENARC_TOOLBAR, false)) {
         (false, _) if prefs::tabs_on_top() => "none",
         (false, _) => "sidebar",
@@ -229,7 +229,8 @@ fn toolbar_state() -> &'static str {
     }
 }
 
-fn toolbar_choices(colors: &Colors) -> AnyElement {
+/// The toolbar's choices where the tabs are now: each one's value, its title's key and its picture.
+pub(crate) fn toolbar_options() -> [(&'static str, &'static str, Drawing); 3] {
     let (none, page, window) = if prefs::tabs_on_top() {
         let none = ("none", "browser.settings.toolbar.none", Drawing::TopTabsNoToolbar);
         (none, Drawing::TopTabsPageToolbar, Drawing::TopTabsWindowToolbar)
@@ -237,15 +238,24 @@ fn toolbar_choices(colors: &Colors) -> AnyElement {
         let none = ("sidebar", "browser.settings.toolbar.sidebar", Drawing::AddressInSidebar);
         (none, Drawing::PageToolbar, Drawing::WindowToolbar)
     };
-    let options = [
-        none,
-        ("page", "browser.settings.toolbar.page", page),
-        ("openarc", "browser.settings.openarc_toolbar", window),
-    ];
+    [none, ("page", "browser.settings.toolbar.page", page), ("openarc", "browser.settings.openarc_toolbar", window)]
+}
+
+/// Takes one of [`toolbar_options`].
+pub(crate) fn set_toolbar(value: &str) {
+    let shown = !matches!(value, "sidebar" | "none");
+    prefs::set_flag(SITE_TOOLBAR_KEY, shown);
+    // Hidden, the toolbar keeps its style for when it shows again.
+    if shown {
+        prefs::set_flag(key::OPENARC_TOOLBAR, value == "openarc");
+    }
+}
+
+fn toolbar_choices(colors: &Colors) -> AnyElement {
     drawings::choices(
         "toolbar",
         &t("browser.settings.toolbar"),
-        options
+        toolbar_options()
             .into_iter()
             .map(|(value, title, drawing)| Choice {
                 value,
@@ -257,12 +267,7 @@ fn toolbar_choices(colors: &Colors) -> AnyElement {
         toolbar_state(),
         colors,
         |value, cx| {
-            let shown = !matches!(value, "sidebar" | "none");
-            prefs::set_flag(SITE_TOOLBAR_KEY, shown);
-            // Hidden, the toolbar keeps its style for when it shows again.
-            if shown {
-                prefs::set_flag(key::OPENARC_TOOLBAR, value == "openarc");
-            }
+            set_toolbar(value);
             crate::ui::window::windows::redraw_all(cx);
             refresh(cx);
         },

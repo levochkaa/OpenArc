@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "侧边栏在左侧";
 "browser.onboarding.sidebar_right" = "侧边栏在右侧";
 "browser.onboarding.tabs_on_top" = "标签页在顶部";
-"browser.onboarding.show_toolbar" = "在页面上方显示工具栏";
 "browser.onboarding.default_title" = "在这里打开链接？";
 "browser.onboarding.default_subtitle" = "将 OpenArc 设置为默认浏览器，以便在其中打开其他应用程序的链接。";
 "browser.onboarding.default_done" = "OpenArc 是您的默认浏览器";

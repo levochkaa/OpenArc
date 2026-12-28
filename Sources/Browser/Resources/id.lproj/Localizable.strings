@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Sidebar di Kiri";
 "browser.onboarding.sidebar_right" = "Sidebar di Kanan";
 "browser.onboarding.tabs_on_top" = "Tab di Atas";
-"browser.onboarding.show_toolbar" = "Tampilkan toolbar di atas halaman";
 "browser.onboarding.default_title" = "Buka tautan di sini?";
 "browser.onboarding.default_subtitle" = "Jadikan OpenArc sebagai browser default Anda, sehingga tautan dari aplikasi lain terbuka di dalamnya.";
 "browser.onboarding.default_done" = "OpenArc adalah browser default Anda";

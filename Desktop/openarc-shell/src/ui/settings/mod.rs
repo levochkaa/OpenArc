@@ -8,7 +8,7 @@
 pub(crate) mod accounts;
 pub(crate) mod advanced;
 pub(crate) use advanced::{date_time, medium_date, short_date};
-mod appearance;
+pub(crate) mod appearance;
 pub mod controls;
 pub(crate) mod drawings;
 mod engines;

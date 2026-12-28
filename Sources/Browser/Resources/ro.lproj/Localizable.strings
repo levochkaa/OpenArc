@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Bara laterală în stânga";
 "browser.onboarding.sidebar_right" = "Bara laterală în dreapta";
 "browser.onboarding.tabs_on_top" = "File sus";
-"browser.onboarding.show_toolbar" = "Afișează o bară de instrumente deasupra paginilor";
 "browser.onboarding.default_title" = "Deschizi linkurile aici?";
 "browser.onboarding.default_subtitle" = "Setează OpenArc ca browser prestabilit, pentru ca linkurile din alte aplicații să se deschidă în el.";
 "browser.onboarding.default_done" = "OpenArc este browserul tău prestabilit";

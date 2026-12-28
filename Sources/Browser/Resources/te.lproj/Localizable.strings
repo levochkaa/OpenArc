@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "ఎడమవైపు సైడ్‌బార్";
 "browser.onboarding.sidebar_right" = "కుడివైపు సైడ్‌బార్";
 "browser.onboarding.tabs_on_top" = "పైన ట్యాబ్‌లు";
-"browser.onboarding.show_toolbar" = "పేజీల పైన టూల్‌బార్‌ను చూపించండి";
 "browser.onboarding.default_title" = "లింక్‌లను ఇక్కడ తెరవాలా?";
 "browser.onboarding.default_subtitle" = "ఇతర యాప్‌లలోని లింక్‌లు OpenArcలో తెరుచుకునేలా దాన్ని మీ డిఫాల్ట్ బ్రౌజర్‌గా చేసుకోండి.";
 "browser.onboarding.default_done" = "OpenArc మీ డిఫాల్ట్ బ్రౌజర్";

@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Sidefelt til venstre";
 "browser.onboarding.sidebar_right" = "Sidefelt til høyre";
 "browser.onboarding.tabs_on_top" = "Faner øverst";
-"browser.onboarding.show_toolbar" = "Vis en verktøylinje over sidene";
 "browser.onboarding.default_title" = "Vil du åpne lenker her?";
 "browser.onboarding.default_subtitle" = "Gjør OpenArc til standardnettleseren din, slik at lenker fra andre apper åpnes i den.";
 "browser.onboarding.default_done" = "OpenArc er standardnettleseren din";

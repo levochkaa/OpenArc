@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Oldalsáv a bal oldalon";
 "browser.onboarding.sidebar_right" = "Oldalsáv a jobb oldalon";
 "browser.onboarding.tabs_on_top" = "Lapok felül";
-"browser.onboarding.show_toolbar" = "Eszköztár megjelenítése az oldalak felett";
 "browser.onboarding.default_title" = "Itt nyíljanak meg a linkek?";
 "browser.onboarding.default_subtitle" = "Állítsa be az OpenArc-ot alapértelmezett böngészőnek, hogy a más alkalmazásokból származó linkek is itt nyíljanak meg.";
 "browser.onboarding.default_done" = "Az OpenArc az alapértelmezett böngésző";

@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Barra lateral a l'esquerra";
 "browser.onboarding.sidebar_right" = "Barra lateral a la dreta";
 "browser.onboarding.tabs_on_top" = "Pestanyes a dalt";
-"browser.onboarding.show_toolbar" = "Mostra una barra d'eines a sobre de les pàgines";
 "browser.onboarding.default_title" = "Vols obrir els enllaços aquí?";
 "browser.onboarding.default_subtitle" = "Fes que OpenArc sigui el teu navegador predeterminat perquè s'hi obrin els enllaços d'altres aplicacions.";
 "browser.onboarding.default_done" = "OpenArc és el teu navegador predeterminat";

@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Stranska vrstica na levi";
 "browser.onboarding.sidebar_right" = "Stranska vrstica na desni";
 "browser.onboarding.tabs_on_top" = "Zavihki na vrhu";
-"browser.onboarding.show_toolbar" = "Pokaži orodno vrstico nad stranmi";
 "browser.onboarding.default_title" = "Odpirati povezave tukaj?";
 "browser.onboarding.default_subtitle" = "Nastavite OpenArc kot privzeti brskalnik, da se povezave iz drugih aplikacij odpirajo v njem.";
 "browser.onboarding.default_done" = "OpenArc je vaš privzeti brskalnik";

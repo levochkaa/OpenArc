@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "왼쪽 사이드바";
 "browser.onboarding.sidebar_right" = "오른쪽 사이드바";
 "browser.onboarding.tabs_on_top" = "위쪽 탭";
-"browser.onboarding.show_toolbar" = "페이지 위에 툴바 표시";
 "browser.onboarding.default_title" = "링크를 여기에서 열까요?";
 "browser.onboarding.default_subtitle" = "OpenArc를 기본 브라우저로 설정하면 다른 앱의 링크가 OpenArc에서 열립니다.";
 "browser.onboarding.default_done" = "OpenArc가 기본 브라우저입니다";

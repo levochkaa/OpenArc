@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Πλαϊνή γραμμή στα αριστερά";
 "browser.onboarding.sidebar_right" = "Πλαϊνή γραμμή στα δεξιά";
 "browser.onboarding.tabs_on_top" = "Καρτέλες επάνω";
-"browser.onboarding.show_toolbar" = "Εμφάνιση γραμμής εργαλείων πάνω από τις σελίδες";
 "browser.onboarding.default_title" = "Άνοιγμα συνδέσμων εδώ;";
 "browser.onboarding.default_subtitle" = "Ορίστε το OpenArc ως προεπιλεγμένο πρόγραμμα περιήγησης, ώστε να ανοίγουν σε αυτό οι σύνδεσμοι από άλλες εφαρμογές.";
 "browser.onboarding.default_done" = "Το OpenArc είναι το προεπιλεγμένο πρόγραμμα περιήγησής σας";

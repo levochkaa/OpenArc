@@ -36,15 +36,18 @@ expect 'browser.onboarding.title "Make it yours"'
 expect browser.onboarding.sidebar.left --state checked
 expect browser.onboarding.sidebar.left --level-with browser.onboarding.sidebar.right
 expect browser.onboarding.tabs-width.shrink --gone
-expect browser.onboarding.toolbar --state not-checked
+expect browser.onboarding.toolbar.sidebar --state checked
 # Tabs along the top ask how wide they are, and come with a toolbar.
 click browser.onboarding.sidebar.top
 wait browser.onboarding.sidebar.top --state checked
 wait browser.onboarding.tabs-width.shrink --state checked
 expect browser.onboarding.tabs-width.shrink --left-of browser.onboarding.tabs-width.scroll
-expect browser.onboarding.tabs-width.shrink --above browser.onboarding.toolbar
-expect browser.onboarding.toolbar --state checked
-expect browser.onboarding.toolbar --above 'button "Continue"'
+expect browser.onboarding.tabs-width.shrink --above browser.onboarding.toolbar.page
+expect browser.onboarding.toolbar.page --state checked
+expect browser.onboarding.toolbar.none --left-of browser.onboarding.toolbar.page
+expect browser.onboarding.toolbar.page --left-of browser.onboarding.toolbar.openarc
+expect browser.onboarding.toolbar.page --above browser.onboarding.bookmarks
+expect browser.onboarding.bookmarks --above 'button "Continue"'
 expect 'button "Continue"' --inside browser.onboarding
 click browser.onboarding.tabs-width.scroll
 wait browser.onboarding.tabs-width.scroll --state checked
@@ -53,11 +56,16 @@ click browser.onboarding.sidebar.right
 wait browser.onboarding.sidebar.right --state checked
 wait browser.onboarding.tabs-width.shrink --gone
 expect browser.onboarding.sidebar.left --state not-checked
-expect browser.onboarding.sidebar.left --above browser.onboarding.toolbar
-expect browser.onboarding.toolbar --left-of browser.onboarding.bookmarks
+expect browser.onboarding.sidebar.left --above browser.onboarding.toolbar.sidebar
+expect browser.onboarding.toolbar.sidebar --state checked
+expect browser.onboarding.toolbar.openarc --above browser.onboarding.bookmarks
+expect 'button "Continue"' --inside browser.onboarding
+click browser.onboarding.toolbar.openarc
+wait browser.onboarding.toolbar.openarc --state checked
+expect browser.onboarding.toolbar.sidebar --state not-checked
 click browser.onboarding.bookmarks
 wait browser.onboarding.bookmarks --state checked
-expect browser.onboarding.toolbar --state not-checked
+expect browser.onboarding.toolbar.openarc --state checked
 press Enter
 wait 'browser.onboarding.counter "Step 5 of 5"'
 wait 'browser.onboarding.counter "Step 4 of 5"' --gone

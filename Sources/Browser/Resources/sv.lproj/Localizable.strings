@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Sidofältet till vänster";
 "browser.onboarding.sidebar_right" = "Sidofältet till höger";
 "browser.onboarding.tabs_on_top" = "Flikar överst";
-"browser.onboarding.show_toolbar" = "Visa ett verktygsfält ovanför sidorna";
 "browser.onboarding.default_title" = "Öppna länkar här?";
 "browser.onboarding.default_subtitle" = "Gör OpenArc till din standardwebbläsare, så att länkar från andra appar öppnas i den.";
 "browser.onboarding.default_done" = "OpenArc är din standardwebbläsare";

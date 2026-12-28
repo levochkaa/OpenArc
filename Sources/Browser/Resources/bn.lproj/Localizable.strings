@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "বাম দিকে সাইডবার";
 "browser.onboarding.sidebar_right" = "ডানদিকে সাইডবার";
 "browser.onboarding.tabs_on_top" = "উপরে ট্যাব";
-"browser.onboarding.show_toolbar" = "পৃষ্ঠাগুলির উপরে একটি টুলবার দেখান";
 "browser.onboarding.default_title" = "লিঙ্ক এখানে খুলবেন?";
 "browser.onboarding.default_subtitle" = "OpenArc-কে আপনার ডিফল্ট ব্রাউজার করুন, যাতে অন্যান্য অ্যাপের লিঙ্ক এতে খোলে।";
 "browser.onboarding.default_done" = "OpenArc আপনার ডিফল্ট ব্রাউজার";

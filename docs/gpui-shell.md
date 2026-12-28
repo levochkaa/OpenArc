@@ -331,6 +331,7 @@ several.
   person chooses, tabs along the top have one (`prefs::site_toolbar`). It comes right under the tabs, before the
   bookmarks bar (`toolbar_leads`). Without one the bar also has Back, Forward, Reload, the site controls and the
   pinned extensions (`bar_has_page_buttons`), and a press on the shown tab opens its address over the tab.
+  The welcome offers the same three choices (`appearance::toolbar_options`), for a sidebar too.
 - **Width** (`browser.settings.topTabsWidth`): `shrink` narrows the tabs down to their icons, and only then scrolls;
   `scroll` keeps a width that shows titles, fades at the ends, and adds All Tabs, a list of every tab with its icon. `widths` is the
   arithmetic for both. The welcome asks for it too. A close by the pointer keeps the others' width until the pointer leaves the bar, so the next

@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Barra lateral à esquerda";
 "browser.onboarding.sidebar_right" = "Barra lateral à direita";
 "browser.onboarding.tabs_on_top" = "Separadores em cima";
-"browser.onboarding.show_toolbar" = "Mostrar uma barra de ferramentas acima das páginas";
 "browser.onboarding.default_title" = "Abrir links aqui?";
 "browser.onboarding.default_subtitle" = "Torne o OpenArc o seu browser predefinido, para que os links de outras aplicações abram nele.";
 "browser.onboarding.default_done" = "O OpenArc é o seu browser predefinido";

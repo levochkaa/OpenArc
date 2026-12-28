@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "側邊欄在左側";
 "browser.onboarding.sidebar_right" = "側邊欄在右側";
 "browser.onboarding.tabs_on_top" = "分頁在頂端";
-"browser.onboarding.show_toolbar" = "在頁面上方顯示工具列";
 "browser.onboarding.default_title" = "在這裡開啟連結？";
 "browser.onboarding.default_subtitle" = "將 OpenArc 設定為預設瀏覽器，以便在其中開啟其他應用程式的連結。";
 "browser.onboarding.default_done" = "OpenArc 是您的預設瀏覽器";

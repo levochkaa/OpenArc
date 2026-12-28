@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Pasek boczny po lewej stronie";
 "browser.onboarding.sidebar_right" = "Pasek boczny po prawej stronie";
 "browser.onboarding.tabs_on_top" = "Karty u góry";
-"browser.onboarding.show_toolbar" = "Pokaż pasek narzędzi nad stronami";
 "browser.onboarding.default_title" = "Otworzyć linki tutaj?";
 "browser.onboarding.default_subtitle" = "Ustaw OpenArc jako domyślną przeglądarkę, aby linki z innych aplikacji otwierały się w niej.";
 "browser.onboarding.default_done" = "OpenArc jest Twoją domyślną przeglądarką";

@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "الشريط الجانبي على اليسار";
 "browser.onboarding.sidebar_right" = "الشريط الجانبي على اليمين";
 "browser.onboarding.tabs_on_top" = "علامات التبويب في الأعلى";
-"browser.onboarding.show_toolbar" = "إظهار شريط الأدوات أعلى الصفحات";
 "browser.onboarding.default_title" = "هل تريد فتح الروابط هنا؟";
 "browser.onboarding.default_subtitle" = "اجعل OpenArc متصفحك الافتراضي لتُفتح فيه الروابط من التطبيقات الأخرى.";
 "browser.onboarding.default_done" = "OpenArc هو متصفحك الافتراضي";

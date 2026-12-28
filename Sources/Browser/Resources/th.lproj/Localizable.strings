@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "แถบด้านข้างทางซ้าย";
 "browser.onboarding.sidebar_right" = "แถบด้านข้างทางขวา";
 "browser.onboarding.tabs_on_top" = "แท็บด้านบน";
-"browser.onboarding.show_toolbar" = "แสดงแถบเครื่องมือเหนือหน้าเว็บ";
 "browser.onboarding.default_title" = "เปิดลิงก์ที่นี่ไหม";
 "browser.onboarding.default_subtitle" = "ตั้ง OpenArc เป็นเบราว์เซอร์เริ่มต้น เพื่อให้ลิงก์จากแอปอื่นเปิดในนี้";
 "browser.onboarding.default_done" = "OpenArc เป็นเบราว์เซอร์เริ่มต้นของคุณ";

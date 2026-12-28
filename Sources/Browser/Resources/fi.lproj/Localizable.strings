@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Sivupalkki vasemmalla";
 "browser.onboarding.sidebar_right" = "Sivupalkki oikealla";
 "browser.onboarding.tabs_on_top" = "Välilehdet ylhäällä";
-"browser.onboarding.show_toolbar" = "Näytä työkalupalkki sivujen yläpuolella";
 "browser.onboarding.default_title" = "Avataanko linkit täällä?";
 "browser.onboarding.default_subtitle" = "Tee OpenArcista oletusselaimesi, jotta muiden sovellusten linkit avautuvat siihen.";
 "browser.onboarding.default_done" = "OpenArc on oletusselaimesi";

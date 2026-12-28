@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Zijbalk links";
 "browser.onboarding.sidebar_right" = "Zijbalk rechts";
 "browser.onboarding.tabs_on_top" = "Tabbladen bovenaan";
-"browser.onboarding.show_toolbar" = "Werkbalk boven pagina's tonen";
 "browser.onboarding.default_title" = "Links hier openen?";
 "browser.onboarding.default_subtitle" = "Maak OpenArc je standaardbrowser, zodat links uit andere apps daarin worden geopend.";
 "browser.onboarding.default_done" = "OpenArc is je standaardbrowser";

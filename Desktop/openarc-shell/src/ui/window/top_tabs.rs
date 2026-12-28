@@ -10,7 +10,8 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
-    AnyElement, Context, InteractiveElement as _, MouseButton, Pixels, Role, SharedString, Window, div, point, prelude::*, px,
+    AnyElement, Context, InteractiveElement as _, MouseButton, Pixels, Role, SharedString, Window, div, point,
+    prelude::*, px,
 };
 use openarc_core::sidebar::{CoreSidebarContainer, CoreSidebarItem, CoreSidebarSection};
 
@@ -65,11 +66,7 @@ pub(super) struct Limits {
 
 impl Limits {
     fn of(scrolls: bool) -> Self {
-        Self {
-            min: if scrolls { 132. } else { ICON_TAB },
-            max: 208.,
-            shown_min: if scrolls { 132. } else { 112. },
-        }
+        Self { min: if scrolls { 132. } else { ICON_TAB }, max: 208., shown_min: if scrolls { 132. } else { 112. } }
     }
 }
 
@@ -92,11 +89,8 @@ pub(super) fn widths(rooms: &[Room], available: f32, limits: &Limits) -> Vec<f32
     let free = (available - gaps - fixed).max(0.);
     let even = share(free, tabs).clamp(limits.min, limits.max.max(limits.min));
     let shown = even.max(limits.shown_min);
-    let other = if has_shown {
-        share(free - shown, tabs - 1).clamp(limits.min, limits.max.max(limits.min))
-    } else {
-        even
-    };
+    let other =
+        if has_shown { share(free - shown, tabs - 1).clamp(limits.min, limits.max.max(limits.min)) } else { even };
     rooms
         .iter()
         .map(|room| match *room {
@@ -171,10 +165,20 @@ enum Part {
 #[derive(Clone, Debug, PartialEq)]
 enum Kind {
     /// A tab, or a Split View by its panes.
-    Tab { id: String, panes: Vec<String> },
-    Folder { id: String, title: String, expanded: bool, dots: bool },
+    Tab {
+        id: String,
+        panes: Vec<String>,
+    },
+    Folder {
+        id: String,
+        title: String,
+        expanded: bool,
+        dots: bool,
+    },
     /// A Tidy Tabs heading.
-    Heading { title: String },
+    Heading {
+        title: String,
+    },
 }
 
 /// A place in the bar.
@@ -335,9 +339,7 @@ impl BrowserWindow {
 
     /// Where the loading bar goes: under the shown tab.
     pub(super) fn loading_place(&self, height: f32) -> Option<(Option<Pixels>, Pixels)> {
-        self.tabs_on_top().then(|| {
-            (self.top_tabs.shown_center, self.strip_height() - px(height + 0.5))
-        })
+        self.tabs_on_top().then(|| (self.top_tabs.shown_center, self.strip_height() - px(height + 0.5)))
     }
 
     /// The sidebar stands beside the page or, with a bar, floats out over it.
@@ -779,9 +781,11 @@ impl BrowserWindow {
             })
             .collect();
         let today_widths = widths(&rooms, today_room, &limits);
-        if let Some(width) = rooms.iter().zip(&today_widths).find_map(|(room, width)| {
-            (*room == Room::Tab { shown: false }).then_some(*width)
-        }) {
+        if let Some(width) = rooms
+            .iter()
+            .zip(&today_widths)
+            .find_map(|(room, width)| (*room == Room::Tab { shown: false }).then_some(*width))
+        {
             self.top_tabs.other_width = width;
         }
         let today_length = length(&today_widths);
@@ -882,7 +886,13 @@ impl BrowserWindow {
         let pointer = f32::from(window.mouse_position().x) - view.left;
         let width = self.top_tabs.places[&key].width.value();
         let x = self.carried_x(pointer, width, room);
-        let step = if x < 1. { -8. } else if x > room - width - 1. { 8. } else { 0. };
+        let step = if x < 1. {
+            -8.
+        } else if x > room - width - 1. {
+            8.
+        } else {
+            0.
+        };
         let scrolled = (offset + step).clamp(0., reach);
         if scrolled != offset {
             self.top_tabs.view(part).offset.jump(scrolled);
@@ -1077,7 +1087,8 @@ impl BrowserWindow {
         let url = tab.url().to_owned();
         let icon_only = part == Part::Pinned || width < TITLED_TAB;
         let picked = !shown && self.is_picked(&tab_id);
-        let held = cx.has_active_drag() && self.top_tabs.carried.as_ref().is_some_and(|carried| place.holds(&carried.tab));
+        let held =
+            cx.has_active_drag() && self.top_tabs.carried.as_ref().is_some_and(|carried| place.holds(&carried.tab));
         let audible = panes.iter().any(|pane| self.audible.contains(pane));
         let muted = panes.iter().all(|pane| self.muted.contains(pane));
         let unread = self.unread_mail(&tab_id) > 0;
@@ -1140,9 +1151,7 @@ impl BrowserWindow {
             .child(tooltip::anchor(&self.tooltips.anchors, close_id))
             .absolute()
             .top(px((TAB_HEIGHT - CLOSE) / 2.))
-            .map(|button| {
-                if icon_only { button.left(px((width - CLOSE) / 2.)) } else { button.right(px(6.)) }
-            })
+            .map(|button| if icon_only { button.left(px((width - CLOSE) / 2.)) } else { button.right(px(6.)) })
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.top_tabs.held_width = Some(this.top_tabs.other_width);
@@ -1166,7 +1175,11 @@ impl BrowserWindow {
                     .items_center()
                     .justify_center()
                     .child(
-                        gpui::svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(theme.primary_text),
+                        gpui::svg()
+                            .path(glyph.path)
+                            .w(glyph.size.width)
+                            .h(glyph.size.height)
+                            .text_color(theme.primary_text),
                     )
                     .into_any_element();
             }
@@ -1203,8 +1216,9 @@ impl BrowserWindow {
             }))
             .into_any_element()
         });
-        let dangerous =
-            edits_address && !icon_only && self.tab_security(&tab_id) == openarc_core::web::security::CorePageSecurity::Dangerous;
+        let dangerous = edits_address
+            && !icon_only
+            && self.tab_security(&tab_id) == openarc_core::web::security::CorePageSecurity::Dangerous;
         let lock = dangerous.then(|| {
             let glyph = symbol("lock.slash.fill", 11., Weight::Semibold);
             let lock = gpui::svg()
@@ -1269,8 +1283,7 @@ impl BrowserWindow {
         }
         let tip = self.button_tooltip(id.clone(), tip, cx);
         let (hover_id, hover_tab) = (id.clone(), tab_id.clone());
-        let (press_id, click_id, menu_id, middle_id) =
-            (tab_id.clone(), tab_id.clone(), tab_id.clone(), tab_id.clone());
+        let (press_id, click_id, menu_id, middle_id) = (tab_id.clone(), tab_id.clone(), tab_id.clone(), tab_id.clone());
         let menu_panes = panes.to_vec();
         let hides_icon = closes && icon_only;
         div()
@@ -1546,8 +1559,7 @@ impl BrowserWindow {
         let space = self.session.selected_space();
         let title = space.title.clone();
         let default_icon = openarc_core::sync::model::default_space_icon();
-        let icon =
-            if space.system_image_name == default_icon { "space.dot" } else { space.system_image_name.as_str() };
+        let icon = if space.system_image_name == default_icon { "space.dot" } else { space.system_image_name.as_str() };
         let icon = crate::ui::icon_picker::icon(icon, theme::SPACE_SYMBOL_SIZE, Weight::Semibold, style.foreground);
         let tip = self.button_tooltip(id, TooltipContent::new(title.clone()), cx);
         chrome_button_with_icon(

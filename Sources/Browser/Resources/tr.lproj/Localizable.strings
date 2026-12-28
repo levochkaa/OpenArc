@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Kenar Çubuğu Solda";
 "browser.onboarding.sidebar_right" = "Kenar Çubuğu Sağda";
 "browser.onboarding.tabs_on_top" = "Sekmeler Üstte";
-"browser.onboarding.show_toolbar" = "Sayfaların üstünde araç çubuğu göster";
 "browser.onboarding.default_title" = "Bağlantılar burada açılsın mı?";
 "browser.onboarding.default_subtitle" = "OpenArc'ı varsayılan tarayıcınız yapın, diğer uygulamalardaki bağlantılar burada açılsın.";
 "browser.onboarding.default_done" = "Varsayılan tarayıcınız OpenArc";

@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Seitenleiste links";
 "browser.onboarding.sidebar_right" = "Seitenleiste rechts";
 "browser.onboarding.tabs_on_top" = "Tabs oben";
-"browser.onboarding.show_toolbar" = "Symbolleiste über den Seiten anzeigen";
 "browser.onboarding.default_title" = "Links hier öffnen?";
 "browser.onboarding.default_subtitle" = "Machen Sie OpenArc zu Ihrem Standardbrowser, damit Links aus anderen Apps darin geöffnet werden.";
 "browser.onboarding.default_done" = "OpenArc ist Ihr Standardbrowser";

@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "サイドバーを左側に表示";
 "browser.onboarding.sidebar_right" = "サイドバーを右側に表示";
 "browser.onboarding.tabs_on_top" = "タブを上部に表示";
-"browser.onboarding.show_toolbar" = "ページの上にツールバーを表示する";
 "browser.onboarding.default_title" = "リンクを OpenArc で開きますか？";
 "browser.onboarding.default_subtitle" = "OpenArc をデフォルトのブラウザに設定すると、他のアプリからのリンクが OpenArc で開くようになります。";
 "browser.onboarding.default_done" = "OpenArc はデフォルトのブラウザです";

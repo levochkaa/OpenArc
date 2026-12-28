@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Postranní panel vlevo";
 "browser.onboarding.sidebar_right" = "Postranní panel vpravo";
 "browser.onboarding.tabs_on_top" = "Karty nahoře";
-"browser.onboarding.show_toolbar" = "Zobrazit panel nástrojů nad stránkami";
 "browser.onboarding.default_title" = "Otevírat odkazy zde?";
 "browser.onboarding.default_subtitle" = "Nastavte OpenArc jako výchozí prohlížeč, aby se v něm otevíraly odkazy z jiných aplikací.";
 "browser.onboarding.default_done" = "OpenArc je váš výchozí prohlížeč";

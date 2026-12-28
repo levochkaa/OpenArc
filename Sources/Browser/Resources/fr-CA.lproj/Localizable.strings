@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "Barre latérale à gauche";
 "browser.onboarding.sidebar_right" = "Barre latérale à droite";
 "browser.onboarding.tabs_on_top" = "Onglets en haut";
-"browser.onboarding.show_toolbar" = "Afficher une barre d'outils au-dessus des pages";
 "browser.onboarding.default_title" = "Ouvrir les liens ici ?";
 "browser.onboarding.default_subtitle" = "Faites d'OpenArc votre navigateur par défaut afin que les liens d'autres applications s'y ouvrent.";
 "browser.onboarding.default_done" = "OpenArc est votre navigateur par défaut";

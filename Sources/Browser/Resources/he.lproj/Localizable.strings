@@ -159,7 +159,6 @@
 "browser.onboarding.sidebar_left" = "סרגל צד משמאל";
 "browser.onboarding.sidebar_right" = "סרגל צד מימין";
 "browser.onboarding.tabs_on_top" = "כרטיסיות למעלה";
-"browser.onboarding.show_toolbar" = "הצג סרגל כלים מעל הדפים";
 "browser.onboarding.default_title" = "לפתוח קישורים כאן?";
 "browser.onboarding.default_subtitle" = "הפוך את OpenArc לדפדפן ברירת המחדל שלך, כדי שקישורים מאפליקציות אחרות ייפתחו בו.";
 "browser.onboarding.default_done" = "OpenArc הוא דפדפן ברירת המחדל שלך";
