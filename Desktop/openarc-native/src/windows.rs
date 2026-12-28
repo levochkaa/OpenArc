@@ -708,6 +708,25 @@ pub unsafe fn hide_window_frame(popup: *mut c_void) {
     }
 }
 
+/// Keeps a window off the screen while the system still counts it as shown, or puts it on: a pop-up that has just opened
+/// shows no frame that [`hide_window_frame`] is about to take off. It sends the window no message.
+///
+/// # Safety
+///
+/// `popup` must be an HWND of this thread, or gone.
+pub unsafe fn cloak_window(popup: *mut c_void, cloaked: bool) {
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    let value = i32::from(cloaked);
+    unsafe {
+        DwmSetWindowAttribute(
+            popup,
+            DWMWA_CLOAK as u32,
+            &value as *const i32 as *const c_void,
+            std::mem::size_of::<i32>() as u32,
+        );
+    }
+}
+
 /// Makes a pop-up window's rectangle its content's, where that is. A window made with no style is an overlapped one,
 /// which the system gives a caption's frame: room at its left, right and bottom that is no part of its content, and
 /// that a system backdrop (acrylic) fills as a light band. Its rounding and backdrop stay.

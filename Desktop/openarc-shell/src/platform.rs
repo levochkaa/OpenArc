@@ -830,16 +830,23 @@ pub fn ignore_mouse(window: &Window) {
 
 /// Windows: takes the system's frame off a pop-up window that is clear around the card it draws. The system draws its
 /// border and shadow around the window's rectangle, which show as a box around the card. A card that fills its window
-/// keeps the frame and gives its corners to the system ([`popup_card_corner`]).
+/// keeps the frame and gives its corners to the system ([`popup_card_corner`]). The window comes on the screen without it.
 pub fn clear_popup_frame(popup: &Window) {
     #[cfg(target_os = "windows")]
     {
-        let popup = native_window(popup) as usize;
-        if popup != 0 {
+        let popup = native_window(popup);
+        if !popup.is_null() {
+            // GPUI shows the window before the message loop gets to the frame: it stays off the screen until then.
+            // SAFETY: the window's own live HWND, on its thread.
+            unsafe { openarc_native::cloak_window(popup, true) };
+            let popup = popup as usize;
             // From the message loop: the system may tell the window of the change at once, inside this update.
             openarc_native::on_message_loop(move || {
-                // SAFETY: a window of this thread, which the call checks is still there.
-                unsafe { openarc_native::hide_window_frame(popup as *mut c_void) };
+                // SAFETY: a window of this thread, or gone.
+                unsafe {
+                    openarc_native::hide_window_frame(popup as *mut c_void);
+                    openarc_native::cloak_window(popup as *mut c_void, false);
+                }
             });
         }
     }

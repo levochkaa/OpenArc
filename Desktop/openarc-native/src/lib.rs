@@ -82,7 +82,7 @@ pub use x11::{
 mod windows;
 #[cfg(windows)]
 pub use windows::{
-    PageContainer, caption_inset, drop_caption_frame, has_mica_backdrop, hide_window_frame, on_message_loop,
+    PageContainer, caption_inset, cloak_window, drop_caption_frame, has_mica_backdrop, hide_window_frame, on_message_loop,
     order_window_back, pass_pointer_through, place_owned_popup, set_acrylic_backdrop, set_page_holes,
 };
 
