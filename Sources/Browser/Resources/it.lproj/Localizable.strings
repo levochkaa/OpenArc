@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ riserva a se stesso %2$d password e accessi, che quindi non sono stati importati. Accedi di nuovo a quei siti qui.";
 "browser.onboarding.import_browser_open" = "%1$@ è aperto e i suoi accessi non si possono leggere finché non viene chiuso. Chiudi %1$@, quindi importa di nuovo gli accessi.";
 "browser.onboarding.import_primary_password" = "Le password di %1$@ non sono state importate: sono protette da una password principale. Disattivala nelle impostazioni di %1$@, quindi ripeti l'importazione.";
+"browser.onboarding.import_no_keyring" = "Le password di %1$@ non sono state importate: il portachiavi di sistema non è disponibile per conservarle. Configurane uno, quindi ripeti l'importazione.";
 "browser.onboarding.import_bookmarks_locked" = "I segnalibri di %1$@ non sono stati importati: solo %1$@ può aprirli. Esportali da lì in un file HTML, quindi importa il file nelle impostazioni.";
 "browser.screen_share.title" = "Condividi il tuo schermo con %@";
 "browser.screen_share.screens" = "Schermo intero";

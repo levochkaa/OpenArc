@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ nie udostępnia części swoich haseł i danych logowania (%2$d), więc nie zostały one przeniesione. Zaloguj się tutaj ponownie w tych witrynach.";
 "browser.onboarding.import_browser_open" = "%1$@ jest otwarty i do czasu zamknięcia nie można odczytać jego danych logowania. Zamknij %1$@, a następnie zaimportuj dane logowania ponownie.";
 "browser.onboarding.import_primary_password" = "Hasła z %1$@ nie zostały przeniesione: chroni je hasło główne. Wyłącz je w ustawieniach %1$@, a następnie zaimportuj hasła ponownie.";
+"browser.onboarding.import_no_keyring" = "Hasła z %1$@ nie zostały przeniesione: systemowa baza kluczy, w której byłyby przechowywane, jest niedostępna. Skonfiguruj ją, a następnie zaimportuj hasła ponownie.";
 "browser.onboarding.import_bookmarks_locked" = "Zakładki z %1$@ nie zostały przeniesione: tylko %1$@ może je otworzyć. Wyeksportuj je tam do pliku HTML, a następnie zaimportuj ten plik w ustawieniach.";
 "browser.screen_share.title" = "Udostępnij ekran witrynie %@";
 "browser.screen_share.screens" = "Cały ekran";

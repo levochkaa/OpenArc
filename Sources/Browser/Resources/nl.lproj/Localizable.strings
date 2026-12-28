@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ geeft %2$d van zijn wachtwoorden en logins niet vrij voor andere apps, dus die zijn niet overgenomen. Log hier opnieuw in op die sites.";
 "browser.onboarding.import_browser_open" = "%1$@ is geopend en de logins kunnen pas worden gelezen als het is afgesloten. Sluit %1$@ af en importeer de logins opnieuw.";
 "browser.onboarding.import_primary_password" = "De wachtwoorden van %1$@ zijn niet overgenomen: ze zijn vergrendeld met een hoofdwachtwoord. Schakel dit uit in de instellingen van %1$@ en importeer opnieuw.";
+"browser.onboarding.import_no_keyring" = "De wachtwoorden van %1$@ zijn niet overgenomen: de sleutelbos van het systeem is niet beschikbaar om ze te bewaren. Stel er een in en importeer opnieuw.";
 "browser.onboarding.import_bookmarks_locked" = "De bladwijzers van %1$@ zijn niet overgenomen: alleen %1$@ kan ze openen. Exporteer ze daar naar een HTML-bestand en importeer dat bestand in de instellingen.";
 "browser.screen_share.title" = "Je scherm delen met %@";
 "browser.screen_share.screens" = "Hele scherm";

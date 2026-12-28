@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ locks %2$d of its passwords and sign-ins to itself, so they stayed behind. Sign in to those sites again here.";
 "browser.onboarding.import_browser_open" = "%1$@ is open, and its sign-ins can't be read until it closes. Quit %1$@, then import its sign-ins again.";
 "browser.onboarding.import_primary_password" = "%1$@'s passwords stayed behind: a Primary Password locks them. Turn it off in %1$@'s settings, then import again.";
+"browser.onboarding.import_no_keyring" = "%1$@'s passwords stayed behind: the system's keyring isn't available to keep them. Set one up, then import again.";
 "browser.onboarding.import_bookmarks_locked" = "%1$@'s bookmarks stayed behind: only %1$@ can open them. Export them there to an HTML file, then import that file in Settings.";
 "browser.screen_share.title" = "Share your screen with %@";
 "browser.screen_share.screens" = "Entire Screen";

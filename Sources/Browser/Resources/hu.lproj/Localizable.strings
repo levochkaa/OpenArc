@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ zárolja %2$d jelszavát és bejelentkezését, ezért ezek nem kerültek át. Ezekre a webhelyekre itt újra be kell jelentkeznie.";
 "browser.onboarding.import_browser_open" = "%1$@ meg van nyitva, és a bejelentkezései csak a bezárása után olvashatók. Lépjen ki a böngészőből (%1$@), majd importálja újra a bejelentkezéseket.";
 "browser.onboarding.import_primary_password" = "%1$@ jelszavai nem kerültek át, mert elsődleges jelszó zárolja őket. Kapcsolja ki a böngésző (%1$@) beállításaiban, majd importáljon újra.";
+"browser.onboarding.import_no_keyring" = "%1$@ jelszavai nem kerültek át, mert a rendszer kulcstartója nem érhető el a tárolásukhoz. Állítson be egyet, majd importáljon újra.";
 "browser.onboarding.import_bookmarks_locked" = "%1$@ könyvjelzői nem kerültek át, mert csak a böngésző (%1$@) tudja megnyitni őket. Exportálja őket ott HTML-fájlba, majd importálja a fájlt a beállításokban.";
 "browser.screen_share.title" = "Képernyő megosztása a következővel: %@";
 "browser.screen_share.screens" = "Teljes képernyő";

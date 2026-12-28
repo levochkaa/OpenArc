@@ -185,7 +185,8 @@
 "browser.onboarding.import_app_bound" = "%1$@ はパスワードとサインイン情報のうち %2$d 件を自身専用にロックしているため、インポートできませんでした。該当するサイトにはここで再度サインインしてください。";
 "browser.onboarding.import_browser_open" = "%1$@ が開いているため、終了するまでサインイン情報を読み取れません。%1$@ を終了してから、サインイン情報をもう一度インポートしてください。";
 "browser.onboarding.import_primary_password" = "%1$@ のパスワードはプライマリーパスワードでロックされているため、インポートできませんでした。%1$@ の設定でオフにしてから、もう一度インポートしてください。";
-"browser.onboarding.import_bookmarks_locked" = "%1$@ のブックマークは %1$@ でしか開けないため、インポートできませんでした。%1$@ で HTML ファイルに書き出し、設定からそのファイルをインポートしてください。";
+"browser.onboarding.import_no_keyring" = "%1$@ のパスワードは、保管先となるシステムのキーリングを利用できないため、インポートできませんでした。キーリングを設定してから、もう一度インポートしてください。";
+"browser.onboarding.import_bookmarks_locked" = "%1$@ のブックマークは %1$@ でしか開けないため、インポートできませんでした。そこから HTML ファイルに書き出し、設定からそのファイルをインポートしてください。";
 "browser.screen_share.title" = "%@ と画面を共有";
 "browser.screen_share.screens" = "画面全体";
 "browser.screen_share.share" = "共有";

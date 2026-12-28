@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ se réserve l'accès à %2$d de ses mots de passe et connexions ; ils n'ont donc pas été importés. Reconnectez-vous à ces sites ici.";
 "browser.onboarding.import_browser_open" = "%1$@ est ouvert, et ses connexions ne peuvent pas être lues avant sa fermeture. Quittez %1$@, puis importez de nouveau les connexions.";
 "browser.onboarding.import_primary_password" = "Les mots de passe de %1$@ n'ont pas été importés : un mot de passe principal les verrouille. Désactivez-le dans les paramètres de %1$@, puis relancez l'importation.";
+"browser.onboarding.import_no_keyring" = "Les mots de passe de %1$@ n'ont pas été importés : le trousseau de clés du système n'est pas disponible pour les conserver. Configurez-en un, puis relancez l'importation.";
 "browser.onboarding.import_bookmarks_locked" = "Les favoris de %1$@ n'ont pas été importés : seul %1$@ peut les ouvrir. Exportez-les depuis ce navigateur dans un fichier HTML, puis importez ce fichier dans les paramètres.";
 "browser.screen_share.title" = "Partager votre écran avec %@";
 "browser.screen_share.screens" = "Écran entier";

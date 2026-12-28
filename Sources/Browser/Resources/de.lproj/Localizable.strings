@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ gibt %2$d seiner Passwörter und Anmeldungen nicht für andere Apps frei, deshalb wurden sie nicht übernommen. Melden Sie sich hier erneut bei diesen Websites an.";
 "browser.onboarding.import_browser_open" = "%1$@ ist geöffnet, und die Anmeldungen lassen sich erst nach dem Schließen lesen. Beenden Sie %1$@ und importieren Sie die Anmeldungen dann erneut.";
 "browser.onboarding.import_primary_password" = "Die Passwörter von %1$@ wurden nicht übernommen: Sie sind durch ein Hauptpasswort geschützt. Deaktivieren Sie es in den Einstellungen von %1$@ und starten Sie den Import erneut.";
+"browser.onboarding.import_no_keyring" = "Die Passwörter von %1$@ wurden nicht übernommen: Der Schlüsselbund des Systems ist nicht verfügbar. Richten Sie einen ein und starten Sie den Import erneut.";
 "browser.onboarding.import_bookmarks_locked" = "Die Lesezeichen von %1$@ wurden nicht übernommen: Nur %1$@ kann sie öffnen. Exportieren Sie sie dort in eine HTML-Datei und importieren Sie diese in den Einstellungen.";
 "browser.screen_share.title" = "Bildschirm mit %@ teilen";
 "browser.screen_share.screens" = "Gesamter Bildschirm";

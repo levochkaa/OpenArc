@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ zaključava neke lozinke i prijave samo za sebe (%2$d), pa nisu uvezene. Ovdje se ponovno prijavite na ta web-mjesta.";
 "browser.onboarding.import_browser_open" = "%1$@ je otvoren i njegove se prijave ne mogu pročitati dok se ne zatvori. Zatvorite %1$@, a zatim ponovno uvezite prijave.";
 "browser.onboarding.import_primary_password" = "Lozinke iz preglednika %1$@ nisu uvezene jer su zaključane glavnom lozinkom. Isključite je u postavkama preglednika %1$@, a zatim ponovno uvezite.";
+"browser.onboarding.import_no_keyring" = "Lozinke iz preglednika %1$@ nisu uvezene jer privjesak ključeva sustava nije dostupan za njihovo čuvanje. Postavite ga, a zatim ponovno uvezite.";
 "browser.onboarding.import_bookmarks_locked" = "Oznake iz preglednika %1$@ nisu uvezene jer ih može otvoriti samo %1$@. Ondje ih izvezite u HTML datoteku, a zatim je uvezite u postavkama.";
 "browser.screen_share.title" = "Dijeljenje zaslona s %@";
 "browser.screen_share.screens" = "Cijeli zaslon";

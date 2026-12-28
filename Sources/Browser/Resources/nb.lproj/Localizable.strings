@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ låser %2$d av passordene og påloggingene sine til seg selv, så de ble ikke med. Logg på disse nettstedene på nytt her.";
 "browser.onboarding.import_browser_open" = "%1$@ er åpen, og påloggingene kan ikke leses før den lukkes. Avslutt %1$@, og importer påloggingene på nytt.";
 "browser.onboarding.import_primary_password" = "Passordene fra %1$@ ble ikke med: Et hovedpassord låser dem. Slå det av i innstillingene for %1$@, og importer på nytt.";
+"browser.onboarding.import_no_keyring" = "Passordene fra %1$@ ble ikke med: Systemets nøkkelring er ikke tilgjengelig for å oppbevare dem. Konfigurer en, og importer på nytt.";
 "browser.onboarding.import_bookmarks_locked" = "Bokmerkene fra %1$@ ble ikke med: Bare %1$@ kan åpne dem. Eksporter dem der til en HTML-fil, og importer filen i innstillingene.";
 "browser.screen_share.title" = "Del skjermen din med %@";
 "browser.screen_share.screens" = "Hele skjermen";

@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ não permite que outros aplicativos leiam %2$d das suas senhas e logins, então eles não foram importados. Faça login nesses sites novamente aqui.";
 "browser.onboarding.import_browser_open" = "%1$@ está aberto, e seus logins só podem ser lidos quando ele for fechado. Feche %1$@ e importe os logins novamente.";
 "browser.onboarding.import_primary_password" = "As senhas de %1$@ não foram importadas: uma senha principal as bloqueia. Desative-a nas configurações de %1$@ e importe novamente.";
+"browser.onboarding.import_no_keyring" = "As senhas de %1$@ não foram importadas: o chaveiro do sistema não está disponível para guardá-las. Configure um e importe novamente.";
 "browser.onboarding.import_bookmarks_locked" = "Os favoritos de %1$@ não foram importados: só %1$@ consegue abri-los. Exporte-os de lá para um arquivo HTML e importe esse arquivo nas Configurações.";
 "browser.screen_share.title" = "Compartilhar sua tela com %@";
 "browser.screen_share.screens" = "Tela inteira";

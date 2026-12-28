@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ não permite que outras aplicações leiam %2$d das suas palavras-passe e inícios de sessão, pelo que não foram importados. Inicie sessão novamente nesses sites aqui.";
 "browser.onboarding.import_browser_open" = "%1$@ está aberto e os seus inícios de sessão só podem ser lidos quando for fechado. Feche %1$@ e importe novamente os inícios de sessão.";
 "browser.onboarding.import_primary_password" = "As palavras-passe de %1$@ não foram importadas: uma palavra-passe principal bloqueia-as. Desative-a nas definições de %1$@ e importe novamente.";
+"browser.onboarding.import_no_keyring" = "As palavras-passe de %1$@ não foram importadas: o porta-chaves do sistema não está disponível para as guardar. Configure um e importe novamente.";
 "browser.onboarding.import_bookmarks_locked" = "Os marcadores de %1$@ não foram importados: só %1$@ os consegue abrir. Exporte-os a partir daí para um ficheiro HTML e importe esse ficheiro nas definições.";
 "browser.screen_share.title" = "Partilhar o seu ecrã com %@";
 "browser.screen_share.screens" = "Ecrã inteiro";

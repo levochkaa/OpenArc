@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ si %2$d svojich hesiel a prihlásení uzamyká len pre seba, takže sa nepreniesli. Prihláste sa na tieto weby znova tu.";
 "browser.onboarding.import_browser_open" = "%1$@ je spustený a jeho prihlásenia nemožno prečítať, kým sa nezavrie. Ukončite %1$@ a potom prihlásenia importujte znova.";
 "browser.onboarding.import_primary_password" = "Heslá z prehliadača %1$@ sa nepreniesli: sú uzamknuté hlavným heslom. Vypnite ho v nastaveniach prehliadača %1$@ a potom importujte znova.";
+"browser.onboarding.import_no_keyring" = "Heslá z prehliadača %1$@ sa nepreniesli: systémový zväzok kľúčov, do ktorého by sa uložili, nie je dostupný. Nastavte ho a potom importujte znova.";
 "browser.onboarding.import_bookmarks_locked" = "Záložky z prehliadača %1$@ sa nepreniesli: otvoriť ich dokáže iba %1$@. Exportujte ich tam do súboru HTML a ten potom importujte v nastaveniach.";
 "browser.screen_share.title" = "Zdieľať obrazovku s %@";
 "browser.screen_share.screens" = "Celá obrazovka";

@@ -185,7 +185,8 @@
 "browser.onboarding.import_app_bound" = "%1$@ 將其 %2$d 個密碼和登入資訊鎖定為僅供自身使用，因此未能匯入。請在這裡重新登入這些網站。";
 "browser.onboarding.import_browser_open" = "%1$@ 正在執行，關閉之前無法讀取其登入資訊。請結束 %1$@，然後重新匯入登入資訊。";
 "browser.onboarding.import_primary_password" = "%1$@ 的密碼未能匯入：它們被主要密碼鎖定。請在 %1$@ 的設定中關閉主要密碼，然後重新匯入。";
-"browser.onboarding.import_bookmarks_locked" = "%1$@ 的書籤未能匯入：只有 %1$@ 能開啟它們。請在 %1$@ 中將書籤匯出為 HTML 檔案，然後在設定中匯入該檔案。";
+"browser.onboarding.import_no_keyring" = "%1$@ 的密碼未能匯入：系統的鑰匙圈無法使用，無法存放密碼。請設定鑰匙圈，然後重新匯入。";
+"browser.onboarding.import_bookmarks_locked" = "%1$@ 的書籤未能匯入：只有 %1$@ 能開啟它們。請在該瀏覽器中將書籤匯出為 HTML 檔案，然後在設定中匯入該檔案。";
 "browser.screen_share.title" = "與 %@ 分享您的螢幕";
 "browser.screen_share.screens" = "整個螢幕";
 "browser.screen_share.share" = "分享";

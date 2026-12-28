@@ -397,6 +397,10 @@ async fn run_in(
         let saved = keep_logins(&owner, std::mem::take(&mut read.logins), cx).await;
         if saved > 0 {
             parts.push(count_part(saved, "browser.onboarding.item_passwords"));
+        } else if cfg!(target_os = "linux") {
+            // A desktop without the Secret Service, such as KDE with Frameworks before 5.97: its KWallet has only an
+            // interface of its own.
+            parts.push(tf("browser.onboarding.import_no_keyring", &[source.browser_name()]));
         }
     }
     if passwords && read.primary_password {

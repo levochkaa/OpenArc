@@ -185,6 +185,7 @@
 "browser.onboarding.import_app_bound" = "%1$@ khóa %2$d mật khẩu và thông tin đăng nhập chỉ dùng cho riêng mình nên không nhập được. Hãy đăng nhập lại vào các trang web đó tại đây.";
 "browser.onboarding.import_browser_open" = "%1$@ đang mở nên chưa thể đọc thông tin đăng nhập cho đến khi đóng. Hãy thoát %1$@ rồi nhập lại thông tin đăng nhập.";
 "browser.onboarding.import_primary_password" = "Không nhập được mật khẩu của %1$@ vì bị khóa bằng Mật khẩu chính. Hãy tắt mật khẩu này trong cài đặt của %1$@ rồi nhập lại.";
+"browser.onboarding.import_no_keyring" = "Không nhập được mật khẩu của %1$@ vì chuỗi khóa của hệ thống không khả dụng để lưu mật khẩu. Hãy thiết lập một chuỗi khóa rồi nhập lại.";
 "browser.onboarding.import_bookmarks_locked" = "Không nhập được dấu trang của %1$@ vì chỉ %1$@ mở được chúng. Hãy xuất chúng từ đó ra tệp HTML rồi nhập tệp đó trong Cài đặt.";
 "browser.screen_share.title" = "Chia sẻ màn hình của bạn với %@";
 "browser.screen_share.screens" = "Toàn bộ màn hình";
