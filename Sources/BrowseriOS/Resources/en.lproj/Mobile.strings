@@ -158,6 +158,10 @@
 "Failed" = "Failed";
 "Preparing File…" = "Preparing File…";
 "Save to Files" = "Save to Files";
+"Save to Photos" = "Save to Photos";
+"Saved to Photos" = "Saved to Photos";
+"Couldn’t save to Photos" = "Couldn’t save to Photos";
+"Allow OpenArc to add to your photo library in Settings." = "Allow OpenArc to add to your photo library in Settings.";
 "Add to Wallet" = "Add to Wallet";
 "%@ of %@" = "%@ of %@";
 "downloads.error.load" = "Couldn’t load downloads. Try again.";

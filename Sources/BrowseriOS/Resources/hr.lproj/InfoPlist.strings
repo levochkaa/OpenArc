@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Web-mjesta kojima to dopustite mogu znati vašu lokaciju.";
 "NSMicrophoneUsageDescription" = "Diktiranje pri pretraživanju i web-mjesta kojima to dopustite mogu koristiti vaš mikrofon.";
 "NSSpeechRecognitionUsageDescription" = "Diktiranje pri pretraživanju pretvara ono što izgovorite u tekst.";
-"NSPhotoLibraryAddUsageDescription" = "Slike koje spremite s web-mjesta odlaze u vašu fototeku.";
+"NSPhotoLibraryAddUsageDescription" = "Slike i videozapisi koje spremite s web-mjesta odlaze u vašu fototeku.";

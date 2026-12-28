@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "तुम्ही परवानगी दिलेल्या वेबसाइटना तुमचे स्थान कळू शकते.";
 "NSMicrophoneUsageDescription" = "शोधातील डिक्टेशन आणि तुम्ही परवानगी दिलेल्या वेबसाइट तुमचा मायक्रोफोन वापरू शकतात.";
 "NSSpeechRecognitionUsageDescription" = "शोधातील डिक्टेशन तुम्ही जे बोलता ते मजकुरात बदलते.";
-"NSPhotoLibraryAddUsageDescription" = "तुम्ही वेबसाइटवरून सेव्ह केलेल्या प्रतिमा तुमच्या फोटो लायब्ररीमध्ये जातात.";
+"NSPhotoLibraryAddUsageDescription" = "तुम्ही वेबसाइटवरून सेव्ह केलेल्या प्रतिमा आणि व्हिडिओ तुमच्या फोटो लायब्ररीमध्ये जातात.";

@@ -151,6 +151,10 @@
 "Failed" = "Ha fallat";
 "Preparing File…" = "S'està preparant el fitxer…";
 "Save to Files" = "Desa a Fitxers";
+"Save to Photos" = "Desa a Fotos";
+"Saved to Photos" = "S’ha desat a Fotos";
+"Couldn’t save to Photos" = "No s’ha pogut desar a Fotos";
+"Allow OpenArc to add to your photo library in Settings." = "Permet que l’OpenArc afegeixi elements a la teva fototeca a Configuració.";
 "Add to Wallet" = "Afegeix a l’app Cartera";
 "%@ of %@" = "%@ de %@";
 "downloads.error.load" = "No s'han pogut carregar les baixades. Torna-ho a provar.";

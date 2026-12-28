@@ -151,6 +151,10 @@
 "Failed" = "ବିଫଳ ହୋଇଛି";
 "Preparing File…" = "ଫାଇଲ୍ ପ୍ରସ୍ତୁତ ହେଉଛି…";
 "Save to Files" = "Files ରେ ସେଭ୍ କରନ୍ତୁ";
+"Save to Photos" = "ଫଟୋରେ ସେଭ୍ କରନ୍ତୁ";
+"Saved to Photos" = "ଫଟୋରେ ସେଭ୍ କରାଯାଇଛି";
+"Couldn’t save to Photos" = "ଫଟୋରେ ସେଭ୍ କରାଯାଇପାରିଲା ନାହିଁ";
+"Allow OpenArc to add to your photo library in Settings." = "ସେଟିଂସମୂହରେ OpenArc କୁ ଆପଣଙ୍କ ଫଟୋ ଲାଇବ୍ରେରୀରେ ଯୋଡ଼ିବା ପାଇଁ ଅନୁମତି ଦିଅନ୍ତୁ।";
 "Add to Wallet" = "Walletରେ ଯୋଡ଼ନ୍ତୁ";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "ଡାଉନଲୋଡ୍ ଲୋଡ୍ କରିହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।";

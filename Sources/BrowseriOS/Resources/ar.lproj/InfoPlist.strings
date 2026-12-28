@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "يمكن للمواقع التي تسمح لها معرفة موقعك.";
 "NSMicrophoneUsageDescription" = "يمكن للإملاء في البحث وللمواقع التي تسمح لها استخدام الميكروفون.";
 "NSSpeechRecognitionUsageDescription" = "يحوّل الإملاء في البحث ما تقوله إلى نص.";
-"NSPhotoLibraryAddUsageDescription" = "تُحفظ الصور التي تحفظها من المواقع في مكتبة صورك.";
+"NSPhotoLibraryAddUsageDescription" = "تُحفظ الصور والفيديوهات التي تحفظها من المواقع في مكتبة صورك.";

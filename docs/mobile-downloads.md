@@ -1,6 +1,6 @@
 # Mobile Downloads
 
-The mobile browser hands WebKit downloads to a coordinator owned by the logical profile. A UIKit Downloads list shows progress, Cancel, persistence errors and completed files with Save to Files, individual Delete and Clear Completed. Download files and metadata remain local; this feature adds no sync messages.
+The mobile browser hands WebKit downloads to a coordinator owned by the logical profile. A UIKit Downloads list shows progress, Cancel, persistence errors and completed files with Save to Files, Save to Photos for images and videos, individual Delete and Clear Completed. Download files and metadata remain local; this feature adds no sync messages.
 
 ## WebKit handoff and page state
 
@@ -56,13 +56,21 @@ A full-screen child can temporarily detach the list's view without ending its ob
 
 ## Files in a tab
 
-HTML, plain text, PDF and image files open in a tab: a tap on a finished row, Open in its menu, or a file another app hands over (`CFBundleDocumentTypes` in `OpenArciOS-Info.plist`, `SceneDelegate`). Any other type but a pass keeps Save to Files on the tap.
+HTML, plain text, PDF and image files open in a tab: a tap on a finished row, Open in its menu, or a file another app hands over (`CFBundleDocumentTypes` in `OpenArciOS-Info.plist`, `SceneDelegate`). A tap on a video opens the menu with Save to Photos and Save to Files (iOS 17.4 and later; Save to Files before). Any other type but a pass keeps Save to Files on the tap.
 
 `BrowserMobileOpenedFiles` copies the file into the profile's `OpenedFiles/<uuid>/` folder, and the tab's address is `openarc-file://<uuid>/<name>`. The tab therefore comes back after a launch and without the original. A copy goes once neither a tab nor the Archive has it, and a private tab's goes with the tab. These tabs are not synced, and Pin, Copy Link, Reader Mode, Blocking and the desktop site are off for them; Share sends the file.
 
 `BrowserMobileOpenedFileLoader` serves the scheme to WebKit. It answers only for the page's own file, so a script in one file reads neither another file nor a site. Text without a declared encoding that is valid UTF-8 is served as UTF-8. The HTTPS-only setting does not apply to the scheme. A download of a private page opens in a private tab.
 
 [BrowserMobileOpenedFilesTests](../Tests/OpenArciOSTests/BrowserMobileOpenedFilesTests.swift) covers the copies, the addresses, cleanup and private tabs.
+
+## Images and videos in Photos
+
+The row's button of a finished image or video opens a menu with Save to Photos and Save to Files, and the row's long-press menu has both. `BrowserMobilePhotos` decides by the file's name: every image type ImageIO reads, and MP4, M4V, MOV and 3GP videos. SVG, WebM, MKV and AVI have Save to Files alone, since Photos does not take them.
+
+The library gets a copy under the file's own name; the download stays in the list. The app asks for add-only access at the first save. After a no, the next try offers Settings. While the copy is made the row says "Saving…" and the export lease blocks Delete; then the row says "Saved to Photos" for as long as the list is open. The copy is not an `exportTask`: the system's question makes the scene inactive, and closing the list does not stop a copy that has begun. A file Photos refuses, such as a damaged video, is reported above the list.
+
+Tests in [BrowserMobileDownloadsViewControllerTests](../Tests/OpenArciOSTests/BrowserMobileDownloadsViewControllerTests.swift) cover the types, the menu, the lease and every answer with a stand-in for the library; the copy itself is checked by hand in a simulator.
 
 ## Passes for Wallet
 

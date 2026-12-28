@@ -151,6 +151,10 @@
 "Failed" = "Gagal";
 "Preparing File…" = "Menyiapkan File…";
 "Save to Files" = "Simpan ke File";
+"Save to Photos" = "Simpan ke Foto";
+"Saved to Photos" = "Tersimpan di Foto";
+"Couldn’t save to Photos" = "Tidak dapat menyimpan ke Foto";
+"Allow OpenArc to add to your photo library in Settings." = "Izinkan OpenArc menambahkan ke perpustakaan foto Anda di Pengaturan.";
 "Add to Wallet" = "Tambahkan ke Dompet";
 "%@ of %@" = "%@ dari %@";
 "downloads.error.load" = "Tidak dapat memuat unduhan. Coba lagi.";

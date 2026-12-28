@@ -151,6 +151,10 @@
 "Failed" = "Không thành công";
 "Preparing File…" = "Đang chuẩn bị tệp…";
 "Save to Files" = "Lưu vào Tệp";
+"Save to Photos" = "Lưu vào Ảnh";
+"Saved to Photos" = "Đã lưu vào Ảnh";
+"Couldn’t save to Photos" = "Không thể lưu vào Ảnh";
+"Allow OpenArc to add to your photo library in Settings." = "Cho phép OpenArc thêm vào thư viện ảnh của bạn trong Cài đặt.";
 "Add to Wallet" = "Thêm vào Ví";
 "%@ of %@" = "%@/%@";
 "downloads.error.load" = "Không thể tải danh sách tải xuống. Hãy thử lại.";

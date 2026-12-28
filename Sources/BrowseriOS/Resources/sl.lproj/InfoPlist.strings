@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Spletna mesta, ki jim dovolite, lahko poznajo vašo lokacijo.";
 "NSMicrophoneUsageDescription" = "Narekovanje pri iskanju in spletna mesta, ki jim to dovolite, lahko uporabljajo vaš mikrofon.";
 "NSSpeechRecognitionUsageDescription" = "Narekovanje pri iskanju spremeni tisto, kar izgovorite, v besedilo.";
-"NSPhotoLibraryAddUsageDescription" = "Slike, ki jih shranite s spletnih mest, se shranijo v vašo knjižnico fotografij.";
+"NSPhotoLibraryAddUsageDescription" = "Slike in videoposnetki, ki jih shranite s spletnih mest, se shranijo v vašo knjižnico fotografij.";

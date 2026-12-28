@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Các trang web bạn cho phép có thể biết vị trí của bạn.";
 "NSMicrophoneUsageDescription" = "Tính năng đọc chính tả khi tìm kiếm và các trang web bạn cho phép có thể sử dụng micrô của bạn.";
 "NSSpeechRecognitionUsageDescription" = "Tính năng đọc chính tả khi tìm kiếm chuyển lời nói của bạn thành văn bản.";
-"NSPhotoLibraryAddUsageDescription" = "Hình ảnh bạn lưu từ trang web sẽ được chuyển đến thư viện ảnh của bạn.";
+"NSPhotoLibraryAddUsageDescription" = "Hình ảnh và video bạn lưu từ trang web sẽ được chuyển đến thư viện ảnh của bạn.";

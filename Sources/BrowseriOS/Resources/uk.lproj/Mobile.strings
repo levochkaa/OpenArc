@@ -151,6 +151,10 @@
 "Failed" = "Не вдалося";
 "Preparing File…" = "Підготовка файлу…";
 "Save to Files" = "Зберегти у «Файли»";
+"Save to Photos" = "Зберегти у «Фотографії»";
+"Saved to Photos" = "Збережено у «Фотографії»";
+"Couldn’t save to Photos" = "Не вдалося зберегти у «Фотографії»";
+"Allow OpenArc to add to your photo library in Settings." = "Дозвольте OpenArc додавати файли до вашої бібліотеки фотографій у Налаштуваннях.";
 "Add to Wallet" = "Додати до Гаманця";
 "%@ of %@" = "%@ з %@";
 "downloads.error.load" = "Не вдалося отримати список завантажень. Спробуйте знову.";

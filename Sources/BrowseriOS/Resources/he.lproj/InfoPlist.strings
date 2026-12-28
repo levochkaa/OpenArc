@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "אתרים שאישרת יכולים לדעת את המיקום שלך.";
 "NSMicrophoneUsageDescription" = "ההכתבה בחיפוש ואתרים שאישרת יכולים להשתמש במיקרופון שלך.";
 "NSSpeechRecognitionUsageDescription" = "ההכתבה בחיפוש הופכת את מה שאתה אומר לטקסט.";
-"NSPhotoLibraryAddUsageDescription" = "תמונות שאתה שומר מאתרים עוברות לספריית התמונות שלך.";
+"NSPhotoLibraryAddUsageDescription" = "תמונות וסרטונים שאתה שומר מאתרים עוברים לספריית התמונות שלך.";

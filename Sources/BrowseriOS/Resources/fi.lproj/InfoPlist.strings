@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Sallimasi verkkosivustot voivat tietää sijaintisi.";
 "NSMicrophoneUsageDescription" = "Sanelu haussa ja sallimasi verkkosivustot voivat käyttää mikrofoniasi.";
 "NSSpeechRecognitionUsageDescription" = "Sanelu haussa muuttaa sanomasi tekstiksi.";
-"NSPhotoLibraryAddUsageDescription" = "Verkkosivustoilta tallentamasi kuvat menevät kuvakirjastoosi.";
+"NSPhotoLibraryAddUsageDescription" = "Verkkosivustoilta tallentamasi kuvat ja videot menevät kuvakirjastoosi.";

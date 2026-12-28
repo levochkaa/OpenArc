@@ -151,6 +151,10 @@
 "Failed" = "ไม่สำเร็จ";
 "Preparing File…" = "กำลังเตรียมไฟล์…";
 "Save to Files" = "บันทึกลงในแอปไฟล์";
+"Save to Photos" = "บันทึกลงในแอปรูปภาพ";
+"Saved to Photos" = "บันทึกลงในแอปรูปภาพแล้ว";
+"Couldn’t save to Photos" = "บันทึกลงในแอปรูปภาพไม่ได้";
+"Allow OpenArc to add to your photo library in Settings." = "อนุญาตให้ OpenArc เพิ่มลงในคลังรูปภาพของคุณในการตั้งค่า";
 "Add to Wallet" = "เพิ่มไปยังกระเป๋าสตางค์";
 "%@ of %@" = "%@ จาก %@";
 "downloads.error.load" = "โหลดรายการดาวน์โหลดไม่ได้ ลองอีกครั้ง";

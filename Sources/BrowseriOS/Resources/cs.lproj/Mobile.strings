@@ -151,6 +151,10 @@
 "Failed" = "Nezdařilo se";
 "Preparing File…" = "Příprava souboru…";
 "Save to Files" = "Uložit do Souborů";
+"Save to Photos" = "Uložit do Fotek";
+"Saved to Photos" = "Uloženo do Fotek";
+"Couldn’t save to Photos" = "Do Fotek se nepodařilo uložit";
+"Allow OpenArc to add to your photo library in Settings." = "Povolte OpenArc přidávat do vaší knihovny fotografií v Nastavení.";
 "Add to Wallet" = "Přidat do Peněženky";
 "%@ of %@" = "%@ z %@";
 "downloads.error.load" = "Stažené soubory se nepodařilo načíst. Zkuste to znovu.";

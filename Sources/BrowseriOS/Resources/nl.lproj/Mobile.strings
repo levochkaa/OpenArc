@@ -151,6 +151,10 @@
 "Failed" = "Mislukt";
 "Preparing File…" = "Bestand voorbereiden…";
 "Save to Files" = "Bewaren in Bestanden";
+"Save to Photos" = "Bewaren in Foto’s";
+"Saved to Photos" = "Bewaard in Foto’s";
+"Couldn’t save to Photos" = "Bewaren in Foto’s is niet gelukt";
+"Allow OpenArc to add to your photo library in Settings." = "Sta OpenArc in Instellingen toe om onderdelen aan je fotobibliotheek toe te voegen.";
 "Add to Wallet" = "Voeg toe aan Wallet";
 "%@ of %@" = "%@ van %@";
 "downloads.error.load" = "Kan downloads niet laden. Probeer het opnieuw.";

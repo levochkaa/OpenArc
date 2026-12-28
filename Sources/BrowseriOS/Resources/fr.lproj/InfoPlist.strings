@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Les sites Web que vous autorisez peuvent connaître votre position.";
 "NSMicrophoneUsageDescription" = "La dictée dans la recherche et les sites Web que vous autorisez peuvent utiliser votre micro.";
 "NSSpeechRecognitionUsageDescription" = "La dictée dans la recherche transforme vos paroles en texte.";
-"NSPhotoLibraryAddUsageDescription" = "Les images que vous enregistrez à partir de sites Web sont transférées dans votre photothèque.";
+"NSPhotoLibraryAddUsageDescription" = "Les images et les vidéos que vous enregistrez à partir de sites Web sont transférées dans votre photothèque.";

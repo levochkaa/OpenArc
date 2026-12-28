@@ -151,6 +151,10 @@
 "Failed" = "失败";
 "Preparing File…" = "正在准备文件…";
 "Save to Files" = "存储到“文件”";
+"Save to Photos" = "存储到“照片”";
+"Saved to Photos" = "已存储到“照片”";
+"Couldn’t save to Photos" = "无法存储到“照片”";
+"Allow OpenArc to add to your photo library in Settings." = "请在“设置”中允许 OpenArc 添加到您的照片图库。";
 "Add to Wallet" = "添加到钱包";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "无法加载下载内容。请重试。";

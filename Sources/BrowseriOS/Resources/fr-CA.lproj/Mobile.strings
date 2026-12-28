@@ -151,6 +151,10 @@
 "Failed" = "Échec";
 "Preparing File…" = "Préparation du fichier…";
 "Save to Files" = "Enregistrer dans Fichiers";
+"Save to Photos" = "Enregistrer dans Photos";
+"Saved to Photos" = "Enregistré dans Photos";
+"Couldn’t save to Photos" = "Impossible d’enregistrer dans Photos";
+"Allow OpenArc to add to your photo library in Settings." = "Autorisez OpenArc à ajouter des éléments à votre photothèque dans Paramètres.";
 "Add to Wallet" = "Ajouter à Portefeuille";
 "%@ of %@" = "%@ sur %@";
 "downloads.error.load" = "Impossible de charger les téléchargements. Réessayez.";

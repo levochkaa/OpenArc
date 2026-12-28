@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Situs web yang Anda izinkan dapat mengetahui lokasi Anda.";
 "NSMicrophoneUsageDescription" = "Dikte dalam pencarian, dan situs web yang Anda izinkan, dapat menggunakan mikrofon Anda.";
 "NSSpeechRecognitionUsageDescription" = "Dikte dalam pencarian mengubah ucapan Anda menjadi teks.";
-"NSPhotoLibraryAddUsageDescription" = "Gambar yang Anda simpan dari situs web masuk ke perpustakaan foto Anda.";
+"NSPhotoLibraryAddUsageDescription" = "Gambar dan video yang Anda simpan dari situs web masuk ke perpustakaan foto Anda.";

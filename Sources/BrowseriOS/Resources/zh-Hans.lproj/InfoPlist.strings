@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "您允许的网站可以获取您的位置信息。";
 "NSMicrophoneUsageDescription" = "搜索中的听写以及您允许的网站可以使用您的麦克风。";
 "NSSpeechRecognitionUsageDescription" = "搜索中的听写功能会将您所说的内容转换为文本。";
-"NSPhotoLibraryAddUsageDescription" = "您从网站保存的图片会存入您的照片图库。";
+"NSPhotoLibraryAddUsageDescription" = "您从网站保存的图片和视频会存入您的照片图库。";

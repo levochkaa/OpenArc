@@ -151,6 +151,10 @@
 "Failed" = "נכשלה";
 "Preparing File…" = "מכין קובץ…";
 "Save to Files" = "שמור ב״קבצים״";
+"Save to Photos" = "שמור ב״תמונות״";
+"Saved to Photos" = "נשמר ב״תמונות״";
+"Couldn’t save to Photos" = "לא ניתן היה לשמור ב״תמונות״";
+"Allow OpenArc to add to your photo library in Settings." = "אפשר ל-OpenArc להוסיף לספריית התמונות שלך ב״הגדרות״.";
 "Add to Wallet" = "הוספה ל״ארנק״";
 "%@ of %@" = "%@ מתוך %@";
 "downloads.error.load" = "לא ניתן היה לטעון את ההורדות. נסה שוב.";

@@ -151,6 +151,10 @@
 "Failed" = "Ni uspelo";
 "Preparing File…" = "Priprava datoteke …";
 "Save to Files" = "Shrani v Datoteke";
+"Save to Photos" = "Shrani v Fotografije";
+"Saved to Photos" = "Shranjeno v Fotografije";
+"Couldn’t save to Photos" = "Ni bilo mogoče shraniti v Fotografije";
+"Allow OpenArc to add to your photo library in Settings." = "V Nastavitvah dovolite, da OpenArc dodaja v vašo knjižnico fotografij.";
 "Add to Wallet" = "Dodaj v Denarnico";
 "%@ of %@" = "%@ od %@";
 "downloads.error.load" = "Prenosov ni bilo mogoče naložiti. Poskusite znova.";

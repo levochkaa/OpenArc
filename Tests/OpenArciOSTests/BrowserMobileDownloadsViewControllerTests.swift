@@ -466,6 +466,96 @@ extension BrowserMobileUITests {
         source.notify()
         #expect(controller.tableView.numberOfRows(inSection: 0) == 1)
     }
+
+    @Test func onlyImagesAndVideosPhotosTakesAreOfferedToIt() throws {
+        for name in ["a.jpg", "a.JPEG", "a.png", "a.gif", "a.heic", "a.webp"] {
+            #expect(BrowserMobilePhotos.kind(of: name) == .photo, "\(name)")
+        }
+        for name in ["a.mp4", "a.MOV", "a.m4v", "a.3gp"] {
+            #expect(BrowserMobilePhotos.kind(of: name) == .video, "\(name)")
+        }
+        for name in ["a.svg", "a.webm", "a.mkv", "a.mp3", "a.pdf", "a.txt", "a.zip", "mp4", ""] {
+            #expect(BrowserMobilePhotos.kind(of: name) == nil, "\(name)")
+        }
+        var video = downloadUIEntry(status: .completed)
+        video.filename = "clip.mp4"
+        var running = downloadUIEntry(status: .downloading)
+        running.filename = "running.mp4"
+        let document = downloadUIEntry(status: .completed)
+        let controller = try BrowserMobileDownloadsViewController(
+            downloads: DownloadUIModel(entries: [video, running, document]),
+        )
+        let host = try DownloadUIHost(controller)
+        defer { host.close() }
+        #expect(try downloadUIMenuTitles(host.button(video.id)) == [
+            String(localized: "Save to Photos", table: "Mobile"), String(localized: "Save to Files", table: "Mobile"),
+        ])
+        for id in [running.id, document.id] {
+            let button = try host.button(id)
+            #expect(button.menu == nil && !button.showsMenuAsPrimaryAction)
+        }
+    }
+
+    @Test func savingToPhotosHoldsTheFileOutlivesTheSystemsQuestionAndMarksTheRow() async throws {
+        var entry = downloadUIEntry(status: .completed)
+        entry.filename = "clip.mp4"
+        let source = try DownloadUIModel(entries: [entry])
+        var added = [String]()
+        var answer: CheckedContinuation<BrowserMobilePhotos.Outcome, Never>?
+        let controller = BrowserMobileDownloadsViewController(downloads: source, addToPhotos: { _, filename, kind in
+            added.append(filename)
+            #expect(kind == .video)
+            return await withCheckedContinuation { answer = $0 }
+        })
+        let host = try DownloadUIHost(controller)
+        defer { host.close() }
+        try downloadUIChooseFirst(host.button(entry.id))
+        try await downloadUIWait { answer != nil }
+        let status = try #require(host.view(entry.id, suffix: "status") as? UILabel)
+        #expect(status.text?.contains(String(localized: "Saving…", table: "Mobile")) == true)
+        #expect(source.activeLeaseCount(id: entry.id) == 1 && !source.canDelete(id: entry.id))
+        #expect(try !host.button(entry.id).isEnabled)
+        // The system's question makes the scene inactive while it is up.
+        for name in [UIScene.willDeactivateNotification, UIScene.didActivateNotification] {
+            NotificationCenter.default.post(name: name, object: host.window.windowScene)
+        }
+        answer?.resume(returning: .saved)
+        try await downloadUIWait { source.activeLeaseCount(id: entry.id) == 0 }
+        let saved = String(localized: "Saved to Photos", table: "Mobile")
+        try await downloadUIWait { status.text?.contains(saved) == true }
+        #expect(added == ["clip.mp4"] && source.exports == [entry.id])
+        #expect(try host.button(entry.id).isEnabled)
+    }
+
+    @Test func refusedPhotosLeadToSettingsAndABadFileSaysSo() async throws {
+        var entry = downloadUIEntry(status: .completed)
+        entry.filename = "picture.png"
+        let source = try DownloadUIModel(entries: [entry])
+        var outcomes = [BrowserMobilePhotos.Outcome.failed, .declined, .denied]
+        let controller = BrowserMobileDownloadsViewController(downloads: source, addToPhotos: { _, _, _ in
+            outcomes.removeFirst()
+        })
+        let host = try DownloadUIHost(controller)
+        defer { host.close() }
+        let failure = String(localized: "Couldn’t save to Photos", table: "Mobile")
+        try downloadUIChooseFirst(host.button(entry.id))
+        try await downloadUIWait {
+            (downloadUIView("browser.downloads.status", in: controller.view) as? UILabel)?.text == failure
+        }
+        #expect(controller.presentedViewController == nil)
+
+        try downloadUIChooseFirst(host.button(entry.id))
+        try await downloadUIWait { source.exports.count == 2 && source.activeLeaseCount(id: entry.id) == 0 }
+        await downloadUIDrain()
+        #expect(controller.presentedViewController == nil && controller.tableView.tableHeaderView == nil)
+
+        try downloadUIChooseFirst(host.button(entry.id))
+        try await downloadUIWait { controller.presentedViewController is UIAlertController }
+        let alert = try #require(controller.presentedViewController as? UIAlertController)
+        #expect(alert.preferredAction?.title == String(localized: "Settings", table: "Mobile"))
+        #expect(alert.actions.contains { $0.style == .cancel })
+        alert.dismiss(animated: false)
+    }
 }
 
 // MARK: - DownloadUIInvalidation
@@ -682,6 +772,16 @@ private func downloadUIEntry(status: BrowserMobileDownload.Status) -> BrowserMob
         id: UUID(), filename: "A useful downloaded document.txt", sourceURL: URL(string: "https://example.com/file"),
         status: status, receivedBytes: 20, totalBytes: 20, error: nil,
     )
+}
+
+@MainActor private func downloadUIMenuTitles(_ button: UIButton) -> [String] {
+    button.menu?.children.map(\.title) ?? []
+}
+
+/// Save to Photos, as a tap in the button's menu.
+@MainActor private func downloadUIChooseFirst(_ button: UIButton) throws {
+    let action = try #require(button.menu?.children.first as? UIAction)
+    action.performWithSender(nil, target: nil)
 }
 
 @MainActor private func downloadUIView(_ id: String, in view: UIView) -> UIView? {

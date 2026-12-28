@@ -112,7 +112,7 @@
   <key>NSSpeechRecognitionUsageDescription</key>
   <string>Dictation in search turns what you say into text.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>
-  <string>Images you save from websites go to your photo library.</string>
+  <string>Images and videos you save from websites go to your photo library.</string>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsArbitraryLoadsInWebContent</key>

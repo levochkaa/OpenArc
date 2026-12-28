@@ -151,6 +151,10 @@
 "Failed" = "Mislyktes";
 "Preparing File…" = "Forbereder fil…";
 "Save to Files" = "Lagre i Filer";
+"Save to Photos" = "Lagre i Bilder";
+"Saved to Photos" = "Lagret i Bilder";
+"Couldn’t save to Photos" = "Kunne ikke lagre i Bilder";
+"Allow OpenArc to add to your photo library in Settings." = "Gi OpenArc tillatelse til å legge til i fotobiblioteket ditt i Innstillinger.";
 "Add to Wallet" = "Legg til i Lommebok";
 "%@ of %@" = "%@ av %@";
 "downloads.error.load" = "Kunne ikke laste inn nedlastingene. Prøv igjen.";

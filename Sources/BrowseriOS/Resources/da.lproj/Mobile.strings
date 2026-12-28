@@ -151,6 +151,10 @@
 "Failed" = "Mislykkedes";
 "Preparing File…" = "Forbereder fil…";
 "Save to Files" = "Gem i Filer";
+"Save to Photos" = "Gem i Fotos";
+"Saved to Photos" = "Gemt i Fotos";
+"Couldn’t save to Photos" = "Kunne ikke gemme i Fotos";
+"Allow OpenArc to add to your photo library in Settings." = "Giv OpenArc lov til at føje til dit fotobibliotek i Indstillinger.";
 "Add to Wallet" = "Føj til Wallet";
 "%@ of %@" = "%@ af %@";
 "downloads.error.load" = "Kunne ikke indlæse downloads. Prøv igen.";

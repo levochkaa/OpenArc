@@ -151,6 +151,10 @@
 "Failed" = "فشل";
 "Preparing File…" = "جارٍ تجهيز الملف…";
 "Save to Files" = "حفظ في \"الملفات\"";
+"Save to Photos" = "حفظ في \"الصور\"";
+"Saved to Photos" = "تم الحفظ في \"الصور\"";
+"Couldn’t save to Photos" = "تعذر الحفظ في \"الصور\"";
+"Allow OpenArc to add to your photo library in Settings." = "اسمح لـ OpenArc بالإضافة إلى مكتبة صورك من الإعدادات.";
 "Add to Wallet" = "إضافة إلى المحفظة";
 "%@ of %@" = "%@ من %@";
 "downloads.error.load" = "تعذر تحميل قائمة التنزيلات. حاول مرة أخرى.";

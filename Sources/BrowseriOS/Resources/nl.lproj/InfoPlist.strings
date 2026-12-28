@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Websites die je toestaat, kunnen je locatie opvragen.";
 "NSMicrophoneUsageDescription" = "De dicteerfunctie bij zoeken en websites die je toestaat, kunnen je microfoon gebruiken.";
 "NSSpeechRecognitionUsageDescription" = "De dicteerfunctie bij zoeken zet om wat je zegt in tekst.";
-"NSPhotoLibraryAddUsageDescription" = "Afbeeldingen die je van websites bewaart, gaan naar je fotobibliotheek.";
+"NSPhotoLibraryAddUsageDescription" = "Afbeeldingen en video’s die je van websites bewaart, gaan naar je fotobibliotheek.";

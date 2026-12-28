@@ -37,7 +37,7 @@ Logs, the archive and the export options land in `.build/ios-testflight/<version
 
 ## Review answers in the build
 
-`Support/OpenArciOS-Info.plist` sets `ITSAppUsesNonExemptEncryption` to `false`: the app uses only the encryption built into the system (HTTPS, the keychain), so builds need no export compliance answer. Its purpose strings cover what websites can request through WebKit: camera, microphone, location while in use, and saving images to Photos. `Sources/BrowseriOS/Resources/PrivacyInfo.xcprivacy` declares the required-reason APIs the app calls: `UserDefaults` and file attributes inside its container.
+`Support/OpenArciOS-Info.plist` sets `ITSAppUsesNonExemptEncryption` to `false`: the app uses only the encryption built into the system (HTTPS, the keychain), so builds need no export compliance answer. Its purpose strings cover what websites can request through WebKit: camera, microphone, location while in use, and saving images and videos to Photos. `Sources/BrowseriOS/Resources/PrivacyInfo.xcprivacy` declares the required-reason APIs the app calls: `UserDefaults` and file attributes inside its container.
 
 ## Testers
 

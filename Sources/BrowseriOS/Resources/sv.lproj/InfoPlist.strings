@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Webbplatser som du tillåter kan veta din plats.";
 "NSMicrophoneUsageDescription" = "Diktering vid sökning, och webbplatser du tillåter, kan använda din mikrofon.";
 "NSSpeechRecognitionUsageDescription" = "Diktering i sökning omvandlar det du säger till text.";
-"NSPhotoLibraryAddUsageDescription" = "Bilder du sparar från webbplatser går till ditt fotobibliotek.";
+"NSPhotoLibraryAddUsageDescription" = "Bilder och videor du sparar från webbplatser går till ditt fotobibliotek.";

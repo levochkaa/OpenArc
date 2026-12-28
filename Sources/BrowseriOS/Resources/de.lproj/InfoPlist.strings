@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Von Ihnen zugelassene Websites können Ihren Standort erfahren.";
 "NSMicrophoneUsageDescription" = "Die Diktierfunktion in der Suche und von Ihnen zugelassene Websites können Ihr Mikrofon verwenden.";
 "NSSpeechRecognitionUsageDescription" = "Die Diktierfunktion in der Suche wandelt Gesprochenes in Text um.";
-"NSPhotoLibraryAddUsageDescription" = "Bilder, die Sie von Websites sichern, werden in Ihre Fotomediathek aufgenommen.";
+"NSPhotoLibraryAddUsageDescription" = "Bilder und Videos, die Sie von Websites sichern, werden in Ihre Fotomediathek aufgenommen.";

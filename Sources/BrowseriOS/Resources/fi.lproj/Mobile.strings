@@ -151,6 +151,10 @@
 "Failed" = "Epäonnistui";
 "Preparing File…" = "Valmistellaan tiedostoa…";
 "Save to Files" = "Tallenna Tiedostoihin";
+"Save to Photos" = "Tallenna Kuviin";
+"Saved to Photos" = "Tallennettu Kuviin";
+"Couldn’t save to Photos" = "Kuviin tallentaminen ei onnistunut";
+"Allow OpenArc to add to your photo library in Settings." = "Salli OpenArcin lisätä kohteita kuvakirjastoosi Asetuksissa.";
 "Add to Wallet" = "Lisää Lompakkoon";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "Latauksia ei voitu ladata. Yritä uudelleen.";

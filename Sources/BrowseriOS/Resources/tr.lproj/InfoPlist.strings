@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "İzin verdiğiniz web siteleri konumunuzu öğrenebilir.";
 "NSMicrophoneUsageDescription" = "Aramadaki dikte ve izin verdiğiniz web siteleri mikrofonunuzu kullanabilir.";
 "NSSpeechRecognitionUsageDescription" = "Aramadaki dikte özelliği, söylediklerinizi metne dönüştürür.";
-"NSPhotoLibraryAddUsageDescription" = "Web sitelerinden kaydettiğiniz resimler fotoğraf arşivinize gider.";
+"NSPhotoLibraryAddUsageDescription" = "Web sitelerinden kaydettiğiniz resimler ve videolar fotoğraf arşivinize gider.";

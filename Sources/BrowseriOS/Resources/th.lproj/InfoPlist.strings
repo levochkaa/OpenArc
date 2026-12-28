@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "เว็บไซต์ที่คุณอนุญาตสามารถทราบตำแหน่งของคุณได้";
 "NSMicrophoneUsageDescription" = "การป้อนตามคำบอกในการค้นหาและเว็บไซต์ที่คุณอนุญาตสามารถใช้ไมโครโฟนของคุณได้";
 "NSSpeechRecognitionUsageDescription" = "การป้อนตามคำบอกในการค้นหาจะเปลี่ยนสิ่งที่คุณพูดให้เป็นข้อความ";
-"NSPhotoLibraryAddUsageDescription" = "รูปภาพที่คุณบันทึกจากเว็บไซต์จะไปที่คลังรูปภาพของคุณ";
+"NSPhotoLibraryAddUsageDescription" = "รูปภาพและวิดีโอที่คุณบันทึกจากเว็บไซต์จะไปที่คลังรูปภาพของคุณ";

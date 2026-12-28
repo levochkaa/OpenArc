@@ -151,6 +151,10 @@
 "Failed" = "Απέτυχε";
 "Preparing File…" = "Προετοιμασία αρχείου…";
 "Save to Files" = "Αποθήκευση στα Αρχεία";
+"Save to Photos" = "Αποθήκευση στις Φωτογραφίες";
+"Saved to Photos" = "Αποθηκεύτηκε στις Φωτογραφίες";
+"Couldn’t save to Photos" = "Δεν ήταν δυνατή η αποθήκευση στις Φωτογραφίες";
+"Allow OpenArc to add to your photo library in Settings." = "Επιτρέψτε στο OpenArc να προσθέτει στη βιβλιοθήκη φωτογραφιών σας από τις Ρυθμίσεις.";
 "Add to Wallet" = "Προσθήκη στο Πορτοφόλι";
 "%@ of %@" = "%@ από %@";
 "downloads.error.load" = "Δεν ήταν δυνατή η φόρτωση των λήψεων. Δοκιμάστε ξανά.";

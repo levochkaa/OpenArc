@@ -151,6 +151,10 @@
 "Failed" = "Başarısız";
 "Preparing File…" = "Dosya Hazırlanıyor…";
 "Save to Files" = "Dosyalar'a Kaydet";
+"Save to Photos" = "Fotoğraflar'a Kaydet";
+"Saved to Photos" = "Fotoğraflar'a kaydedildi";
+"Couldn’t save to Photos" = "Fotoğraflar'a kaydedilemedi";
+"Allow OpenArc to add to your photo library in Settings." = "Ayarlar'da OpenArc'ın fotoğraf arşivinize ekleme yapmasına izin verin.";
 "Add to Wallet" = "Cüzdan’a Ekle";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "İndirilenler yüklenemedi. Tekrar deneyin.";

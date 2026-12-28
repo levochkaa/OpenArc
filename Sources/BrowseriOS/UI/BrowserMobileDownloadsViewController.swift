@@ -50,6 +50,7 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
 
     private let downloads: any BrowserMobileDownloadsPresenting
     private let exportPresenter: @MainActor (UIViewController, UIDocumentPickerViewController) -> Void
+    private let addToPhotos: BrowserMobilePhotos.Add
     private var entries = [BrowserMobileDownload]()
     private var observation: UUID?
     private var loadTask: Task<Void, Never>?
@@ -60,6 +61,9 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
     private var confirmation: DownloadConfirmation?
     private var exportAttempt: UUID?
     private var exportingID: UUID?
+    private var isExportingToPhotos = false
+    /// Files this list has put into Photos, which their rows say.
+    private var savedToPhotosIDs = Set<UUID>()
     private weak var exportPicker: UIDocumentPickerViewController?
     private var isClosing = false
     private var presentationGeneration = UUID()
@@ -93,9 +97,11 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
     init(
         downloads: any BrowserMobileDownloadsPresenting,
         exportPresenter: (@MainActor (UIViewController, UIDocumentPickerViewController) -> Void)? = nil,
+        addToPhotos: @escaping BrowserMobilePhotos.Add = BrowserMobilePhotos.add,
     ) {
         self.downloads = downloads
         self.exportPresenter = exportPresenter ?? { owner, picker in owner.present(picker, animated: true) }
+        self.addToPhotos = addToPhotos
         super.init(style: .insetGrouped)
     }
 
@@ -204,6 +210,10 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
             open(id: entry.id)
         } else if canAddToWallet(entry) {
             addToWallet(id: entry.id)
+        } else if canSaveToPhotos(entry), #available(iOS 17.4, *),
+                  let cell = tableView.cellForRow(at: indexPath) as? BrowserMobileDownloadCell
+        {
+            cell.showSaveMenu()
         } else {
             beginExport(id: entry.id)
         }
@@ -250,6 +260,13 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
                     title: Self.localized("Add to Wallet"), image: UIImage(systemName: "wallet.pass"),
                 ) { [weak self] _ in
                     self?.addToWallet(id: entry.id)
+                })
+            }
+            if canSaveToPhotos(entry) {
+                actions.append(UIAction(
+                    title: Self.localized("Save to Photos"), image: UIImage(systemName: "photo"),
+                ) { [weak self] _ in
+                    self?.saveToPhotos(id: entry.id)
                 })
             }
             if entry.status == .completed {
@@ -440,13 +457,20 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
     }
 
     private func configure(_ cell: BrowserMobileDownloadCell, entry: BrowserMobileDownload) {
+        let id = entry.id
+        let export: BrowserMobileDownloadCell.Export? =
+            if exportingID == id {
+                isExportingToPhotos ? .addingToPhotos : .preparing
+            } else {
+                savedToPhotosIDs.contains(id) ? .savedToPhotos : nil
+            }
         cell.configure(
             entry: entry,
-            exportPending: exportingID == entry.id,
+            export: export,
             exportAvailable: exportingID == nil,
-            deleting: downloads.isDeleting(id: entry.id),
+            deleting: downloads.isDeleting(id: id),
         )
-        let id = entry.id
+        cell.photosAction = canSaveToPhotos(entry) ? { [weak self] in self?.saveToPhotos(id: id) } : nil
         cell.action = { [weak self] in self?.performAction(id: id) }
         cell.deleteAction = downloads.canDelete(id: id)
             ? { [weak self] in self?.requestDeletion(id: id) ?? false }
@@ -619,6 +643,72 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         }
     }
 
+    private func canSaveToPhotos(_ entry: BrowserMobileDownload) -> Bool {
+        entry.status == .completed && BrowserMobilePhotos.kind(of: entry.filename) != nil
+    }
+
+    /// Once begun, the copy goes on after the list closes.
+    private func saveToPhotos(id: UUID) {
+        guard canStartAction, let entry = downloads.entries.first(where: { $0.id == id }), canSaveToPhotos(entry),
+              let kind = BrowserMobilePhotos.kind(of: entry.filename) else { return }
+        let attempt = UUID()
+        exportAttempt = attempt
+        exportingID = id
+        isExportingToPhotos = true
+        interactionError = nil
+        render()
+        // Not `exportTask`, which ends when the scene goes inactive, as it does under the system's question.
+        Task { [weak self, downloads, addToPhotos] in
+            var outcome = BrowserMobilePhotos.Outcome.failed
+            var isBusy = false
+            do {
+                let lease = try await downloads.acquireExport(id: id)
+                outcome = await addToPhotos(lease.url, entry.filename, kind)
+                lease.finish()
+            } catch {
+                isBusy = error as? BrowserMobileDownloadError == .busy
+            }
+            guard let self, exportAttempt == attempt else { return }
+            cancelPendingExport()
+            switch outcome {
+            case .saved:
+                savedToPhotosIDs.insert(id)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                UIAccessibility.post(notification: .announcement, argument: Self.localized("Saved to Photos"))
+            case .declined:
+                break
+            case .denied:
+                showPhotosAccess()
+            case .failed:
+                interactionError = Self.localized(
+                    isBusy ? "This download cannot be saved while its removal is pending." : "Couldn’t save to Photos",
+                )
+                interactionErrorItemIDs = [id]
+            }
+            render()
+        }
+    }
+
+    /// The system asks once. After a no, only Settings can allow it.
+    private func showPhotosAccess() {
+        guard canPresent else { return }
+        let alert = UIAlertController(
+            title: Self.localized("Couldn’t save to Photos"),
+            message: Self.localized("Allow OpenArc to add to your photo library in Settings."), preferredStyle: .alert,
+        )
+        alert.view.accessibilityIdentifier = "browser.downloads.photos-access"
+        alert.addAction(UIAlertAction(title: Self.localized("Cancel"), style: .cancel) { [weak self] _ in
+            self?.render()
+        })
+        let settings = UIAlertAction(title: Self.localized("Settings"), style: .default) { _ in
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+            UIApplication.shared.open(url)
+        }
+        alert.addAction(settings)
+        alert.preferredAction = settings
+        present(alert, animated: true)
+    }
+
     private func beginExport(id: UUID) {
         guard canStartAction, let window = view.window,
               downloads.entries.first(where: { $0.id == id })?.status == .completed else { return }
@@ -674,6 +764,7 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
     private func cancelPendingExport() {
         exportAttempt = nil
         exportingID = nil
+        isExportingToPhotos = false
         exportTask?.cancel()
         exportTask = nil
     }
@@ -832,7 +923,20 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
 @MainActor private final class BrowserMobileDownloadCell: UITableViewCell {
     // MARK: Internal
 
+    /// What happens to a finished file's copy, or has happened.
+    enum Export { case preparing, addingToPhotos, savedToPhotos }
+
     var action: (() -> Void)?
+
+    /// Set for a file Photos takes: the button then opens a menu with both places.
+    var photosAction: (() -> Void)? {
+        didSet {
+            let offersPhotos = photosAction != nil
+            guard offersPhotos != actionButton.showsMenuAsPrimaryAction else { return }
+            actionButton.menu = offersPhotos ? saveMenu() : nil
+            actionButton.showsMenuAsPrimaryAction = offersPhotos
+        }
+    }
 
     var deleteAction: (() -> Bool)? {
         didSet {
@@ -901,7 +1005,9 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         BrowserAppLanguage.localized(key, tableName: "Mobile", comment: "Downloads")
     }
 
-    func configure(entry: BrowserMobileDownload, exportPending: Bool, exportAvailable: Bool, deleting: Bool) {
+    @available(iOS 17.4, *) func showSaveMenu() { actionButton.performPrimaryAction() }
+
+    func configure(entry: BrowserMobileDownload, export: Export?, exportAvailable: Bool, deleting: Bool) {
         let prefix = "browser.downloads." + entry.id.uuidString
         accessibilityIdentifier = prefix
         if filenameLabel.text != entry.filename { showFileIcon(for: entry.filename) }
@@ -911,7 +1017,8 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         statusLabel.textColor = entry.status == .failed ? .systemRed : .secondaryLabel
         actionButton.isHidden = deleting || (entry.status != .downloading && entry.status != .completed)
         let cancel = entry.status == .downloading
-        actionButton.accessibilityLabel = Self.localized(cancel ? "Cancel" : "Save to Files")
+        let save = BrowserMobilePhotos.kind(of: entry.filename) == nil ? "Save to Files" : "Save"
+        actionButton.accessibilityLabel = Self.localized(cancel ? "Cancel" : save)
         actionButton.setImage(UIImage(systemName: cancel ? "xmark.circle.fill" : "square.and.arrow.down"), for: .normal)
         actionButton.tintColor = cancel ? .secondaryLabel : .systemBlue
         filenameLabel.accessibilityIdentifier = prefix + ".filename"
@@ -936,9 +1043,15 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         case .downloading:
             statusLabel.text = Self.localized("Downloading") + " · " + amount
         case .completed:
-            let detail = exportPending ? Self.localized("Preparing File…") : entry.sourceURL?.host
+            let detail =
+                switch export {
+                case .preparing: Self.localized("Preparing File…")
+                case .addingToPhotos: Self.localized("Saving…")
+                case .savedToPhotos: Self.localized("Saved to Photos")
+                case nil: entry.sourceURL?.host
+                }
             statusLabel.text = [received, detail].compactMap(\.self).joined(separator: " · ")
-            statusLabel.accessibilityLabel = exportPending
+            statusLabel.accessibilityLabel = export == .preparing || export == .addingToPhotos
                 ? nil
                 : Self.localized("Completed") + " · " + (statusLabel.text ?? "")
         case .saving:
@@ -948,6 +1061,19 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         case .failed:
             statusLabel.text = Self.localized("Failed") + (entry.error.map { "\n" + $0 } ?? "")
         }
+    }
+
+    private func saveMenu() -> UIMenu {
+        UIMenu(children: [
+            UIAction(title: Self.localized("Save to Photos"), image: UIImage(systemName: "photo")) { [weak self] _ in
+                self?.photosAction?()
+            },
+            UIAction(
+                title: Self.localized("Save to Files"), image: UIImage(systemName: "square.and.arrow.down"),
+            ) { [weak self] _ in
+                self?.action?()
+            },
+        ])
     }
 
     private func showFileIcon(for filename: String) {

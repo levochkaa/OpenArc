@@ -151,6 +151,10 @@
 "Failed" = "Nije uspjelo";
 "Preparing File…" = "Priprema datoteke…";
 "Save to Files" = "Spremi u Datoteke";
+"Save to Photos" = "Spremi u Foto";
+"Saved to Photos" = "Spremljeno u Foto";
+"Couldn’t save to Photos" = "Nije moguće spremiti u Foto";
+"Allow OpenArc to add to your photo library in Settings." = "Dopustite OpenArcu dodavanje u vašu fototeku u Postavkama.";
 "Add to Wallet" = "Dodaj u Novčanik";
 "%@ of %@" = "%@ od %@";
 "downloads.error.load" = "Nije moguće učitati preuzimanja. Pokušajte ponovno.";

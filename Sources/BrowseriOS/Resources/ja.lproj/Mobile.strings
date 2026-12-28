@@ -151,6 +151,10 @@
 "Failed" = "失敗";
 "Preparing File…" = "ファイルを準備中…";
 "Save to Files" = "ファイルに保存";
+"Save to Photos" = "写真に保存";
+"Saved to Photos" = "写真に保存済み";
+"Couldn’t save to Photos" = "写真に保存できませんでした";
+"Allow OpenArc to add to your photo library in Settings." = "設定で、OpenArc による写真ライブラリへの追加を許可してください。";
 "Add to Wallet" = "ウォレットに追加";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "ダウンロードを読み込めませんでした。もう一度やり直してください。";

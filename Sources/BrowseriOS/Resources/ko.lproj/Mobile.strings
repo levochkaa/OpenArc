@@ -151,6 +151,10 @@
 "Failed" = "실패";
 "Preparing File…" = "파일 준비 중…";
 "Save to Files" = "파일에 저장";
+"Save to Photos" = "사진에 저장";
+"Saved to Photos" = "사진에 저장됨";
+"Couldn’t save to Photos" = "사진에 저장할 수 없음";
+"Allow OpenArc to add to your photo library in Settings." = "설정에서 OpenArc가 사진 보관함에 추가하도록 허용하십시오.";
 "Add to Wallet" = "지갑에 추가";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "다운로드 항목을 로드할 수 없습니다. 다시 시도해 보세요.";

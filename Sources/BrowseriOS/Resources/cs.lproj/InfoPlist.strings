@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Webové stránky, kterým to povolíte, mohou znát vaši polohu.";
 "NSMicrophoneUsageDescription" = "Diktování ve vyhledávání a webové stránky, kterým to povolíte, mohou používat váš mikrofon.";
 "NSSpeechRecognitionUsageDescription" = "Diktování ve vyhledávání změní to, co říkáte, na text.";
-"NSPhotoLibraryAddUsageDescription" = "Obrázky, které uložíte z webových stránek, se ukládají do vaší knihovny fotografií.";
+"NSPhotoLibraryAddUsageDescription" = "Obrázky a videa, které uložíte z webových stránek, se ukládají do vaší knihovny fotografií.";

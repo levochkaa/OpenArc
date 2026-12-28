@@ -151,6 +151,10 @@
 "Failed" = "Misslyckades";
 "Preparing File…" = "Förbereder fil…";
 "Save to Files" = "Spara i Filer";
+"Save to Photos" = "Spara i Bilder";
+"Saved to Photos" = "Sparat i Bilder";
+"Couldn’t save to Photos" = "Det gick inte att spara i Bilder";
+"Allow OpenArc to add to your photo library in Settings." = "Tillåt OpenArc att lägga till i ditt fotobibliotek i Inställningar.";
 "Add to Wallet" = "Lägg till i Plånbok";
 "%@ of %@" = "%@ av %@";
 "downloads.error.load" = "Det gick inte att läsa in nedladdningarna. Försök igen.";

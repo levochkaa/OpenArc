@@ -151,6 +151,10 @@
 "Failed" = "தோல்வியடைந்தது";
 "Preparing File…" = "கோப்பு தயாராகிறது…";
 "Save to Files" = "Filesஇல் சேமி";
+"Save to Photos" = "ஃபோட்டோஸில் சேமி";
+"Saved to Photos" = "ஃபோட்டோஸில் சேமிக்கப்பட்டது";
+"Couldn’t save to Photos" = "ஃபோட்டோஸில் சேமிக்க முடியவில்லை";
+"Allow OpenArc to add to your photo library in Settings." = "உங்கள் படத் தொகுப்பில் சேர்க்க அமைப்புகளில் OpenArc-ஐ அனுமதிக்கவும்.";
 "Add to Wallet" = "Wallet-இல் சேர்";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "பதிவிறக்கங்களை ஏற்ற முடியவில்லை. மீண்டும் முயலவும்.";

@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "Дозволені веб-сайти можуть знати ваше місцезнаходження.";
 "NSMicrophoneUsageDescription" = "Диктування в пошуку та веб-сайти, яким ви дозволите, можуть використовувати ваш мікрофон.";
 "NSSpeechRecognitionUsageDescription" = "Диктування в пошуку перетворює ваше мовлення на текст.";
-"NSPhotoLibraryAddUsageDescription" = "Зображення, які ви зберігаєте з веб-сайтів, потрапляють у вашу бібліотеку фотографій.";
+"NSPhotoLibraryAddUsageDescription" = "Зображення та відео, які ви зберігаєте з веб-сайтів, потрапляють у вашу бібліотеку фотографій.";

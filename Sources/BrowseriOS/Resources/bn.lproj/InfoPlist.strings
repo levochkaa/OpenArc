@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "আপনার অনুমতি দেওয়া ওয়েবসাইটগুলি আপনার অবস্থান জানতে পারে।";
 "NSMicrophoneUsageDescription" = "অনুসন্ধানের ডিকটেশন এবং আপনার অনুমতি দেওয়া ওয়েবসাইট আপনার মাইক্রোফোন ব্যবহার করতে পারে।";
 "NSSpeechRecognitionUsageDescription" = "অনুসন্ধানে ডিকটেশন আপনার বলা কথাকে টেক্সটে পরিণত করে।";
-"NSPhotoLibraryAddUsageDescription" = "ওয়েবসাইটগুলি থেকে আপনার সংরক্ষণ করা ছবিগুলি আপনার ফটো লাইব্রেরিতে যায়।";
+"NSPhotoLibraryAddUsageDescription" = "ওয়েবসাইটগুলি থেকে আপনার সংরক্ষণ করা ছবি ও ভিডিওগুলি আপনার ফটো লাইব্রেরিতে যায়।";

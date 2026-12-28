@@ -151,6 +151,10 @@
 "Failed" = "Sikertelen";
 "Preparing File…" = "Fájl előkészítése…";
 "Save to Files" = "Mentés a Fájlokba";
+"Save to Photos" = "Mentés a Fotókba";
+"Saved to Photos" = "Mentve a Fotókba";
+"Couldn’t save to Photos" = "Nem sikerült menteni a Fotókba";
+"Allow OpenArc to add to your photo library in Settings." = "A Beállításokban engedélyezze, hogy az OpenArc elemeket adjon a fotókönyvtárához.";
 "Add to Wallet" = "Hozzáadás a Tárcához";
 "%@ of %@" = "%@ / %@";
 "downloads.error.load" = "Nem sikerült betölteni a letöltéseket. Próbálja újra.";

@@ -151,6 +151,10 @@
 "Failed" = "Не загружено";
 "Preparing File…" = "Подготовка файла…";
 "Save to Files" = "Сохранить в «Файлы»";
+"Save to Photos" = "Сохранить в «Фото»";
+"Saved to Photos" = "Сохранено в «Фото»";
+"Couldn’t save to Photos" = "Не удалось сохранить в «Фото»";
+"Allow OpenArc to add to your photo library in Settings." = "Разрешите OpenArc добавлять файлы в вашу медиатеку в Настройках.";
 "Add to Wallet" = "Добавить в Wallet";
 "%@ of %@" = "%@ из %@";
 "downloads.error.load" = "Не удалось получить список загрузок. Попробуйте ещё раз.";

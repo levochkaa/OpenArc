@@ -2,4 +2,4 @@
 "NSLocationWhenInUseUsageDescription" = "許可した Web サイトは現在地を取得できます。";
 "NSMicrophoneUsageDescription" = "検索での音声入力と、許可した Web サイトがマイクを使用できます。";
 "NSSpeechRecognitionUsageDescription" = "検索での音声入力では、話した内容がテキストに変換されます。";
-"NSPhotoLibraryAddUsageDescription" = "Web サイトから保存した画像は、写真ライブラリに保存されます。";
+"NSPhotoLibraryAddUsageDescription" = "Web サイトから保存した画像とビデオは、写真ライブラリに保存されます。";
