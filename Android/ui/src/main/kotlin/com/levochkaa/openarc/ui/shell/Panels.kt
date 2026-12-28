@@ -53,6 +53,10 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     /** What was typed for a new tab, for the next search that opens one. */
     private var leftText = ""
 
+    init {
+        bar.onShade = { surface?.shade() }
+    }
+
     val isOpen: Boolean get() = surface != null
     val isUp: Boolean get() = surface != null && !isClosing
     val isPrivateSearch: Boolean get() = isUp && window.mode == BrowserWindow.Mode.SEARCH && search.isPrivate
@@ -158,7 +162,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         window.motion.show()
         bar.capsule(capsule)
         capsuleFrame.set(capsule)
-        panel.setCapsule(capsuleFrame, bar.isDark)
+        panel.setCapsule(capsuleFrame, bar.looksDark)
         val surface = PanelSurface(window.activity, panel, bar, view.content, isSearch) { moved(it, isSearch) }
         surface.barTop = window.barTop
         surface.host = object : PanelSurface.Host {

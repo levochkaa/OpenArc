@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.get
+import com.levochkaa.openarc.ui.kit.GlassStyle
 
 /** Relative luminance under which a page counts as dark: where white and black text have the same contrast on it. */
 private const val DARK_BELOW = 0.179
@@ -19,6 +20,11 @@ internal fun mix(from: Int, to: Int, share: Float): Int = when {
         channel(Color.green(from), Color.green(to), share), channel(Color.blue(from), Color.blue(to), share),
     )
 }
+
+/** The colors turn to [other]'s; the rest stays, for a changed blur makes the glass's effect again. */
+internal fun GlassStyle.toward(other: GlassStyle, share: Float): GlassStyle = copy(
+    tint = mix(tint, other.tint, share), bottomTint = mix(bottomTint, other.bottomTint, share), solid = mix(solid, other.solid, share),
+)
 
 private fun channel(from: Int, to: Int, share: Float) = (from + (to - from) * share + 0.5f).toInt()
 

@@ -33,10 +33,15 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
             invalidate()
         }
 
+    var isBarDark = true
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     /** Where the capsule and its contents stand now, in this view. */
     val frame = RectF()
     private val capsule = RectF()
-    private var isBarDark = true
     private var share = 1f
     private var plusAlpha = 0f
     private val plus = Symbols.drawable(context, "plus", 20f, SymbolWeight.SEMIBOLD).mutate()

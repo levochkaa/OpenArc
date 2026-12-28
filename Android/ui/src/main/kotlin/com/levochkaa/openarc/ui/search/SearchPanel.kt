@@ -218,6 +218,10 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
 
     override fun setCapsule(frame: RectF, isBarDark: Boolean) = capsule.setCapsule(frame, isBarDark)
 
+    override fun setBarDark(isDark: Boolean) {
+        capsule.isBarDark = isDark
+    }
+
     override fun setShare(share: Float) {
         this.share = share
         // The plus is gone before the field's text comes in.

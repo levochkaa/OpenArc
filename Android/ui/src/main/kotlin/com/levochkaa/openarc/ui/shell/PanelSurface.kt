@@ -95,11 +95,15 @@ class PanelSurface(
     }
     private var timed: Animator? = null
     private val glass = GlassView(context).apply { this.backdrop = backdrop }
-    private val barStyle = if (bar.isDark) GlassStyle.barDark else GlassStyle.barLight
     private val controls = object : View(context) {
         override fun onDraw(canvas: Canvas) = bar.drawSideControls(canvas)
     }
     private var radius = -1f
+
+    /** What the panel's glass looks like now. */
+    internal val style: GlassStyle get() = glass.style
+    private var mixedShare = -1f
+    private var mixedStyle = GlassStyle.barLight
 
     init {
         addView(glass, frame())
@@ -114,7 +118,7 @@ class PanelSurface(
                 outline.setRoundRect(0, 0, view.width, view.height + dp(40), max(radius, 0f))
             }
         }
-        glass.style = barStyle
+        glass.style = mixed(0f)
     }
 
     /** The height the panel's contents have; more than the open panel shows is under the keyboard. */
@@ -144,18 +148,20 @@ class PanelSurface(
         onMove(state)
     }
 
-    private var mixedShare = -1f
-    private var mixedStyle = barStyle
+    /** The bar turned light or dark under the panel, as when a page that just showed reports its color. */
+    fun shade() {
+        panel.setBarDark(bar.looksDark)
+        mixedShare = -1f
+        glass.style = mixed(state.glass.coerceIn(0f, 1f))
+        controls.invalidate()
+    }
 
     private fun mixed(share: Float): GlassStyle {
         if (share == mixedShare) return mixedStyle
         mixedShare = share
-        val panel = if (isSearch) GlassStyle.panel else if (bar.isDark) GlassStyle.menuDark else GlassStyle.menuLight
+        val panel = if (isSearch) GlassStyle.panel else bar.shaded(GlassStyle.menuLight, GlassStyle.menuDark)
         // One blur the whole way: changing it makes the glass's effect again.
-        mixedStyle = panel.copy(
-            tint = mix(barStyle.tint, panel.tint, share), bottomTint = mix(barStyle.bottomTint, panel.bottomTint, share),
-            solid = mix(barStyle.solid, panel.solid, share),
-        )
+        mixedStyle = panel.toward(bar.shaded(GlassStyle.barLight, GlassStyle.barDark), 1 - share)
         return mixedStyle
     }
 

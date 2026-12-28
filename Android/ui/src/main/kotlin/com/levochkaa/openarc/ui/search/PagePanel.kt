@@ -75,7 +75,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /** The bar's look the page menu takes, whatever the system's is. */
-private class Ink(isDark: Boolean) {
+private class Ink(val isDark: Boolean) {
     val glyph = if (isDark) -1 else 0xFF363636.toInt()
     val secondary = if (isDark) 0x99EBEBF5.toInt() else 0x993C3C43.toInt()
     val fill = if (isDark) 0x1FFFFFFF else 0x1A000000
@@ -271,6 +271,13 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         // Settings over the menu change what its cards show.
         val changes = listOfNotNull(shell.workspace.state, controls.changes, extensions?.installed, extensions?.actionsRevision)
         watch = context.activity.lifecycleScope.launch { merge(*changes.toTypedArray()).collect { update() } }
+    }
+
+    override fun setBarDark(isDark: Boolean) {
+        if (ink.isDark == isDark) return
+        capsule.isBarDark = isDark
+        ink = Ink(isDark)
+        applyInk()
     }
 
     override fun setShare(share: Float) {

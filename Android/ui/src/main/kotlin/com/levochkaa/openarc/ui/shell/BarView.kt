@@ -82,6 +82,15 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     var isDark = false
         private set
     private var darkness = 0f
+
+    /** Whether it looks dark by now; [isDark] is where it is going. */
+    val looksDark: Boolean get() = darkness > 0.5f
+
+    /** Between the light and the dark one, the way the bar is now. */
+    fun shaded(light: GlassStyle, dark: GlassStyle): GlassStyle = light.toward(dark, darkness)
+
+    /** Runs with every step of the way from light to dark and back. */
+    var onShade: () -> Unit = {}
     private var darkening: android.animation.Animator? = null
 
     /** Room the side controls keep clear of. */
@@ -153,15 +162,11 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     }
 
     private fun applyTheme() {
-        val light = GlassStyle.barLight
-        val dark = GlassStyle.barDark
-        material.style = light.copy(
-            tint = mix(light.tint, dark.tint, darkness), bottomTint = mix(light.bottomTint, dark.bottomTint, darkness),
-            solid = mix(light.solid, dark.solid, darkness),
-        )
+        material.style = shaded(GlassStyle.barLight, GlassStyle.barDark)
         hairline.setBackgroundColor(mix(0x1A000000, 0x1AFFFFFF, darkness))
         tabStack.darkness = darkness
         for (button in listOf(newTab, more, spaces, settings)) button.darkness = darkness
+        onShade()
     }
 
     /** The material fades away with the page's controls unless something scrolls under the bar. */

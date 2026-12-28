@@ -16,6 +16,9 @@ interface BarPanel {
     /** New Tab's capsule as it stands in the bar, in [view]'s pixels with the panel closed; set before each opening. */
     fun setCapsule(frame: RectF, isBarDark: Boolean)
 
+    /** The bar turned light or dark under the panel. */
+    fun setBarDark(isDark: Boolean)
+
     /**
      * 0: only the capsule, in the bar's place at the panel's top; 1: the open panel. Runs every frame of the motion and
      * under a finger, so move and fade here and do not lay out.
