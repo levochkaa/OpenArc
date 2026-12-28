@@ -200,6 +200,29 @@ The build is `6414a18fd` with the fix, Debug.
 
 Not checked: a high contrast theme, the energy saver, Windows on ARM, and a system that keeps the type but draws nothing.
 
+## Tabs along the top, 2026-12-28
+
+Debug builds of the GPUI shell with the Chrome engine, native x86_64 runs.
+
+| System | Mode | Result |
+| --- | --- | --- |
+| Windows 11 | `windows_check.py`: the three `tabs-along-top-*` journeys as `j-` and `person-j-`, `person-top-tabs-*` and the other `person-*` steps | 48 of 48; `j-tabs-along-top-drag-and-pin` only when played again in one copy, as side by side the hover was lost |
+| Ubuntu 22.04 on WSL2, X11 (Xvfb) | `linux_check.py`, the same steps but the four that move the window or open its menu, which are Windows' | 34 of 34 |
+| Ubuntu 22.04 on WSL2, GNOME 42 on Wayland, headless | By hand: the welcome, Settings ▸ Appearance, clicks, drags, pinning, closing, both widths, All Tabs, moving and maximizing the window | Passed |
+| Windows 11, 150 % | By hand, the same and full screen (F11) | Passed |
+
+Fixed on the way:
+
+- The bar's free room did not move the window on Windows and Linux, the app's menu button did not open, and with many
+  tabs no free room was left on any system.
+- On GNOME 42 the window never became active, so nothing in it had a hover state or a tooltip. Mutter sends the
+  keyboard's modifiers before its `enter`; `ThirdParty/gpui/patches/0082-wayland-focus-after-modifiers.patch`.
+- On Linux site icons from servers that refuse a request without a User-Agent (Wikipedia) stayed blank.
+- On Windows a tooltip could flash the system's square shadow for a frame as it opened: the window showed before its
+  frame was taken off. It is cloaked until then (`clear_popup_frame`).
+
+Not run: full screen by hand on Linux; arm64 builds.
+
 ## Touchpad gestures
 
 A script cannot make a precision touchpad's scroll on Windows, so `checks.py`'s `gesture-*` steps play each

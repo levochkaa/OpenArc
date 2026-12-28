@@ -2,7 +2,9 @@ openarc settings set tabs-position top
 openarc open {site}/red.html
 openarc open {site}/green.html
 wait browser.top-tabs
-# Until the person chooses, tabs along the top have a toolbar with the address.
+# With a toolbar, the address is under the tabs.
+openarc settings set toolbar page
+wait browser.site-toolbar.url
 expect browser.site-toolbar.url
 expect 'browser.top-tabs.tab.* "Green"' --above browser.site-toolbar.url
 press Mod+,
@@ -22,3 +24,5 @@ click 'browser.top-tabs.tab.* "Red"'
 wait browser.command.current-page-query
 press Escape
 wait browser.command.current-page-query --gone
+openarc settings set tabs-position sidebar
+wait browser.top-tabs --gone

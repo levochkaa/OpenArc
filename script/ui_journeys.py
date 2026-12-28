@@ -101,7 +101,8 @@ class Copy:
             raise RuntimeError((done.stderr or done.stdout).strip() or "no answer") from None
 
     def clear(self) -> None:
-        """Back to one browser window without tabs, the Library, the bookmarks bar, a notice, menus or Settings."""
+        """Back to one browser window with an empty sidebar: no tabs along the top, Library, bookmarks bar, notice, menus or
+        Settings."""
         for _ in range(4):
             windows = self.json("ui", "windows")["windows"]
             snapshot = self.call("ui", "snapshot", "--ids").stdout
@@ -111,6 +112,9 @@ class Copy:
                 self.call("ui", "press", "Escape")
             else:
                 break
+        if "browser.top-tabs" in snapshot:
+            self.call("settings", "set", "tabs-position", "sidebar")
+            self.call("settings", "set", "top-tabs-width", "shrink")
         if "browser.library.back" in snapshot:
             self.call("ui", "click", "browser.library.back")
         if "browser.bookmarks." in snapshot:

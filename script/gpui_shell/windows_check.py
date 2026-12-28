@@ -39,6 +39,7 @@ import json
 import shlex
 from pathlib import Path
 
+import journeys
 from checks import (ALONE, AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
                     LANE, LANE_TAG, MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Connection, Driver, choice,
                     lane_report, lane_token, profile_extension_steps, run, show_slowest, verify_engine, wait)
@@ -77,6 +78,11 @@ def key_press(name: str) -> tuple[str, str]:
 
 def powershell_words(words: tuple[str, ...]) -> str:
     return " ".join("'" + word.replace("'", "''") + "'" for word in words)
+
+
+def program_words(words: tuple[str, ...]) -> str:
+    """The words for a program Windows PowerShell starts: it passes a double quote on only when it is escaped."""
+    return powershell_words(tuple(word.replace('"', '\\"') for word in words))
 
 
 def shutdown_reply(action: str, result: subprocess.CompletedProcess[str]) -> str:
@@ -272,7 +278,7 @@ class Windows(Driver):
         "page-shortcut", "floating-dark-page", "floating-light-page", "floating-theme-space", "split-ring", "person-page",
         "extension-button", "keys-ctrl-h", "download-viewer-closed", "display-share-page", "link-status", "ime-page",
         "pip-manual-playing-enter", "pip-controls-shown",
-    })
+    }) | frozenset(journeys.POINTER_STEP + name for name in journeys.names_on("windows"))
     site = f"openarc-parity.localhost:{PORT}"
     local_site = f"127.0.0.1:{PORT}"
     downloads_folder = f"{FOLDER}\\{DOWNLOADS}"
@@ -528,7 +534,7 @@ class Windows(Driver):
                             f"& '{FOLDER}\\openarc.exe' {arguments} 2>&1 | Out-String"]
 
     def agent_call(self, *arguments: str, stdin: str | None = None) -> subprocess.CompletedProcess:
-        quoted = powershell_words(arguments)
+        quoted = program_words(arguments)
         if stdin is None:
             command = self.agent_command(quoted, session="")
         else:

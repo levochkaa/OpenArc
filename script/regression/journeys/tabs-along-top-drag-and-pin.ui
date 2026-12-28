@@ -13,6 +13,8 @@ expect 'browser.top-tabs.tab.* "Green"' --left-of 'browser.top-tabs.tab.* "Red"'
 expect 'browser.top-tabs.tab.* "Blue"' --left-of 'browser.top-tabs.tab.* "Red"'
 # A pinned tab is an icon before the others.
 rclick 'browser.top-tabs.tab.* "Red"'
+# The tabs lie in a row, so the menu names their sides.
+expect 'menuitem "Archive Tabs to the Left"'
 click 'menuitem "Pin Tab"'
 wait --settled
 expect 'browser.top-tabs.tab.* "Red"' --width 36
@@ -21,3 +23,5 @@ hover 'browser.top-tabs.tab.* "Green"'
 click browser.top-tabs.close.*
 wait 'browser.top-tabs.tab.* "Green"' --gone
 expect 'browser.top-tabs.tab.* "Blue"'
+openarc settings set tabs-position sidebar
+wait browser.top-tabs --gone

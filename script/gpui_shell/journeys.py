@@ -54,7 +54,8 @@ def layout_as_new(state: dict, command) -> None:
     `state` is what the shell's control file says, `command` sends it a line."""
     if state.get("toolbar"):
         command("action openarc::ToggleSiteToolbar")
-    if not state.get("sidebar"):
+    # Under tabs along the top it only floats; `clear` brings it back.
+    if not state.get("sidebar") and not state.get("top_tabs"):
         command("action openarc::ToggleSidebar")
 
 

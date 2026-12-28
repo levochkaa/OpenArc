@@ -1046,6 +1046,26 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
             driver.person_drag(start, (start[0] + dx, start[1] + dy), scale)
         return run
 
+    def tabs_on_top(shown: bool):
+        def run():
+            for flag in (AGENT_ACCESS, AGENT_AUTO_APPROVE):
+                driver.command(f"pref-flag {flag} 1")
+            answer = driver.agent_call("settings", "set", "tabs-position", "top" if shown else "sidebar")
+            if answer.returncode != 0:
+                raise RuntimeError((answer.stderr or answer.stdout).strip()[:200])
+            driver.rest(0.5)
+        return run
+
+    def drag_tab_bar(dx: float, dy: float):
+        def run():
+            seen["origin"] = driver.window_origin()
+            # The bar's free place, which it keeps past the button after the last tab.
+            x, y, width, height, scale = anchor("browser.top-tabs.new-tab")
+            start = (x + width + 16, y + height / 2)
+            seen["moved"] = (round(dx * scale), round(dy * scale))
+            driver.person_drag(start, (start[0] + dx, start[1] + dy), scale)
+        return run
+
     def copied_url(state: dict) -> list[str]:
         copied = driver.command("clipboard")
         problems = [] if copied == state.get("url") else [f"copied {copied!r}, not {state.get('url')!r}"]
@@ -1234,6 +1254,15 @@ def person_steps(driver: Driver, open_location) -> list[Step]:
             lambda state: [] if driver.window_titled("General") else ["Settings did not open"]),
            ("person-settings-close-button", lambda: driver.person_close_window("General"), settings_closed)]
           if driver.closes_windows() else []),
+        # The bar of tabs along the top fills the title strip: the app's button lies over it, and its empty place
+        # moves the window.
+        ("person-top-tabs-shown", tabs_on_top(True), dict(top_tabs=True)),
+        *([("person-top-tabs-window-menu", click("browser.window.menu"), dict(menu=lambda items: bool(items))),
+           ("person-top-tabs-window-menu-closed", lambda: driver.key("Escape"), dict(menu=None))]
+          if driver.draws_title_strip() else []),
+        *([("person-top-tabs-drag-window", drag_tab_bar(40, 30), window_moved),
+           ("person-top-tabs-drag-back", drag_tab_bar(-40, -30), window_moved)] if driver.moves_windows() else []),
+        ("person-top-tabs-hidden", tabs_on_top(False), dict(top_tabs=False)),
         ("person-toolbar-hidden", toolbar(False), dict(toolbar=False)),
         # The address row's menu, with the toolbar's commands.
         ("person-address-menu", click("browser.sidebar.url", "right"),

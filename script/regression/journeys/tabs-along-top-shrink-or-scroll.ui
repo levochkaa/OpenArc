@@ -43,3 +43,6 @@ click 'menuitem "Red"'
 wait 'browser.top-tabs.tab.* "Red"'
 wait --settled
 expect 'browser.top-tabs.tab.* "Red"' --inside browser.top-tabs
+openarc settings set top-tabs-width shrink
+openarc settings set tabs-position sidebar
+wait browser.top-tabs --gone
