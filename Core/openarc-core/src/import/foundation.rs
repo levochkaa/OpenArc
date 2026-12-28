@@ -281,6 +281,22 @@ pub fn read_copy<T>(original: &Path, read: impl FnOnce(&Connection) -> rusqlite:
     result
 }
 
+/// Opens a database held in memory through a file in a folder only this user can read, removed afterwards.
+pub fn read_bytes<T>(database: &[u8], read: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Option<T> {
+    let directory = std::env::temp_dir().join(format!("OpenArcImport-{}", crate::sync::uuid::random()));
+    let result = (|| {
+        create_private_directory(&directory)?;
+        let file = directory.join("database");
+        fs::write(&file, database).ok()?;
+        let connection = Connection::open(&file).ok()?;
+        let value = read(&connection).ok();
+        let _ = connection.close();
+        value
+    })();
+    let _ = fs::remove_dir_all(&directory);
+    result
+}
+
 fn create_private_directory(directory: &Path) -> Option<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);

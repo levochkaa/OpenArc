@@ -2,8 +2,8 @@
 
 `write(home, site)` fills the home a check starts OpenArc with (`OPENARC_IMPORT_HOME`), so no import reads the person's
 browsers. The most recent comes first in the import: Chrome (one profile: three bookmarks and a folder on its bar, six
-sites of history), Brave (two profiles), Zen (a Firefox profile with a Space) and, on the Mac, Cra (Spaces, a folder and
-Favorites of its own) and the browser of `Core/openarc-core/tests/fixtures/arc-profile`, given a second profile, three
+sites of history), Brave (two profiles, each with a pinned tab), Zen (a Firefox profile with a Space), Vivaldi (a pinned
+tab and a workspace) and, on the Mac, Cra (Spaces, a folder and Favorites of its own) and the browser of `Core/openarc-core/tests/fixtures/arc-profile`, given a second profile, three
 Spaces in the first and one in the second, and a theme for each.
 """
 
@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import sqlite3
+import struct
 import sys
 import time
 from pathlib import Path
@@ -47,10 +48,21 @@ def write(home: Path, site: str) -> None:
     chromium(brave, {"Default": "Home", "Profile 1": "Studio"}, 1 * HOUR)
     bookmarks(brave / "Default", pages("violet"))
     bookmarks(brave / "Profile 1", pages("orange"))
+    windows_left_open(brave / "Default", [("lemon", True, None), ("grape", False, None)])
+    windows_left_open(brave / "Profile 1", [("olive", True, None)])
     aged(brave, 1 * HOUR)
 
     zen = home / ".zen" if not mac and not windows else (home / "AppData/Roaming" if windows else support) / "zen"
     write_zen(zen, site, 2 * HOUR)
+    vivaldi = support / "Vivaldi" / data if mac or windows else support / "vivaldi"
+    chromium(vivaldi, {"Default": "Person 1"}, 2.5 * HOUR)
+    workspaces = {"list": [{"id": 1798479791250, "name": "Errands", "emoji": "\U0001f4bc"}]}
+    (vivaldi / "Default/Preferences").write_text(json.dumps({"vivaldi": {"workspaces": workspaces}}))
+    in_workspace = {"workspaceId": 1798479791250}
+    windows_left_open(vivaldi / "Default", [
+        ("peach", True, None), ("plum", False, in_workspace),
+        ("melon", False, {**in_workspace, "group": "g", "fixedGroupTitle": "Fruit"})])
+    aged(vivaldi, 2.5 * HOUR)
     if mac:
         write_cra(support / "Cra", site, 3 * HOUR)
         write_two_profiles(home, support, 4 * HOUR)
@@ -81,6 +93,32 @@ def chromium(root: Path, profiles: dict[str, str], age: float) -> None:
     (root / "Local State").write_text(json.dumps({"profile": {"info_cache": {
         directory: {"name": name, "active_time": used - index} for index, (directory, name)
         in enumerate(profiles.items())}}}))
+
+
+def windows_left_open(profile: Path, tabs: list[tuple[str, bool, dict | None]]) -> None:
+    """The session file of one window: each tab's page, whether it is pinned, and what Vivaldi keeps about it."""
+    def text(value: str, encoding: str = "utf-8") -> bytes:
+        data = value.encode(encoding)
+        size = len(data) // (2 if encoding == "utf-16-le" else 1)
+        return struct.pack("<i", size) + data + bytes(-len(data) % 4)
+
+    def command(number: int, body: bytes, sized: bool = False) -> bytes:
+        body = (struct.pack("<i", len(body)) if sized else b"") + body
+        return struct.pack("<HB", len(body) + 1, number) + body
+
+    commands = []
+    for index, (name, pinned, extra) in enumerate(tabs):
+        tab = index + 1
+        page = struct.pack("<ii", tab, 0) + text(f"https://{name}.example/") + text(name.capitalize(), "utf-16-le")
+        commands += [command(0, struct.pack("<ii", 1, tab)), command(2, struct.pack("<ii", tab, index)),
+                     command(6, page, sized=True), command(7, struct.pack("<ii", tab, 0))]
+        if pinned:
+            commands.append(command(12, struct.pack("<ii", tab, 1)))
+        if extra:
+            commands.append(command(21, struct.pack("<i", tab) + text(json.dumps(extra)), sized=True))
+    (profile / "Sessions").mkdir()
+    (profile / "Sessions/Session_13442000000000001").write_bytes(
+        b"SNSS" + struct.pack("<i", 3) + b"".join(commands) + command(255, b""))
 
 
 def bookmarks(profile: Path, bar: list[dict]) -> None:

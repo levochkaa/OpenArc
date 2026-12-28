@@ -272,12 +272,9 @@ impl CoreImportSource {
         use CoreImportItem::*;
         let mut items = match self.engine() {
             CoreImportEngine::Chromium => {
-                let mut items = vec![Bookmarks, History, SiteSearches, Extensions];
+                let mut items = vec![Bookmarks, History, SiteSearches, Extensions, Spaces];
                 if self.keychain_service().is_some() {
                     items.extend([Passwords, SignIns]);
-                }
-                if self.keeps_sidebar_files() {
-                    items.push(Spaces);
                 }
                 // Arc keeps these in its own files beside the sidebar's.
                 if self == Self::Arc {
@@ -285,13 +282,7 @@ impl CoreImportSource {
                 }
                 items
             }
-            CoreImportEngine::Firefox => {
-                let mut items = vec![Bookmarks, History, Passwords, SignIns];
-                if self.keeps_sidebar_files() {
-                    items.push(Spaces);
-                }
-                items
-            }
+            CoreImportEngine::Firefox => vec![Bookmarks, History, Passwords, SignIns, Spaces],
             CoreImportEngine::Safari => vec![Bookmarks, History, Passwords],
             CoreImportEngine::Orion => vec![Bookmarks, History],
         };

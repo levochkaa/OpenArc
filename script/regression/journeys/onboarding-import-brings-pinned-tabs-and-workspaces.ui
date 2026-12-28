@@ -1,0 +1,38 @@
+welcome
+browsers
+press Mod+W
+wait browser.onboarding --gone
+press Escape
+press Mod+,
+click browser.settings.pane.advanced
+click browser.settings.import-vivaldi
+wait browser.onboarding.item.spaces --state checked
+click 'button "Import from Vivaldi"'
+wait 'browser.onboarding.result "Spaces × 1 · Pinned tabs × 3 · Folders × 1 · Favorites × 0"'
+press Mod+W
+wait browser.onboarding --gone
+# Pinned tabs of a browser without workspaces: a second profile's come in a Space of its name.
+click browser.settings.import-brave
+click browser.onboarding.item.bookmarks
+click 'button "Import from Brave"'
+wait 'browser.onboarding.result "Spaces × 1 · Pinned tabs × 2 · Folders × 0 · Favorites × 0"'
+press Mod+W
+wait browser.onboarding --gone
+# The same again adds nothing.
+click browser.settings.import-brave
+click browser.onboarding.item.bookmarks
+click 'button "Import from Brave"'
+wait "browser.onboarding.result \"Brave's Spaces are already in OpenArc.\""
+press Mod+W
+wait browser.onboarding --gone
+press Mod+W
+wait browser.settings.pane.advanced --gone
+expect 'browser.sidebar.tab.* "Peach"' --above 'browser.sidebar.tab.* "Lemon"'
+expect 'browser.sidebar.tab.* "Lemon"' --above browser.sidebar.new-tab
+expect 'browser.sidebar.tab.* "Grape"' --gone
+click 'browser.sidebar.select-space.* "Errands"'
+wait 'browser.sidebar.tab.* "Plum"'
+expect 'browser.sidebar.tab.* "Plum"' --above 'browser.sidebar.folder.* "Fruit"'
+click 'browser.sidebar.select-space.* "Studio"'
+wait 'browser.sidebar.tab.* "Olive"'
+coverage

@@ -9,7 +9,7 @@ use std::{collections::HashMap, path::Path};
 use gpui::{App, AsyncApp, WindowHandle};
 use openarc_core::import::{
     CoreBookmarkImportItem, CoreImportEngine, CoreImportItem, CoreImportLocations, CoreImportProfile, CoreImportSource,
-    CoreImportedCookie, CoreImportedLogin, CoreSearchDocument,
+    CoreImportedCookie, CoreImportedLogin, CoreSearchDocument, open_tabs,
     sidebar::{CoreImportSymbols, CoreImportedSidebar, CoreSidebarImportError},
     sources::CoreDetectedImport,
 };
@@ -185,6 +185,8 @@ impl Request {
 /// What was read off the main thread.
 #[derive(Default)]
 struct Read {
+    /// Workspaces and pinned tabs of a browser without a sidebar file, by the directory of their profile.
+    tabs: Vec<(String, open_tabs::ProfileTabs)>,
     bookmarks: Vec<(String, Vec<CoreBookmarkImportItem>)>,
     history: Vec<CoreSearchDocument>,
     logins: Vec<CoreImportedLogin>,
@@ -254,7 +256,9 @@ async fn run_in(
 
     // Every other profile goes to an OpenArc profile of its name, which takes its Spaces and sign-ins.
     let mut targets = HashMap::new();
-    let spaces = request.wants(CoreImportItem::Spaces);
+    let spaces = request.wants(CoreImportItem::Spaces) && source.keeps_sidebar_files();
+    // The others keep pinned tabs, and some workspaces, among what each profile had open.
+    let open_tabs = request.wants(CoreImportItem::Spaces) && !spaces;
     if spaces {
         for profile in chosen.iter().filter(|profile| profile.directory != main.directory) {
             if let Some(target) = target_profile(&owner, &profile.name, &targets) {
@@ -308,16 +312,41 @@ async fn run_in(
                 let mut directories = reading.iter().map(|profile| Path::new(&profile.directory));
                 bookmarks && directories.any(openarc_core::import::chromium::bookmarks_need_key)
             };
-            let keys = if source.engine() == CoreImportEngine::Chromium && (passwords || sign_ins || sealed_bookmarks())
+            let sealed_tabs = || {
+                let mut directories = reading.iter().map(|profile| Path::new(&profile.directory));
+                open_tabs && directories.any(|directory| open_tabs::need_key(source, directory))
+            };
+            let keys = if source.engine() == CoreImportEngine::Chromium
+                && (passwords || sign_ins || sealed_bookmarks() || sealed_tabs())
             {
                 let directories: Vec<String> = reading.iter().map(|profile| profile.directory.clone()).collect();
                 access.resolve(async || super::import_secrets::chromium_keys(source, &directories).await).await
             } else {
                 None
             };
-            read(source, &reading, keys, bookmarks, history, passwords, sign_ins, extensions)
+            read(source, &reading, keys, open_tabs, bookmarks, history, passwords, sign_ins, extensions)
         })
         .await;
+
+    if !read.tabs.is_empty() {
+        // Only a profile that had something gets an OpenArc one here.
+        for (directory, _) in &read.tabs {
+            let profile = chosen.iter().find(|profile| profile.directory == *directory && *directory != main.directory);
+            if let Some(profile) = profile
+                && let Some(target) = target_profile(&owner, &profile.name, &choice.targets)
+            {
+                choice.targets.insert(folder(profile), target);
+            }
+        }
+        let tabs = std::mem::take(&mut read.tabs)
+            .into_iter()
+            .filter_map(|(directory, tabs)| {
+                let profile = chosen.iter().find(|profile| profile.directory == directory)?;
+                Some((profile.name.clone(), folder(profile), tabs))
+            })
+            .collect();
+        parts.extend(cx.update(|cx| import_open_tabs(source, tabs, &choice, target, cx)));
+    }
 
     if bookmarks && !read.bookmarks.is_empty() {
         // Several profiles each keep their own folder inside the import's.
@@ -625,6 +654,7 @@ fn read(
     source: CoreImportSource,
     chosen: &[CoreImportProfile],
     keys: Option<openarc_core::import::sealed::ChromiumKeys>,
+    tabs: bool,
     bookmarks: bool,
     history: bool,
     passwords: bool,
@@ -662,6 +692,12 @@ fn read(
         let path = Path::new(&directory);
         // Linux tries the keyring's keys in the order that opens most of this profile's own values.
         let keys = keys.clone().map(|keys| keys.ranked_for(path, passwords, sign_ins));
+        if tabs {
+            let found = open_tabs::profile_tabs(source, path, keys.as_ref());
+            if !found.is_empty() {
+                read.tabs.push((directory.clone(), found));
+            }
+        }
         if bookmarks {
             let items = if source.engine() == CoreImportEngine::Chromium {
                 let found = core::chromium::profile_bookmarks(path, keys.as_ref());
@@ -740,15 +776,7 @@ fn import_sidebar(
     let counts: SidebarImportCounts =
         front.update(cx, |view, _, cx| view.import_sidebar(&sidebar, choice, cx)).unwrap_or_default();
     if !counts.is_empty() {
-        return tf(
-            "browser.sidebar_import.result",
-            &[
-                &counts.spaces.to_string(),
-                &counts.pinned_tabs.to_string(),
-                &counts.folders.to_string(),
-                &counts.favorites.to_string(),
-            ],
-        );
+        return sidebar_part(counts);
     }
     // Spaces skipped as already imported, not an empty sidebar.
     if sidebar.spaces.is_empty() {
@@ -756,6 +784,40 @@ fn import_sidebar(
     } else {
         tf("browser.sidebar_import.already_imported", &[name])
     }
+}
+
+/// Pinned tabs and workspaces of a browser without a sidebar file: the main profile's pinned tabs into the shown Space,
+/// each workspace into one of its own. `None` when nothing came and there was no workspace to speak of.
+fn import_open_tabs(
+    source: CoreImportSource,
+    tabs: Vec<(String, String, open_tabs::ProfileTabs)>,
+    choice: &ProfileChoice,
+    front: WindowHandle<BrowserWindow>,
+    cx: &mut App,
+) -> Option<String> {
+    let (sidebar, rows) = open_tabs::joined(tabs, choice.main.as_deref().unwrap_or("Default"));
+    let (rows, mut counts) = front
+        .update(cx, |view, _, cx| {
+            // The rows first: a page that is in a workspace too stays in both.
+            (view.import_pinned_rows(&rows, cx), view.import_sidebar(&sidebar, choice, cx))
+        })
+        .unwrap_or_default();
+    if counts.is_empty() {
+        return match rows.pinned_tabs {
+            0 if sidebar.spaces.is_empty() => None,
+            0 => Some(tf("browser.sidebar_import.already_imported", &[source.browser_name()])),
+            count => Some(count_part(count, "browser.onboarding.top_sites_pinned")),
+        };
+    }
+    counts.pinned_tabs += rows.pinned_tabs;
+    counts.folders += rows.folders;
+    Some(sidebar_part(counts))
+}
+
+/// `Spaces × 2 · Pinned tabs × 9 · Folders × 1 · Favorites × 4`.
+fn sidebar_part(counts: SidebarImportCounts) -> String {
+    let counts = [counts.spaces, counts.pinned_tabs, counts.folders, counts.favorites].map(|count| count.to_string());
+    tf("browser.sidebar_import.result", &counts.each_ref().map(String::as_str))
 }
 
 /// A Space that came by the browser's own sync and was never opened here has no profile folder yet, so the person could
@@ -987,6 +1049,7 @@ mod tests {
                 source,
                 &request.chosen(),
                 Some(ChromiumKeys::Mac(key.clone())),
+                false,
                 false,
                 false,
                 request.wants(CoreImportItem::Passwords),

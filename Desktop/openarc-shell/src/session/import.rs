@@ -171,12 +171,7 @@ impl Session {
         };
         let at = now();
         let space = self.selected_space.clone();
-        let mut known: std::collections::HashSet<_> = self
-            .tabs
-            .iter()
-            .filter(|tab| tab.is_favorite() || tab.is_pinned())
-            .map(|tab| comparable(tab.record.pinned_url_string.as_deref().unwrap_or(tab.url())))
-            .collect();
+        let mut known = self.kept_urls();
         let available = self.available_favorites();
         let mut added_favorites = 0;
         for site in favorites {
@@ -190,21 +185,44 @@ impl Session {
             self.tabs.insert(index, tab);
             added_favorites += 1;
         }
-        let nodes: Vec<_> = pinned.iter().filter(|site| known.insert(comparable(&site.1))).map(node).collect();
-        if nodes.is_empty() {
-            return (added_favorites, 0);
-        }
-        let mut planned = Vec::new();
+        let nodes: Vec<_> = pinned.iter().map(node).collect();
+        (added_favorites, self.add_pinned_rows(&nodes, &|_| false).pinned_tabs)
+    }
+
+    /// The addresses the window has as Favorites or pinned tabs, in the form they are compared in.
+    fn kept_urls(&self) -> std::collections::HashSet<String> {
+        self.tabs
+            .iter()
+            .filter(|tab| tab.is_favorite() || tab.is_pinned())
+            .map(|tab| comparable(tab.record.pinned_url_string.as_deref().unwrap_or(tab.url())))
+            .collect()
+    }
+
+    /// Pinned tabs and folders after the selected Space's own, without the pages the window keeps already.
+    pub fn add_pinned_rows(
+        &mut self,
+        nodes: &[CoreImportedSidebarNode],
+        icon_exists: &dyn Fn(&str) -> bool,
+    ) -> SidebarImportCounts {
         let mut counts = SidebarImportCounts::default();
-        let added = self.add_dormant_nodes(&nodes, &space, None, at, &|_| false, &mut planned, &mut counts);
+        let nodes = unknown_nodes(nodes, &mut self.kept_urls());
+        if nodes.is_empty() {
+            return counts;
+        }
+        let space = self.selected_space.clone();
+        let mut planned = Vec::new();
+        let added = self.add_dormant_nodes(&nodes, &space, None, now(), icon_exists, &mut planned, &mut counts);
         let root = container(&space, None);
         let tree = self.tree();
         let mut items = tree.items(root.clone());
         items.retain(|item| !added.contains(item));
         items.extend(added);
-        tree.set_items(root, items);
+        planned.push((root, items));
+        for (container, items) in planned {
+            tree.set_items(container, items);
+        }
         self.apply_ranks(&tree);
-        (added_favorites, counts.pinned_tabs)
+        counts
     }
 
     /// A folder from another browser or a shared link, at the top of `space_id`'s pinned rows with its tabs dormant
@@ -320,6 +338,30 @@ impl Session {
         }
         items
     }
+}
+
+/// `nodes` without the tabs `known` has and the folders that leaves empty; takes the others into `known`.
+fn unknown_nodes(
+    nodes: &[CoreImportedSidebarNode],
+    known: &mut std::collections::HashSet<String>,
+) -> Vec<CoreImportedSidebarNode> {
+    let mut result = Vec::new();
+    for node in nodes {
+        match node {
+            CoreImportedSidebarNode::Tab { url_string, .. } => {
+                if known.insert(comparable(url_string)) {
+                    result.push(node.clone());
+                }
+            }
+            CoreImportedSidebarNode::Folder { title, icon, children } => {
+                let children = unknown_nodes(children, known);
+                if !children.is_empty() {
+                    result.push(CoreImportedSidebarNode::Folder { title: title.clone(), icon: icon.clone(), children });
+                }
+            }
+        }
+    }
+    result
 }
 
 fn container(space_id: &str, folder_id: Option<&str>) -> CoreSidebarContainer {
@@ -453,6 +495,37 @@ mod tests {
         assert_eq!(session.add_suggested_sites(&[site("docs")], &[]), (0, 0));
         // Asked again, nothing comes twice.
         assert_eq!(session.add_suggested_sites(&favorites, &pinned), (0, 0));
+    }
+
+    #[test]
+    fn imported_pinned_rows_follow_the_spaces_own_and_come_once() {
+        let mut session = Session::new(None);
+        session.add_suggested_sites(&[], &[("Own".into(), "https://own.example/".into())]);
+        let space = session.selected_space.clone();
+        let rows = [
+            tab("https://own.example/", None),
+            tab("https://new.example/", Some("Mine")),
+            CoreImportedSidebarNode::Folder {
+                title: Some("Group".into()),
+                icon: None,
+                children: vec![tab("https://inside.example/", None), tab("https://new.example/", None)],
+            },
+            CoreImportedSidebarNode::Folder {
+                title: Some("Known".into()),
+                icon: None,
+                children: vec![tab("https://own.example/", None)],
+            },
+        ];
+        let counts = session.add_pinned_rows(&rows, &|_| true);
+        assert_eq!((counts.pinned_tabs, counts.folders, counts.spaces), (2, 1, 0));
+        let items = session.tree().items(container(&space, None));
+        let folder = session.folders.last().unwrap().id.clone();
+        assert_eq!(items.len(), 3);
+        assert_eq!(items[2], CoreSidebarItem::Folder { id: folder.clone() });
+        let CoreSidebarItem::Tab { id } = &items[1] else { panic!("the tab comes before the folder") };
+        assert_eq!(session.tab(id).unwrap().record.user_title_override.as_deref(), Some("Mine"));
+        assert_eq!(session.tree().items(container(&space, Some(&folder))).len(), 1);
+        assert_eq!(session.add_pinned_rows(&rows, &|_| true), SidebarImportCounts::default());
     }
 
     #[test]

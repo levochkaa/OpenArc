@@ -5,7 +5,9 @@
 pub mod arc;
 pub mod ardia;
 pub mod chromium;
+pub mod chromium_session;
 pub mod cra;
+pub mod dia;
 mod entities;
 pub mod firefox;
 pub mod firefox_logins;
@@ -13,6 +15,7 @@ pub mod firefox_logins;
 mod fixture_tests;
 pub mod foundation;
 pub mod netscape;
+pub mod open_tabs;
 pub mod orion;
 pub mod safari;
 pub mod sealed;

@@ -9141,7 +9141,7 @@
       "expect": [
         "The import step shows one tile for each browser that has data, with its icon and name; the most recently used one is first",
         "The browser without profile data has no tile",
-        "The options under the grid follow the selected browser: `Spaces and pinned tabs` only for a browser that keeps a sidebar, no `Passwords` or `Sign-ins (cookies)` for a source whose secrets cannot be read",
+        "The options under the grid follow the selected browser: `Spaces and pinned tabs` for every browser but Safari and Orion, no `Passwords` or `Sign-ins (cookies)` for a source whose secrets cannot be read",
         "Settings ▸ Advanced ▸ Import Data lists each found browser in exactly one row (one row for the Import from Arc, not one for bookmarks and another for Spaces), plus `Bookmarks File (HTML)`",
         "The row's `Import` opens the import window with that browser selected and its button reads `Import from <browser>`"
       ],
@@ -9158,6 +9158,37 @@
         "linux": ["script/regression/journeys/onboarding-import-lists-each-found-browser-once.ui"]
       },
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
+    },
+    {
+      "id": "onboarding-import-brings-pinned-tabs-and-workspaces",
+      "area": "onboarding",
+      "title": "Import brings pinned tabs from a browser without Spaces, and workspaces with their tabs and folders",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p1",
+      "preconditions": [
+        "Vivaldi data with a pinned tab and a workspace that holds a tab and a named tab stack",
+        "Brave data with two profiles, each with a pinned tab, and an open tab that is not pinned"
+      ],
+      "steps": [
+        {"do": "click", "target": "Settings ▸ Advanced ▸ `Import` of Vivaldi", "detail": "`Spaces and pinned tabs` is ticked"},
+        {"do": "click", "target": "`Import from Vivaldi`", "detail": ""},
+        {"do": "click", "target": "`Import` of Brave, then `Import from Brave`", "detail": "twice"}
+      ],
+      "expect": [
+        "The workspace is a Space of its name with its tab pinned and the stack as a folder",
+        "Pinned tabs of the main profile are pinned in the shown Space, in the order of the imports; the other open tab stays behind",
+        "The second profile's pinned tab is in a Space of that profile's name, on an OpenArc profile of its own",
+        "The second import from Brave adds nothing and says so"
+      ],
+      "needs": ["unit"],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/onboarding-import-brings-pinned-tabs-and-workspaces.ui"],
+        "windows": ["Core/openarc-core/src/import/open_tabs.rs"],
+        "linux": ["script/regression/journeys/onboarding-import-brings-pinned-tabs-and-workspaces.ui"]
+      },
+      "status": {"macos-gpui": "covered", "windows": "partly", "linux": "covered"}
     },
     {
       "id": "onboarding-chrome-import-brings-passwords-and-working-sign-ins",

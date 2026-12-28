@@ -3,7 +3,10 @@
 //! them in `importProfiles`.
 
 use gpui::{Context, Task, Window};
-use openarc_core::import::{CoreImportedCookie, sidebar::CoreImportedSidebar};
+use openarc_core::import::{
+    CoreImportedCookie,
+    sidebar::{CoreImportedSidebar, CoreImportedSidebarNode},
+};
 
 use super::{BrowserWindow, reserve_shortcuts};
 use crate::platform::PageSurface;
@@ -22,6 +25,20 @@ impl BrowserWindow {
     ) -> SidebarImportCounts {
         let counts = self.session.import_sidebar(sidebar, profiles, &crate::ui::symbols::exists);
         if !counts.is_empty() {
+            self.schedule_save(cx);
+            cx.notify();
+        }
+        counts
+    }
+
+    /// Another browser's pinned tabs and folders, after the shown Space's own.
+    pub(crate) fn import_pinned_rows(
+        &mut self,
+        rows: &[CoreImportedSidebarNode],
+        cx: &mut Context<Self>,
+    ) -> SidebarImportCounts {
+        let counts = self.session.add_pinned_rows(rows, &crate::ui::symbols::exists);
+        if counts.pinned_tabs > 0 {
             self.schedule_save(cx);
             cx.notify();
         }

@@ -53,6 +53,15 @@ pub enum Unopened {
 }
 
 impl ChromiumKeys {
+    /// The key itself, for a browser that makes the keys of its own files from it.
+    pub fn own(&self) -> Option<&[u8]> {
+        match self {
+            Self::Mac(key) => Some(key),
+            Self::Linux { v11 } => v11.first().map(Vec::as_slice),
+            Self::Windows { key, .. } => key.as_deref(),
+        }
+    }
+
     /// Opens one value of `password_value` or `encrypted_value`. A value without a known prefix is plain text from an
     /// old profile, or on Windows a DPAPI blob.
     pub fn open(&self, value: &[u8]) -> Result<Vec<u8>, Unopened> {

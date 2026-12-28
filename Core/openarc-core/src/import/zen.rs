@@ -510,29 +510,31 @@ pub fn decompress_mozlz4(data: &[u8]) -> Option<Vec<u8>> {
     (out.len() == expected_len).then_some(out)
 }
 
+/// Packs `payload` as Mozilla's `mozLz40\0` files do, without compressing it.
+#[cfg(test)]
+pub fn encode_mozlz4_uncompressed(payload: &[u8]) -> Vec<u8> {
+    // Valid LZ4 block containing a single literal sequence.
+    let mut out = Vec::new();
+    out.extend_from_slice(MOZLZ4_MAGIC);
+    out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    if payload.len() < 15 {
+        out.push((payload.len() as u8) << 4);
+    } else {
+        out.push(0xF0);
+        let mut rem = payload.len() - 15;
+        while rem >= 255 {
+            out.push(255);
+            rem -= 255;
+        }
+        out.push(rem as u8);
+    }
+    out.extend_from_slice(payload);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn encode_mozlz4_uncompressed(payload: &[u8]) -> Vec<u8> {
-        // Valid LZ4 block containing a single literal sequence.
-        let mut out = Vec::new();
-        out.extend_from_slice(MOZLZ4_MAGIC);
-        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-        if payload.len() < 15 {
-            out.push((payload.len() as u8) << 4);
-        } else {
-            out.push(0xF0);
-            let mut rem = payload.len() - 15;
-            while rem >= 255 {
-                out.push(255);
-                rem -= 255;
-            }
-            out.push(rem as u8);
-        }
-        out.extend_from_slice(payload);
-        out
-    }
 
     #[test]
     fn decompresses_mozlz4_and_rejects_bad_headers() {

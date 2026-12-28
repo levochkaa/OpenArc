@@ -77,6 +77,7 @@ bed.double.fill bed!
 bell bell
 bell.badge bell-ringing
 bell.fill bell!
+bicycle bike
 bold bold
 bolt bolt
 bolt.fill bolt!
@@ -88,6 +89,7 @@ bookmark.fill bookmark!
 books.vertical books
 box.truck truck-delivery
 briefcase briefcase
+briefcase.fill briefcase!
 bubble.left.and.bubble.right.fill messages
 bubble.left.and.text.bubble.right messages
 bubble.left.and.text.bubble.right.fill messages!
@@ -97,6 +99,10 @@ camera camera
 camera.fill camera!
 camera.filters filters
 camera.viewfinder capture
+car car
+car.fill car!
+cart shopping-cart
+cart.fill shopping-cart!
 character letter-a
 character.book.closed language
 character.bubble.fill language
@@ -138,6 +144,8 @@ cpu.fill cpu
 creditcard credit-card
 crop crop
 cross.case.fill first-aid-kit
+crown crown
+crown.fill crown!
 cup.and.saucer cup
 curlybraces braces
 cursorarrow pointer
@@ -159,6 +167,7 @@ doc.text.fill file-text!
 doc.text.magnifyingglass file-search
 doc.zipper file-zip
 dollarsign.arrow.circlepath currency-dollar
+dollarsign.circle.fill coin!
 dot.radiowaves.up.forward rss
 drop.fill droplet!
 dumbbell.fill barbell
@@ -193,6 +202,7 @@ fork.knife tools-kitchen-2
 forward player-track-next
 forward.end.fill player-skip-forward!
 forward.fill player-track-next!
+gamecontroller.fill device-gamepad-2!
 gear settings
 gearshape settings
 gearshape.2 settings-cog
@@ -214,7 +224,9 @@ hand.wave.fill hand-stop
 heart heart
 heart.fill heart!
 highlighter highlight
+hourglass hourglass
 house home
+house.fill home!
 info.circle info-circle
 iphone device-mobile
 iphone.gen3 device-mobile
@@ -286,6 +298,7 @@ person.crop.circle.badge.plus user-plus
 person.crop.circle.fill user-circle
 person.crop.circle.fill.badge.checkmark user-check
 person.crop.rectangle id
+person.fill user!
 phone phone
 phone.down.fill phone-end
 photo photo
@@ -294,6 +307,7 @@ photo.fill photo!
 photo.on.rectangle photo
 pianokeys piano
 pin pin
+pin.fill pin!
 pin.slash pinned-off
 pip picture-in-picture
 pip.enter picture-in-picture-on
@@ -343,6 +357,7 @@ sidebar.right layout-sidebar-right
 slider.horizontal.2.square adjustments-horizontal
 slider.horizontal.3 adjustments-horizontal
 slider.horizontal.below.rectangle adjustments-alt
+smartphone device-mobile
 sparkle sparkle
 sparkle.magnifyingglass sparkles
 sparkles sparkles
@@ -399,6 +414,7 @@ trash trash
 tray.2.fill inbox
 tray.fill inbox!
 tray.full.fill inbox!
+tree.fill tree
 triangle.fill triangle!
 underline underline
 video video
