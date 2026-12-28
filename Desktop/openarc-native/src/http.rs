@@ -268,6 +268,14 @@ fn exchange(
         set(handle, curl::OPT_CONNECTTIMEOUT, CONNECT_TIMEOUT_SECONDS as c_long);
         set(handle, curl::OPT_TIMEOUT, TOTAL_TIMEOUT_SECONDS as c_long);
         set(handle, curl::OPT_ACCEPT_ENCODING, encodings.as_ptr());
+        // libcurl names no client by itself, and some sites refuse a request without one. A header of the request's own
+        // takes its place.
+        set(handle, curl::OPT_USERAGENT, c"OpenArc".as_ptr());
+        if limit.is_none() && method.as_bytes() == b"GET" {
+            // As the Mac and WinHTTP do.
+            set(handle, curl::OPT_FOLLOWLOCATION, 1 as c_long);
+            set(handle, curl::OPT_MAXREDIRS, 10 as c_long);
+        }
         set(handle, curl::OPT_WRITEFUNCTION, write as extern "C" fn(*const c_char, usize, usize, *mut c_void) -> usize);
         set(handle, curl::OPT_WRITEDATA, (&mut answer as *mut Sink).cast::<c_void>());
         if limit.is_some() {
@@ -738,6 +746,7 @@ mod curl {
     pub const OPT_WRITEFUNCTION: c_int = 20011;
     pub const OPT_POSTFIELDSIZE_LARGE: c_int = 30120;
     pub const OPT_FOLLOWLOCATION: c_int = 52;
+    pub const OPT_MAXREDIRS: c_int = 68;
     pub const OPT_FAILONERROR: c_int = 45;
     pub const OPT_LOW_SPEED_LIMIT: c_int = 19;
     pub const OPT_LOW_SPEED_TIME: c_int = 20;
@@ -853,6 +862,23 @@ mod tests {
         assert!(request.starts_with("POST /v1/sync/pull?x=1 HTTP/1.1\r\n"), "{request}");
         assert!(request.contains("Authorization: Bearer token\r\n"), "{request}");
         assert!(request.ends_with(r#"{"cursor":0}"#), "{request}");
+    }
+
+    #[test]
+    fn a_get_names_the_app_and_follows_a_redirect() {
+        let (target, served) = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nicon");
+        let moved =
+            format!("HTTP/1.1 301 Moved\r\nLocation: {target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let (url, first) = serve_once(moved.leak().as_bytes());
+        assert_eq!(super::request("GET", &url, &[], None), Some((200, b"icon".to_vec())));
+        first.join().unwrap();
+        let request = String::from_utf8(served.join().unwrap()).unwrap();
+        assert!(request.contains("User-Agent: OpenArc\r\n"), "{request}");
+
+        let (url, served) = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        super::request("GET", &url, &[("User-Agent", "Page")], None);
+        let request = String::from_utf8(served.join().unwrap()).unwrap();
+        assert!(request.contains("User-Agent: Page\r\n") && !request.contains("OpenArc"), "{request}");
     }
 
     #[test]
