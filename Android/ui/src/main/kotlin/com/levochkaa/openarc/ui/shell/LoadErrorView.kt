@@ -10,7 +10,9 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import com.levochkaa.openarc.engine.PageError
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.centered
@@ -37,14 +39,21 @@ class LoadErrorView(context: Context) : ScrollView(context) {
     private val face = LoadErrorFace(context)
     private val title = label(28f, 600) { if (it.isDark) 0xFFFEFEFE.toInt() else 0xFF0E115F.toInt() }
     private val message = label(20f, 400) { if (it.isDark) 0xFF898A89.toInt() else 0xFF898BA6.toInt() }
+    /** Never translated: people send a picture of it, and it says what failed. */
+    private val details = label(15f, 400) { if (it.isDark) 0xFF898A89.toInt() else 0xFF898BA6.toInt() }.apply {
+        textDirection = TEXT_DIRECTION_LTR
+        isVisible = false
+    }
     private val words = context.column {
         gravity = Gravity.CENTER
         addView(face, linear(dp(LoadErrorFace.WIDTH).toInt(), dp(LoadErrorFace.HEIGHT).toInt()))
         addView(title, linear().apply { topMargin = dp(62) })
         addView(message, linear().apply { topMargin = dp(14) })
+        addView(details, linear().apply { topMargin = dp(20) })
     }
     private val area = Rect()
     private var error: PageError? = null
+    private var url: String? = null
 
     init {
         isFillViewport = true
@@ -65,11 +74,15 @@ class LoadErrorView(context: Context) : ScrollView(context) {
 
     fun refreshTexts() {
         title.setText(R.string.oa_loading_error)
-        error?.let(::setError)
+        error?.let { setError(it, url) }
     }
 
-    fun setError(error: PageError) {
+    /** [url] is the page that failed: after a redirect not the address the person opened. */
+    fun setError(error: PageError, url: String?) {
         this.error = error
+        this.url = url
+        details.text = details(error, url)
+        details.isVisible = details.text.isNotEmpty()
         message.text = when (error.kind) {
             PageError.Kind.OFFLINE -> context.getString(R.string.oa_there_is_no_internet_connection)
             PageError.Kind.NAME_NOT_RESOLVED -> context.getString(R.string.oa_the_site_was_not_found_check_the_address)
@@ -110,8 +123,14 @@ class LoadErrorView(context: Context) : ScrollView(context) {
         words.setPadding(if (isEven) even else area.left + side, area.top, if (isEven) even else area.right + side, area.bottom)
     }
 
-    private companion object {
-        const val BACKGROUND = 0xFFEAEBEE.toInt()
+    companion object {
+        private const val BACKGROUND = 0xFFEAEBEE.toInt()
+
+        /** The site whose certificate failed and Chromium's name for the reason, a line each. */
+        fun details(error: PageError, url: String?): String {
+            if (error.kind != PageError.Kind.CERTIFICATE) return ""
+            return listOfNotNull(url?.toUri()?.host, error.detail.removePrefix("net::")).filter { it.isNotEmpty() }.joinToString("\n")
+        }
     }
 }
 
