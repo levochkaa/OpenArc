@@ -200,6 +200,22 @@ The build is `6414a18fd` with the fix, Debug.
 
 Not checked: a high contrast theme, the energy saver, Windows on ARM, and a system that keeps the type but draws nothing.
 
+## Release 0.6.12 (63), 2026-12-29
+
+Release commit `85a9ee910`, Chromium 160.0.8195.45. The Mac's checks ran on the Release build, the scenarios on Debug
+builds of the same commit.
+
+| System | Mode | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64, Chrome engine | `smoke_test.sh` | 32 passed. `notification-after-site-permission` and `no-notification-request-at-launch` gave warnings, the first the same as in 0.6.9. `theme` and `plugins` passed only when run again: the app's "Notifications are off" alert had stayed open under a load of 200 |
+| macOS 26.7.1 arm64, WebKit | `smoke_test.sh --engine webkit` | 24 passed, 2 warnings, 8 skipped as Chromium's |
+| Windows 11 x86_64 | `windows_check.py`, four lanes | 539 of 540, 21 of them only when played again in one copy: a system window had kept the keyboard from the shell. `shutdown` failed once, when one lane's shell had not left after 8 s; three more runs with the same last steps ended by themselves |
+| Ubuntu 22.04 on WSL2, X11 (Xvfb) | `linux_check.py`, four lanes | Every step, 4 of them only when played again |
+
+Not run: Ladybird's steps, the `person-j-` journeys, the Intel build on an Intel Mac, Windows on ARM. The installers and
+packages themselves were not installed; the Windows installers' signatures were checked on Windows 11, the Mac apps' with
+Gatekeeper and `stapler`.
+
 ## Tabs along the top, 2026-12-28
 
 Debug builds of the GPUI shell with the Chrome engine, native x86_64 runs.
