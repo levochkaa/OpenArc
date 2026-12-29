@@ -446,7 +446,8 @@ class Sheet(
 
     private fun pull(distance: Float) {
         val next = offset.value + distance
-        offset.snapTo(if (next < 0) next / 3 else next)
+        // A card gives a little; a sheet that left the bottom edge would show the window under it.
+        offset.snapTo(if (next >= 0) next else if (isCard) next / 3 else 0f)
     }
 
     private fun settle(velocity: Float) {
@@ -457,7 +458,8 @@ class Sheet(
             landing > rest + (range - rest) * 0.4f && screens.all { it.canClose() } -> close(velocity)
             else -> {
                 if (detent != null) isExpanded = landing < rest / 2
-                offset.animateTo(restOffset, OPEN, velocity)
+                // The flick that scrolls the list on ends here too, and must not throw the sheet off the bottom edge.
+                offset.animateTo(restOffset, OPEN, OPEN.withoutOvershoot(offset.value - restOffset, velocity))
             }
         }
     }

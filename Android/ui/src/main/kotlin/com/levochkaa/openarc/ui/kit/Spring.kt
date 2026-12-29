@@ -6,6 +6,8 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -31,6 +33,13 @@ data class Spring(val duration: Float, val bounce: Float = 0f) {
         val speed = -damping * frequency * left + decay * swing * (sine * cos(angle) - distance * sin(angle))
         return left to speed
     }
+
+    /**
+     * [velocity] as far as a critically damped spring takes it without passing its target, [distance] away: one started
+     * faster than its own pace overshoots.
+     */
+    fun withoutOvershoot(distance: Float, velocity: Float): Float =
+        if (distance >= 0) max(velocity, -frequency * distance) else min(velocity, -frequency * distance)
 }
 
 /**
