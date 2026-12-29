@@ -6,6 +6,8 @@
 - Els resums de les pàgines es fan en l’idioma de l’aplicació, no en el de la pàgina.
 - Les pàgines clares ja no fan un flaix blanc abans que «Mode fosc adaptatiu» les enfosqueixi.
 - La barra d’estat ja no agafa el color de la barra de càrrega d’un lloc web.
+- La configuració es conserva si suprimeixes l’OpenArc i el tornes a instal·lar.
+- Quan el certificat d’un lloc web no és vàlid, la pàgina d’error indica el lloc, el motiu i qui ha emès el certificat.
 - Afegiu entrades i targetes dels llocs web a l’Apple Wallet.
 - Les pàgines es desplacen amb més fluïdesa.
 - Amb «Amplada completa» activat, les pàgines arriben fins a la vora del costat de la càmera de l’iPhone Duo.

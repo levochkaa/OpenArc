@@ -2,4 +2,3 @@
 - La configuración y otros paneles se quedan en la parte inferior de la pantalla si deslizas hacia arriba justo al abrirlos.
 - El panel de búsqueda y las respuestas de la IA tienen un cristal nuevo que deja pasar mejor los colores de la página, y el panel de búsqueda se desvanece suavemente sobre tus pestañas.
 - Al cerrar una sola pestaña ya no aparece un mensaje. Si cierras varias, todavía puedes deshacerlo.
-- En la pantalla de inicio, el logotipo gira justo con tu dedo, sigue girando al soltarlo y vibra ligeramente mientras gira.

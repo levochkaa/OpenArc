@@ -2,4 +2,3 @@
 - Instellingen en andere panelen blijven onder in het scherm als je omhoog veegt zodra ze opengaan.
 - Het zoekpaneel en de AI-antwoorden hebben nieuw glas dat meer kleur van de pagina doorlaat, en het zoekpaneel vervaagt vloeiend boven je tabbladen.
 - Als je één tabblad sluit, verschijnt er geen melding meer. Sluit je er meerdere, dan kun je dat nog steeds ongedaan maken.
-- Op het beginscherm draait het logo precies met je vinger mee, draait het door als je loslaat en trilt het licht tijdens het draaien.

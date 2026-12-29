@@ -6,6 +6,8 @@
 - Bản tóm tắt trang dùng ngôn ngữ của ứng dụng, không phải của trang.
 - Trang nền sáng không còn lóe trắng trước khi “Chế độ tối thích ứng” làm tối trang.
 - Thanh trạng thái không còn đổi theo màu thanh tải của trang web.
+- Cài đặt của bạn được giữ lại khi bạn xóa OpenArc rồi cài lại.
+- Khi chứng chỉ của trang web không hợp lệ, trang lỗi cho biết trang web, lý do và đơn vị cấp chứng chỉ.
 - Thêm vé và thẻ từ trang web vào Apple Wallet.
 - Trang cuộn mượt hơn.
 - Khi bật “Toàn chiều rộng”, trang hiển thị đến tận mép cạnh camera của iPhone Duo.

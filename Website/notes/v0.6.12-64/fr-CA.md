@@ -2,4 +2,3 @@
 - Les réglages et les autres panneaux restent au bas de l’écran quand vous balayez vers le haut dès leur ouverture.
 - Le panneau de recherche et les réponses de l’IA ont un nouveau verre qui laisse mieux passer les couleurs de la page, et le panneau de recherche s’efface en douceur au-dessus de vos onglets.
 - Fermer un seul onglet n’affiche plus de message. Après la fermeture de plusieurs onglets, vous pouvez toujours annuler.
-- Sur l’écran d’accueil, le logo suit exactement votre doigt, continue de tourner quand vous le lâchez et vibre légèrement en tournant.

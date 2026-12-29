@@ -2,4 +2,3 @@
 - Pengaturan dan panel lain tetap di bagian bawah layar saat Anda mengusap ke atas tepat ketika panel terbuka.
 - Panel pencarian dan jawaban AI memiliki kaca baru yang lebih meneruskan warna halaman, dan panel pencarian memudar dengan halus di atas tab Anda.
 - Menutup satu tab tidak lagi menampilkan pesan. Setelah menutup beberapa tab, Anda tetap bisa mengurungkannya.
-- Di layar utama, logo berputar persis mengikuti jari Anda, terus berputar saat dilepas, dan bergetar ringan selama berputar.

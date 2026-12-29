@@ -6,6 +6,8 @@
 - Os resumos de páginas surgem no idioma da aplicação e não no da página.
 - As páginas claras já não piscam a branco antes de o «Modo escuro adaptável» as escurecer.
 - A barra de estado já não assume a cor da barra de carregamento de um site.
+- As suas definições mantêm-se se apagar o OpenArc e o instalar de novo.
+- Quando o certificado de um site não é válido, a página de erro indica o site, o motivo e quem emitiu o certificado.
 - Adicione bilhetes e cartões de sites ao Apple Wallet.
 - As páginas deslocam-se com mais suavidade.
 - Com “Largura total” ativado, as páginas chegam até à margem ao lado da câmara do iPhone Duo.

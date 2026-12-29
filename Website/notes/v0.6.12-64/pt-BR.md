@@ -2,4 +2,3 @@
 - Os ajustes e outros painéis ficam na parte inferior da tela quando você desliza para cima assim que eles se abrem.
 - O painel de busca e as respostas da IA têm um novo vidro que deixa passar melhor as cores da página, e o painel de busca some suavemente sobre as suas abas.
 - Fechar uma única aba não mostra mais uma mensagem. Ao fechar várias, ainda dá para desfazer.
-- Na tela inicial, o logotipo gira junto com o seu dedo, continua girando quando você solta e vibra de leve enquanto gira.

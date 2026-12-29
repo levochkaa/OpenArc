@@ -6,6 +6,8 @@
 - Zusammenfassungen von Seiten erscheinen in der Sprache der App, nicht in der der Seite.
 - Helle Seiten blitzen nicht mehr weiß auf, bevor „Adaptiver Dunkelmodus“ sie abdunkelt.
 - Die Statusleiste übernimmt nicht mehr die Farbe des Ladebalkens einer Website.
+- Ihre Einstellungen bleiben erhalten, wenn Sie OpenArc löschen und erneut installieren.
+- Wenn das Zertifikat einer Website ungültig ist, nennt die Fehlerseite die Website, den Grund und den Aussteller des Zertifikats.
 - Fügen Sie Tickets und Karten von Websites zu Apple Wallet hinzu.
 - Seiten scrollen flüssiger.
 - Ist „Volle Breite“ eingeschaltet, reichen Seiten bis an den Rand neben der Kamera des iPhone Duo.

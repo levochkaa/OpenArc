@@ -2,4 +2,3 @@
 - Nastavení a další panely zůstávají u dolního okraje obrazovky, když přejedete prstem nahoru hned při jejich otevření.
 - Panel hledání a odpovědi AI mají nové sklo, které lépe propouští barvy stránky, a panel hledání nad panely plynule zmizí.
 - Zavření jednoho panelu už nezobrazí zprávu. Zavření několika panelů můžete dál vrátit zpět.
-- Na domovské obrazovce se logo otáčí přesně za prstem, po puštění se točí dál a při otáčení jemně vibruje.

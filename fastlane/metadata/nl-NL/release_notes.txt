@@ -6,6 +6,8 @@
 - Samenvattingen van pagina’s zijn in de taal van de app, niet in die van de pagina.
 - Lichte pagina’s flitsen niet meer wit op voordat ‘Adaptieve donkere modus’ ze donker maakt.
 - De statusbalk neemt niet meer de kleur over van de laadbalk van een site.
+- Je instellingen blijven bewaard als je OpenArc verwijdert en opnieuw installeert.
+- Als het certificaat van een site ongeldig is, noemt de foutpagina de site, de reden en wie het certificaat heeft uitgegeven.
 - Voeg tickets en passen van websites toe aan Apple Wallet.
 - Pagina’s scrollen vloeiender.
 - Met ‘Volledige breedte’ aan lopen pagina’s door tot de rand naast de camera van iPhone Duo.

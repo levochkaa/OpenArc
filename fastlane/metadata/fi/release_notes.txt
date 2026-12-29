@@ -6,6 +6,8 @@
 - Sivujen yhteenvedot tulevat sovelluksen kielellä, eivät sivun kielellä.
 - Vaaleat sivut eivät enää välähdä valkoisina ennen kuin ”Mukautuva tumma tila” tummentaa ne.
 - Tilapalkki ei enää saa väriään sivuston latauspalkista.
+- Asetuksesi säilyvät, kun poistat OpenArcin ja asennat sen uudelleen.
+- Kun sivuston varmenne ei kelpaa, virhesivu kertoo sivuston, syyn ja varmenteen myöntäjän.
 - Lisää lippuja ja kortteja verkkosivustoilta Apple Walletiin.
 - Sivut vierivät sulavammin.
 - Kun ”Täysleveys” on päällä, sivut ulottuvat iPhone Duon kameran viereiseen reunaan asti.

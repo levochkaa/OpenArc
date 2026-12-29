@@ -2,4 +2,3 @@
 - Inställningar och andra paneler stannar längst ned på skärmen när du sveper uppåt just när de öppnas.
 - Sökpanelen och AI-svaren har nytt glas som släpper igenom mer av sidans färger, och sökpanelen tonar mjukt bort över dina flikar.
 - När du stänger en enda flik visas inget meddelande längre. Stänger du flera kan du fortfarande ångra.
-- På startskärmen vrids logotypen exakt med fingret, snurrar vidare när du släpper och vibrerar lätt medan den snurrar.

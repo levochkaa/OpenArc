@@ -6,6 +6,8 @@
 - Rezumatele paginilor sunt în limba aplicației, nu în cea a paginii.
 - Paginile deschise la culoare nu mai clipesc alb înainte ca „Modul întunecat adaptiv” să le întunece.
 - Bara de stare nu mai preia culoarea barei de încărcare a unui site.
+- Configurările se păstrează când ștergeți OpenArc și îl instalați din nou.
+- Când certificatul unui site nu este valid, pagina de eroare indică site-ul, motivul și cine a emis certificatul.
 - Adăugați bilete și carduri de pe site-uri în Apple Wallet.
 - Paginile se derulează mai fluid.
 - Cu „Lățime completă” activat, paginile ajung până la marginea de lângă camera iPhone-ului Duo.

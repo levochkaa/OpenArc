@@ -2,4 +2,3 @@
 - Postavke i druge ploče ostaju na dnu zaslona kad povučete prema gore čim se otvore.
 - Ploča za pretraživanje i odgovori umjetne inteligencije imaju novo staklo koje bolje propušta boje stranice, a ploča za pretraživanje glatko nestaje iznad kartica.
 - Zatvaranje jedne kartice više ne prikazuje poruku. Zatvaranje više kartica i dalje možete poništiti.
-- Na početnom zaslonu logotip se okreće točno za prstom, vrti se dalje kad ga pustite i lagano vibrira dok se okreće.

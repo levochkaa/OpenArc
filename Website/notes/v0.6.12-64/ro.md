@@ -2,4 +2,3 @@
 - Configurările și celelalte panouri rămân în partea de jos a ecranului când glisați în sus chiar la deschiderea lor.
 - Panoul de căutare și răspunsurile IA au o sticlă nouă, care lasă să treacă mai bine culorile paginii, iar panoul de căutare dispare lin deasupra filelor.
 - La închiderea unei singure file nu mai apare un mesaj. Dacă închideți mai multe, puteți anula în continuare.
-- Pe ecranul de pornire, sigla se rotește exact după deget, se învârte mai departe când îi dați drumul și vibrează ușor în timp ce se rotește.

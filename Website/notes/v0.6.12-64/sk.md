@@ -2,4 +2,3 @@
 - Nastavenia a ďalšie panely zostávajú pri dolnom okraji obrazovky, keď potiahnete prstom nahor hneď pri ich otvorení.
 - Panel vyhľadávania a odpovede AI majú nové sklo, ktoré lepšie prepúšťa farby stránky, a panel vyhľadávania nad kartami plynulo zmizne.
 - Zatvorenie jednej karty už nezobrazí správu. Zatvorenie viacerých kariet môžete naďalej vrátiť späť.
-- Na domovskej obrazovke sa logo otáča presne za prstom, po pustení sa točí ďalej a pri otáčaní jemne vibruje.

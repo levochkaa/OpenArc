@@ -2,4 +2,3 @@
 - As definições e os outros painéis ficam na parte inferior do ecrã quando desliza para cima assim que se abrem.
 - O painel de pesquisa e as respostas da IA têm um novo vidro que deixa passar melhor as cores da página, e o painel de pesquisa desaparece suavemente sobre os seus separadores.
 - Fechar um único separador já não mostra uma mensagem. Ao fechar vários, continua a poder anular.
-- No ecrã principal, o logótipo roda exatamente com o seu dedo, continua a rodar quando o larga e vibra ligeiramente enquanto roda.

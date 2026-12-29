@@ -6,6 +6,8 @@
 - Page summaries come in the app’s language, not the page’s.
 - Light pages no longer flash white before Adaptive Dark Mode darkens them.
 - The status bar no longer takes the color of a site’s loading bar.
+- Your settings stay when you delete OpenArc and install it again.
+- When a site’s certificate is not valid, the error page names the site, the reason and who issued the certificate.
 - Add tickets and passes from websites to Apple Wallet.
 - Pages scroll more smoothly.
 - With Full Width on, pages reach the edge beside iPhone Duo’s camera.

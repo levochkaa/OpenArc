@@ -6,6 +6,8 @@
 - Sažeci stranica dolaze na jeziku aplikacije, a ne na jeziku stranice.
 - Svijetle stranice više ne bljesnu bijelo prije nego što ih „Prilagodljivi tamni način rada” zatamni.
 - Traka stanja više ne preuzima boju trake učitavanja web-lokacije.
+- Postavke ostaju sačuvane kad izbrišete OpenArc i ponovno ga instalirate.
+- Kad certifikat web-lokacije nije valjan, stranica s pogreškom navodi web-lokaciju, razlog i izdavatelja certifikata.
 - Dodajte ulaznice i kartice s web-lokacija u Apple Wallet.
 - Stranice se pomiču glađe.
 - Kad je uključena opcija „Puna širina“, stranice sežu do ruba pokraj kamere uređaja iPhone Duo.

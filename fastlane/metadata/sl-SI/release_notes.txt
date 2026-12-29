@@ -6,6 +6,8 @@
 - Povzetki strani so v jeziku aplikacije, ne strani.
 - Svetle strani ne utripnejo več belo, preden jih »Prilagodljiv temni način« zatemni.
 - Vrstica stanja ne prevzame več barve vrstice nalaganja spletnega mesta.
+- Nastavitve se ohranijo, če OpenArc izbrišete in znova namestite.
+- Ko potrdilo spletnega mesta ni veljavno, stran z napako navede mesto, razlog in izdajatelja potrdila.
 - Dodajte vstopnice in kartice s spletnih mest v Apple Wallet.
 - Strani se pomikajo bolj tekoče.
 - Ko je vklopljena možnost »Polna širina«, strani segajo do roba ob kameri iPhona Duo.

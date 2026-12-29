@@ -2,4 +2,3 @@
 - Ustawienia i inne panele pozostają na dole ekranu, gdy przesuniesz palcem w górę zaraz przy ich otwieraniu.
 - Panel wyszukiwania i odpowiedzi AI mają nowe szkło, które lepiej przepuszcza kolory strony, a panel wyszukiwania płynnie znika nad kartami.
 - Zamknięcie jednej karty nie wyświetla już komunikatu. Zamknięcie kilku nadal można cofnąć.
-- Na ekranie głównym logo obraca się dokładnie za palcem, kręci się dalej po puszczeniu i lekko wibruje podczas obracania.

@@ -6,6 +6,8 @@
 - I riepiloghi delle pagine sono nella lingua dell’app, non in quella della pagina.
 - Le pagine chiare non lampeggiano più in bianco prima che «Modalità scura adattiva» le scurisca.
 - La barra di stato non prende più il colore della barra di caricamento di un sito.
+- Le impostazioni restano se elimini OpenArc e lo installi di nuovo.
+- Quando il certificato di un sito non è valido, la pagina di errore indica il sito, il motivo e chi ha emesso il certificato.
 - Aggiungi biglietti e tessere dai siti web ad Apple Wallet.
 - Le pagine scorrono in modo più fluido.
 - Con “Larghezza completa” attivo, le pagine arrivano fino al bordo accanto alla fotocamera di iPhone Duo.

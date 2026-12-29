@@ -2,4 +2,3 @@
 - Settings and other panels stay at the bottom of the screen when you swipe up right as they open.
 - The search panel and AI answers have new glass that lets more of the page’s color through, and the search panel fades out smoothly over your tabs.
 - Closing one tab no longer shows a message. After closing several, you can still undo it.
-- On the home screen, the logo turns exactly with your finger, spins on when you let go and vibrates lightly as it turns.

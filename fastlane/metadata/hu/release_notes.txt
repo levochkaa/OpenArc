@@ -6,6 +6,8 @@
 - Az oldalak összefoglalói az alkalmazás nyelvén készülnek, nem az oldalén.
 - A világos oldalak már nem villannak fel fehéren, mielőtt az „Adaptív sötét mód” elsötétíti őket.
 - Az állapotsor már nem veszi át a webhely betöltési sávjának színét.
+- A beállításai megmaradnak, ha törli, majd újra telepíti az OpenArcot.
+- Ha egy webhely tanúsítványa érvénytelen, a hibaoldal megnevezi a webhelyet, az okot és a tanúsítvány kiállítóját.
 - Adjon hozzá jegyeket és kártyákat webhelyekről az Apple Wallethez.
 - Az oldalak simábban görgethetők.
 - Ha a „Teljes szélesség” be van kapcsolva, az oldalak az iPhone Duo kamerája melletti szélig érnek.

@@ -6,6 +6,8 @@
 - Zhrnutia stránok sú v jazyku aplikácie, nie stránky.
 - Svetlé stránky už nebliknú nabielo, kým ich „Adaptívny tmavý režim“ stmaví.
 - Stavový riadok už nepreberá farbu ukazovateľa načítania webu.
+- Nastavenia zostanú zachované, keď OpenArc vymažete a znova nainštalujete.
+- Keď certifikát webu nie je platný, chybová stránka uvádza web, dôvod a vydavateľa certifikátu.
 - Pridávajte vstupenky a karty z webov do Apple Wallet.
 - Stránky sa posúvajú plynulejšie.
 - So zapnutou voľbou „Celá šírka“ siaha stránka až k okraju vedľa fotoaparátu iPhonu Duo.

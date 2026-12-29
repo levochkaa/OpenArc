@@ -6,6 +6,8 @@
 - Sammanfattningar av sidor är på appens språk, inte sidans.
 - Ljusa sidor blinkar inte längre vitt innan ”Adaptivt mörkt läge” gör dem mörka.
 - Statusfältet får inte längre samma färg som en webbplats laddningsfält.
+- Dina inställningar finns kvar när du raderar OpenArc och installerar appen igen.
+- När en webbplats certifikat är ogiltigt visar felsidan webbplatsen, orsaken och vem som utfärdat certifikatet.
 - Lägg till biljetter och kort från webbplatser i Apple Wallet.
 - Sidor rullar mjukare.
 - När ”Full bredd” är på når sidorna ända ut till kanten bredvid kameran på iPhone Duo.

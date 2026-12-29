@@ -6,6 +6,8 @@
 - Ringkasan halaman ditulis dalam bahasa apl, bukan bahasa halaman.
 - Halaman cerah tidak lagi berkelip putih sebelum “Mod Gelap Adaptif” menggelapkannya.
 - Bar status tidak lagi mengikut warna bar pemuatan laman.
+- Tetapan anda kekal apabila anda memadamkan OpenArc dan memasangnya semula.
+- Apabila sijil tapak tidak sah, halaman ralat menyatakan tapak itu, sebabnya dan pengeluar sijil.
 - Tambah tiket dan pas dari laman web ke Apple Wallet.
 - Halaman menatal dengan lebih lancar.
 - Apabila “Lebar Penuh” dihidupkan, halaman sampai ke tepi di sebelah kamera iPhone Duo.

@@ -2,4 +2,3 @@
 - Cài đặt và các bảng khác vẫn nằm ở cuối màn hình khi bạn vuốt lên ngay lúc chúng mở ra.
 - Bảng tìm kiếm và câu trả lời AI có lớp kính mới cho màu của trang hiện qua rõ hơn, và bảng tìm kiếm mờ dần êm ái trên các tab của bạn.
 - Đóng một tab không còn hiện thông báo. Khi đóng nhiều tab, bạn vẫn có thể hoàn tác.
-- Trên màn hình chính, logo xoay đúng theo ngón tay bạn, tiếp tục quay khi bạn thả ra và rung nhẹ khi quay.

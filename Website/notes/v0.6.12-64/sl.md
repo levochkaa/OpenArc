@@ -2,4 +2,3 @@
 - Nastavitve in druge plošče ostanejo na dnu zaslona, če povlečete navzgor takoj, ko se odprejo.
 - Iskalna plošča in odgovori UI imajo novo steklo, ki bolje prepušča barve strani, iskalna plošča pa nad zavihki gladko izgine.
 - Pri zapiranju enega zavihka se sporočilo ne pokaže več. Zapiranje več zavihkov lahko še vedno razveljavite.
-- Na domačem zaslonu se logotip obrača natanko s prstom, se vrti naprej, ko ga spustite, in med vrtenjem rahlo vibrira.

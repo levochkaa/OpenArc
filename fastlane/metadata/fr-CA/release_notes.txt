@@ -6,6 +6,8 @@
 - Les résumés de pages sont rédigés dans la langue de l’application, et non dans celle de la page.
 - Les pages claires n’affichent plus de flash blanc avant que « Mode sombre adaptatif » les assombrisse.
 - La barre d’état ne prend plus la couleur de la barre de chargement d’un site.
+- Vos réglages sont conservés si vous supprimez OpenArc puis le réinstallez.
+- Quand le certificat d’un site n’est pas valide, la page d’erreur indique le site, la raison et l’émetteur du certificat.
 - Ajoutez des billets et des cartes depuis des sites web à Apple Wallet.
 - Les pages défilent de façon plus fluide.
 - Avec « Pleine largeur » activé, les pages vont jusqu’au bord à côté de la caméra de l’iPhone Duo.

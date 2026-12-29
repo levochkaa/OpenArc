@@ -6,6 +6,8 @@
 - Resuméer af sider er på appens sprog, ikke sidens.
 - Lyse sider blinker ikke længere hvidt, før “Adaptiv mørk tilstand” gør dem mørke.
 - Statuslinjen får ikke længere farve efter et websteds indlæsningslinje.
+- Dine indstillinger bevares, når du sletter OpenArc og installerer appen igen.
+- Når et websteds certifikat er ugyldigt, viser fejlsiden webstedet, årsagen og hvem der har udstedt certifikatet.
 - Føj billetter og kort fra websteder til Apple Wallet.
 - Sider ruller mere jævnt.
 - Når “Fuld bredde” er slået til, når siderne helt ud til kanten ved siden af kameraet på iPhone Duo.
