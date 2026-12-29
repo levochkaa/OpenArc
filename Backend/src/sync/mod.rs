@@ -303,12 +303,19 @@ impl SyncService {
         if is_v4 && !device.get::<_, bool>("folder_sync_enabled") && cursor != 0 {
             return Err(ApiError::Conflict("Protocol 4 bootstrap requires cursor 0".to_string()));
         }
+        // An event carries its whole entity, so one with a newer event says nothing more: a device that joins
+        // reads one event for each entity, not the account's history. An entity that changes between two pages
+        // comes again on a later one. Folders keep every event, as an older one may alone know the open state.
         let rows = tx
             .query(
                 "SELECT server_seq, device_id, entity_type, entity_id, op, payload, created_at
-                 FROM sync_events
+                 FROM sync_events AS event
                  WHERE user_id = $1 AND server_seq > $2 AND ($4 OR entity_type <> 'folder')
                    AND ($5 OR entity_type <> 'boost') AND ($6 OR entity_type <> 'mobileTab')
+                   AND (entity_type = 'folder' OR NOT EXISTS (
+                     SELECT 1 FROM sync_events AS newer
+                     WHERE newer.user_id = event.user_id AND newer.entity_type = event.entity_type
+                       AND newer.entity_id = event.entity_id AND newer.server_seq > event.server_seq))
                  ORDER BY server_seq ASC
                  LIMIT $3",
                 &[&user_id, &cursor, &limit, &includes_folders, &is_v6, &is_v7],

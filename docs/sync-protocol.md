@@ -41,7 +41,7 @@ A v3 receipt contains `protocolVersion`, `mutationID`, `cursor`, canonical `even
 
 Mutation IDs are unique within an account across both protocol versions. V3 digests include the version and immutable operations; v2 retains its original canonical changes digest for compatibility. Both exclude replaceable device identity. Exact retry returns the original stored response without applying the operation again. A different payload or protocol under that UUID returns conflict. Entity writes, events and receipt insertion commit together. Receipts and deletion history have no unsafe expiry.
 
-ACK cursor is informational; it is not a pull cursor. Clients advance a pull cursor only after atomically applying all read events with their baseline. `POST /v1/sync/pull` retains `protocolVersion: 2` for existing readers and advertises `supportedPushVersions: [2, 3]`. Events remain full canonical entity snapshots or deletes.
+ACK cursor is informational; it is not a pull cursor. Clients advance a pull cursor only after atomically applying all read events with their baseline. `POST /v1/sync/pull` retains `protocolVersion: 2` for existing readers and advertises `supportedPushVersions: [2, 3]`. Events remain full canonical entity snapshots or deletes, so a pull leaves out an event when its entity has a newer one: a device that joins reads one event for each entity and not the account's history. An entity that changes between two pages comes again on a later one. Folders keep every event, because an older one may alone say [whether the folder is open](sync-folders.md#open-and-closed).
 
 ## Capabilities
 

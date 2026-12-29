@@ -177,6 +177,34 @@ export function registerMobileTabSyncTests({ pool, account, post }: Context) {
     }
   });
 
+  it("a joining device reads the newest event of each entity, page by page", async () => {
+    const { id: userID, devices: [a, b] } = await account();
+    const [busy, quiet, gone] = [randomUUID(), randomUUID(), randomUUID()];
+    await push(a, [upsert(quiet, tab("https://quiet.example/")), upsert(gone, tab("https://gone.example/"))]);
+    for (let visit = 0; visit < 5; visit++) await push(a, [upsert(busy, tab(`https://busy.example/${visit}`))]);
+    await push(a, [remove(gone)]);
+    const page = (cursor: number, limit: number) => post<Response>("/v1/sync/pull", b.token,
+      { deviceID: b.id, cursor, limit, protocolVersion: 7 });
+    const read: Event[] = [];
+    let cursor = 0;
+    for (;;) {
+      const response = await page(cursor, 1);
+      if (!response.events.length) break;
+      read.push(...response.events);
+      cursor = response.cursor;
+      // Changed behind the reader: it comes again.
+      if (read.length === 1) await push(a, [upsert(quiet, tab("https://quiet.example/again"))]);
+    }
+    assert.deepEqual(read.map((event) => [event.entityID, event.op, event.data.urlString]), [
+      [quiet, "upsert", "https://quiet.example/"],
+      [busy, "upsert", "https://busy.example/4"],
+      [gone, "delete", undefined],
+      [quiet, "upsert", "https://quiet.example/again"]
+    ]);
+    const stored = await pool().query("SELECT count(*)::int AS events FROM sync_events WHERE user_id=$1", [userID]);
+    assert.equal(stored.rows[0].events, 9, "The log itself keeps every event");
+  });
+
   it("v7 rejects malformed mobile tabs and other entities without writing", async () => {
     const { id: userID, devices: [a] } = await account();
     const before = (await pool().query("SELECT count(*)::int AS events FROM sync_events WHERE user_id=$1", [userID])).rows[0];
