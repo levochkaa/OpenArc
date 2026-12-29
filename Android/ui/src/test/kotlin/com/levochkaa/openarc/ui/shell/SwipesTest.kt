@@ -38,18 +38,29 @@ class SwipesTest {
     }
 
     @Test
-    fun `the wheel turns by the angle the finger passes and settles upright`() {
+    fun `the wheel turns by the angle the finger passes`() {
         for (distance in listOf(40f, 100f, 400f)) {
             assertEquals("a quarter circle is a quarter turn", (PI / 2).toFloat(), wheelTurn(distance, 0f, 0f, distance, hub = 5f), 0.001f)
         }
         assertEquals("on past the half turn", 0.2f, wheelTurn(-100f, 10.0335f, -100f, -10.0335f, hub = 5f), 0.001f)
         assertEquals("nothing from the middle outward", 0f, wheelTurn(20f, 0f, 40f, 0f, hub = 5f), 0f)
         assertEquals("nothing at the hub", 0f, wheelTurn(2f, 0f, 0f, 20f, hub = 5f), 0f)
-        assertEquals(5f, wheelSpeed(100f, 0f, 0f, 500f, hub = 5f), 0.001f)
-        assertEquals(0f, WheelLanding.of(0.4f, 0f).turn, 0f)
-        val flung = WheelLanding.of(0.4f, 14f)
-        assertTrue(flung.coasts)
-        assertEquals((2 * PI).toFloat(), flung.turn, 0.001f)
+        for (distance in listOf(60f, 200f)) {
+            assertEquals("as strong however far", 10f, flingSpeed(distance, 0f, 300f, 480f, hub = 5f, radius = 48f), 0.001f)
+        }
+    }
+
+    @Test
+    fun `a wheel let go moving flies on to an upright turn ahead and at rest rolls to the nearest`() {
+        fun turns(degrees: Float, velocity: Float) = wheelLanding(Math.toRadians(degrees.toDouble()).toFloat(), velocity) / (2 * PI).toFloat()
+        assertEquals("a strong fling lands turns ahead", 3f, turns(90f, 34f), 0.001f)
+        assertEquals(-3f, turns(-90f, -34f), 0.001f)
+        assertEquals("moving slowly it still goes on, not back", 1f, turns(64f, 3.7f), 0.001f)
+        assertEquals(-1f, turns(-64f, -3.7f), 0.001f)
+        assertEquals("moving back it goes back", 0f, turns(64f, -3.7f), 0.001f)
+        assertEquals(2f, turns(400f, 3.7f), 0.001f)
+        assertEquals(0f, turns(23f, 1f), 0.001f)
+        assertEquals(1f, turns(183f, 0f), 0.001f)
     }
 
     @Test

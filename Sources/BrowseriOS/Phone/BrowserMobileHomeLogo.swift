@@ -8,21 +8,26 @@ import UIKit
 /// lifts it, one finger drags it, two fingers turn and scale it, and letting
 /// go springs it back to its place. Each lift and landing taps the haptics.
 /// A finger moving across the backdrop beside it turns it by the angle it
-/// passes around the middle; let go while moving and it coasts on, slowing down, to stand
-/// upright again, at rest it rolls back. Turning, it ticks as a dial does. Its
-/// colors and light stay put on the screen while it turns.
+/// passes around the middle; let go while moving and it flies on, slowing
+/// down, to an upright turn ahead, let go at rest it rolls to the nearest one.
+/// Turning, it ticks as a dial does. Its colors and light stay put on the
+/// screen while it turns.
 final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
     // MARK: Internal
 
     private static let liftedScale: CGFloat = 1.2
     /// How close to the center, in points, a finger turns nothing.
     private static let hub: CGFloat = 8
-    /// Angular speed, in radians per second, above which a released wheel
-    /// rolls on in its direction instead of back.
-    private static let rollOnSpeed: CGFloat = 0.3
-    /// How long a flung wheel's speed takes to fall by e, in seconds: it
-    /// lands on the upright turn nearest to where this carries it.
-    private static let coast: CGFloat = 0.48
+    /// The radius, in points, of the wheel a finger flings: let go, the mark
+    /// goes on as fast as a wheel this small rolls under the finger, however
+    /// far from the center the finger is.
+    private static let flungRadius: CGFloat = 48
+    /// The flung wheel's speed, in radians per second, above which it always
+    /// goes on in its direction, never back.
+    private static let rollOnSpeed: CGFloat = 2.5
+    /// How long a released wheel's speed takes to fall by e, in seconds, the
+    /// same as a scroll view's.
+    private static let coast: CGFloat = 0.5
     /// The turn left, in radians, at which a coasting wheel stops.
     private static let restingTurn: CGFloat = 0.004
 
@@ -99,23 +104,24 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
         return atan2(from.dx * to.dy - from.dy * to.dx, from.dx * to.dx + from.dy * to.dy)
     }
 
-    /// How fast, in radians per second, a finger at `point` moving at
-    /// `velocity` turns the mark around `center`.
-    static func wheelSpeed(at point: CGPoint, velocity: CGPoint, around center: CGPoint) -> CGFloat {
+    /// How fast, in radians per second, a finger let go at `point` moving at
+    /// `velocity` flings the mark around `center`.
+    static func flingSpeed(at point: CGPoint, velocity: CGPoint, around center: CGPoint) -> CGFloat {
         let offset = CGVector(dx: point.x - center.x, dy: point.y - center.y)
         let distance = hypot(offset.dx, offset.dy)
         guard distance > hub else { return 0 }
-        return (offset.dx * velocity.y - offset.dy * velocity.x) / (distance * distance)
+        return (offset.dx * velocity.y - offset.dy * velocity.x) / distance / flungRadius
     }
 
-    /// The upright turn a wheel at `spin` let go at `velocity` lands on, and
-    /// whether it coasts there, rather than settling back as a spring.
-    static func landing(spin: CGFloat, velocity: CGFloat) -> (turn: CGFloat, coasts: Bool) {
+    /// The upright turn a wheel at `spin` let go at `velocity` comes to: the
+    /// one nearest to where its speed carries it, and at least the next one
+    /// ahead; for a wheel let go at rest, the nearest.
+    static func landing(spin: CGFloat, velocity: CGFloat) -> CGFloat {
         let full = 2 * CGFloat.pi
-        guard abs(velocity) > rollOnSpeed else { return ((spin / full).rounded() * full, false) }
-        let turn = ((spin + velocity * coast) / full).rounded() * full
-        // Too weak a fling to reach the next upright ahead falls back.
-        return (turn, (turn - spin) * velocity > 0)
+        guard abs(velocity) > rollOnSpeed else { return (spin / full).rounded() * full }
+        let carried = ((spin + velocity * coast) / full).rounded()
+        let next = velocity > 0 ? (spin / full).rounded(.down) + 1 : (spin / full).rounded(.up) - 1
+        return (velocity > 0 ? max(carried, next) : min(carried, next)) * full
     }
 
     func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
@@ -234,7 +240,8 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
         case .changed:
             follow(point, around: center)
         case .cancelled, .ended, .failed:
-            roll(velocity: Self.wheelSpeed(at: point, velocity: gesture.velocity(in: host), around: center))
+            let velocity = backdropPan.endsAtRest ? .zero : gesture.velocity(in: host)
+            roll(velocity: Self.flingSpeed(at: point, velocity: velocity, around: center))
         default:
             break
         }
@@ -248,43 +255,23 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
         tick(at: turn + spin)
     }
 
-    /// Coasts the wheel on, slowing down, to the upright turn its speed
-    /// carries it to, or rolls it back to the nearest one when it was let go
-    /// at rest.
+    /// Rolls the released wheel to its upright turn: it starts off at once, as
+    /// fast as it takes to spend the whole turn left while its speed falls
+    /// exponentially.
     private func roll(velocity: CGFloat) {
-        let landing = Self.landing(spin: spin, velocity: velocity)
-        let from = spin - landing.turn
+        let from = spin - Self.landing(spin: spin, velocity: velocity)
         spin = 0
         apply()
-        guard abs(from) > 0.001 else { return }
-        // A flung wheel's speed falls exponentially, at the rate that spends
-        // the whole turn left by the time it stops.
-        let decay = min(max(-from / velocity, 0.25), 1.2)
-        let duration = Double(decay * log(abs(from) / Self.restingTurn))
+        guard abs(from) > Self.restingTurn else { return }
+        let duration = Double(Self.coast * log(abs(from) / Self.restingTurn))
         let steps = max(Int(duration * 60), 2)
         for (layer, sign) in mark.turningLayers {
-            let animation: CAPropertyAnimation
-            if landing.coasts {
-                let coast = CAKeyframeAnimation(keyPath: "transform.rotation.z")
-                coast.keyTimes = (0...steps).map { NSNumber(value: Double($0) / Double(steps)) }
-                coast.values = (0...steps).map { step in
-                    step == steps ? 0 : sign * from * exp(-CGFloat(Double(step) / Double(steps) * duration) / decay)
-                }
-                coast.duration = duration
-                animation = coast
-            } else {
-                // Settles without overshoot, as a critically damped spring.
-                let rate: CGFloat = 4
-                let spring = CASpringAnimation(keyPath: "transform.rotation.z")
-                spring.fromValue = sign * from
-                spring.toValue = 0
-                spring.mass = 1
-                spring.stiffness = rate * rate
-                spring.damping = 2 * rate
-                spring.initialVelocity = -velocity / from
-                spring.duration = spring.settlingDuration
-                animation = spring
+            let animation = CAKeyframeAnimation(keyPath: "transform.rotation.z")
+            animation.keyTimes = (0...steps).map { NSNumber(value: Double($0) / Double(steps)) }
+            animation.values = (0...steps).map { step in
+                step == steps ? 0 : sign * from * exp(-CGFloat(Double(step) / Double(steps) * duration) / Self.coast)
             }
+            animation.duration = duration
             animation.isAdditive = true
             animation.fillMode = .backwards
             layer.add(animation, forKey: "roll")
@@ -610,15 +597,35 @@ private enum BrowserMobileHomeLogoGrain {
 /// A pan that knows where its first finger came down, in its view: by the time it begins, the finger is some points
 /// on, and the mark would lag behind it by that angle.
 final class BrowserMobileHomeLogoPan: UIPanGestureRecognizer {
+    /// How long, in seconds, a finger that stopped takes to be at rest.
+    private static let rest: TimeInterval = 0.08
+
     private(set) var start: CGPoint?
+    /// Whether the finger had stopped before it was lifted: the velocity still
+    /// tells how it moved before that.
+    private(set) var endsAtRest = false
+
+    private var lastMove: TimeInterval = 0
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         if start == nil { start = touches.first?.location(in: view) }
         super.touchesBegan(touches, with: event)
     }
 
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if touches
+            .contains(where: { $0.location(in: view) != $0.previousLocation(in: view) }) { lastMove = event.timestamp }
+        super.touchesMoved(touches, with: event)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        endsAtRest = event.timestamp - lastMove > Self.rest
+        super.touchesEnded(touches, with: event)
+    }
+
     override func reset() {
         super.reset()
         start = nil
+        endsAtRest = false
     }
 }

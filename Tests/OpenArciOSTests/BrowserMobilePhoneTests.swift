@@ -959,19 +959,26 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
         "Moving away from the center does not turn it",
     )
     #expect(BrowserMobileHomeLogo.wheelTurn(from: point(0, 2), to: point(90, 15), around: center) == 0)
-    let speed = BrowserMobileHomeLogo.wheelSpeed(at: point(0, 100), velocity: CGPoint(x: 0, y: 500), around: center)
-    #expect(abs(speed - 5) < 0.0001, "Let go, it goes on at the finger's speed around the center")
+    for distance in [60, 200] as [CGFloat] {
+        let speed = BrowserMobileHomeLogo.flingSpeed(
+            at: point(0, distance), velocity: CGPoint(x: 300, y: 480), around: center,
+        )
+        #expect(abs(speed - 10) < 0.0001, "A fling is as strong however far from the center the finger is")
+    }
 }
 
-@MainActor @Test func mobileHomeLogoCoastsToAnUprightTurnAheadOrSettlesBack() {
-    let full = 2 * CGFloat.pi
-    let flung = BrowserMobileHomeLogo.landing(spin: 0.5, velocity: 30)
-    #expect(flung.coasts)
-    #expect(abs(flung.turn - 2 * full) < 0.0001, "A strong fling lands two turns on")
-    let weak = BrowserMobileHomeLogo.landing(spin: 0.5, velocity: 2)
-    #expect(!weak.coasts && weak.turn == 0, "A weak fling falls back to upright")
-    let backward = BrowserMobileHomeLogo.landing(spin: -0.5, velocity: -20)
-    #expect(backward.coasts && abs(backward.turn + 2 * full) < 0.0001)
+@MainActor @Test func mobileHomeLogoFliesOnToAnUprightTurnAheadOrRollsToTheNearest() {
+    func turns(_ degrees: CGFloat, _ velocity: CGFloat) -> CGFloat {
+        BrowserMobileHomeLogo.landing(spin: degrees * .pi / 180, velocity: velocity) / (2 * .pi)
+    }
+    #expect(turns(90, 34) == 3, "A strong fling lands turns ahead")
+    #expect(turns(-90, -34) == -3)
+    #expect(turns(64, 3.7) == 1, "Let go moving slowly, it still goes on, not back")
+    #expect(turns(-64, -3.7) == -1)
+    #expect(turns(64, -3.7) == 0, "Moving back, it goes back")
+    #expect(turns(400, 3.7) == 2)
+    #expect(turns(23, 1) == 0, "At rest it rolls to the nearest")
+    #expect(turns(183, 0) == 1)
 }
 
 @Test func mobileHomeLogoTicksFiveTimesAQuarterTurn() {

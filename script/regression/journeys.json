@@ -15277,6 +15277,7 @@
         "The bar shows Spaces and Settings beside New Tab",
         "Each gesture turns the mark by the angle the finger passes around its center, no more: a half circle turns it half way, the straight and the diagonal swipe turn it too",
         "After the fast swipe the mark keeps turning for more than one full turn, slows smoothly and comes to rest upright",
+        "Let go in the middle of a slow swipe, the mark never rolls back: it goes on in the finger's direction to the next upright turn; let go after the finger has stopped, it rolls to the nearest",
         "On a phone a haptic tick is felt every 18°, five to a quarter turn, under the finger and while the mark rolls by itself",
         "The mark's bright side stays toward the same edge of the screen at every angle, so the captures at 90° and 180° differ from the resting picture merely rotated; its shadow stays",
         "Search opens over the backdrop with no page card behind it"
