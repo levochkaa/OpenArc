@@ -38,9 +38,14 @@ class SwipesTest {
     }
 
     @Test
-    fun `the wheel turns with the rim and settles upright`() {
-        assertEquals(1f, wheelTurn(10f, 0f, 0f, 20f, rim = 20f, deadZone = 5f), 0.001f)
-        assertEquals("nothing at the hub", 0f, wheelTurn(2f, 0f, 0f, 20f, rim = 20f, deadZone = 5f), 0f)
+    fun `the wheel turns by the angle the finger passes and settles upright`() {
+        for (distance in listOf(40f, 100f, 400f)) {
+            assertEquals("a quarter circle is a quarter turn", (PI / 2).toFloat(), wheelTurn(distance, 0f, 0f, distance, hub = 5f), 0.001f)
+        }
+        assertEquals("on past the half turn", 0.2f, wheelTurn(-100f, 10.0335f, -100f, -10.0335f, hub = 5f), 0.001f)
+        assertEquals("nothing from the middle outward", 0f, wheelTurn(20f, 0f, 40f, 0f, hub = 5f), 0f)
+        assertEquals("nothing at the hub", 0f, wheelTurn(2f, 0f, 0f, 20f, hub = 5f), 0f)
+        assertEquals(5f, wheelSpeed(100f, 0f, 0f, 500f, hub = 5f), 0.001f)
         assertEquals(0f, WheelLanding.of(0.4f, 0f).turn, 0f)
         val flung = WheelLanding.of(0.4f, 14f)
         assertTrue(flung.coasts)

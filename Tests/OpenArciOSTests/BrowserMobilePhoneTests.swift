@@ -937,22 +937,30 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
 
 // MARK: - Home logo
 
-@MainActor @Test func mobileHomeLogoTurnsFromAFingerMovingStraightDownBesideIt() {
+@MainActor @Test func mobileHomeLogoTurnsByTheAngleTheFingerPasses() {
     let center = CGPoint(x: 200, y: 400)
-    let turn = BrowserMobileHomeLogo.wheelTurn(
-        at: CGPoint(x: 340, y: 400), moving: CGVector(dx: 0, dy: 15), around: center,
-    )
+    func point(_ degrees: CGFloat, _ distance: CGFloat) -> CGPoint {
+        CGPoint(
+            x: center.x + distance * cos(degrees * .pi / 180), y: center.y + distance * sin(degrees * .pi / 180),
+        )
+    }
+    for distance in [40, 100, 180] as [CGFloat] {
+        let turn = stride(from: 0, to: 90, by: 5).reduce(CGFloat(0)) { turn, degrees in
+            turn + BrowserMobileHomeLogo.wheelTurn(
+                from: point(CGFloat(degrees), distance), to: point(CGFloat(degrees) + 5, distance), around: center,
+            )
+        }
+        #expect(abs(turn - .pi / 2) < 0.0001, "A quarter circle turns it a quarter, however far the finger is")
+    }
+    let across = BrowserMobileHomeLogo.wheelTurn(from: point(170, 90), to: point(-170, 90), around: center)
+    #expect(abs(across - 20 * .pi / 180) < 0.0001, "It goes on past the half turn")
     #expect(
-        abs(turn - 15 / BrowserMobileHomeLogo.wheelRadius) < 0.0001,
-        "Beside the mark a move turns it as on its rim",
+        BrowserMobileHomeLogo.wheelTurn(from: point(0, 140), to: point(0, 155), around: center) == 0,
+        "Moving away from the center does not turn it",
     )
-    let along = BrowserMobileHomeLogo.wheelTurn(
-        at: CGPoint(x: 340, y: 400), moving: CGVector(dx: 15, dy: 0), around: center,
-    )
-    #expect(along == 0, "Moving toward the center does not turn it")
-    #expect(BrowserMobileHomeLogo.wheelTurn(
-        at: CGPoint(x: 202, y: 401), moving: CGVector(dx: 0, dy: 15), around: center,
-    ) == 0)
+    #expect(BrowserMobileHomeLogo.wheelTurn(from: point(0, 2), to: point(90, 15), around: center) == 0)
+    let speed = BrowserMobileHomeLogo.wheelSpeed(at: point(0, 100), velocity: CGPoint(x: 0, y: 500), around: center)
+    #expect(abs(speed - 5) < 0.0001, "Let go, it goes on at the finger's speed around the center")
 }
 
 @MainActor @Test func mobileHomeLogoCoastsToAnUprightTurnAheadOrSettlesBack() {

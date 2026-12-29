@@ -7,18 +7,16 @@ import UIKit
 /// The app's mark in the middle of the empty backdrop, to play with: a touch
 /// lifts it, one finger drags it, two fingers turn and scale it, and letting
 /// go springs it back to its place. Each lift and landing taps the haptics.
-/// A finger moving across the backdrop beside it turns it like a wheel under
-/// a hand; let go while moving and it coasts on, slowing down, to stand
+/// A finger moving across the backdrop beside it turns it by the angle it
+/// passes around the middle; let go while moving and it coasts on, slowing down, to stand
 /// upright again, at rest it rolls back. Turning, it ticks as a dial does. Its
 /// colors and light stay put on the screen while it turns.
 final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
-    /// The rim a finger turns the wheel at: wherever it moves, its speed
-    /// across the line to the center turns the wheel as if it held this rim.
-    static let wheelRadius: CGFloat = 50
-
     // MARK: Internal
 
     private static let liftedScale: CGFloat = 1.2
+    /// How close to the center, in points, a finger turns nothing.
+    private static let hub: CGFloat = 8
     /// Angular speed, in radians per second, above which a released wheel
     /// rolls on in its direction instead of back.
     private static let rollOnSpeed: CGFloat = 0.3
@@ -31,7 +29,7 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
     override var intrinsicContentSize: CGSize { BrowserMobileHomeLogoMark.size }
 
     /// Turns the mark from the backdrop; add it to the view behind the mark.
-    let backdropPan = UIPanGestureRecognizer()
+    let backdropPan = BrowserMobileHomeLogoPan()
 
     // MARK: Private
 
@@ -91,15 +89,23 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
         mark.frame.insetBy(dx: -12, dy: -12).contains(point)
     }
 
-    /// How far, in radians, a finger at `point` moving by `move` turns a
-    /// wheel centered at `center`. Moving straight down beside the mark
-    /// turns it as much as moving along its rim.
-    static func wheelTurn(at point: CGPoint, moving move: CGVector, around center: CGPoint) -> CGFloat {
+    /// The angle, in radians, a finger passes around `center` on its way
+    /// from `start` to `end`: the mark turns by as much.
+    static func wheelTurn(from start: CGPoint, to end: CGPoint, around center: CGPoint) -> CGFloat {
+        let from = CGVector(dx: start.x - center.x, dy: start.y - center.y)
+        let to = CGVector(dx: end.x - center.x, dy: end.y - center.y)
+        // Over the center the direction to it means nothing.
+        guard min(hypot(from.dx, from.dy), hypot(to.dx, to.dy)) > hub else { return 0 }
+        return atan2(from.dx * to.dy - from.dy * to.dx, from.dx * to.dx + from.dy * to.dy)
+    }
+
+    /// How fast, in radians per second, a finger at `point` moving at
+    /// `velocity` turns the mark around `center`.
+    static func wheelSpeed(at point: CGPoint, velocity: CGPoint, around center: CGPoint) -> CGFloat {
         let offset = CGVector(dx: point.x - center.x, dy: point.y - center.y)
         let distance = hypot(offset.dx, offset.dy)
-        // Over the center the direction to it means nothing.
-        guard distance > 8 else { return 0 }
-        return (offset.dx * move.dy - offset.dy * move.dx) / distance / wheelRadius
+        guard distance > hub else { return 0 }
+        return (offset.dx * velocity.y - offset.dy * velocity.x) / (distance * distance)
     }
 
     /// The upright turn a wheel at `spin` let go at `velocity` lands on, and
@@ -221,25 +227,25 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
                 layer.removeAnimation(forKey: "roll")
             }
             stopRollTicks()
-            lastSpinPoint = point
-            apply()
+            // The pan begins some points after the finger came down.
+            lastSpinPoint = backdropPan.start ?? point
             catchTicks()
+            follow(point, around: center)
         case .changed:
-            let move = CGVector(dx: point.x - lastSpinPoint.x, dy: point.y - lastSpinPoint.y)
-            spin += Self.wheelTurn(at: point, moving: move, around: center)
-            lastSpinPoint = point
-            apply()
-            tick(at: turn + spin)
+            follow(point, around: center)
         case .cancelled, .ended, .failed:
-            let velocity = gesture.velocity(in: host)
-            roll(velocity: Self.wheelTurn(
-                at: point,
-                moving: CGVector(dx: velocity.x, dy: velocity.y),
-                around: center,
-            ))
+            roll(velocity: Self.wheelSpeed(at: point, velocity: gesture.velocity(in: host), around: center))
         default:
             break
         }
+    }
+
+    /// Turns the wheel with a finger that is at `point` now.
+    private func follow(_ point: CGPoint, around center: CGPoint) {
+        spin += Self.wheelTurn(from: lastSpinPoint, to: point, around: center)
+        lastSpinPoint = point
+        apply()
+        tick(at: turn + spin)
     }
 
     /// Coasts the wheel on, slowing down, to the upright turn its speed
@@ -597,4 +603,22 @@ private enum BrowserMobileHomeLogoGrain {
         else { return .clear }
         return UIColor(patternImage: UIImage(cgImage: image, scale: 3, orientation: .up))
     }()
+}
+
+// MARK: - BrowserMobileHomeLogoPan
+
+/// A pan that knows where its first finger came down, in its view: by the time it begins, the finger is some points
+/// on, and the mark would lag behind it by that angle.
+final class BrowserMobileHomeLogoPan: UIPanGestureRecognizer {
+    private(set) var start: CGPoint?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if start == nil { start = touches.first?.location(in: view) }
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func reset() {
+        super.reset()
+        start = nil
+    }
 }

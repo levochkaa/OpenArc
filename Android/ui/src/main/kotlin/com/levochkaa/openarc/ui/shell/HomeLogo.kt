@@ -36,8 +36,8 @@ import kotlin.random.Random
 
 /**
  * The home: the app's mark in the middle of the empty backdrop, to play with. A touch lifts it, a finger drags it, two
- * turn and scale it, and let go it springs back. A finger moving beside it turns it like a wheel, which coasts on and
- * comes to rest upright. Turning, it ticks as a dial does. Its colors and light stay put on the screen while it turns.
+ * turn and scale it, and let go it springs back. A finger moving beside it turns it by the angle it passes around the
+ * middle; let go, the mark coasts on and comes to rest upright. Turning, it ticks as a dial does. Its colors and light stay put on the screen while it turns.
  */
 class HomeLogo(context: Context) : View(context) {
     private val leg = path(LEG)
@@ -270,11 +270,13 @@ class HomeLogo(context: Context) : View(context) {
             isSpinning = true
             Choreographer.getInstance().removeFrameCallback(roll)
             catchTicks()
-        } else {
-            spin += wheelTurn(event.x - homeX, event.y - homeY, event.x - lastX, event.y - lastY, dp(WHEEL), dp(8f))
-            tick()
-            invalidate()
+            // The turn counts from where the finger came down, not from where the slop ended.
+            lastX = downX
+            lastY = downY
         }
+        spin += wheelTurn(lastX - homeX, lastY - homeY, event.x - homeX, event.y - homeY, dp(HUB))
+        tick()
+        invalidate()
         lastX = event.x
         lastY = event.y
     }
@@ -282,7 +284,7 @@ class HomeLogo(context: Context) : View(context) {
     private fun letGo(event: MotionEvent) {
         val tracker = velocity ?: return
         tracker.computeCurrentVelocity(1000)
-        val speed = wheelTurn(event.x - homeX, event.y - homeY, tracker.xVelocity, tracker.yVelocity, dp(WHEEL), dp(8f))
+        val speed = wheelSpeed(event.x - homeX, event.y - homeY, tracker.xVelocity, tracker.yVelocity, dp(HUB))
         val landing = WheelLanding.of(spin, speed)
         rollEnd = landing.turn
         rollFrom = spin - landing.turn
@@ -333,8 +335,8 @@ class HomeLogo(context: Context) : View(context) {
         private const val FULL = (2 * PI).toFloat()
         private val LANDING = Spring(0.55f, 0.3f)
 
-        /** The rim a finger turns the wheel at. */
-        private const val WHEEL = 50f
+        /** How close to the middle a finger turns nothing. */
+        private const val HUB = 8f
 
         /** The shapes as drawn in mark.py, in a 1020 by 600 box. */
         private const val LEG = "M195,300C220.8,257.4 278.9,225 330,225C359.5,225 453,257.2 453,282" +
@@ -348,12 +350,16 @@ class HomeLogo(context: Context) : View(context) {
 }
 
 /**
- * How far, in radians, a finger at ([x], [y]) from the wheel's middle turns it by moving ([moveX], [moveY]): its speed
- * across the line to the middle counts as if it held the rim, wherever it is. Over the middle that line means nothing.
+ * The angle, in radians, a finger passes around the wheel's middle on its way from ([fromX], [fromY]) to ([toX], [toY]),
+ * both from the middle: the wheel turns by as much. Closer than [hub] the direction to the middle means nothing.
  */
-internal fun wheelTurn(x: Float, y: Float, moveX: Float, moveY: Float, rim: Float, deadZone: Float): Float {
+internal fun wheelTurn(fromX: Float, fromY: Float, toX: Float, toY: Float, hub: Float): Float =
+    if (minOf(hypot(fromX, fromY), hypot(toX, toY)) <= hub) 0f else atan2(fromX * toY - fromY * toX, fromX * toX + fromY * toY)
+
+/** How fast, in radians a second, a finger at ([x], [y]) from the middle turns the wheel, moving at ([speedX], [speedY]). */
+internal fun wheelSpeed(x: Float, y: Float, speedX: Float, speedY: Float, hub: Float): Float {
     val distance = hypot(x, y)
-    return if (distance <= deadZone) 0f else (x * moveY - y * moveX) / distance / rim
+    return if (distance <= hub) 0f else (x * speedY - y * speedX) / (distance * distance)
 }
 
 /** The upright turn a wheel let go comes to, and whether it coasts there rather than settling back. */
