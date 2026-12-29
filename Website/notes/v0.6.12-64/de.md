@@ -1,0 +1,5 @@
+- Wenn das Zertifikat einer Website ungültig ist, nennt die Fehlerseite die Website, den Grund, zum Beispiel ERR_CERT_DATE_INVALID, den Aussteller des Zertifikats und die IP-Adresse des Servers.
+- Einstellungen und andere Bereiche bleiben am unteren Bildschirmrand, wenn Sie direkt beim Öffnen nach oben wischen.
+- Das Suchfeld und die KI-Antworten haben ein neues Glas, das mehr Farbe der Seite durchlässt, und das Suchfeld blendet sich über Ihren Tabs weich aus.
+- Beim Schließen eines einzelnen Tabs erscheint keine Meldung mehr. Das Schließen mehrerer Tabs lässt sich weiterhin rückgängig machen.
+- Auf dem Startbildschirm dreht sich das Logo genau mit Ihrem Finger, dreht sich nach dem Loslassen weiter und vibriert dabei leicht.

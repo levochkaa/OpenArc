@@ -1,0 +1,5 @@
+- Når sertifikatet til et nettsted er ugyldig, viser feilsiden nettstedet, årsaken, for eksempel ERR_CERT_DATE_INVALID, hvem som utstedte sertifikatet, og serverens IP-adresse.
+- Innstillinger og andre paneler blir værende nederst på skjermen når du sveiper opp idet de åpnes.
+- Søkepanelet og KI-svarene har nytt glass som slipper gjennom mer av fargene på siden, og søkepanelet toner mykt ut over fanene dine.
+- Når du lukker én fane, vises det ikke lenger en melding. Lukker du flere, kan du fortsatt angre.
+- På startskjermen dreier logoen nøyaktig med fingeren, spinner videre når du slipper, og vibrerer lett mens den dreier.

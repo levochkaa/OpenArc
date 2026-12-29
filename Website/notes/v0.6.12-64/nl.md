@@ -1,0 +1,5 @@
+- Als het certificaat van een site ongeldig is, noemt de foutpagina de site, de reden, zoals ERR_CERT_DATE_INVALID, wie het certificaat heeft uitgegeven en het IP-adres van de server.
+- Instellingen en andere panelen blijven onder in het scherm als je omhoog veegt zodra ze opengaan.
+- Het zoekpaneel en de AI-antwoorden hebben nieuw glas dat meer kleur van de pagina doorlaat, en het zoekpaneel vervaagt vloeiend boven je tabbladen.
+- Als je één tabblad sluit, verschijnt er geen melding meer. Sluit je er meerdere, dan kun je dat nog steeds ongedaan maken.
+- Op het beginscherm draait het logo precies met je vinger mee, draait het door als je loslaat en trilt het licht tijdens het draaien.

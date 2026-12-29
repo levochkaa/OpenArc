@@ -1,0 +1,5 @@
+- Bir sitenin sertifikası geçersiz olduğunda hata sayfası siteyi, ERR_CERT_DATE_INVALID gibi nedeni, sertifikayı vereni ve sunucunun IP adresini gösterir.
+- Ayarlar ve diğer paneller, açıldıkları anda yukarı kaydırdığınızda ekranın altında kalır.
+- Arama paneli ve yapay zeka yanıtları, sayfanın renklerini daha iyi geçiren yeni bir cama sahip; arama paneli de sekmelerinizin üzerinde yumuşakça kaybolur.
+- Tek bir sekmeyi kapatmak artık ileti göstermiyor. Birden fazlasını kapattığınızda yine geri alabilirsiniz.
+- Ana ekranda logo parmağınızla tam olarak döner, bıraktığınızda dönmeye devam eder ve dönerken hafifçe titreşir.

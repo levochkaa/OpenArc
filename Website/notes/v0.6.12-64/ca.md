@@ -1,0 +1,5 @@
+- Quan el certificat d’un lloc web no és vàlid, la pàgina d’error indica el lloc, el motiu, per exemple ERR_CERT_DATE_INVALID, qui ha emès el certificat i l’adreça IP del servidor.
+- La configuració i els altres panells es queden a la part inferior de la pantalla si llisques cap amunt tot just quan s’obren.
+- El panell de cerca i les respostes de la IA tenen un vidre nou que deixa passar millor els colors de la pàgina, i el panell de cerca s’esvaeix suaument sobre les pestanyes.
+- En tancar una sola pestanya ja no apareix cap missatge. Si en tanques diverses, encara ho pots desfer.
+- A la pantalla d’inici, el logotip gira exactament amb el dit, continua girant quan el deixes anar i vibra lleugerament mentre gira.

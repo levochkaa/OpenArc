@@ -1,0 +1,5 @@
+- Ha egy webhely tanúsítványa érvénytelen, a hibaoldal megnevezi a webhelyet, az okot, például ERR_CERT_DATE_INVALID, a tanúsítvány kiállítóját és a szerver IP-címét.
+- A beállítások és a többi panel a képernyő alján marad, ha rögtön a megnyitáskor felfelé húz.
+- A keresőpanel és az MI válaszai új üveget kaptak, amely jobban átengedi az oldal színeit, a keresőpanel pedig lágyan tűnik el a lapok fölött.
+- Egyetlen lap bezárásakor már nem jelenik meg üzenet. Több lap bezárása továbbra is visszavonható.
+- A kezdőképernyőn a logó pontosan az ujjával fordul, elengedés után tovább pörög, és forgás közben enyhén rezeg.

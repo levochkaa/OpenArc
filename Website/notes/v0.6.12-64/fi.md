@@ -1,0 +1,5 @@
+- Kun sivuston varmenne ei kelpaa, virhesivu kertoo sivuston, syyn, kuten ERR_CERT_DATE_INVALID, varmenteen myöntäjän ja palvelimen IP-osoitteen.
+- Asetukset ja muut paneelit pysyvät näytön alareunassa, kun pyyhkäiset ylös heti niiden avautuessa.
+- Hakupaneelissa ja tekoälyn vastauksissa on uusi lasi, joka päästää sivun värit paremmin läpi, ja hakupaneeli häipyy pehmeästi välilehtien päältä.
+- Yhden välilehden sulkeminen ei enää näytä viestiä. Usean välilehden sulkemisen voi edelleen kumota.
+- Aloitusnäytössä logo kääntyy tarkasti sormen mukana, pyörii eteenpäin, kun päästät irti, ja värisee kevyesti pyöriessään.

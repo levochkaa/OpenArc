@@ -1,0 +1,5 @@
+- Apabila sijil tapak tidak sah, halaman ralat menyatakan tapak itu, sebabnya, seperti ERR_CERT_DATE_INVALID, pengeluar sijil dan alamat IP pelayan.
+- Tetapan dan panel lain kekal di bahagian bawah skrin apabila anda meleret ke atas sebaik sahaja panel dibuka.
+- Panel carian dan jawapan AI mempunyai kaca baharu yang lebih menampakkan warna halaman, dan panel carian pudar dengan lancar di atas tab anda.
+- Menutup satu tab tidak lagi memaparkan mesej. Selepas menutup beberapa tab, anda masih boleh membuat asal.
+- Pada skrin utama, logo berpusing tepat mengikut jari anda, terus berpusing apabila dilepaskan dan bergetar sedikit semasa berpusing.

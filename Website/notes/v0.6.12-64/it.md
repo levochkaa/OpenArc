@@ -1,0 +1,5 @@
+- Quando il certificato di un sito non è valido, la pagina di errore indica il sito, il motivo, ad esempio ERR_CERT_DATE_INVALID, chi ha emesso il certificato e l’indirizzo IP del server.
+- Le impostazioni e gli altri pannelli restano in fondo allo schermo se scorri verso l’alto appena si aprono.
+- Il pannello di ricerca e le risposte dell’IA hanno un nuovo vetro che lascia passare meglio i colori della pagina, e il pannello di ricerca svanisce gradualmente sopra le schede.
+- Quando chiudi una sola scheda non compare più un messaggio. Se ne chiudi diverse, puoi ancora annullare.
+- Nella schermata iniziale il logo ruota esattamente con il dito, continua a girare quando lo lasci e vibra leggermente mentre ruota.
