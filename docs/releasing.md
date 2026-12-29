@@ -361,7 +361,8 @@ register it with `Add-AppxPackage -Register AppxManifest.xml`.
 The listing is in every language of the interface: `script/msstore/listings/<language>.json` holds each one's
 description, short description, features, search terms, license line and screenshot captions. Keep the languages in step
 with `en-US.json`; `python3 script/msstore/check.py` compares them and checks the Store's length limits. The search terms
-name no other browser or company, and the Store rejects a description that does.
+name no other browser or company, and the Store rejects a description that does. They say nothing about the price either,
+"free browser" included, in any language (policy 10.1.3); `check.py` looks for such words.
 
 Screenshots are 2880×1620 PNGs, five a language, in the App Store set's look. Take the captures from a copy of the
 Windows app with a demo profile of public sites, in the light appearance, once for each interface language (App Language

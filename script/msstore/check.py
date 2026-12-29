@@ -11,6 +11,11 @@ LISTINGS = Path(__file__).parent / "listings"
 LANGUAGES = Path(__file__).parents[2] / "Sources/Browser/Resources"
 # What no translation changes.
 KEPT = ["Ctrl+T", "Shift", "Escape", "CSS", "JavaScript", "MIT", "openarcbrowser.app", "Chromium", "OpenArc"]
+# "Free" and "price" as the search terms' languages write them: the Store's policy 10.1.3 bars pricing terms there.
+PRICING = ["free", "gratis", "gratuit", "gratuït", "grátis", "gratuito", "kostenlos", "zdarma", "zadarmo", "darmow",
+           "ingyenes", "besplat", "brezplač", "ilmainen", "δωρεάν", "бесплатн", "безкоштовн", "ücretsiz", "bedava",
+           "miễn phí", "percuma", "ฟรี", "مجان", "مفت", "חינם", "無料", "무료", "免费", "免費", "ফ্রি", "বিনামূল্য", "મફત",
+           "मुफ़्त", "मुफ्त", "मोफत", "ಉಚಿತ", "സൗജന്യ", "ମାଗଣା", "ਮੁਫ਼ਤ", "இலவச", "ఉచిత", "price", "cheap"]
 
 
 def load(locale):
@@ -36,6 +41,7 @@ def problems(locale, source):
     if not 0 < len(keywords) <= 7 or len(set(keywords)) != len(keywords):
         found.append("keywords: 1 to 7 different ones")
     found += [f"keyword over 40: {text}" for text in keywords if len(text) > 40]
+    found += [f"keyword about the price: {text}" for text in keywords if any(word in text.lower() for word in PRICING)]
     if sum(len(text.split()) for text in keywords) > 21:
         found.append("keywords have over 21 words")
     if "https://github.com/levochkaa/OpenArc/blob/main/LICENSE" not in listing["licenseTerms"]:
