@@ -302,6 +302,16 @@ fn defer_page_show(windows: bool, engine: &str, command_popup: bool) -> bool {
 /// Diff all visible pages, including the focused pane. Hide pages that left the window,
 /// then show newly visible ones with the selected page last. Showing a visible Chromium
 /// widget again can activate it and send a focus event back from the other pane.
+/// The note for a batch that sent `archived` tabs to the Archive.
+fn archive_note(batch: &str, archived: usize) -> Option<&'static str> {
+    match archived {
+        0 => None,
+        _ if batch == crate::session::CLEAR => Some("browser.toast.cleared_tabs"),
+        1 => None,
+        _ => Some("browser.toast.archived"),
+    }
+}
+
 fn page_visibility_changes<'a>(
     previous: Option<PageId>,
     other_previous: &'a [PageId],
@@ -2948,7 +2958,8 @@ impl BrowserWindow {
         }
     }
 
-    /// One batch has one Undo step. Publish its final token only once, after all closes.
+    /// One batch has one Undo step. Publish its final token only once, after all closes. Like one closed tab, a batch
+    /// that archives one tab is quiet; Clear always answers.
     fn archive_batch(
         &mut self,
         name: &'static str,
@@ -2958,14 +2969,12 @@ impl BrowserWindow {
     ) {
         let before = self.session.archive_undo_token();
         self.session.begin_undo_batch(name);
-        let mut archived = false;
+        let mut archived = 0;
         for tab in tabs {
-            archived |= self.close_tab_id_with(tab.as_ref(), true, window, cx);
+            archived += usize::from(self.close_tab_id_with(tab.as_ref(), true, window, cx));
         }
         self.session.end_undo_batch();
-        if archived {
-            let key =
-                if name == crate::session::CLEAR { "browser.toast.cleared_tabs" } else { "browser.toast.archived" };
+        if let Some(key) = archive_note(name, archived) {
             self.note_archive_edit(before, key, cx);
         }
     }
@@ -6587,6 +6596,19 @@ fn a_provisional_chromium_blank_is_not_a_second_visit() {
     assert!(history.visit(url, true));
     assert!(!history.visit("openarc://history/", true));
     assert!(history.visit(url, true));
+}
+
+#[cfg(test)]
+mod archive_note_tests {
+    use super::archive_note;
+    use crate::session::{ARCHIVE_TAB, CLEAR};
+
+    #[test]
+    fn one_archived_tab_is_quiet_and_clear_always_answers() {
+        assert_eq!([0, 1, 2].map(|count| archive_note(ARCHIVE_TAB, count)), [None, None, Some("browser.toast.archived")]);
+        let cleared = Some("browser.toast.cleared_tabs");
+        assert_eq!([0, 1, 2].map(|count| archive_note(CLEAR, count)), [None, cleared, cleared]);
+    }
 }
 
 #[cfg(test)]

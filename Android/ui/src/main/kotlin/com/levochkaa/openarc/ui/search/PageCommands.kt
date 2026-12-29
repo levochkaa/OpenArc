@@ -87,7 +87,7 @@ internal class PageCommands private constructor(private val context: Context, pr
             else -> Triple(R.string.oa_create_a_space_to_pin_pages_to, R.string.oa_new_space) { shell.show(ShellScreen.Spaces) }
         }
         shell.showPage()
-        shell.toast(context.getString(text), "pin", ToastAction(context.getString(action), run))
+        shell.toast(context.getString(text), "pin", ToastAction(context.getString(action), run = run))
         return true
     }
 

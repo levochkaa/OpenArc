@@ -1,0 +1,49 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/green.html
+press Enter
+wait --url green.html
+click browser.newTab
+fill browser.searchField {site}/blue.html
+press Enter
+wait --url blue.html
+click browser.newTab
+fill browser.searchField {site}/orange.html
+press Enter
+wait --url orange.html
+
+# One tab goes to the Archive without a word.
+click browser.showTabs
+phone: drag button "Orange" 0,-400
+tablet: swipe left button "Orange"
+wait button "Orange" --gone
+! expect browser.toast
+
+# Several offer Undo, and opening a page takes the offer away.
+phone: pinch in
+wait --settled
+rclick button "Blue"
+ios: click menuitem "Close Other Tabs"
+android: click button "Close Other Tabs"
+expect browser.toast.action
+wait button "Red" --gone
+click button "Blue"
+wait --url blue.html
+expect browser.toast --gone
+
+# With no tab left it stays over the search that comes up by itself.
+click browser.newTab
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.showTabs
+rclick button "Blue"
+ios: click menuitem "Close All Tabs"
+android: click button "Close All Tabs"
+wait browser.searchPanel
+click browser.toast.action
+wait browser.searchPanel --gone
+expect browser.showTabs --value 2

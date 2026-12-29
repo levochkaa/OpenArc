@@ -5,6 +5,9 @@ openarc open {site}/red.html
 openarc open {site}/green.html
 openarc open {site}/orange.html
 openarc open {site}/blue.html
+wait button Violet --ms 10000
+wait button Red --ms 10000
+wait button Blue --ms 10000
 click button Violet
 hover button Red
 click browser.sidebar.clear-temporary
@@ -18,6 +21,20 @@ click browser.page-note.action
 wait button Red --above 'button Green'
 expect button Green --above 'button Orange'
 expect button Orange --above 'button Blue'
+wait browser.page-note --gone --ms 8000
+# One tab archived from a menu for several is as quiet as one closed by itself; several get the notice.
+rclick button Orange
+click menuitem "Archive Tabs Below"
+wait button Blue --gone
+expect browser.page-note --gone
+rclick button Red
+click menuitem "Archive Tabs Below"
+wait button Green --gone
+expect browser.page-note.action
+wait --settled
+mark browser.page-note
+click browser.page-note.action
+wait button Green --above 'button Orange'
 wait browser.page-note --gone --ms 8000
 on macos-gpui: press Shift+Mod+C
 on windows linux: press Alt+Shift+C

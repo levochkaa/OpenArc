@@ -30,7 +30,8 @@ interface Shell {
     val pageFrame: Rect
 }
 
-class ToastAction(val title: String, val run: () -> Unit)
+/** [isUndo]: its toast belongs to the tab switcher and leaves with it. */
+class ToastAction(val title: String, val isUndo: Boolean = false, val run: () -> Unit)
 
 /** The places a screen, a shortcut, a widget or a link can lead to. */
 sealed interface ShellScreen {

@@ -92,7 +92,9 @@ final class BrowserMobileToast: UIView {
 
     /// Shows `text` centred in `host`, 24.5 points above the bar's top edge
     /// `barTop`; a newer toast replaces an older one.
-    @MainActor static func show(_ text: String, action: Action? = nil, in host: UIView, barTop: CGFloat) {
+    @discardableResult @MainActor static func show(
+        _ text: String, action: Action? = nil, in host: UIView, barTop: CGFloat,
+    ) -> BrowserMobileToast {
         host.subviews.compactMap { $0 as? BrowserMobileToast }.forEach { $0.hide() }
         let toast = BrowserMobileToast(text: text, action: action)
         let safe = host.safeAreaInsets
@@ -118,6 +120,7 @@ final class BrowserMobileToast: UIView {
         // VoiceOver needs time to reach the button.
         let duration = action == nil ? 2.8 : UIAccessibility.isVoiceOverRunning ? 15 : 4.5
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak toast] in toast?.hide() }
+        return toast
     }
 
     func performAction() {
@@ -126,7 +129,7 @@ final class BrowserMobileToast: UIView {
         action?.perform()
     }
 
-    private func hide() {
+    func hide() {
         guard !isHiding else { return }
         isHiding = true
         isUserInteractionEnabled = false

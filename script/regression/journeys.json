@@ -5581,6 +5581,7 @@
       "expect": [
         "Each notice appears with motion: it grows and fades in over about 0.3 s (the first recorded frame does not show it at full size), holds for 4 to 5 s and fades out; state `page_note` holds its text meanwhile",
         "The Clear notice names the action and shows the undo shortcut; clicking the shortcut's label brings all cleared tabs back in their former order",
+        "Archive Tabs Below shows Archived with the undo shortcut for several tabs and nothing for one, as closing one tab shows nothing",
         "Every notice sits at the same place: its top and trailing edges 18 pt from the page area's top and trailing edges; with the Developer Toolbar shown, 58 pt from the top and 18 pt from the trailing edge, never over that toolbar",
         "A notice with a share button draws the same glyph in both Mac interfaces: a square with an upward arrow, 13 pt semibold"
       ],
@@ -15166,6 +15167,33 @@
         "android": ["script/regression/journeys/mobile/ios-switcher-taps-and-flick-up.ui"]
       },
       "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
+    },
+    {
+      "id": "ios-switcher-one-closed-tab-is-quiet-several-offer-undo",
+      "area": "ios",
+      "title": "One closed tab goes to the Archive without a toast; several closed at once offer Undo, which leaves when a page or search opens",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["Four tabs: Red, Green, Blue and Orange"],
+      "steps": [
+        {"do": "swipe", "target": "card Orange in the switcher", "detail": "up; to the left in the grid"},
+        {"do": "long-press", "target": "tile Blue in the grid", "detail": "choose Close Other Tabs; then tap Blue"},
+        {
+          "do": "long-press",
+          "target": "tile Blue in the grid, Red opened again beside it",
+          "detail": "choose Close All Tabs; then tap Undo in the toast"
+        }
+      ],
+      "expect": [
+        "After the flick no toast (`browser.toast`) shows",
+        "Close Other Tabs shows Tabs Closed with Undo; opening Blue takes the toast away at once",
+        "Close All Tabs brings search up with the toast above it; Undo closes search and brings both tabs back"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {"ios": ["script/regression/journeys/mobile/ios-switcher-one-closed-tab-is-quiet-several-offer-undo.ui"], "ipados": ["script/regression/journeys/mobile/ios-switcher-one-closed-tab-is-quiet-several-offer-undo.ui"], "android": ["script/regression/journeys/mobile/ios-switcher-one-closed-tab-is-quiet-several-offer-undo.ui"]},
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
     },
     {
       "id": "ios-bar-drags-bring-previous-tab",

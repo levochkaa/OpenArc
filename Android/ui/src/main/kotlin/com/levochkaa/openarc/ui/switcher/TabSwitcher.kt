@@ -826,20 +826,21 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         changed()
     }
 
-    /** Closes the tabs in the workspace and offers them back; private and blank ones are gone. */
+    /** Closes the tabs in the workspace and offers several back; one is in the Archive, private and blank ones are gone. */
     private fun closeTabs(ids: List<String>, showing: String? = null) {
         val open = workspace.state.value.tabs.associateBy { it.id }
         val closed = workspace.closeTabs(ids.filter(open::contains), showing) ?: return
         for (id in ids) {
             val archiveId = closed.archiveIds[id]
-            if (archiveId == null) thumbnails.remove(id) else thumbnails.move(id, archiveId, persists = true)
+            if (archiveId == null || closed.archiveIds.size == 1) thumbnails.remove(id)
+            else thumbnails.move(id, archiveId, persists = true)
         }
         stage?.didCloseTab(isArchived = closed.archiveIds.isNotEmpty())
-        if (closed.archiveIds.isEmpty()) return
+        if (closed.archiveIds.size < 2) return
         var isUndone = false
         shell.toast(
-            context.getString(if (closed.archiveIds.size == 1) R.string.oa_browser_toast_archived else R.string.oa_tabs_closed), "archivebox",
-            ToastAction(context.getString(R.string.oa_browser_context_undo)) {
+            context.getString(R.string.oa_tabs_closed), "archivebox",
+            ToastAction(context.getString(R.string.oa_browser_context_undo), isUndo = true) {
                 isUndone = true
                 val opened = workspace.reopen(closed)
                 for ((id, newId) in opened) thumbnails.move(closed.archiveIds.getValue(id), newId, persists = true)

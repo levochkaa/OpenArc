@@ -98,6 +98,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             if mode != .switcher { reviewTask?.cancel() }
             // A tip goes away once anything opens over the page.
             if mode != .browsing { closeTip() }
+            endUndo()
             // The mark sinks behind search and the panels, and comes back with the backdrop.
             if (mode == .browsing) != (oldValue == .browsing) {
                 let visible = mode == .browsing
@@ -307,6 +308,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Tabs a swipe in from the left edge closed, the last one last: the
     /// right edge brings one back while its neighbor is still showing.
     private var edgeClosedTabs = [EdgeClosedTab]()
+    private weak var undoToast: BrowserMobileToast?
     /// The switcher's cards move to their new places while its tabs change.
     private var movesSwitcherCards = false
     /// The last picture of a tab that was switched to while its page still
@@ -719,6 +721,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     func render() {
         guard isViewLoaded else { return }
+        endUndo()
         updateDownloadToasts()
         let tab = workspace.selectedTab
         if renderedTabID == tab?.id, let id = tab?.id, observedScrollView !== workspace.scrollView(tabID: id) {
@@ -1965,11 +1968,22 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     /// A message above the bar, or above the search panel when it is open.
-    private func showToast(_ text: String, action: BrowserMobileToast.Action? = nil) {
+    @discardableResult private func showToast(
+        _ text: String, action: BrowserMobileToast.Action? = nil,
+    ) -> BrowserMobileToast {
         let barTop = mode == .search
             ? searchPanelTop(keyboardTop: searchKeyboardTop)
             : view.bounds.height - expandedBarHeight
-        BrowserMobileToast.show(text, action: action, in: view, barTop: barTop)
+        return BrowserMobileToast.show(text, action: action, in: view, barTop: barTop)
+    }
+
+    /// The offer to bring closed tabs back stays over the switcher, and over
+    /// the empty window when none is left.
+    private func endUndo() {
+        guard let undoToast, mode != .switcher, let tab = workspace.selectedTab, tab.urlString != "about:blank"
+        else { return }
+        undoToast.hide()
+        self.undoToast = nil
     }
 
     private func showOpenedLink() {
@@ -3026,8 +3040,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         switcher.fadeOutAll(completion: close)
     }
 
-    /// Closes tabs with `close` and offers to bring back the ones that went
-    /// to the Archive. Returns whether any did.
+    /// Closes tabs with `close` and offers to bring back several that went to
+    /// the Archive; one goes there quietly. Returns whether any did.
     @discardableResult private func closeTabs(_ ids: [String], close: () -> BrowserMobileClosedTabs?) -> Bool {
         let pictures = ids.reduce(into: [String: UIImage]()) { $0[$1] = thumbnails.image(for: $1) }
         let closed = close()
@@ -3036,8 +3050,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
             openSearch(text: "", replacesPage: false)
         }
         guard let closed else { return false }
-        showToast(
-            closed.count > 1 ? String(mobile: "Tabs Closed") : BrowserStrings.toastArchived,
+        guard closed.archived.count > 1 else { return true }
+        undoToast = showToast(
+            String(mobile: "Tabs Closed"),
             action: .init(title: BrowserStrings.contextUndo) { [weak self] in
                 self?.reopen(closed, pictures: pictures)
             },

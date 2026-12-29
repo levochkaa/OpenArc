@@ -132,6 +132,7 @@ class BrowserWindow(
             view.keepsFocus = value == Mode.SEARCH
             workspace.engine.setDialogsAllowed(value == Mode.BROWSING)
             if (value != Mode.BROWSING) hideAppToast()
+            endUndo()
             fadeLogo()
             downloads.place()
             updateBack()
@@ -459,6 +460,7 @@ class BrowserWindow(
             passwordToast = null
         }
         if (tab?.pageId != appLink?.first) hideAppToast()
+        endUndo()
         val error = tab?.page?.error
         val isBlank = tab == null || tab.isBlank
         val home = state.isReady && error == null && isBlank
@@ -970,7 +972,20 @@ class BrowserWindow(
 
     private var toast: ToastView? = null
 
-    override fun toast(text: String, symbol: String?, action: ToastAction?) = show(ToastView(activity, text, symbol, action))
+    /** Offers closed tabs back: stays over the switcher, and over the empty window when none is left. */
+    private var undoToast: ToastView? = null
+
+    override fun toast(text: String, symbol: String?, action: ToastAction?) {
+        val new = ToastView(activity, text, symbol, action)
+        show(new)
+        undoToast = new.takeIf { action?.isUndo == true }
+    }
+
+    private fun endUndo() {
+        if (mode == Mode.SWITCHER || tab?.isBlank != false) return
+        undoToast?.hide()
+        undoToast = null
+    }
 
     private fun show(new: ToastView) {
         toast?.hide()
@@ -1035,7 +1050,7 @@ class BrowserWindow(
     private fun offerApp(pageId: String, app: String, open: () -> Unit) {
         if (appLink == pageId to app && toast === appToast && appToast?.isAttachedToWindow == true) return
         val text = activity.getString(R.string.oa_open_this_page_in_arg, app)
-        toast(text, "arrow.up.forward.app.fill", ToastAction(activity.getString(R.string.oa_open), open))
+        toast(text, "arrow.up.forward.app.fill", ToastAction(activity.getString(R.string.oa_open), run = open))
         appToast = toast
         appLink = pageId to app
     }

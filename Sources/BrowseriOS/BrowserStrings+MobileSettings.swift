@@ -6,11 +6,6 @@ extension BrowserStrings {
         comment: "Button that takes back the last action.",
     ) }
 
-    static var toastArchived: String { BrowserAppLanguage.localized(
-        "browser.toast.archived",
-        comment: "Toast shown after a tab closes and goes to the Archive.",
-    ) }
-
     static func commandBarAskAI(_ providerName: String) -> String {
         String(
             format: BrowserAppLanguage.localized(
