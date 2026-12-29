@@ -1,0 +1,16 @@
+diff --git a/components/viz/service/input/render_input_router_delegate_impl.cc b/components/viz/service/input/render_input_router_delegate_impl.cc
+--- a/components/viz/service/input/render_input_router_delegate_impl.cc
++++ b/components/viz/service/input/render_input_router_delegate_impl.cc
+@@ -104,7 +104,11 @@
+     blink::mojom::InputEventResultSource ack_source,
+     blink::mojom::InputEventResultState ack_result,
+     const blink::WebInputEvent& event) {
+-  if (IsInputEventContinuous(event)) {
++  // OpenArc: only a pinch's moves tell the browser that the page left the
++  // fingers to it (openarc/page_bridge.cc).
++  const bool is_pinch =
++      event.GetType() == blink::mojom::EventType::kGesturePinchUpdate;
++  if (IsInputEventContinuous(event) && !is_pinch) {
+     return;
+   }
+ 

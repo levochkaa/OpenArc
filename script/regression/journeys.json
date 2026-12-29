@@ -15116,6 +15116,28 @@
       "status": {"ios": "partly", "ipados": "partly"}
     },
     {
+      "id": "ios-page-pinch-leaves-maps-alone",
+      "area": "ios",
+      "title": "Two fingers closing on what a page zooms itself, such as a map, stay the page's; anywhere else they open the switcher",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["A page with an area under `touch-action: none`, one whose script takes the moves with `preventDefault`, and a plain one"],
+      "steps": [
+        {"do": "pinch", "target": "the area under `touch-action: none`", "detail": "in"},
+        {"do": "pinch", "target": "the area that calls `preventDefault`", "detail": "in"},
+        {"do": "pinch", "target": "the plain area", "detail": "in"}
+      ],
+      "expect": [
+        "The first two get every move of both fingers and the page stays in front",
+        "The third opens the tab switcher"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {"ios": ["script/regression/journeys/mobile/ios-page-pinch-leaves-maps-alone.ui"], "ipados": ["script/regression/journeys/mobile/ios-page-pinch-leaves-maps-alone.ui"], "android": ["script/regression/journeys/mobile/ios-page-pinch-leaves-maps-alone.ui"]},
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-switcher-taps-and-flick-up",
       "area": "ios",
       "title": "In the switcher a tap between the cards returns to the open tab, an older card opens in its own colors, and a flicked card leaves in its layer",

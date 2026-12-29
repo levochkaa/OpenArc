@@ -68,6 +68,8 @@ struct BrowserMobileClosedTabs {
     var onTabOpensInBackground: (() -> Void)?
     /// An extension sent the person to Settings › Extensions, or to the page there of the one with this ID.
     var onExtensionSettings: ((String?) -> Void)?
+    /// The open page uses the two fingers on it itself.
+    var onPinchTaken: (() -> Void)?
     private(set) var tabs = [BrowserMobileTab]()
     private(set) var selectedTabID: String? {
         didSet {
@@ -243,6 +245,9 @@ struct BrowserMobileClosedTabs {
         get { selectedTab?.state.isReading ?? false }
         set { selectedTab.map { engine.setReading(id: $0.runtimeID, newValue) } }
     }
+
+    /// Whether the open page has its own use for the fingers on it now.
+    var pageTakesPinch: Bool { selectedTab.map { engine.takesPinch(id: $0.runtimeID) } ?? false }
 
     /// The pinned tabs, shared by all windows of the profile.
     private var tabPins: BrowserMobileTabPins { profileDocument?.tabPins ?? ownPins }
@@ -1569,6 +1574,8 @@ struct BrowserMobileClosedTabs {
             openLinkInNewTab(url, inBackground: inBackground)
         case .linkWillOpenInNewTab(let url):
             if canEdit, BrowserMobileSession.allowedURL(url.absoluteString) != nil { onPageOpensTab?() }
+        case .pinchTaken(let runtimeID):
+            if selectedTab?.runtimeID == runtimeID { onPinchTaken?() }
         case .extensionSettingsRequested(let id):
             if canEdit { onExtensionSettings?(id) }
         case .activateRequested(let runtimeID):

@@ -313,6 +313,8 @@ class BrowserWindow(
             chooseBar()
         }
         stage.pinch = object : PageStage.Pinch {
+            override val isFree get() = !showsWebPage || tab?.let { workspace.engine.leavesPinch(it.pageId) } != false
+
             override fun begin(x: Float, y: Float): Boolean {
                 val tab = tab ?: return false
                 val isPageAtRest = !showsWebPage || !tab.page.forbidsZoom && !workspace.engine.isZoomedIn(tab.pageId)
@@ -349,9 +351,9 @@ class BrowserWindow(
                 edgesChanged(view.edges)
             }
         }
+        scope.launch(Dispatchers.Main) { services.sites.bars.collect { chooseBar() } }
         scope.launch(Dispatchers.Main) { services.settings.hidesBottomBar.flow.collect { edgesChanged(view.edges) } }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
-        scope.launch(Dispatchers.Main) { services.sites.bars.collect { chooseBar() } }
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
                     find.close()
@@ -396,9 +398,9 @@ class BrowserWindow(
             look.shown(tab)
             endFullscreen()
         }
+        chooseBar()
         updateRecents()
         allowMiniPlayer()
-        chooseBar()
         if (state.isReady) updatePictures(state)
         if (tab != null) {
             if (tab.page.isLoading) look.loading(tab)
@@ -767,10 +769,10 @@ class BrowserWindow(
     internal val collapsesBar: Boolean
         get() = tab?.let { services.sites.collapsesBar(it.url) } == true && !isExploredByTouch
 
-    private val isExploredByTouch: Boolean
-        get() = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled
     private fun chooseBar() = workspace.engine.setBarCollapses(collapsesBar)
 
+    private val isExploredByTouch: Boolean
+        get() = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled
 
     // Chats
 

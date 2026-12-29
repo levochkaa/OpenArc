@@ -127,9 +127,12 @@ PageBridge::PageBridge(content::WebContents* web_contents)
       content::WebContentsUserData<PageBridge>(*web_contents),
       scripts_(web_contents) {
   scripts_.AddWebMessageHostFactory(std::make_unique<HostFactory>(web_contents), kChannel, {"*"}, kWorld);
+  Watch(web_contents->GetPrimaryMainFrame());
 }
 
-PageBridge::~PageBridge() = default;
+PageBridge::~PageBridge() {
+  Watch(nullptr);
+}
 
 void PageBridge::SetClient(const base::android::JavaRef<jobject>& client) {
   client_.Reset(client);
@@ -205,6 +208,46 @@ void PageBridge::DidFinishNavigation(content::NavigationHandle* navigation_handl
   if (!script.empty() && !navigation_handle->IsErrorPage()) {
     frame->ExecuteJavaScriptInIsolatedWorld(script, base::NullCallback(), kWorld);
   }
+}
+
+void PageBridge::Watch(content::RenderFrameHost* host) {
+  if (content::RenderFrameHost* last = content::RenderFrameHost::FromID(watched_)) {
+    last->GetRenderWidgetHost()->RemoveInputEventObserver(this);
+  }
+  watched_ = host ? host->GetGlobalId() : content::GlobalRenderFrameHostId();
+  if (host) {
+    host->GetRenderWidgetHost()->AddInputEventObserver(this);
+  }
+}
+
+void PageBridge::RenderFrameHostChanged(content::RenderFrameHost* old_host, content::RenderFrameHost* new_host) {
+  if (new_host->IsInPrimaryMainFrame()) {
+    Watch(new_host);
+  }
+}
+
+void PageBridge::RenderFrameDeleted(content::RenderFrameHost* host) {
+  if (host->GetGlobalId() == watched_) {
+    Watch(nullptr);
+  }
+}
+
+void PageBridge::OnInputEventAck(const content::RenderWidgetHost& host,
+                                 blink::mojom::InputEventResultSource source,
+                                 blink::mojom::InputEventResultState state,
+                                 const blink::WebInputEvent& event) {
+  if (event.GetType() == blink::WebInputEvent::Type::kGesturePinchBegin) {
+    has_told_of_pinch_ = false;
+    return;
+  }
+  // The beginning comes either way. A move does not when the page's script took the touch, and it counts as consumed
+  // where `touch-action` forbids it.
+  if (event.GetType() != blink::WebInputEvent::Type::kGesturePinchUpdate || has_told_of_pinch_ || !client_ ||
+      state == blink::mojom::InputEventResultState::kConsumed) {
+    return;
+  }
+  has_told_of_pinch_ = true;
+  Java_PageBridge_onPinch(base::android::AttachCurrentThread(), client_);
 }
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(PageBridge);

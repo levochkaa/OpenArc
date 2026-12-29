@@ -392,7 +392,8 @@ extension BrowserMobileUITests {
                  .httpAuthenticationFinished,
                  .httpAuthenticationRequested,
                  .linkWillOpenInNewTab,
-                 .openInNewTab: break
+                 .openInNewTab,
+                 .pinchTaken: break
             case .javaScriptDialogRequested(let request):
                 requests.append(request)
                 if let answer = response?(request) {

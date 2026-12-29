@@ -74,6 +74,10 @@ Things to know when changing it:
   let go halfway. Near the page's end, with less than twice its way left, it stays. The view follows what each frame
   reports (`PageEngine.movesBar`, `BarMotion.carried`). Two sides that each work it out drift apart, and a gap opens
   over what the site fixes to the bottom.
+- Two fingers closing open the tab switcher only once a move of Chromium's own pinch has reached the page
+  (`PageBridge.onPinch`, `ChromiumPage.leavesPinch`). None does where `touch-action` forbids it or the page takes the
+  touches with `preventDefault`, as maps do. The pinch's beginning comes in every case and tells nothing. From
+  Android 15 on Chromium handles touches in its Viz process, which kept the moves to itself (`pinch-from-viz.patch`).
 - A bar that hides fully leaves the page under the gesture line. `ChromiumPage.leaveRoom` then gives the page the system
   bar's height as its safe area (`setDisplayCutoutSafeArea`, in dp), which a bar above that height takes back.
 - The pages' view keeps its size under the keyboard, so the keyboard counts as Chrome's strip above the keyboard would

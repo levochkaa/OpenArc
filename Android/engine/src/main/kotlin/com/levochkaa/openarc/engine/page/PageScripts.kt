@@ -9,14 +9,19 @@ import android.content.res.AssetManager
  * Scripts report by `CHANNEL.postMessage(json)`: the engine puts an object of that name in the page's world, or in a
  * world of its own where it has one.
  */
-class PageScripts(private val reportsColors: Boolean = true, private val read: (String) -> String) {
-    constructor(assets: AssetManager, reportsColors: Boolean = true) :
-        this(reportsColors, { name -> assets.open(name).bufferedReader().use { it.readText() } })
+class PageScripts(
+    private val reportsColors: Boolean = true,
+    /** Whether the page tells if it leaves a pinch to the browser, for an engine that does not know. */
+    private val reportsPinch: Boolean = false,
+    private val read: (String) -> String,
+) {
+    constructor(assets: AssetManager, reportsColors: Boolean = true, reportsPinch: Boolean = false) :
+        this(reportsColors, reportsPinch, { name -> assets.open(name).bufferedReader().use { it.readText() } })
 
     /** A function that sets a main document up once it is parsed. Running it again changes nothing. */
     val document: String by lazy {
-        val tools = listOf("Readability.js", "Readability-readerable.js", "BrowserMobilePageTools.js").map(read)
-            .joinToString("\n;\n")
+        val files = listOf("Readability.js", "Readability-readerable.js", "BrowserMobilePageTools.js")
+        val tools = (if (reportsPinch) files + "BrowserMobilePinch.js" else files).map(read).joinToString("\n;\n")
         check(WEBKIT_POST in tools) { "The page tools changed how they report" }
         val parts = listOfNotNull(
             tools.replace(WEBKIT_POST, "$CHANNEL.postMessage(JSON.stringify(reported(message)))"),

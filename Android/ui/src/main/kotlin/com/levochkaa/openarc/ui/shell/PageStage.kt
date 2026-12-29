@@ -124,6 +124,9 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
 
     /** Two fingers closing on a page at its smallest, which the page itself has no use for. */
     interface Pinch {
+        /** False while the page has not left the fingers to the browser: it may zoom a map with them. */
+        val isFree: Boolean
+
         fun begin(x: Float, y: Float): Boolean
 
         fun move(scale: Float, x: Float, y: Float)
@@ -174,7 +177,7 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
             pinch?.move(span / firstSpan.coerceAtLeast(1f), x, y)
         } else if (span > firstSpan + slop) {
             isPinchRefused = true
-        } else if (span < firstSpan - slop) {
+        } else if (span < firstSpan - slop && pinch?.isFree == true) {
             isPinching = pinch?.begin(x, y) == true
             isPinchRefused = !isPinching
             firstSpan = span

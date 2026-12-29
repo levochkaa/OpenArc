@@ -1092,7 +1092,8 @@ import WebKit
                  .javaScriptDialogFinished,
                  .javaScriptDialogRequested,
                  .linkWillOpenInNewTab,
-                 .openInNewTab: break
+                 .openInNewTab,
+                 .pinchTaken: break
             }
         }
     }

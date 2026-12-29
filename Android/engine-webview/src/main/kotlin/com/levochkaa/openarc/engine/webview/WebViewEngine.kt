@@ -37,7 +37,7 @@ class WebViewEngine(
     private val sitePermissions = SitePermissions(this.context)
     private val pageEngines = mutableSetOf<WebViewPageEngine>()
 
-    internal val scripts = PageScripts(this.context.assets)
+    internal val scripts = PageScripts(this.context.assets, reportsPinch = true)
     internal val blocker = WebViewBlocker()
     internal val privateProfile = PrivateProfile()
     internal var darkMode = AdaptiveDarkMode(false, emptySet())

@@ -143,6 +143,9 @@ interface PageEngine {
     /** Whether two fingers closing would make the page smaller. If not, they open the tab switcher. */
     fun isZoomedIn(id: String): Boolean = true
 
+    /** Whether the page has no use of its own for the two fingers on it now. A map zooms with them. */
+    fun leavesPinch(id: String): Boolean = true
+
     /** 1 is the site's own size. */
     fun textZoom(id: String): Float
 

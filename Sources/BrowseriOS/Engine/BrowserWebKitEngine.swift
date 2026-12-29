@@ -158,6 +158,8 @@ import WebKit
         /// window's default, see `defaultsToDesktopSite(idiom:traits:)`.
         var prefersDesktop: Bool?
         var textZoom: CGFloat = 1
+        /// What the page last said about the fingers on it, see `takesPinch(id:)`.
+        var takesPinch = false
         var hasAppliedTextZoom = false
         var hasStartedCurrentNavigation = false
         var hasCommittedDialogDocument = false
@@ -218,6 +220,11 @@ import WebKit
         }
         return parts.count == 3 ? parts.joined(separator: "\n;\n") : ""
     }()
+
+    /// Tells whether the page takes a pinch itself.
+    static let pinchSource = Bundle(for: BrowserWebKitEngine.self)
+        .url(forResource: "BrowserMobilePinch", withExtension: "js")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 
     private static let blankURL = URL(string: "about:blank")!
     private static let historyCleared = Notification.Name("BrowserWebKitEngine.historyCleared")
@@ -750,6 +757,8 @@ import WebKit
         isShutDown ? nil : records[id]?.webView?.scrollView
     }
 
+    func takesPinch(id: String) -> Bool { records[id]?.takesPinch == true }
+
     func sharedPage(id: String, url: URL) -> Any? {
         guard #available(iOS 16.4, *), !isShutDown, let webView = records[id]?.webView,
               webView.url == url else { return nil }
@@ -1059,6 +1068,13 @@ import WebKit
     fileprivate func receivePageToolsMessage(_ message: WKScriptMessage) {
         guard let webView = message.webView, let record = record(for: webView),
               let body = message.body as? [String: Any] else { return }
+        if let takesPinch = body["takesPinch"] as? Bool {
+            record.takesPinch = takesPinch
+            if takesPinch { onEvent?(.pinchTaken(id: record.id)) }
+            return
+        }
+        // The page's word for the Android app.
+        if body["leavesPinch"] != nil { return }
         if body["reader"] as? Bool == false {
             record.state.isReading = false
             record.state.isTranslated = false
@@ -1171,13 +1187,17 @@ import WebKit
         }
     }
 
-    /// The page tools at the end of each main document and, while Adaptive
-    /// Dark Mode is on, its script at the start of every frame, told whether
+    /// The page tools at the end of each main document, the pinch's script in
+    /// every frame and, while Adaptive Dark Mode is on, its script at the start of every frame, told whether
     /// to start; a change installs them again for later documents.
     private func installUserScripts(in controller: WKUserContentController) {
         if !Self.pageToolsSource.isEmpty {
             controller.addUserScript(WKUserScript(
                 source: Self.pageToolsSource, injectionTime: .atDocumentEnd, forMainFrameOnly: true,
+                in: Self.pageToolsWorld,
+            ))
+            controller.addUserScript(WKUserScript(
+                source: Self.pinchSource, injectionTime: .atDocumentStart, forMainFrameOnly: false,
                 in: Self.pageToolsWorld,
             ))
         }
@@ -2029,6 +2049,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         record.committedURL = webView.url
         record.awaitsDarkColors = !Self.adaptiveDarkModeSource.isEmpty
             && webView.url.map { BrowserSiteDarkMode.shared.showsDark(forURLString: $0.absoluteString) } == true
+        record.takesPinch = false
         record.state.isOpeningPopup = false
         record.state.canRead = false
         record.state.isReading = false

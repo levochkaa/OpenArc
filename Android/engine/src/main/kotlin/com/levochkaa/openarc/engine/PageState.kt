@@ -20,6 +20,8 @@ data class PageState(
     val topColor: Int? = null,
     /** The page keeps its size: two fingers on it are the page's own. */
     val forbidsZoom: Boolean = false,
+    /** The page has no use of its own for the two fingers on it now. Only from an engine that asks the page. */
+    val leavesPinch: Boolean = false,
     /** The loaded page reads like an article. Reader Mode is offered on every web page; extensions ask for this. */
     val canRead: Boolean = false,
     val isReading: Boolean = false,

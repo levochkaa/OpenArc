@@ -71,6 +71,7 @@ class PageTools(
                 )
             }
         }
+        if (body.has("leavesPinch")) onChange(pageId) { copy(leavesPinch = body.optBoolean("leavesPinch")) }
         if (body.has("playing")) onChange(pageId) { copy(isPlayingAudio = body.optBoolean("playing")) }
         body.optJSONArray("icons")?.let { rows ->
             iconRequests.remove(body.optInt("request"))?.completion?.invoke(

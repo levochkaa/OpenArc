@@ -1,0 +1,20 @@
+wait browser.searchField
+fill browser.searchField {site}/pinch.html
+press Enter
+wait --text "Pinch page"
+
+# Two fingers closing on what forbids pinching by `touch-action`, or takes the moves in its script, stay the page's.
+touch 50%,10% 50%,15% + 50%,23% 50%,18% --ms 400
+wait --settled
+expect browser.showTabs
+wait --js "document.getElementById('style').dataset.moves > 3"
+touch 50%,33% 50%,38% + 50%,47% 50%,42% --ms 400
+wait --settled
+expect browser.showTabs
+wait --js "document.getElementById('script').dataset.moves > 3"
+
+# On anything else they open the switcher.
+touch 50%,55% 50%,61% + 50%,71% 50%,65% --ms 400
+wait --settled
+! expect browser.showTabs
+expect button "Pinch"

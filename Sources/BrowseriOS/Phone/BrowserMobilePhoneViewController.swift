@@ -463,6 +463,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pinch.delegate = self
         pinch.cancelsTouchesInView = false
         view.addGestureRecognizer(pinch)
+        workspace.onPinchTaken = { [weak self, weak pinch] in
+            // The page said so after the pinch had begun: the page goes back to its place.
+            guard let self, let pinch, case .page = tabPinch?.origin else { return }
+            pinch.isEnabled = false
+            pinch.isEnabled = true
+        }
         if #available(iOS 18,*) { translator.install(in: self) }
         if #available(iOS 17,*) {
             registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
@@ -4079,7 +4085,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             if mode == .switcher { return usesTabGrid ? pinch.scale > 1 : pinch.scale < 1 }
             if mode == .browsing, currentChat != nil { return pinch.scale < 1 }
             // Leave zoomed pages and sites that handle their own pinches alone.
-            guard mode == .browsing, pinch.scale < 1, let id = workspace.selectedTabID,
+            guard mode == .browsing, pinch.scale < 1, !workspace.pageTakesPinch, let id = workspace.selectedTabID,
                   let scroll = workspace.scrollView(tabID: id) else { return false }
             return scroll.zoomScale <= scroll.minimumZoomScale + 0.01 && scroll.maximumZoomScale > scroll
                 .minimumZoomScale

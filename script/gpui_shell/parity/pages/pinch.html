@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinch</title>
+<style>html,body{margin:0;height:100%;background:#2b5d8c;color:#fff;font:600 24px -apple-system,system-ui,sans-serif}
+div{height:25%;margin-top:3%;padding:12px;box-sizing:border-box;background:#1d4061}</style>
+<body><div id="style" style="touch-action:none">Pinch page: touch-action</div><div id="script">preventDefault</div><div id="none">Nothing</div>
+<script>
+for (const area of document.querySelectorAll("div")) {
+  area.dataset.moves = 0;
+  area.addEventListener("touchmove", (event) => {
+    if (area.id === "script") event.preventDefault();
+    if (event.touches.length > 1) area.dataset.moves++;
+  }, { passive: false });
+}
+</script></body>

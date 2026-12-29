@@ -102,6 +102,13 @@ internal class ChromiumPage(
     private var onFound: ((Int, Int, Boolean) -> Unit)? = null
     private var isTouching = false
 
+    /**
+     * Chromium zooms with the fingers on the page: the page neither forbids it there nor took their moves itself. It
+     * holds until the next touch, as Chromium ends a pinch once the fingers are close.
+     */
+    var leavesPinch = false
+        private set
+
     fun update(change: PageState.() -> PageState) {
         val next = state.change()
         if (next == state) return
@@ -442,6 +449,10 @@ internal class ChromiumPage(
 
         override fun onDocument(url: String, pageUrl: String, isMainFrame: Boolean): String? =
             owner.engine.rules.hidingScript(url, pageUrl, isMainFrame)
+
+        override fun onPinch() {
+            leavesPinch = true
+        }
     }
 
     private fun updateNavigation(tab: Tab) = update {
@@ -534,6 +545,7 @@ internal class ChromiumPage(
             update { copy(error = null) }
             updateNavigation(tab)
             applyTextZoom()
+            owner.onDocument(this@ChromiumPage)
             owner.tools.onDocument(id, isSameAddress)
             // The rules may still be on their way when the first page of a launch loads.
             if (!owner.engine.rules.isReady) {
@@ -545,10 +557,18 @@ internal class ChromiumPage(
             if (state.error != null) return
             owner.tools.onLoaded(id)
         }
-            owner.onDocument(this@ChromiumPage)
 
         override fun onAlertStateChanged(tab: Tab, alertState: Int) =
             update { copy(isPlayingAudio = alertState == TabAlert.AUDIO_PLAYING) }
+
+        override fun onBrowserControlsOffsetChanged(
+            tab: Tab,
+            topControlsOffset: Int,
+            bottomControlsOffset: Int,
+            contentOffset: Int,
+            topControlsMinHeightOffset: Int,
+            bottomControlsMinHeightOffset: Int,
+        ) = owner.onBar(this@ChromiumPage, bottomControlsOffset)
 
         /** Android ends the processes of pages to free memory. Such a page loads again when it shows. */
         override fun onCrash(tab: Tab) {
@@ -561,15 +581,6 @@ internal class ChromiumPage(
             when {
                 // Behind another tab or another app the memory it gave back is still wanted.
                 !owner.isSelected(this@ChromiumPage) || !owner.isOnScreen -> isCrashed = true
-        override fun onBrowserControlsOffsetChanged(
-            tab: Tab,
-            topControlsOffset: Int,
-            bottomControlsOffset: Int,
-            contentOffset: Int,
-            topControlsMinHeightOffset: Int,
-            bottomControlsMinHeightOffset: Int,
-        ) = owner.onBar(this@ChromiumPage, bottomControlsOffset)
-
                 hasJustCrashed -> update { copy(error = PageError(PageError.Kind.CRASHED)) }
                 // Chrome is still telling others about the end of this one.
                 else -> owner.view.post(::reload)
@@ -596,6 +607,7 @@ internal class ChromiumPage(
     private val gestures = object : GestureStateListener() {
         override fun onTouchDown() {
             isTouching = true
+            leavesPinch = false
         }
 
         override fun onTouchUp() {

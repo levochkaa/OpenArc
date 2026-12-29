@@ -34,6 +34,9 @@ public final class PageBridge {
          * @return a script to run in it, or null.
          */
         @Nullable String onDocument(String url, String pageUrl, boolean isMainFrame);
+
+        /** Two fingers zoom the page: neither its script nor {@code touch-action} kept them. */
+        default void onPinch() {}
     }
 
     private final Client mClient;
@@ -120,6 +123,11 @@ public final class PageBridge {
     @CalledByNative
     private void onMessage(@JniType("std::string") String message) {
         mClient.onMessage(message);
+    }
+
+    @CalledByNative
+    private void onPinch() {
+        mClient.onPinch();
     }
 
     @CalledByNative

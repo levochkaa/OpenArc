@@ -59,6 +59,8 @@ enum BrowserMobileEngineEvent {
     case javaScriptDialogFinished(id: UUID)
     case httpAuthenticationRequested(BrowserMobileHTTPAuthentication)
     case httpAuthenticationFinished(id: UUID)
+    /// The page turned out to use the two fingers on it itself, see `takesPinch(id:)`.
+    case pinchTaken(id: String)
     /// The link menu or an extension asked for a link in another tab.
     case openInNewTab(URL, inBackground: Bool)
     /// The link menu opens this link in a new tab on the next pass; the page
@@ -112,6 +114,8 @@ enum BrowserMobileEngineEvent {
     func snapshot(id: String, rect: CGRect?, width: CGFloat, completion: @escaping @MainActor (UIImage?) -> Void)
     /// The scroll view of the tab's page, while it has a view.
     func scrollView(id: String) -> UIScrollView?
+    /// Whether the page has its own use for the fingers on it now, as a map that zooms with two of them does.
+    func takesPinch(id: String) -> Bool
     /// The tab's page for the share sheet, while it shows `url`: with it the system offers Add to Home Screen.
     func sharedPage(id: String, url: URL) -> Any?
     /// The icons the loaded page declares, best first.
@@ -158,6 +162,7 @@ extension BrowserMobileEngine {
     }
 
     func scrollView(id _: String) -> UIScrollView? { nil }
+    func takesPinch(id _: String) -> Bool { false }
     func sharedPage(id _: String, url _: URL) -> Any? { nil }
     func iconURLs(id _: String, completion: @escaping @MainActor ([URL]) -> Void) { completion([]) }
     func setObscuredInsets(_: UIEdgeInsets) {}

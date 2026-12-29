@@ -25,6 +25,9 @@ class PageToolsTest {
     fun scriptsReportOnTheirChannel() {
         assertTrue("openArcPageTools.postMessage(JSON.stringify(reported(message)))" in scripts.document)
         assertFalse("window.webkit" in scripts.document)
+        val asking = PageScripts(ApplicationProvider.getApplicationContext<Context>().assets, reportsPinch = true)
+        assertTrue("leavesPinch" in asking.document)
+        assertFalse("window.webkit" in asking.document)
     }
 
     @Test
@@ -38,6 +41,10 @@ class PageToolsTest {
         assertFalse(state.forbidsZoom)
         tools.onMessage("a", """{"themeColor":null,"backgroundColor":null,"forbidsZoom":true}""")
         assertTrue(state.forbidsZoom)
+        tools.onMessage("a", """{"leavesPinch":true}""")
+        assertTrue(state.leavesPinch)
+        tools.onMessage("a", """{"leavesPinch":false}""")
+        assertFalse(state.leavesPinch)
     }
 
     @Test

@@ -644,6 +644,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
     override fun isZoomedIn(id: String): Boolean = pages[id]?.isZoomedIn != false
 
+    override fun leavesPinch(id: String): Boolean = pages[id]?.leavesPinch == true
+
     override fun textZoom(id: String): Float = pages[id]?.textZoom ?: 1f
 
     override fun setTextZoom(id: String, zoom: Float) {
@@ -682,10 +684,10 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         /** By then the page knows how much of it the keyboard leaves. */
         const val REVEAL_TIME = 150L
 
-        const val EXTENSION_PREFIX = "chrome-extension:"
-    }
         const val BAR_TIME = 300L
 
+        const val EXTENSION_PREFIX = "chrome-extension:"
+    }
 }
 
 /**
