@@ -61,7 +61,7 @@ The `gpui-update` skill (`.claude/skills/gpui-update/SKILL.md`) has the steps. I
 
 ## Messages
 
-Telegram messages go through the same bot as the engines' updates (`KODYA_BOT_TOKEN`, `KODYA_CHAT_ID`). An update sends at most three kinds: "started" (the tick, with the thread's link), "ready" (the agent's one message about the week's Beta, with what to check by hand) and "blocked" (the agent, or the tick when preparing the update or starting the thread fails three times). `OPENARC_AUTOMATION_NO_NOTIFY=1` turns them off.
+Telegram messages go through the same bot as the engines' updates (`KODYA_BOT_TOKEN`, `KODYA_CHAT_ID`). An update sends at most three kinds: "started" (the tick, with the thread's link), "ready" (the agent's one message about the week's Beta, with the checks it played) and "blocked" (the agent, or the tick when preparing the update or starting the thread fails three times). `OPENARC_AUTOMATION_NO_NOTIFY=1` turns them off.
 
 ## Install
 

@@ -78,7 +78,7 @@ threads. Its log is `~/Library/Logs/OpenArc-Automation/chromium-update.log`.
 
 Telegram messages go through the bot in `KODYA_BOT_TOKEN` to `KODYA_CHAT_ID`, read from the environment or `~/.env`
 on each machine and never printed. An update sends at most three kinds: "started" with the agent thread's link (the
-Mac, when the thread starts), "finished" (the agent's Beta message with the checks to do by hand), and "blocked" (the
+Mac, when the thread starts), "finished" (the agent's Beta message with the checks it played), and "blocked" (the
 agent, when only the owner can go on, or the Mac, when the thread fails to start three times). Failures and conflicts
 go to the agent thread, not to Telegram. `OPENARC_AUTOMATION_NO_NOTIFY=1` turns them off.
 

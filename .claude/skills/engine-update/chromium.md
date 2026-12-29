@@ -131,7 +131,7 @@ or copy this worktree's `ThirdParty/chrome-engine/export` there), so every check
 Release the watcher's hold so a newer version can start: `script/chromium_watch.sh done --result released --note
 "<tag>"`.
 
-## Checks for the owner (SKILL.md step 7)
+## Live checks (SKILL.md step 3)
 
 - passkeys sign in with Touch ID (only a Developer ID build has the keychain group);
 - a site's notification prompt, then macOS's own prompt, and a delivered notification;

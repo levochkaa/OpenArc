@@ -27,7 +27,7 @@ The state, with the current update, its thread and every attempt, is `~/Library/
 
 ## Messages
 
-Telegram messages go through the same bot as Chromium updates (`KODYA_BOT_TOKEN`, `KODYA_CHAT_ID`). An update sends at most three kinds: "started" (the tick), "finished" (the agent's Beta message with the checks to do by hand) and "blocked" (the agent, or the tick when the thread fails to start three times). `OPENARC_AUTOMATION_NO_NOTIFY=1` turns them off.
+Telegram messages go through the same bot as Chromium updates (`KODYA_BOT_TOKEN`, `KODYA_CHAT_ID`). An update sends at most three kinds: "started" (the tick), "finished" (the agent's Beta message with the checks it played) and "blocked" (the agent, or the tick when the thread fails to start three times). `OPENARC_AUTOMATION_NO_NOTIFY=1` turns them off.
 
 ## Install
 

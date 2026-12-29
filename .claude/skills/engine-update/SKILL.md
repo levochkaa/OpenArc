@@ -23,7 +23,7 @@ Rules:
 - Wait for long builds inside the turn (a background command, then `t3_background_wait` or an `until` loop), not by ending the turn.
 - Keep every OpenArc behavior. Port each OpenArc change to the new upstream code, not to the old lines. Drop one only when upstream now does the same thing, and say so in the commit message.
 - If a system dialog blocks the update or a check, identify the app and read the prompt. When the task doesn't need what it asks for, click Cancel yourself and retry the blocked step immediately. Don't wait for the owner or send a Telegram alert. This includes Windows Firewall prompts for VcXsrv and isolated test builds, even if Windows remembers the denial. Leave unrelated dialogs alone.
-- Telegram is for the owner's attention only: the Mac already sent "started" with this thread's link. Send `notify` once to ask for the Windows signature (step 5), once at the end (step 7), and otherwise only when you are blocked on something only the owner can do or decide.
+- Telegram is for the owner's attention only: the Mac already sent "started" with this thread's link. Send `notify` once to ask for the SimplySign code (step 5), once at the end (step 7), and otherwise only when you are blocked on something only the owner can do or decide.
 
 ## 1. Engine steps
 
@@ -42,6 +42,8 @@ Fix every error and every warning in OpenArc's code; a warning-free build is the
 ## 3. Smoke test
 
 Run the engine part's smoke tests. Every FAIL is yours to fix before a release. Keep each WARN and SKIP with its reason for the message in step 7. Never launch or touch the owner's running OpenArc; live checks use an isolated copy (`docs/smoke-test.md`).
+
+Then play the engine part's live checks and each behavior you ported by hand yourself, in an isolated copy, before step 5; fix what they find. A check that needs a release file (a Developer ID build, a signed APK) waits for that file: play it before the draft goes public. Leave the owner only Touch ID, their own sign-ins and macOS permission prompts.
 
 ## 4. Version, credits and docs
 
@@ -107,7 +109,7 @@ SPARKLE_UPDATES_DIR="$MAIN/.build/releases/sparkle-updates" \
 # Windows: x64 and arm64, without a signature, to see that it builds; nothing is uploaded
 ./script/release_windows.sh --formats exe --notes "$notes"
 
-# Windows, once the owner has connected SimplySign: signed and uploaded
+# Windows, once the SimplySign session is live: signed and uploaded
 ./script/release_windows.sh --certum --formats exe --notes "$notes" --upload "$tag" --repo levochkaa/OpenArc
 
 # Linux: the steps are named to leave out `repo`, which must wait for the release to be public
@@ -125,10 +127,12 @@ script/release_files.py upload "$tag" "$apk"
 ```
 
 - `SPARKLE_UPDATES_DIR` keeps the Mac's earlier archives for deltas. Never omit `--prerelease` or overwrite an existing tag. A second run of the Mac's script deletes its work folder for the tag first.
-- Windows goes out only signed, and never holds up the others. Signing needs a live SimplySign session, which only the owner can open. When the runs start, ask once with `notify`: connect SimplySign Desktop on the laptop, then reply in this thread (give its link; a reply to the Telegram message does not reach you). Go on without waiting.
-  - The reply comes before you publish: run the signed line and ship Windows with the rest.
-  - No reply yet: publish without the Windows files. The owner's message (step 7) says that Windows waits for the signature. When the owner replies, run "Windows after the others" below.
-  - `--certum`'s own check passes with an expired session. When signing then fails, ask in this thread for a new sign-in.
+- Windows goes out only signed, and never holds up the others. Signing needs a live SimplySign session on the laptop, which lasts about two hours. The owner gives only the code from their phone; the rest is yours.
+  - Test the session by signing a throwaway writable file with `signtool` under a timeout: `--certum`'s own check passes with an expired session. "No certificates were found" or a hang means it has expired.
+  - If it has expired, open SimplySign's sign-in window on the laptop yourself. When the signed build can start at once, ask only for the code: `request_secret` in this thread, with a timeout that does not hold up the other platforms, plus one `notify` with the thread's link. Enter it yourself, never print it, and test the session again.
+  - The session is live before you publish: run the signed line and ship Windows with the rest.
+  - No code by then: publish without the Windows files. The owner's message (step 7) says that Windows waits for the code. When the owner replies in this thread, ask for a fresh code and run "Windows after the others" below.
+  - Keep SimplySign's window minimized during Windows checks: it covers the app.
 - Android: install the signed APK on an emulator of your own (`docs/android-engine.md`, In the emulator), open a page and read the engine's version before you upload it.
 - A platform whose build cannot be fixed does not hold the others for long: publish without its files, and say in the notes and in the owner's message that it stays on the build before. Never upload another build's files in their place.
 
@@ -157,7 +161,7 @@ for os in ${windows:+windows} linux; do
 done
 ```
 
-Windows after the others, on the owner's reply. The release is public, so its Windows users get the update as soon as the feed is in it. Set `version`, `build`, `tag` and `notes` to that release's again:
+Windows after the others, once the owner has given the code. The release is public, so its Windows users get the update as soon as the feed is in it. Set `version`, `build`, `tag` and `notes` to that release's again:
 
 ```bash
 set -euo pipefail
@@ -180,7 +184,7 @@ After the Beta is published, follow the engine part's handover instructions to s
 script/chromium_watch.sh notify "<message>"     # or script/ladybird_watch.py or script/pi_watch.py notify; all send the same way
 ```
 
-This is the "finished" message; besides the request for the Windows signature, the owner gets no other one from the update unless you are blocked. Write it in the owner's language from the thread's instructions. Include: the old and new engine versions, the release tag, that it is on Beta only, and the platforms it is out on (with any left out, and Windows when it waits for the signature), which OpenArc changes needed porting by hand and what changed in them, the API fixes, the smoke test's WARN/SKIP lines, and what to check by hand: the engine part's list plus each behavior you ported by hand, named concretely.
+This is the "finished" message; besides the request for the SimplySign code, the owner gets no other one from the update unless you are blocked. Write it in the owner's language from the thread's instructions. Include: the old and new engine versions, the release tag, that it is on Beta only, and the platforms it is out on (with any left out, and Windows when it waits for the code), which OpenArc changes needed porting by hand and what changed in them, the API fixes, the smoke test's WARN/SKIP lines, the live checks you played and their results, and what stayed unchecked and why.
 
 Ask the owner to reply OK to promote this Beta to stable. Stop until they approve that release.
 
@@ -188,7 +192,7 @@ Ask the owner to reply OK to promote this Beta to stable. Stop until they approv
 
 Promote the approved tag in place. The release commit is already on `main`. `docs/releasing.md` has the rest of a stable release: the notes rewritten to cover everything since the previous stable one, their translations, the release notes page and the package managers. Before the promotion, from the release commit:
 
-- Windows still not in the release: ask the owner to connect SimplySign, then run step 5's "Windows after the others".
+- Windows still not in the release: open the SimplySign session as in step 5, asking the owner only for the code, then run its "Windows after the others".
 - Linux: run its line of step 5 again with `--channel stable`, since an AppImage carries its channel. After the promotion, the `repo` line with `--channel stable`, which writes both channels.
 
 ```bash

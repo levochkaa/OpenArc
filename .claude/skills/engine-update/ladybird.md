@@ -101,7 +101,7 @@ mv ThirdParty/ladybird-engine/export "$OLD"
 
 This worktree then builds against the shared one again. Release the watcher's hold so a newer release can start: `script/ladybird_watch.py done --result released --note "<release tag>"`.
 
-## Checks for the owner (SKILL.md step 7)
+## Live checks (SKILL.md step 3)
 
 - the sites that broke or looked wrong on the old release, and the ones the release notes say it fixes;
 - a sign-in form: saving the password, then filling it;

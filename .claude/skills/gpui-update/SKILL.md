@@ -17,7 +17,7 @@ Rules:
 - Compile on the Linux build host under `nice` (the scripts do); one build at a time. Wait for builds inside the turn.
 - The Windows layout (`C:\Users\lev\OpenArcGPUI`, the laptop's desktop session) and the Linux layout (`~/openarc-desktop` on the build host, Xvfb `:91`) are shared by every thread. Before `windows-build`, `linux-build` or a check script, see that nobody uses them (`script/gpui_shell.sh` refuses a running copy; `ssh wsl 'ls ~/openarc-desktop/.linux-check'`); if another thread does, compile-check only (step 5) and say so in the report.
 - Never launch or touch the owner's running OpenArc. Mac checks use the isolated copy, in the background.
-- Telegram: the `engine-update` skill's messages (the request for the Windows signature, then the Beta), otherwise only when blocked on something only the owner can do.
+- Telegram: the `engine-update` skill's messages (the request for the SimplySign code, then the Beta), otherwise only when blocked on something only the owner can do.
 
 ## 1. Read what changed
 
@@ -120,7 +120,7 @@ Focused commits (`tech(gpui): ...`, `fix(...)` for a base bug found on the way),
 2. the shell's port, `Desktop/Cargo.lock`, the credits;
 3. tools and docs that changed (`python3 script/test_gpui_update.py` after a change to `script/gpui_vendor.sh`, `gpui_port.py` or `gpui_watch.py`).
 
-The owner's message (`engine-update`, step 7) also has: old and new GPUI commit and Zed's tag, patches kept / re-expressed (what changed in each) / dropped (the upstream PR) / added, the shell's API ports, each target's build and check results with WARN and SKIP lines, and what to check by hand, named concretely. After the Beta: `script/gpui_watch.py done --result landed --note "<release tag>"`.
+The owner's message (`engine-update`, step 7) also has: old and new GPUI commit and Zed's tag, patches kept / re-expressed (what changed in each) / dropped (the upstream PR) / added, the shell's API ports, each target's build and check results with WARN and SKIP lines, the live checks you played and their results, and what stayed unchecked and why. After the Beta: `script/gpui_watch.py done --result landed --note "<release tag>"`.
 
 An update by hand, outside the week's thread, ends here with that report; landing it on `main` waits for the owner's OK.
 
