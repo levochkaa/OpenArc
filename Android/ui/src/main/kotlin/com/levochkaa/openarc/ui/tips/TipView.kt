@@ -111,7 +111,7 @@ internal class TipView(context: Context, val tip: Tip, private val onClose: () -
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val x = (context.window.edges.columnEnd(width) - card.measuredWidth) / 2
-        val y = controlsMiddle - dp(31.5f).roundToInt() - card.measuredHeight
+        val y = controlsMiddle - dp(CARD_ABOVE_CONTROLS).roundToInt() - card.measuredHeight
         card.layout(x, y, x + card.measuredWidth, y + card.measuredHeight)
         val inset = dp(6.5f).roundToInt()
         val start = if (isRtl) x + card.measuredWidth - inset - counter.measuredWidth else x + inset
@@ -155,6 +155,9 @@ internal class TipView(context: Context, val tip: Tip, private val onClose: () -
     private companion object {
         const val INSET = 20.5f
         const val RING = 3.5f
+
+        /** The card's bottom above the controls' middle: clear of the bar and of the ring around a control. */
+        const val CARD_ABOVE_CONTROLS = 40f
     }
 }
 

@@ -106,11 +106,11 @@ final class BrowserMobileTipView: UIView {
     /// The card's sides from the screen's, its bottom above the bar's controls' middle.
     static let cardInset: CGFloat = 20.5
     static let cardMaxWidth: CGFloat = 400
-    static let cardBottomAboveControls: CGFloat = 31.5
+    static let cardBottomAboveControls: CGFloat = 40
     static let cardRadius: CGFloat = 20
     static let cardColor = UIColor(red: 0.086, green: 0.086, blue: 0.09, alpha: 1)
-    /// The title's first cap top below the card's top; the line's baseline
-    /// below the title's last; the card's bottom below the line's baseline.
+    /// The title's first cap top below the card's top; the line's first
+    /// baseline below the title's last; the card's bottom below the line's last baseline.
     static let titleCapTop: CGFloat = 21
     static let subtitleBaselineBelowTitle: CGFloat = 32
     static let bottomBelowSubtitle: CGFloat = 21.5
@@ -229,8 +229,13 @@ final class BrowserMobileTipView: UIView {
             CGSize(width: width - Self.textInset * 2, height: .greatestFiniteMagnitude),
         )
         let subtitleBaseline = titleLastBaseline + Self.subtitleBaselineBelowTitle
-        let subtitleTop = subtitleBaseline - subtitleSize.height - subtitleFont.descender
-        let height = subtitleBaseline + Self.bottomBelowSubtitle
+        // A line that wraps grows down, away from the title. The glyph makes its own line taller.
+        let subtitleLine = subtitleLabel.sizeThatFits(
+            CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude),
+        )
+        .height
+        let subtitleTop = subtitleBaseline - subtitleLine - subtitleFont.descender
+        let height = subtitleBaseline + subtitleSize.height - subtitleLine + Self.bottomBelowSubtitle
         card.frame = CGRect(
             x: (bounds.width - width) / 2, y: controlsMiddle - Self.cardBottomAboveControls - height,
             width: width, height: height,

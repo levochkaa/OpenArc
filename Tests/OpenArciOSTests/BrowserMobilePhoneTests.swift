@@ -1368,6 +1368,29 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
     #expect(line.attribute(.attachment, at: 8, effectiveRange: nil) is NSTextAttachment)
 }
 
+@MainActor @Test func tipCardStaysClearOfTheBarAndOfItsOwnTitle() throws {
+    /// The card's frame, and the gap between the title and the line under it.
+    func layOut(_ subtitle: String) throws -> (card: CGRect, gap: CGFloat, line: CGFloat) {
+        let tip = BrowserMobileTips.Tip(title: "Title", subtitle: subtitle, symbol: "plus", target: .plus)
+        let view = BrowserMobileTipView(tip: tip, index: 0, count: 6)
+        view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        view.controlsMiddle = 800
+        view.layoutIfNeeded()
+        let card = try #require(view.subviews.first { $0.accessibilityIdentifier == "browser.tip.card" })
+        let labels = card.subviews.compactMap { $0 as? UILabel }
+        try #require(labels.count == 2)
+        return (card.frame, labels[1].frame.minY - labels[0].frame.maxY, labels[1].frame.height)
+    }
+    let short = try layOut("Tap the %@")
+    let long = try layOut("Swipe the %@ sideways, to the left or to the right, to come back to your last tab")
+    let barTop = 800 - BrowserMobilePhoneBarView.controlTopInset - BrowserMobilePhoneBarView.controlHeight / 2
+    #expect(short.card.maxY == barTop - 8)
+    #expect(long.card.maxY == short.card.maxY)
+    #expect(long.line > short.line * 1.5, "The long line wraps")
+    #expect(abs(long.gap - short.gap) < 1.5, "A wrapped line keeps its distance from the title")
+    #expect(abs(long.card.height - short.card.height - (long.line - short.line)) < 1.5)
+}
+
 @Test func gridSwipeResistsOnlyTheRightwardPull() {
     let offset = BrowserMobileTabSwitcherView.gridSwipeOffset(translation:)
     #expect(offset(-265) == -265)
