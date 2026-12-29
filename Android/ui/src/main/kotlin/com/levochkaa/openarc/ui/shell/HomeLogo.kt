@@ -23,6 +23,7 @@ import com.levochkaa.openarc.ui.kit.Motion
 import com.levochkaa.openarc.ui.kit.Spring
 import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.dp
+import kotlin.math.IEEErem
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -36,7 +37,7 @@ import kotlin.random.Random
 /**
  * The home: the app's mark in the middle of the empty backdrop, to play with. A touch lifts it, a finger drags it, two
  * turn and scale it, and let go it springs back. A finger moving beside it turns it like a wheel, which coasts on and
- * comes to rest upright. Its colors and light stay put on the screen while it turns.
+ * comes to rest upright. Turning, it ticks as a dial does. Its colors and light stay put on the screen while it turns.
  */
 class HomeLogo(context: Context) : View(context) {
     private val leg = path(LEG)
@@ -75,6 +76,7 @@ class HomeLogo(context: Context) : View(context) {
     private var rollEnd = 0f
     private var rollDecay = 0f
     private var rollStart = 0L
+    private val ticks = WheelTicks()
 
     init {
         val scale = (dp(WIDTH) - 2 * dp(OUTLINE + RING)) / run {
@@ -224,6 +226,16 @@ class HomeLogo(context: Context) : View(context) {
         if (fingers.size < 2) return
         startDistance = hypot(x[1] - x[0], y[1] - y[0]) / zoom.value
         startAngle = atan2(y[1] - y[0], x[1] - x[0]) - turn.value
+        catchTicks()
+    }
+
+    /** Starts counting from where the mark is now, without a tick. */
+    private fun catchTicks() {
+        ticks.pass(turn.value + spin, System.nanoTime())
+    }
+
+    private fun tick() {
+        if (ticks.pass(turn.value + spin, System.nanoTime())) Haptics.selection(this)
     }
 
     private fun drag(event: MotionEvent) {
@@ -237,6 +249,7 @@ class HomeLogo(context: Context) : View(context) {
         val dy = event.getY(1) - event.getY(0)
         zoom.snapTo((hypot(dx, dy) / startDistance.coerceAtLeast(1f)).coerceIn(0.5f, 2.5f))
         turn.snapTo(nearest(atan2(dy, dx) - startAngle, turn.value))
+        tick()
     }
 
     /** The same angle a whole number of turns closer to [to]. */
@@ -256,8 +269,10 @@ class HomeLogo(context: Context) : View(context) {
             if (hypot(event.x - downX, event.y - downY) < slop) return
             isSpinning = true
             Choreographer.getInstance().removeFrameCallback(roll)
+            catchTicks()
         } else {
             spin += wheelTurn(event.x - homeX, event.y - homeY, event.x - lastX, event.y - lastY, dp(WHEEL), dp(8f))
+            tick()
             invalidate()
         }
         lastX = event.x
@@ -296,6 +311,8 @@ class HomeLogo(context: Context) : View(context) {
             spin = 0f
         } else {
             spin = rollEnd + left
+            // Held while it rolls, the mark ticks by the fingers.
+            if (!isHeld) tick()
             Choreographer.getInstance().postFrameCallback(roll)
         }
         invalidate()
@@ -355,5 +372,32 @@ internal class WheelLanding(val turn: Float, val coasts: Boolean) {
             // Too weak a fling to reach the next upright ahead falls back.
             return WheelLanding(turn, (turn - spin) * velocity > 0)
         }
+    }
+}
+
+/** The ticks of the turning mark: five to a quarter turn, halfway between the stops, so one standing upright is clear of them. */
+internal class WheelTicks {
+    /** The stop the mark is at, in radians. */
+    private var stop = 0f
+    private var lastTick: Long? = null
+
+    /** Moves to [angle] and returns whether to tick at [now], in nanoseconds. Whole turns in [angle] do not count. */
+    fun pass(angle: Float, now: Long): Boolean {
+        val past = (angle - stop).IEEErem((2 * PI).toFloat())
+        if (abs(past) <= STEP / 2 + SLACK) return false
+        stop += round(past / STEP) * STEP
+        if (lastTick?.let { now - it < GAP } == true) return false
+        lastTick = now
+        return true
+    }
+
+    private companion object {
+        const val STEP = (PI / 10).toFloat()
+
+        /** How far past the halfway line a tick comes, so a finger resting on the line does not rattle. */
+        const val SLACK = (PI / 180).toFloat()
+
+        /** The shortest time between ticks: a fast spin buzzes evenly instead of flooding the haptics. */
+        const val GAP = 30_000_000L
     }
 }

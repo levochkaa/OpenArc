@@ -9,8 +9,8 @@ import UIKit
 /// go springs it back to its place. Each lift and landing taps the haptics.
 /// A finger moving across the backdrop beside it turns it like a wheel under
 /// a hand; let go while moving and it coasts on, slowing down, to stand
-/// upright again, at rest it rolls back. Its colors and light stay put on the
-/// screen while it turns.
+/// upright again, at rest it rolls back. Turning, it ticks as a dial does. Its
+/// colors and light stay put on the screen while it turns.
 final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
     /// The rim a finger turns the wheel at: wherever it moves, its speed
     /// across the line to the center turns the wheel as if it held this rim.
@@ -38,6 +38,10 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
     private let mark = BrowserMobileHomeLogoMark()
     private let liftHaptic = UIImpactFeedbackGenerator(style: .medium)
     private let landHaptic = UIImpactFeedbackGenerator(style: .light)
+    private let tickHaptic = UISelectionFeedbackGenerator()
+    private var ticks = BrowserMobileHomeLogoTicks()
+    /// Runs while the wheel rolls by itself, to tick along.
+    private var rollLink: CADisplayLink?
     /// The gestures holding the mark now.
     private var holders = Set<ObjectIdentifier>()
     private var dragStart = CGPoint.zero
@@ -146,9 +150,11 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
         switch gesture.state {
         case .began:
             begin(gesture)
+            catchTicks()
         case .changed:
             turn = gesture.rotation
             apply()
+            tick(at: turn + spin)
         case .cancelled, .ended, .failed:
             end(gesture)
         default:
@@ -214,13 +220,16 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
             for (layer, _) in mark.turningLayers {
                 layer.removeAnimation(forKey: "roll")
             }
+            stopRollTicks()
             lastSpinPoint = point
             apply()
+            catchTicks()
         case .changed:
             let move = CGVector(dx: point.x - lastSpinPoint.x, dy: point.y - lastSpinPoint.y)
             spin += Self.wheelTurn(at: point, moving: move, around: center)
             lastSpinPoint = point
             apply()
+            tick(at: turn + spin)
         case .cancelled, .ended, .failed:
             let velocity = gesture.velocity(in: host)
             roll(velocity: Self.wheelTurn(
@@ -274,6 +283,66 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
             animation.fillMode = .backwards
             layer.add(animation, forKey: "roll")
         }
+        stopRollTicks()
+        let link = CADisplayLink(target: self, selector: #selector(rolled(_:)))
+        link.add(to: .main, forMode: .common)
+        rollLink = link
+    }
+
+    // MARK: Ticks
+
+    /// Starts counting from where the mark is now, without a tick.
+    private func catchTicks() {
+        _ = ticks.pass(turn + spin, at: CACurrentMediaTime())
+        tickHaptic.prepare()
+    }
+
+    private func tick(at angle: CGFloat) {
+        guard ticks.pass(angle, at: CACurrentMediaTime()) else { return }
+        tickHaptic.selectionChanged()
+        tickHaptic.prepare()
+    }
+
+    @objc private func rolled(_: CADisplayLink) {
+        guard mark.layer.animation(forKey: "roll") != nil else { return stopRollTicks() }
+        // Held while it rolls, the mark ticks by the fingers.
+        guard activeTouches == 0, let shown = mark.layer.presentation()?.transform else { return }
+        tick(at: atan2(shown.m12, shown.m11))
+    }
+
+    private func stopRollTicks() {
+        rollLink?.invalidate()
+        rollLink = nil
+    }
+}
+
+// MARK: - BrowserMobileHomeLogoTicks
+
+/// The ticks of the turning mark: five to a quarter turn, halfway between
+/// the stops, so one standing upright is clear of them.
+struct BrowserMobileHomeLogoTicks {
+    static let step = CGFloat.pi / 10
+
+    /// How far past the halfway line a tick comes, so a finger resting on
+    /// the line does not rattle.
+    private static let slack = CGFloat.pi / 180
+    /// The shortest time between ticks, in seconds: a fast spin buzzes
+    /// evenly instead of flooding the haptics.
+    private static let gap: TimeInterval = 0.03
+
+    /// The stop the mark is at, in radians.
+    private var stop: CGFloat = 0
+    private var lastTick = -TimeInterval.infinity
+
+    /// Moves to `angle` and returns whether to tick. Whole turns in `angle`
+    /// do not count.
+    mutating func pass(_ angle: CGFloat, at time: TimeInterval) -> Bool {
+        let past = (angle - stop).remainder(dividingBy: 2 * .pi)
+        guard abs(past) > Self.step / 2 + Self.slack else { return false }
+        stop += (past / Self.step).rounded() * Self.step
+        guard time - lastTick >= Self.gap else { return false }
+        lastTick = time
+        return true
     }
 }
 

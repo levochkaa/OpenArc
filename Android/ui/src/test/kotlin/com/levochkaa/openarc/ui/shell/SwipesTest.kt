@@ -48,6 +48,22 @@ class SwipesTest {
     }
 
     @Test
+    fun `the wheel ticks five times a quarter turn`() {
+        var now = 0L
+        fun WheelTicks.count(degrees: Iterable<Number>, step: Long = 1_000_000_000) = degrees.count {
+            now += step
+            pass(Math.toRadians(it.toDouble()).toFloat(), now)
+        }
+        val ticks = WheelTicks()
+        assertEquals(5, ticks.count(0..90))
+        assertEquals("back over the same quarter", 5, ticks.count(90 downTo 0))
+        assertEquals("whole turns keep the count", 40, ticks.count(0..720))
+        assertEquals("a jump by whole turns is no turn", 5, ticks.count(0 downTo -90))
+        assertEquals("a resting finger does not rattle", 1, WheelTicks().count(listOf(8.5, 10.5, 8.5, 10.5, 8.5)))
+        assertTrue("a fast spin does not flood the haptics", WheelTicks().count(0..720, step = 500_000) <= 12)
+    }
+
+    @Test
     fun `the page starts whole and ends as a card with the status strip cut off`() {
         val whole = CardShape.of(1080f, 2400f, 100f, 3f, share = 0f, lift = 0f)
         assertEquals(1f, whole.scale, 0f)

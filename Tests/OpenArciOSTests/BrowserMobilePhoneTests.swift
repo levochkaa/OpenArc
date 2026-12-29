@@ -966,6 +966,38 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
     #expect(backward.coasts && abs(backward.turn + 2 * full) < 0.0001)
 }
 
+@Test func mobileHomeLogoTicksFiveTimesAQuarterTurn() {
+    var time = 0.0
+    // Turns from `start` to `end` in steps of a degree, `seconds` each.
+    func count(
+        _ ticks: inout BrowserMobileHomeLogoTicks,
+        from start: Int,
+        to end: Int,
+        every seconds: Double = 1,
+    ) -> Int {
+        var count = 0
+        for degrees in stride(from: start, through: end, by: start < end ? 1 : -1) {
+            time += seconds
+            if ticks.pass(CGFloat(degrees) * .pi / 180, at: time) { count += 1 }
+        }
+        return count
+    }
+    var ticks = BrowserMobileHomeLogoTicks()
+    #expect(count(&ticks, from: 0, to: 90) == 5)
+    #expect(count(&ticks, from: 90, to: 0) == 5, "Back over the same quarter")
+    #expect(count(&ticks, from: 0, to: 720) == 40, "Whole turns keep the count")
+    #expect(count(&ticks, from: 0, to: -90) == 5, "A jump by whole turns is no turn")
+    var resting = BrowserMobileHomeLogoTicks()
+    var rattles = 0
+    for degrees in [8.5, 10.5, 8.5, 10.5, 8.5] {
+        time += 1
+        if resting.pass(degrees * .pi / 180, at: time) { rattles += 1 }
+    }
+    #expect(rattles == 1, "A finger resting between two stops does not rattle")
+    var flung = BrowserMobileHomeLogoTicks()
+    #expect(count(&flung, from: 0, to: 720, every: 0.0005) <= 12, "A fast spin stays under 34 ticks a second")
+}
+
 @MainActor @Test func mobileHomeLogoMarkFillsItsWidth() {
     let size = BrowserMobileHomeLogoMark.size
     #expect(size.width == 150)
