@@ -35,7 +35,7 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
     protected val window = context.window
     private val glass = GlassView(getContext()).apply {
         backdrop = window.content
-        style = GlassStyle.panel
+        style = GlassStyle.reading
         paneAlpha = 0f
     }
 

@@ -48,8 +48,11 @@ data class GlassStyle(
         val barLight = GlassStyle(0x99F8F8F8.toInt(), 0x66F8F8F8, solid = 0xFFF6F6F6.toInt(), blur = 20f)
         val barDark = GlassStyle(0x99161616.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 20f)
 
-        /** Search, the page menu and what else rises out of the bar: always dark, and gray text reads over a white page. */
-        val panel = GlassStyle(0xCC101012.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 32f)
+        /** Search: always dark. It is measured off iOS's panel, whose colors behind keep half their strength. */
+        val panel = GlassStyle(0x7F3C3D41, solid = 0xFF1C1C1E.toInt(), blur = 39f, saturation = 1f)
+
+        /** Behind a long text to read, so little of the page shows. */
+        val reading = GlassStyle(0xCC101012.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 32f)
 
         /** The page menu keeps the bar's color, and its text reads over any picture. */
         val menuLight = GlassStyle(0xDBF8F8F8.toInt(), solid = 0xFFF6F6F6.toInt(), blur = 20f)
