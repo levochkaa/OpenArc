@@ -22,6 +22,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.graphics.withSave
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** How a glass surface looks. Lengths are dp. */
@@ -185,6 +186,18 @@ class GlassView(context: Context) : FrameLayout(context) {
             invalidate()
         }
 
+    /**
+     * 0 to 1: the pane loses its tint and its blur until what is behind shows as if there were no pane. Fading the pane
+     * instead lays sharp texts over their blurred copies. Not for a pane with a rim.
+     */
+    var clarity = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            hasEffect = false
+            invalidate()
+        }
+
     /** Pixels, one for all corners or top left, top right, bottom right, bottom left. */
     var topRadius = 0f
         private set
@@ -275,16 +288,22 @@ class GlassView(context: Context) : FrameLayout(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (paneAlpha <= 0f || width == 0 || height == 0) return
+        if (paneAlpha <= 0f || clarity >= 1f || width == 0 || height == 0) return
         val source = backdrop
         val level = level
+        // A blur the processor made stays as rough as it is, and a solid color hides: those can only fade, and late.
+        val late = min((1 - clarity) / FADE, 1f)
+        var isClear = false
         val blurred = source != null && source.isAttachedToWindow && when {
             level == GlassLevel.SOLID -> false
             level != GlassLevel.PICTURE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated ->
-                drawNode(canvas, source, level == GlassLevel.LENS)
-            else -> drawPicture(canvas, source)
+                drawNode(canvas, source, level == GlassLevel.LENS).also { isClear = it }
+            else -> drawPicture(canvas, source, paneAlpha * late)
         }
-        drawTint(canvas, if (blurred) style.tint else style.solid, if (blurred) style.bottomTint else style.solid)
+        val tintAlpha = paneAlpha * if (isClear) 1 - clarity else late
+        drawTint(
+            canvas, if (blurred) style.tint else style.solid, if (blurred) style.bottomTint else style.solid, tintAlpha,
+        )
         if (style.edge != Color.TRANSPARENT) {
             edge.strokeWidth = max(1f, dp(0.7f))
             if (edge.shader == null) edge.shader = edgeLight(height.toFloat(), style.edge)
@@ -295,10 +314,10 @@ class GlassView(context: Context) : FrameLayout(context) {
         }
     }
 
-    private fun drawTint(canvas: Canvas, top: Int, bottom: Int) {
+    private fun drawTint(canvas: Canvas, top: Int, bottom: Int, alpha: Float) {
         tint.shader = if (top == bottom) null else tintLight(height - dp(76f), height.toFloat(), top, bottom)
         tint.color = if (top == bottom) top else Color.BLACK
-        tint.alpha = ((if (top == bottom) Color.alpha(top) else 255) * paneAlpha).roundToInt()
+        tint.alpha = ((if (top == bottom) Color.alpha(top) else 255) * alpha).roundToInt()
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), tint)
     }
 
@@ -319,8 +338,9 @@ class GlassView(context: Context) : FrameLayout(context) {
             hasEffect = true
             effectSize = size
             effectHasLens = bends
-            shrink = if (bends) LENS_SHRINK else SHRINK
-            node.setRenderEffect(makeBlur(if (bends) style.lensBlur else style.blur))
+            val blur = dp(if (bends) style.lensBlur else style.blur * (1 - clarity))
+            shrink = if (bends) LENS_SHRINK else shrinkUnder(blur)
+            node.setRenderEffect(makeBlur(blur))
             if (bends && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 rect.set(0f, 0f, width.toFloat(), height.toFloat())
                 lens.setRenderEffect(GlassLens.effect(rect, topRadius, dp(style.lens), light = 0.12f))
@@ -359,14 +379,19 @@ class GlassView(context: Context) : FrameLayout(context) {
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun makeBlur(size: Float): RenderEffect {
-        val radius = dp(size) / shrink
-        val matrix = android.graphics.ColorMatrix().apply { setSaturation(style.saturation) }
+        val radius = size / shrink
+        val matrix = android.graphics.ColorMatrix().apply { setSaturation(lerp(style.saturation, 1f, clarity)) }
+        val colors = android.graphics.ColorMatrixColorFilter(matrix)
+        if (radius < 0.1f) return RenderEffect.createColorFilterEffect(colors)
         val blur = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.MIRROR)
-        return RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(matrix), blur)
+        return RenderEffect.createColorFilterEffect(colors, blur)
     }
 
+    /** A blur that has weakened no longer hides that it works on a smaller picture. */
+    private fun shrinkUnder(blur: Float): Float = if (blur >= SHRINK * 2) SHRINK else if (blur >= 4) 2f else 1f
+
     /** For Android 11 and older, and for a picture of the window: an eighth of the size, blurred on the processor. */
-    private fun drawPicture(canvas: Canvas, source: GlassBackdrop): Boolean {
+    private fun drawPicture(canvas: Canvas, source: GlassBackdrop, alpha: Float): Boolean {
         val w = max(1, width / PICTURE_SCALE)
         val h = max(1, height / PICTURE_SCALE)
         val small = this.picture?.takeIf { it.width == w && it.height == h } ?: GlassPicture(w, h).also { this.picture = it }
@@ -380,7 +405,7 @@ class GlassView(context: Context) : FrameLayout(context) {
         source.drawPicture(picture)
         picture.restoreToCount(saved)
         small.blur(max(1, (dp(style.blur) / PICTURE_SCALE).roundToInt()))
-        paint.alpha = (255 * paneAlpha).roundToInt()
+        paint.alpha = (255 * alpha).roundToInt()
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
         canvas.drawBitmap(small.bitmap, null, rect, paint)
         return true
@@ -396,6 +421,9 @@ class GlassView(context: Context) : FrameLayout(context) {
 
         /** Half the size is a plain average of four pixels, so under a weak blur a page still scrolls without a shimmer. */
         const val LENS_SHRINK = 2f
+
+        /** The last part of [clarity], on which a pane that cannot clear fades. */
+        const val FADE = 0.125f
     }
 }
 

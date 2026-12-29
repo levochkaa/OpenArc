@@ -45,6 +45,25 @@ class PanelShadeTest {
         assertEquals(GlassStyle.panel, surface.style)
     }
 
+    @Test
+    fun `over the switcher's cards, where the bar has no glass, the panel's clears on the way`() {
+        val surface = PanelSurface(context, panel, bar, backdrop, isSearch = true) {}
+        bar.setSwitcherShare(1f, keepsMaterial = false)
+        surface.stand()
+        assertEquals(0f, surface.clarity, 0f)
+        for (share in listOf(0.75f, 0.5f, 0f)) {
+            surface.place { glass = share }
+            assertEquals(1 - share, surface.clarity, 0f)
+            assertEquals(GlassStyle.panel, surface.style)
+        }
+
+        // Over a page and over the grid the bar has its glass, and the panel's turns into it.
+        bar.setSwitcherShare(1f, keepsMaterial = true)
+        surface.place { glass = 0f }
+        assertEquals(0f, surface.clarity, 0f)
+        assertEquals(GlassStyle.barLight.tint, surface.style.tint)
+    }
+
     private class Panel(context: Context) : BarPanel {
         override val view = View(context)
         var isDark: Boolean? = null

@@ -72,6 +72,9 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         private set
     private var keepsMaterial = true
 
+    /** How much of the bar's glass shows: none over the switcher's cards. */
+    val materialAlpha: Float get() = if (keepsMaterial) 1f else 1 - switcherShare
+
     /** Set while a panel that rose out of the bar shows the controls as its own. */
     var isCovered = false
         set(value) {
@@ -181,7 +184,6 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         show(newTab, shown)
         for (view in pageControls) show(view, shown * (1 - switcherShare))
         for (view in switcherControls) show(view, shown * switcherShare)
-        val materialAlpha = if (keepsMaterial) 1f else 1 - switcherShare
         material.paneAlpha = materialAlpha
         hairline.alpha = materialAlpha
         // A tap on the strip brings the bar back, and only once it is all the way down.

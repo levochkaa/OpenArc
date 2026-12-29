@@ -66,6 +66,21 @@ class GlassPictureTest {
     }
 
     @Test
+    fun `a pane that cannot sharpen what is behind it stays until near the end and then fades`() {
+        for (level in listOf(GlassLevel.PICTURE, GlassLevel.SOLID)) {
+            GlassLevel.override = level
+            val pane = pane()
+            val alphas = listOf(0f, 0.8f, 0.9375f, 1f).map {
+                pane.clarity = it
+                val style = GlassStyle(Color.BLACK, solid = Color.BLACK)
+                Color.alpha(pane.picture(300, 200, style, Color.WHITE, Color.WHITE).getPixel(150, 100))
+            }
+            assertEquals("$level", listOf(255, 255, 0), listOf(alphas[0], alphas[1], alphas[3]))
+            assertTrue("$level ${alphas[2]}", alphas[2] in 100..220)
+        }
+    }
+
+    @Test
     fun `a pane used before draws like a new one`() {
         val used = pane()
         val frames = listOf<(GlassView) -> Bitmap>(

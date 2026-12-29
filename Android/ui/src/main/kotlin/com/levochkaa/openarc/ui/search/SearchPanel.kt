@@ -295,7 +295,8 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     }
 
     private fun applyAlphas() {
-        val open = (share / 0.5f).coerceIn(0f, 1f)
+        // The list leaves with the panel, below the screen's edge; only what would be left of it there fades.
+        val open = (share / 0.125f).coerceIn(0f, 1f)
         shade.alpha = mood
         clip.alpha = open * (1 - mood)
         note.alpha = open * mood

@@ -102,6 +102,7 @@ class PanelSurface(
 
     /** What the panel's glass looks like now. */
     internal val style: GlassStyle get() = glass.style
+    internal val clarity: Float get() = glass.clarity
     private var mixedShare = -1f
     private var mixedStyle = GlassStyle.barLight
 
@@ -143,7 +144,7 @@ class PanelSurface(
             this.radius = radius
             invalidateOutline()
         }
-        glass.style = mixed(state.glass.coerceIn(0f, 1f))
+        look()
         controls.alpha = state.controls.coerceIn(0f, 1f)
         onMove(state)
     }
@@ -152,8 +153,15 @@ class PanelSurface(
     fun shade() {
         panel.setBarDark(bar.looksDark)
         mixedShare = -1f
-        glass.style = mixed(state.glass.coerceIn(0f, 1f))
+        look()
         controls.invalidate()
+    }
+
+    /** The glass turns into the bar's on the way down, and clears where the bar has none. */
+    private fun look() {
+        val barShare = 1 - state.glass.coerceIn(0f, 1f)
+        glass.style = mixed(1 - barShare * bar.materialAlpha)
+        glass.clarity = barShare * (1 - bar.materialAlpha)
     }
 
     private fun mixed(share: Float): GlassStyle {
@@ -207,8 +215,7 @@ class PanelSurface(
         start(change)
         val distance = abs(to.top - from.top)
         progress.snapTo(0f)
-        // A critically damped spring started faster than its own pace overshoots, so a hard flick is capped there.
-        val pace = if (distance < 1) 0f else min(max(velocity, 0f) / distance, (2 * Math.PI / spring.duration).toFloat())
+        val pace = if (distance < 1) 0f else spring.withoutOvershoot(-1f, max(velocity, 0f) / distance)
         progress.animateTo(1f, spring, velocity = pace, threshold = 0.5f / max(distance, 1000f), onEnd = onEnd)
     }
 
