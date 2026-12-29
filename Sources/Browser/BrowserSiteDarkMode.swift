@@ -17,8 +17,8 @@ import Foundation
     /// Posted when Adaptive Dark Mode, a site's exception or the appearance changes.
     static let didChange = Notification.Name("BrowserSiteDarkMode.didChange")
 
-    private static let enabledKey = "browser.adaptiveDarkMode.enabled"
-    private static let excludedKey = "browser.adaptiveDarkMode.excludedHosts"
+    static let enabledKey = "browser.adaptiveDarkMode.enabled"
+    static let excludedKey = "browser.adaptiveDarkMode.excludedHosts"
 
     /// Whether OpenArc's appearance is dark now.
     var isAppearanceDark: () -> Bool = {

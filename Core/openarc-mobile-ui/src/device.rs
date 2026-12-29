@@ -497,6 +497,8 @@ fn start_ios(root: &Path, launch: &Launch, session: &mut Session) -> Result<(), 
     if launch.fresh {
         // Nothing to remove the first time.
         let _ = simctl(&["uninstall", &udid, IOS_APP]);
+        // The account and the settings outlive the app there.
+        simctl(&["keychain", &udid, "reset"])?;
     }
     simctl(&["install", &udid, &app.to_string_lossy()])?;
     let _ = fs::remove_file(session.file("log"));

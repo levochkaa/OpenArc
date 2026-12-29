@@ -87,6 +87,7 @@ import UIKit
     private var expiryLeases = [UUID: ExpiryLease]()
     private var automaticArchivalSettingsLoaded = false
     private let automaticArchivalCheckInterval: BrowserDelay?
+    private let preferences: UserDefaults
     private var localArchivalTask: Task<Void, Never>?
     private var lastLocalActivityRefresh: TimeInterval?
     private var isNotifying = false
@@ -141,6 +142,7 @@ import UIKit
         self.idProvider = idProvider
         self.dateProvider = dateProvider
         self.automaticArchivalCheckInterval = automaticArchivalCheckInterval
+        self.preferences = preferences
         self.mobileTabDebounce = mobileTabDebounce
         self.writeBuffer = .init(maximumCount: maximumBufferedWrites, maximumBytes: maximumBufferedBytes)
         self.mobileTabDevice = try mobileTabDevice ?? .current()
@@ -204,6 +206,7 @@ import UIKit
             temporaryTabLifetime = chosen
             automaticTabArchivalError = nil
             automaticArchivalSettingsLoaded = true
+            keepAutomaticTabArchival()
             notify()
             requestAutomaticArchivalCheck()
             return true
@@ -217,11 +220,13 @@ import UIKit
     func reloadAutomaticTabArchivalSettings() {
         guard let sqlite = store as? BrowserSQLiteSessionStore else { return }
         do {
+            try restoreAutomaticTabArchival(in: sqlite)
             let settings = try sqlite.loadAutomaticTabArchivalSettings()
             automaticTabArchivalEnabled = settings.enabled
             temporaryTabLifetime = settings.lifetime
             automaticArchivalSettingsLoaded = true
             automaticTabArchivalError = nil
+            keepAutomaticTabArchival()
         } catch {
             automaticArchivalSettingsLoaded = false
             automaticTabArchivalError = String(mobile: "Auto-Archive settings could not be loaded. Try again.")
@@ -732,6 +737,22 @@ import UIKit
         await Task.detached(priority: .utility) {
             BrowserMobileOpenedFiles.keepOnly(addresses, madeBefore: date, in: directory)
         }.value
+    }
+
+    /// The copy `BrowserMobileSettingsBackup` keeps, as the database goes with the app.
+    private func keepAutomaticTabArchival() {
+        let choice = automaticTabArchivalEnabled ? temporaryTabLifetime.rawValue : "off"
+        preferences.set(choice, forKey: BrowserMobileSettingsBackup.archivalKey)
+    }
+
+    /// Puts the choice of the app's earlier installation into the new database, once.
+    private func restoreAutomaticTabArchival(in sqlite: BrowserSQLiteSessionStore) throws {
+        guard preferences.bool(forKey: BrowserMobileSettingsBackup.restoredArchivalKey) else { return }
+        let choice = preferences.string(forKey: BrowserMobileSettingsBackup.archivalKey)
+        if let lifetime = choice.flatMap(BrowserTemporaryTabLifetime.init(rawValue:)) {
+            try sqlite.saveAutomaticTabArchival(enabled: true, lifetime: lifetime)
+        }
+        preferences.removeObject(forKey: BrowserMobileSettingsBackup.restoredArchivalKey)
     }
 
     private func publication(

@@ -12,7 +12,7 @@ import WebKit
 @MainActor final class BrowserMobileSyncSession: NSObject, ObservableObject {
     // MARK: Private
 
-    private static let configurationKey = "mobile.sync.serverURL"
+    static let configurationKey = "mobile.sync.serverURL"
 
     private static var deviceIdentity: BrowserSyncDeviceIdentity {
         .init(name: UIDevice.current.name, platform: UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS")

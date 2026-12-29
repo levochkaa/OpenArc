@@ -14,7 +14,7 @@ script/mobile_ui.sh stop --delete
 ```
 
 `--help` lists every command. After an edit, `launch … --build` builds the app and starts it again in seconds; without
-`--fresh` it keeps its data. With both apps running, name one before the command: `--on ios`.
+`--fresh` it keeps its data; `--fresh` also empties that simulator's Keychain, where the account and settings outlive the app. With both apps running, name one before the command: `--on ios`.
 
 ## Reading and touching
 

@@ -807,3 +807,91 @@ private func scratchDefaults() throws -> UserDefaults {
     row.layoutIfNeeded()
     #expect(label.frame.maxX == 210)
 }
+
+// MARK: - KeptSettings
+
+/// The Keychain's stand-in: it stays when an installation's defaults go.
+@MainActor private final class KeptSettings {
+    var data: Data?
+    var isLocked = false
+    var writes = 0
+
+    /// A copy of the app: its own defaults, this Keychain.
+    func install() throws -> (defaults: UserDefaults, backup: BrowserMobileSettingsBackup) {
+        let name = "browser.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        return (defaults, BrowserMobileSettingsBackup(defaults: defaults, domain: name, storage: .init(
+            read: { [self] in
+                if isLocked { throw BrowserAuthSessionStoreError.keychain(errSecInteractionNotAllowed) }
+                return data
+            },
+            write: { [self] in
+                data = $0
+                writes += 1
+            },
+        )))
+    }
+}
+
+@MainActor @Test func mobileSettingsComeBackInANewInstallation() throws {
+    let keychain = KeptSettings()
+    let old = try keychain.install()
+    #expect(old.backup.restore())
+    old.defaults.set(true, forKey: BrowserMobileTabLayout.hidesBarKey)
+    BrowserMobileAppLinksSetting.set(false, defaults: old.defaults)
+    BrowserMobileContentBlocking.update(old.defaults, applies: false) { $0.blocksAds = false }
+    old.defaults.set("device", forKey: "BrowserMobileSettings.summaryDeviceID")
+    old.defaults.set(["tip"], forKey: "BrowserMobileTips.shown")
+    old.backup.save()
+    old.backup.save()
+    #expect(keychain.writes == 1, "Unchanged settings are not written again")
+
+    let new = try keychain.install()
+    #expect(new.backup.restore())
+    #expect(new.defaults.bool(forKey: BrowserMobileTabLayout.hidesBarKey))
+    #expect(!BrowserMobileAppLinksSetting.opensInApps(new.defaults))
+    #expect(!BrowserMobileContentBlocking.settings(new.defaults).blocks(.ads))
+    #expect(new.defaults.object(forKey: "BrowserMobileSettings.summaryDeviceID") == nil)
+    #expect(new.defaults.object(forKey: "BrowserMobileTips.shown") == nil)
+
+    // The copy is for new installations: a setting taken back stays so at the next launch.
+    new.defaults.removeObject(forKey: BrowserMobileTabLayout.hidesBarKey)
+    #expect(new.backup.restore())
+    #expect(new.defaults.object(forKey: BrowserMobileTabLayout.hidesBarKey) == nil)
+}
+
+@MainActor @Test func mobileSettingsWaitForAKeychainThatCannotBeRead() throws {
+    let keychain = KeptSettings()
+    let old = try keychain.install()
+    old.backup.restore()
+    old.defaults.set(true, forKey: BrowserMobileTabLayout.hidesBarKey)
+    old.backup.save()
+
+    let new = try keychain.install()
+    keychain.isLocked = true
+    #expect(!new.backup.restore())
+    keychain.isLocked = false
+    #expect(new.backup.restore())
+    #expect(new.defaults.bool(forKey: BrowserMobileTabLayout.hidesBarKey))
+}
+
+@MainActor @Test func mobileAutoArchiveComesBackInANewInstallation() throws {
+    let keychain = KeptSettings()
+    func document(_ defaults: UserDefaults) throws -> BrowserMobileProfileDocument {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = try BrowserSQLiteSessionStore(databaseURL: directory.appendingPathComponent("profile.sqlite"))
+        return try .init(store: store, initialSnapshot: nil, preferences: defaults)
+    }
+    let old = try keychain.install()
+    old.backup.restore()
+    #expect(try document(old.defaults).setAutomaticTabArchival(lifetime: .threeDays))
+    old.backup.save()
+
+    let new = try keychain.install()
+    new.backup.restore()
+    let restored = try document(new.defaults)
+    #expect(restored.automaticTabArchivalEnabled && restored.temporaryTabLifetime == .threeDays)
+    // Once: another profile's database keeps its own choice.
+    #expect(try !document(new.defaults).automaticTabArchivalEnabled)
+}

@@ -6,6 +6,8 @@ import UIKit
     func application(
         _: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil,
     ) -> Bool {
+        // First: the rest reads the settings it brings back.
+        BrowserMobileSettingsBackup.shared.start()
         BrowserMobileContentBlocking.start()
         BrowserMobileTipJar.shared.start()
         if #available(iOS 18.4,*) { BrowserMobileExtensions.shared.start() }

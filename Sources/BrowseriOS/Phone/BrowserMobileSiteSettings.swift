@@ -6,7 +6,7 @@ import Foundation
 
 /// Choices the phone keeps per site (`www.` is the same site).
 enum BrowserMobileSiteSettings {
-    private static let keepsBarKey = "BrowserMobileSiteSettings.keepsBarExpanded"
+    static let keepsBarKey = "BrowserMobileSiteSettings.keepsBarExpanded"
 
     /// Whether scrolling the site's pages collapses the bottom bar.
     static func collapsesBar(onPage urlString: String?, defaults: UserDefaults = .standard) -> Bool {

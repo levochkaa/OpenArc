@@ -8,6 +8,7 @@ import os
 
 enum BrowserAppLanguage {
     static let didChange = Notification.Name("BrowserAppLanguage.didChange")
+    static let key = "browser.settings.appLanguage"
 
     /// Locale.preferredLanguages can already include the app's AppleLanguages override.
     static let systemCode = systemLanguage(
@@ -101,16 +102,16 @@ enum BrowserAppLanguage {
     }
 
     static func selected(_ defaults: UserDefaults) -> String {
-        defaults.string(forKey: "browser.settings.appLanguage") ?? ""
+        defaults.string(forKey: key) ?? ""
     }
 
     @MainActor static func select(_ code: String, in defaults: UserDefaults) {
         guard let next = languageBundle(for: code) else { return }
         if code.isEmpty {
-            defaults.removeObject(forKey: "browser.settings.appLanguage")
+            defaults.removeObject(forKey: key)
             defaults.removeObject(forKey: "AppleLanguages")
         } else {
-            defaults.set(code, forKey: "browser.settings.appLanguage")
+            defaults.set(code, forKey: key)
             defaults.set([code], forKey: "AppleLanguages")
         }
         guard defaults === UserDefaults.standard else { return }
