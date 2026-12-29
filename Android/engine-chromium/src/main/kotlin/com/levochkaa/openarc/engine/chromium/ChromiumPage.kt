@@ -8,6 +8,7 @@ import com.levochkaa.openarc.engine.PageError
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageState
+import com.levochkaa.openarc.engine.ServerCertificate
 import com.levochkaa.openarc.engine.page.OtherApps
 import com.levochkaa.openarc.engine.page.displayOrigin
 import java.nio.ByteBuffer
@@ -471,6 +472,16 @@ internal class ChromiumPage(
         owner.tools.onDocument(id, isSameAddress = false)
     }
 
+    /** Once all were told of the error: a name mismatch says little without the name that came. */
+    private fun describeCertificate(url: String, failure: PageError) {
+        val webContents = tab?.webContents ?: return
+        if (failedUrl != url || state.error != failure) return
+        PageBridge.describeCertificate(webContents) { json ->
+            val certificate = json?.let(ServerCertificate::fromJson) ?: return@describeCertificate
+            if (failedUrl == url && state.error == failure) update { copy(error = failure.copy(certificate = certificate)) }
+        }
+    }
+
     private val observer = object : TabObserver {
         override fun onContentChanged(tab: Tab) = attach(tab)
 
@@ -512,6 +523,7 @@ internal class ChromiumPage(
                 owner.questions.cancel(id)
                 update { copy(url = url, title = "", isLoading = false, error = error) }
                 if (kind == PageError.Kind.OTHER) owner.view.post { showWarning(url) }
+                if (kind == PageError.Kind.CERTIFICATE) owner.view.post { describeCertificate(url, error) }
                 return
             }
             val isSameAddress = documentUrl == address(url)

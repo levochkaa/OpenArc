@@ -26,16 +26,30 @@
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/download_manager.h"
 #include "content/public/browser/download_request_utils.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/page.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
+#include "content/public/browser/ssl_status.h"
+#include "content/public/browser/storage_partition.h"
 #include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents.h"
+#include "net/base/address_list.h"
+#include "net/base/net_errors.h"
+#include "net/base/network_anonymization_key.h"
+#include "net/base/schemeful_site.h"
+#include "net/cert/x509_certificate.h"
+#include "net/dns/public/host_resolver_results.h"
+#include "net/dns/public/resolve_error_info.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "net/url_request/referrer_policy.h"
+#include "services/network/public/mojom/host_resolver.mojom.h"
+#include "services/network/public/mojom/network_context.mojom.h"
 #include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom.h"
 #include "url/gurl.h"
+#include "url/scheme_host_port.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
 #include "openarc/jni_headers/PageBridge_jni.h"
@@ -123,6 +137,57 @@ void PageBridge::SetClient(const base::android::JavaRef<jobject>& client) {
 
 void PageBridge::OnMessage(const std::string& message) {
   Java_PageBridge_onMessage(base::android::AttachCurrentThread(), client_, message);
+}
+
+void PageBridge::DescribeCertificate(base::OnceCallback<void(std::optional<std::string>)> on_result) {
+  content::NavigationEntry* entry = web_contents()->GetController().GetLastCommittedEntry();
+  const scoped_refptr<net::X509Certificate> certificate = entry ? entry->GetSSL().certificate : nullptr;
+  if (!certificate) {
+    std::move(on_result).Run(std::nullopt);
+    return;
+  }
+  std::vector<std::string> names;
+  certificate->GetSubjectAltName(&names, nullptr);
+  if (names.empty()) {
+    names.push_back(certificate->subject().GetDisplayName());
+  }
+  base::ListValue name_list;
+  for (std::string& name : names) {
+    name_list.Append(std::move(name));
+  }
+  const net::CertPrincipal& issuer = certificate->issuer();
+  std::string issuer_name = issuer.GetDisplayName();
+  if (!issuer.organization_names.empty() && issuer.organization_names.front() != issuer_name) {
+    issuer_name += ", " + issuer.organization_names.front();
+  }
+  base::DictValue description;
+  description.Set("names", std::move(name_list));
+  description.Set("issuer", std::move(issuer_name));
+
+  // The failed connection leaves no address behind, but the answer it used is in the resolver's cache. Only the cache
+  // is asked, so that a site behind a proxy is not looked up past it.
+  const GURL& url = entry->GetURL();
+  auto parameters = network::mojom::ResolveHostParameters::New();
+  parameters->source = net::HostResolverSource::LOCAL_ONLY;
+  parameters->cache_usage = network::mojom::ResolveHostParameters::CacheUsage::STALE_ALLOWED;
+  resolver_ = network::SimpleHostResolver::Create(
+      web_contents()->GetPrimaryMainFrame()->GetStoragePartition()->GetNetworkContext());
+  resolver_->ResolveHost(
+      network::mojom::HostResolverHost::NewSchemeHostPort(url::SchemeHostPort(url)),
+      net::NetworkAnonymizationKey::CreateSameSite(net::SchemefulSite(url)), std::move(parameters),
+      base::BindOnce(
+          [](base::DictValue description, base::OnceCallback<void(std::optional<std::string>)> on_result, int result,
+             const net::ResolveErrorInfo&, const net::AddressList& addresses, const net::HostResolverEndpointResults&) {
+            base::ListValue list;
+            if (result == net::OK) {
+              for (const net::IPEndPoint& endpoint : addresses) {
+                list.Append(endpoint.ToStringWithoutPort());
+              }
+            }
+            description.Set("addresses", std::move(list));
+            std::move(on_result).Run(base::WriteJson(description));
+          },
+          std::move(description), std::move(on_result)));
 }
 
 void PageBridge::DidFinishNavigation(content::NavigationHandle* navigation_handle) {
@@ -234,6 +299,22 @@ static bool JNI_PageBridge_ShowsWarning(JNIEnv* env, content::WebContents* web_c
 static void JNI_PageBridge_SetDeviceHidden(JNIEnv* env, bool is_hidden) {
   embedder_support::SetDeviceHidden(is_hidden);
   content::RenderProcessHost::UpdateUserAgentMetadata();
+}
+
+static void JNI_PageBridge_DescribeCertificate(JNIEnv* env,
+                                               content::WebContents* web_contents,
+                                               const base::android::JavaRef<jobject>& on_result) {
+  base::android::ScopedJavaGlobalRef<jobject> callback(on_result);
+  if (!web_contents) {
+    base::android::RunOptionalStringCallbackAndroid(callback, std::nullopt);
+    return;
+  }
+  PageBridge::GetOrCreateForWebContents(web_contents)
+      ->DescribeCertificate(base::BindOnce(
+          [](const base::android::ScopedJavaGlobalRef<jobject>& callback, std::optional<std::string> description) {
+            base::android::RunOptionalStringCallbackAndroid(callback, std::move(description));
+          },
+          std::move(callback)));
 }
 
 static bool JNI_PageBridge_Sleep(JNIEnv* env, content::WebContents* web_contents) {

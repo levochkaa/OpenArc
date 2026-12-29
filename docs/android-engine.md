@@ -129,6 +129,9 @@ Things to know when changing it:
   certificate, which Chrome also makes, are off in `desktop-android-defaults.patch`.
 - Sites get the device's model and Android version when they ask, as in Chrome. With Hide Device Model on in Settings,
   `client-hints.patch` leaves out the model and names Android 10, as the user agent does; renderers that already run are told.
+- The page of a certificate error names whom the certificate is for, who issued it and the server's address.
+  `PageBridge.describeCertificate` takes them from the failed page and from the DNS answers Chromium still holds; it asks
+  the network nothing, so a site behind a proxy is not looked up past it.
 - To see what the engine asks the network for, put `_ --log-net-log=/data/data/com.levochkaa.openarc/files/net.json` into
   `/data/local/tmp/chrome-command-line` on an emulator and start the app again. The log holds the Safe Browsing key.
   Metrics, crash reports and field trials are for Google's own Chrome builds and send nothing here.

@@ -126,10 +126,29 @@ class LoadErrorView(context: Context) : ScrollView(context) {
     companion object {
         private const val BACKGROUND = 0xFFEAEBEE.toInt()
 
-        /** The site whose certificate failed and Chromium's name for the reason, a line each. */
+        private const val NAMES = 3
+
+        /**
+         * The site whose certificate failed, Chromium's name for the reason, whom the certificate is for and by, and the
+         * server's addresses: a line each.
+         */
         fun details(error: PageError, url: String?): String {
             if (error.kind != PageError.Kind.CERTIFICATE) return ""
-            return listOfNotNull(url?.toUri()?.host, error.detail.removePrefix("net::")).filter { it.isNotEmpty() }.joinToString("\n")
+            val certificate = error.certificate
+            return listOf(
+                url?.toUri()?.host.orEmpty(),
+                error.detail.removePrefix("net::"),
+                line("SAN", certificate?.names.orEmpty()),
+                line("CA", listOfNotNull(certificate?.issuer)),
+                line("IP", certificate?.addresses.orEmpty()),
+            ).filter { it.isNotEmpty() }.joinToString("\n")
+        }
+
+        private fun line(label: String, values: List<String>): String {
+            val known = values.filter { it.isNotEmpty() }
+            if (known.isEmpty()) return ""
+            val rest = known.size - NAMES
+            return "$label: " + known.take(NAMES).joinToString() + if (rest > 0) " +$rest" else ""
         }
     }
 }

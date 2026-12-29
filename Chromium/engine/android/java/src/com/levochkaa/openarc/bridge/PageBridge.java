@@ -71,6 +71,17 @@ public final class PageBridge {
     }
 
     /**
+     * What the server sent when the page failed over its certificate, as JSON: the certificate's {@code names} and
+     * {@code issuer}, and the {@code addresses} the browser's DNS had for the site. Nothing is asked of the network. Null
+     * when the page has no certificate.
+     */
+    public static void describeCertificate(
+            WebContents webContents, Callback<@Nullable String> onResult) {
+        ThreadUtils.assertOnUiThread();
+        PageBridgeJni.get().describeCertificate(webContents, onResult);
+    }
+
+    /**
      * Ends the page's process and keeps its tab with its history; the page loads again when it shows. False when
      * the page is on screen or would lose something, such as sound, a call or a form a person has filled in.
      */
@@ -133,6 +144,10 @@ public final class PageBridge {
                 @JniType("content::WebContents*") WebContents webContents, boolean isAlone);
 
         boolean showsWarning(@JniType("content::WebContents*") WebContents webContents);
+
+        void describeCertificate(
+                @JniType("content::WebContents*") WebContents webContents,
+                Callback<@Nullable String> onResult);
 
         boolean sleep(@JniType("content::WebContents*") WebContents webContents);
 

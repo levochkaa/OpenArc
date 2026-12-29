@@ -38,7 +38,13 @@ data class PageState(
 }
 
 /** Why the page did not load. The browser has words for every kind; [detail] tells more about [Kind.CERTIFICATE] and [Kind.OTHER]. */
-data class PageError(val kind: Kind, val detail: String = "", val code: Int = 0) {
+data class PageError(
+    val kind: Kind,
+    val detail: String = "",
+    val code: Int = 0,
+    /** Comes a moment after a [Kind.CERTIFICATE] error, from an engine that can tell. */
+    val certificate: ServerCertificate? = null,
+) {
     enum class Kind {
         OFFLINE, NAME_NOT_RESOLVED, TIMED_OUT, CONNECTION, CERTIFICATE,
 
