@@ -545,6 +545,7 @@ internal class ChromiumPage(
             if (state.error != null) return
             owner.tools.onLoaded(id)
         }
+            owner.onDocument(this@ChromiumPage)
 
         override fun onAlertStateChanged(tab: Tab, alertState: Int) =
             update { copy(isPlayingAudio = alertState == TabAlert.AUDIO_PLAYING) }
@@ -560,6 +561,15 @@ internal class ChromiumPage(
             when {
                 // Behind another tab or another app the memory it gave back is still wanted.
                 !owner.isSelected(this@ChromiumPage) || !owner.isOnScreen -> isCrashed = true
+        override fun onBrowserControlsOffsetChanged(
+            tab: Tab,
+            topControlsOffset: Int,
+            bottomControlsOffset: Int,
+            contentOffset: Int,
+            topControlsMinHeightOffset: Int,
+            bottomControlsMinHeightOffset: Int,
+        ) = owner.onBar(this@ChromiumPage, bottomControlsOffset)
+
                 hasJustCrashed -> update { copy(error = PageError(PageError.Kind.CRASHED)) }
                 // Chrome is still telling others about the end of this one.
                 else -> owner.view.post(::reload)

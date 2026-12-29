@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
@@ -48,6 +49,7 @@ import org.chromium.chrome.browser.tabmodel.TabModelObserver
 import org.chromium.chrome.browser.tabmodel.TabModelSelector
 import org.chromium.chrome.browser.tabmodel.TabModelUtils
 import org.chromium.chrome.browser.ui.browser_window.ChromeAndroidTask
+import org.chromium.components.browser_ui.util.BrowserControlsVisibilityDelegate
 import org.chromium.components.embedder_support.util.UrlConstants
 import org.chromium.content_public.browser.WebContents
 import org.chromium.printing.PrintManagerDelegateImpl
@@ -490,8 +492,6 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     internal fun onScroll(page: ChromiumPage, scroll: PageScroll) {
         if (!isSelected(page)) return
         listener?.onScroll(page.id, scroll)
-        view.removeCallbacks(settle)
-        view.postDelayed(settle, 200)
     }
 
     internal fun onPull(page: ChromiumPage, distance: Float, released: Boolean) {
@@ -508,7 +508,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
     override fun setInsets(insets: PageInsets) {
         view.insets = insets
-        settleControls()
+        // With the bar gone from the screen the system's bar lies over the page itself.
+        selected?.leaveRoom((systemBar - insets.bottom).coerceAtLeast(0))
     }
 
     override fun setInsetRange(minimum: PageInsets, maximum: PageInsets) {
@@ -520,9 +521,49 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     /** Chromium takes the bottom bar for its own, so what a site fixes to the bottom stands on it and moves with it. */
     private fun placeControls() {
         if (!isStarted) return
-        if (view.isFullscreen || isTyping) activity.chromeControls.setBottomControlsHeight(0, 0)
-        else activity.chromeControls.setBottomControlsHeight(maximumInsets.bottom, minimumInsets.bottom)
-        settleControls()
+        if (hasNoBar) return activity.chromeControls.setBottomControlsHeight(0, 0)
+        activity.chromeControls.setBottomControlsHeight(maximumInsets.bottom, minimumInsets.bottom)
+        placeBar(isShown = !isBarDown, isAnimated = false)
+    }
+
+    private val hasNoBar get() = view.isFullscreen || isTyping
+
+    // The bar moves with the page in Chromium's compositor (bottom-bar-scroll.patch), and the browser's follows.
+
+    /** Whether scrolling may take the bar down, for every tab of the window: only the one on screen has it. */
+    internal val barRule = BrowserControlsVisibilityDelegate(BrowserControlsState.BOTH)
+    private var isBarDown = false
+
+    /** Until Chromium has shown the bar at once, or this time, what it reports is from before. */
+    private var barDue = 0L
+
+    override val movesBar get() = true
+
+    override fun setBarCollapses(collapses: Boolean) =
+        barRule.set(if (collapses) BrowserControlsState.BOTH else BrowserControlsState.SHOWN)
+
+    override fun showBar(isAnimated: Boolean) {
+        isBarDown = false
+        placeBar(isShown = true, isAnimated)
+    }
+
+    private fun placeBar(isShown: Boolean, isAnimated: Boolean) {
+        val tab = selected?.tab?.takeIf { it.webContents != null } ?: return
+        if (isShown && !isAnimated) barDue = SystemClock.uptimeMillis() + BAR_TIME
+        val state = if (isShown) BrowserControlsState.SHOWN else BrowserControlsState.HIDDEN
+        TabBrowserControlsConstraintsHelper.update(tab, state, isAnimated)
+    }
+
+    /** A process new to the page starts without the bar. */
+    internal fun onDocument(page: ChromiumPage) {
+        if (isSelected(page) && !hasNoBar) showBar(isAnimated = false)
+    }
+
+    internal fun onBar(page: ChromiumPage, down: Int) {
+        if (!isSelected(page) || hasNoBar || down > 0 && SystemClock.uptimeMillis() < barDue) return
+        barDue = 0
+        isBarDown = down > 0 && down >= maximumInsets.bottom - minimumInsets.bottom
+        listener?.onBar(page.id, down)
     }
 
     private fun type(isTyping: Boolean) {
@@ -530,19 +571,6 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         this.isTyping = isTyping
         placeControls()
     }
-
-    /** A scroll moves the bar and Chromium's idea of it alike; where the bar comes to rest decides. */
-    private fun settleControls() {
-        val height = view.insets.bottom
-        // With the bar gone from the screen the system's bar lies over the page itself.
-        selected?.leaveRoom((systemBar - height).coerceAtLeast(0))
-        if (height > minimumInsets.bottom && height < maximumInsets.bottom) return
-        val tab = selected?.tab?.takeIf { it.webContents != null } ?: return
-        val state = if (height == maximumInsets.bottom) BrowserControlsState.SHOWN else BrowserControlsState.HIDDEN
-        TabBrowserControlsConstraintsHelper.update(tab, state, true)
-    }
-
-    private val settle = Runnable(::settleControls)
 
     override fun setPullOffset(offset: Float) {
         view.pull = offset
@@ -656,6 +684,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
         const val EXTENSION_PREFIX = "chrome-extension:"
     }
+        const val BAR_TIME = 300L
+
 }
 
 /**

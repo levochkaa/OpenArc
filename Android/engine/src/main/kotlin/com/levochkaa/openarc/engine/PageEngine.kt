@@ -60,6 +60,9 @@ interface PageEngine {
         /** Each scroll of the selected page, before the frame it shows in where the engine can tell. */
         fun onScroll(pageId: String, scroll: PageScroll)
 
+        /** The page took the bottom bar this many pixels down with it. Only from an engine that [movesBar]. */
+        fun onBar(pageId: String, down: Int) {}
+
         /** The page follows the finger past its top by this many pixels; [released] when the finger lifts. */
         fun onPull(pageId: String, distance: Float, released: Boolean)
     }
@@ -121,6 +124,18 @@ interface PageEngine {
 
     /** The least and the most room the bars take, which size the page's `lvh` and `svh`. */
     fun setInsetRange(minimum: PageInsets, maximum: PageInsets)
+
+    /**
+     * Whether the engine moves the bottom bar with its page and says so through [Listener.onBar]. The browser's bar then
+     * only follows: two that each work out where it stands drift apart, and what a site fixes to the bottom with them.
+     */
+    val movesBar: Boolean get() = false
+
+    /** Brings the whole bar back, for an engine that [movesBar]. */
+    fun showBar(isAnimated: Boolean) {}
+
+    /** Whether scrolling takes the bar down, for an engine that [movesBar]. */
+    fun setBarCollapses(collapses: Boolean) {}
 
     /** How far the browser draws the page down while it is pulled to refresh. */
     fun setPullOffset(offset: Float)

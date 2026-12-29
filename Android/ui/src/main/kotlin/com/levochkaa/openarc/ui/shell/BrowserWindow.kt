@@ -302,12 +302,15 @@ class BrowserWindow(
 
             override fun onScroll(pageId: String, scroll: PageScroll) = motion.scrolled(scroll)
 
+            override fun onBar(pageId: String, down: Int) = motion.carried(down)
+
             override fun onPull(pageId: String, distance: Float, released: Boolean) =
                 refresh.pull(distance, released, tab?.page?.backgroundColor?.let(::isDark) ?: isNight)
         }
         stage.onTouchEnd = {
             motion.touchEnded()
             look.touched()
+            chooseBar()
         }
         stage.pinch = object : PageStage.Pinch {
             override fun begin(x: Float, y: Float): Boolean {
@@ -348,6 +351,7 @@ class BrowserWindow(
         }
         scope.launch(Dispatchers.Main) { services.settings.hidesBottomBar.flow.collect { edgesChanged(view.edges) } }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
+        scope.launch(Dispatchers.Main) { services.sites.bars.collect { chooseBar() } }
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
                     find.close()
@@ -394,6 +398,7 @@ class BrowserWindow(
         }
         updateRecents()
         allowMiniPlayer()
+        chooseBar()
         if (state.isReady) updatePictures(state)
         if (tab != null) {
             if (tab.page.isLoading) look.loading(tab)
@@ -764,6 +769,8 @@ class BrowserWindow(
 
     private val isExploredByTouch: Boolean
         get() = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled
+    private fun chooseBar() = workspace.engine.setBarCollapses(collapsesBar)
+
 
     // Chats
 

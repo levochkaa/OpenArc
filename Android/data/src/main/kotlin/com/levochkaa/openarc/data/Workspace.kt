@@ -198,6 +198,8 @@ interface Workspace {
 
         fun onScroll(pageId: String, scroll: PageScroll) {}
 
+        fun onBar(pageId: String, down: Int) {}
+
         fun onPull(pageId: String, distance: Float, released: Boolean) {}
     }
 

@@ -1,0 +1,138 @@
+diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_controls_offset_manager.cc
+--- a/cc/input/browser_controls_offset_manager.cc
++++ b/cc/input/browser_controls_offset_manager.cc
+@@ -42,6 +42,10 @@
+ // when using snap animation.
+ const int64_t kShowHideMinDurationMs = 75;
+ 
++// OpenArc: how far up the page goes before the bottom bar comes back, in DIPs,
++// so a finger settling does not bring it.
++constexpr float kBottomBarReturnSlack = 7.0f;
++
+ float NormalizeShownRatio(float value, float min_shown_ratio) {
+   if (min_shown_ratio >= 1.0f) {
+     return 1.0f;
+@@ -499,10 +503,44 @@
+   }
+ 
+   return ScrollByPrecise(pending_delta);
++}
++
++bool BrowserControlsOffsetManager::HasOnlyBottomBar() const {
++  return !TopControlsHeight() &&
++         BottomControlsHeight() > BottomControlsMinHeight();
+ }
+ 
++void BrowserControlsOffsetManager::ScrollBottomBar(float delta) {
++  if (delta == 0.0f) {
++    return;
++  }
++  if ((delta > 0.0f) != (bottom_bar_travel_ > 0.0f)) {
++    bottom_bar_travel_ = 0.0f;
++  }
++  bottom_bar_travel_ += delta;
++  // At the page's top the bar comes with the first pixel.
++  const bool is_settling =
++      delta < 0.0f && client().ViewportScrollOffset().y() + delta > 0.0f &&
++      bottom_bar_travel_ >=
++          -kBottomBarReturnSlack * client().DeviceScaleFactor();
++  if (is_settling) {
++    return;
++  }
++  ResetAnimations();
++  const float visible_height =
++      std::clamp(ContentBottomOffset() - delta, BottomControlsMinHeight(),
++                 BottomControlsHeight());
++  client().SetCurrentBrowserControlsShownRatio(
++      TopControlsShownRatio(), visible_height / BottomControlsHeight());
++}
++
+ gfx::Vector2dF BrowserControlsOffsetManager::ScrollByPrecise(
+     const gfx::Vector2dF& pending_delta) {
++  if (HasOnlyBottomBar()) {
++    ScrollBottomBar(pending_delta.y());
++    return pending_delta;
++  }
++
+   // Scroll the page up before expanding the browser controls if
+   // OnlyExpandTopControlsAtPageTop() returns true.
+   float viewport_offset_y = client().ViewportScrollOffset().y();
+@@ -641,6 +679,18 @@
+     return;
+   }
+ 
++  if (HasOnlyBottomBar()) {
++    show_controls_when_scroll_completes_ = false;
++    if (permitted_state() == BrowserControlsState::kShown &&
++        BottomControlsShownRatio() < 1.0f) {
++      SetupAnimation(BrowserControlsAnimation::Direction::kShowingControls,
++                     kShowHideMaxDurationMs);
++      return;
++    }
++    StartAnimationIfNecessary();
++    return;
++  }
++
+   // If the user scrolled up but scroll delta was compensated for latency, the
+   // controls should still be shown when the scroll completes if it would have
+   // been shown otherwise. Both top and bottom controls' animation is triggered
+@@ -896,6 +946,15 @@
+ }
+ 
+ void BrowserControlsOffsetManager::StartAnimationIfNecessary() {
++  if (HasOnlyBottomBar()) {
++    if (BottomControlsShownRatio() > BottomControlsMinShownRatio() &&
++        BottomControlsShownRatio() < 1.0f) {
++      SetupAnimation(BrowserControlsAnimation::Direction::kShowingControls,
++                     kShowHideMaxDurationMs);
++    }
++    return;
++  }
++
+   if ((TopControlsShownRatio() == TopControlsMinShownRatio() ||
+        TopControlsShownRatio() == 1.0f) &&
+       (BottomControlsShownRatio() == BottomControlsMinShownRatio() ||
+diff --git a/cc/input/browser_controls_offset_manager.h b/cc/input/browser_controls_offset_manager.h
+--- a/cc/input/browser_controls_offset_manager.h
++++ b/cc/input/browser_controls_offset_manager.h
+@@ -127,6 +127,15 @@
+ 
+   gfx::Vector2dF ScrollByPrecise(const gfx::Vector2dF& pending_delta);
+ 
++  // OpenArc: its one bar is at the bottom and moves by rules of its own. It
++  // goes down with the page, comes back once the page has gone a little the
++  // other way, and comes back whole when it is let go halfway.
++  bool HasOnlyBottomBar() const;
++  void ScrollBottomBar(float delta);
++
++  // OpenArc: how far the page has gone in its current direction.
++  float bottom_bar_travel_ = 0.0f;
++
+   // Accumulated scroll delta since last baseline reset
+   float accumulated_scroll_delta_;
+ 
+diff --git a/cc/layers/viewport.cc b/cc/layers/viewport.cc
+--- a/cc/layers/viewport.cc
++++ b/cc/layers/viewport.cc
+@@ -346,6 +346,21 @@
+   if (scroll_delta.y() < 0)
+     return true;
+ 
++  // OpenArc: as its bottom bar goes down, the page's end comes down by as much
++  // as the page goes up. With less than twice the bar's way left they would
++  // meet halfway, and the page would slip back when the bar returns. There the
++  // whole bar stays, and the page ends on it.
++  const auto* controls = host_impl_->browser_controls_manager();
++  const float bar_way =
++      controls->BottomControlsHeight() - controls->BottomControlsMinHeight();
++  if (!controls->TopControlsHeight() && bar_way > 0.0f &&
++      controls->BottomControlsShownRatio() == 1.0f &&
++      (MaxUserReachableTotalScrollOffsetY() - TotalScrollOffset().y()) *
++              host_impl_->active_tree()->current_page_scale_factor() <
++          2.0f * bar_way) {
++    return false;
++  }
++
+   const float kEpsilon = 0.1f;
+   if (TotalScrollOffset().y() + kEpsilon < MaxUserReachableTotalScrollOffsetY())
+     return true;

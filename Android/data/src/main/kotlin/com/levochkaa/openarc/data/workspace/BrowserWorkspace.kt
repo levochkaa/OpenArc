@@ -828,6 +828,10 @@ class BrowserWorkspace internal constructor(
             listener?.onScroll(pageId, scroll)
         }
 
+        override fun onBar(pageId: String, down: Int) {
+            listener?.onBar(pageId, down)
+        }
+
         override fun onPull(pageId: String, distance: Float, released: Boolean) {
             listener?.onPull(pageId, distance, released)
         }

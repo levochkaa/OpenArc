@@ -5,6 +5,7 @@ import com.levochkaa.openarc.data.Settings
 import com.levochkaa.openarc.engine.AdaptiveDarkMode
 import com.levochkaa.openarc.engine.BrowserEngine
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -33,6 +34,9 @@ class SiteChoices(settings: Settings, private val engine: BrowserEngine, private
         darkModeExceptions.value = if (isOn) darkModeExceptions.value - host else darkModeExceptions.value + host
         if (isOn) darkMode.value = true
     }
+
+    /** Emits when a site's bar was told to stay or to go. */
+    val bars: Flow<*> get() = expandedBars.flow
 
     fun collapsesBar(url: String): Boolean = host(url) !in expandedBars.value
 

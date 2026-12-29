@@ -38,6 +38,7 @@ internal class BarMotion(private val window: BrowserWindow) {
     private var lastScroll = 0L
     private var atTop = true
     private val snap = Runnable(::snapBack)
+    private val engine get() = window.workspace.engine
 
     /** The bar's top edge in the window. */
     val top: Float get() = bar.top + bar.translationY
@@ -65,6 +66,7 @@ internal class BarMotion(private val window: BrowserWindow) {
         isCarried = scroll.isTouching || window.stage.isTouched || isCarried && now - lastScroll < 200
         lastScroll = now
         atTop = scroll.atTop
+        if (engine.movesBar) return
         val movement = scrolling.move(scroll.offset)
         if (window.mode != BrowserWindow.Mode.BROWSING || !isCarried) return
         if (scroll.atTop || !window.collapsesBar) return expand()
@@ -73,6 +75,14 @@ internal class BarMotion(private val window: BrowserWindow) {
             place((hidden + movement / (expanded - collapsed).coerceAtLeast(1)).coerceIn(0f, 1f))
         }
         scheduleSnap()
+    }
+
+    /** The engine took the bar [down] with its page, by these pixels. */
+    fun carried(down: Int) {
+        if (window.mode != BrowserWindow.Mode.BROWSING) return
+        stop()
+        val share = (down.toFloat() / (expanded - collapsed).coerceAtLeast(1)).coerceIn(0f, 1f)
+        if (share != hidden) place(share)
     }
 
     /** Another page shows: its scrolling starts over with the whole bar. */
@@ -90,7 +100,7 @@ internal class BarMotion(private val window: BrowserWindow) {
 
     private fun scheduleSnap() {
         bar.removeCallbacks(snap)
-        if (hidden > 0f && hidden < 1f) bar.postDelayed(snap, 100)
+        if (hidden > 0f && hidden < 1f && !engine.movesBar) bar.postDelayed(snap, 100)
     }
 
     private fun snapBack() {
@@ -109,12 +119,14 @@ internal class BarMotion(private val window: BrowserWindow) {
     /** The whole bar at once. */
     fun show() {
         stop()
+        if (engine.movesBar) engine.showBar(isAnimated = false)
         if (hidden != 0f) place(0f)
     }
 
     /** The bar comes back a little ahead of its controls. */
     fun expand() {
         if (hidden == 0f || expanding != null) return
+        if (engine.movesBar && window.showsWebPage) return engine.showBar(isAnimated = true)
         stop()
         val from = hidden
         expanding = animate(0.12f, Curves.linear, onEnd = {

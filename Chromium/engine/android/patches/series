@@ -18,6 +18,7 @@ share-sheet.patch
 system-autofill.patch
 safe-browsing.patch
 bar-over-page.patch
+bottom-bar-scroll.patch
 desktop-site-per-tab.patch
 locale-change.patch
 app-languages.patch

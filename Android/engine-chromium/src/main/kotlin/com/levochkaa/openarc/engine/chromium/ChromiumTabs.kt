@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import org.chromium.base.supplier.MonotonicObservableSupplier
 import org.chromium.base.supplier.OneshotSupplier
-import org.chromium.cc.input.BrowserControlsState
 import org.chromium.chrome.browser.app.tab_activity_glue.ActivityTabWebContentsDelegateAndroid
 import org.chromium.chrome.browser.app.tabmodel.AsyncTabParamsManagerSingleton
 import org.chromium.chrome.browser.app.tabmodel.TabModelOrchestrator
@@ -88,9 +87,7 @@ internal class ChromiumTabDelegates(private val activity: ChromiumActivity, priv
     override fun createContextMenuPopulatorFactory(tab: Tab): ContextMenuPopulatorFactory =
         LongPressReporter { pages.page(tab) }
 
-    /** The browser's bars are not Chrome's, so none of Chrome's bars ever shows. */
-    override fun createBrowserControlsVisibilityDelegate(tab: Tab): BrowserControlsVisibilityDelegate =
-        BrowserControlsVisibilityDelegate(BrowserControlsState.BOTH)
+    override fun createBrowserControlsVisibilityDelegate(tab: Tab): BrowserControlsVisibilityDelegate = pages.barRule
 
     /** The only page Chrome draws with its own views is a PDF ([PdfViewer] where its viewer does not work). */
     override fun createNativePage(url: String, candidatePage: NativePage?, tab: Tab, pdfInfo: PdfInfo?): NativePage? =
