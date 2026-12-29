@@ -12,7 +12,13 @@ struct BrowserMobilePageState: Equatable {
     var progress = 0.0
     var canGoBack = false
     var canGoForward = false
-    var error: String?
+    var error: String? {
+        didSet { errorDetails = nil }
+    }
+
+    /// Lines about a certificate the page failed over. They come a moment
+    /// after the error.
+    var errorDetails: String?
     /// The color the page asks the browser's chrome to take (`theme-color`).
     var themeColor: UIColor?
     /// The page's own background color, which decides whether the bar

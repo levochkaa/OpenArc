@@ -897,7 +897,7 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
     view.layoutIfNeeded()
     let labels = view.subviews.compactMap { $0 as? UILabel }
     let face = try #require(view.subviews.first)
-    let message = try #require(labels.last)
+    let message = try #require(labels.last { !$0.isHidden })
     #expect(abs(face.frame.midX - 201) < 1)
     let middle = (face.frame.minY + message.frame.maxY) / 2
     #expect(abs(middle - (62 + 874 - 76) / 2) < 1, "The face and the words center between the status bar and the bar")
@@ -907,13 +907,30 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
     #expect(message.isHidden)
 }
 
+@MainActor @Test func mobileLoadErrorGivesTheFacesRoomToTheWordsOnAShortWindow() throws {
+    let view = BrowserMobileLoadErrorView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    let text = "The certificate for this server is invalid."
+    view.setMessage(text, details: "www.example.com\nCN: other.example\nCA: Test Issuer")
+    view.layoutIfNeeded()
+    let face = try #require(view.subviews.first)
+    let details = try #require(view.subviews.compactMap { $0 as? UILabel }.last)
+    #expect(!face.isHidden && !details.isHidden)
+    view.frame = CGRect(x: 0, y: 0, width: 874, height: 320)
+    view.layoutIfNeeded()
+    #expect(face.isHidden)
+    #expect(details.frame.maxY <= 320)
+    view.setMessage(text)
+    view.layoutIfNeeded()
+    #expect(!face.isHidden && details.isHidden)
+}
+
 @MainActor @Test func mobileLoadErrorCentersOnTheScreenBesideACameraColumn() throws {
     let view = BrowserMobileLoadErrorView(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
     view.contentInsets = UIEdgeInsets(top: 0, left: 0, bottom: 76, right: 84)
     view.setMessage("A server with the specified hostname could not be found.")
     view.layoutIfNeeded()
     let face = try #require(view.subviews.first)
-    let message = try #require(view.subviews.compactMap { $0 as? UILabel }.last)
+    let message = try #require(view.subviews.compactMap { $0 as? UILabel }.last { !$0.isHidden })
     #expect(abs(face.frame.midX - 233) < 1, "The face centers on the screen, not beside the camera")
     #expect(message.frame.maxX <= 466 - 84 - 16, "The words stay clear of the camera column")
 }

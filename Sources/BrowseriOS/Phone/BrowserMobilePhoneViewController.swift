@@ -1191,7 +1191,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         setShowsHome(home)
         let pageError = workspace.isReady && workspace.sessionError == nil ? tab?.state.error : nil
         loadError.isHidden = pageError == nil
-        loadError.setMessage(pageError)
+        loadError.setMessage(pageError, details: tab?.state.errorDetails)
         setNeedsStatusBarAppearanceUpdate()
         if contentView.isHidden {
             // The bar sits over this view, not the page it last matched.

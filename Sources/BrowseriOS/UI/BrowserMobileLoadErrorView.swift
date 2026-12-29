@@ -36,6 +36,7 @@ final class BrowserMobileLoadErrorView: UIView {
     /// title's baseline to the message's cap height.
     private static let faceToTitle: CGFloat = 70.7
     private static let titleToMessage: CGFloat = 30.3
+    private static let messageToDetails: CGFloat = 20
     private static let sideInset: CGFloat = 40
     /// Room the words keep from a side inset, such as the camera column.
     private static let insetGap: CGFloat = 16
@@ -53,6 +54,7 @@ final class BrowserMobileLoadErrorView: UIView {
     private let face = BrowserMobileLoadErrorFace()
     private let titleLabel = UILabel()
     private let messageLabel = UILabel()
+    private let detailsLabel = UILabel()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -74,7 +76,14 @@ final class BrowserMobileLoadErrorView: UIView {
         messageLabel.textColor = Self.messageColor
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0
-        for view in [face, titleLabel, messageLabel] as [UIView] {
+        detailsLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 15))
+        detailsLabel.adjustsFontForContentSizeCategory = true
+        detailsLabel.textColor = Self.messageColor
+        detailsLabel.textAlignment = .center
+        detailsLabel.numberOfLines = 0
+        detailsLabel.isHidden = true
+        detailsLabel.accessibilityIdentifier = "browser.loadError.details"
+        for view in [face, titleLabel, messageLabel, detailsLabel] as [UIView] {
             addSubview(view)
         }
     }
@@ -101,14 +110,21 @@ final class BrowserMobileLoadErrorView: UIView {
         let messageHeight = messageLabel.isHidden
             ? 0
             : messageLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let detailsHeight = detailsLabel.isHidden
+            ? 0
+            : detailsLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         // Labels put their first baseline an ascender below their top.
         let titleGap = Self.faceToTitle - (titleFont.ascender - titleFont.capHeight)
         let messageGap = Self.titleToMessage + titleFont.descender - (messageFont.ascender - messageFont.capHeight)
         let faceSize = BrowserMobileLoadErrorFace.size
         // The face and the words center in the area.
-        let blockHeight = faceSize.height + titleGap + titleHeight + (messageLabel.isHidden
+        var blockHeight = faceSize.height + titleGap + titleHeight + (messageLabel.isHidden
             ? 0
             : messageGap + messageHeight)
+        if !detailsLabel.isHidden { blockHeight += Self.messageToDetails + detailsHeight }
+        // On a short window the words matter more than the face.
+        face.isHidden = !detailsLabel.isHidden && blockHeight > area.height
+        if face.isHidden { blockHeight -= faceSize.height + titleGap }
         var y = (area.midY - blockHeight / 2).rounded()
         face.frame = CGRect(
             x: (centerX - faceSize.width / 2).rounded(),
@@ -116,12 +132,17 @@ final class BrowserMobileLoadErrorView: UIView {
             width: faceSize.width,
             height: faceSize.height,
         )
-        y += faceSize.height + titleGap
+        if !face.isHidden { y += faceSize.height + titleGap }
         titleLabel.frame = CGRect(x: centerX - width / 2, y: y, width: width, height: titleHeight)
         y += titleHeight
         if !messageLabel.isHidden {
             y += messageGap
             messageLabel.frame = CGRect(x: centerX - width / 2, y: y, width: width, height: messageHeight)
+            y += messageHeight
+        }
+        if !detailsLabel.isHidden {
+            y += Self.messageToDetails
+            detailsLabel.frame = CGRect(x: centerX - width / 2, y: y, width: width, height: detailsHeight)
         }
     }
 
@@ -129,9 +150,11 @@ final class BrowserMobileLoadErrorView: UIView {
         titleLabel.text = String(mobile: "Loading Error")
     }
 
-    func setMessage(_ message: String?) {
+    func setMessage(_ message: String?, details: String? = nil) {
         messageLabel.text = message
         messageLabel.isHidden = message?.isEmpty ?? true
+        detailsLabel.text = details
+        detailsLabel.isHidden = details?.isEmpty ?? true
         setNeedsLayout()
     }
 }

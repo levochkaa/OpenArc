@@ -1702,8 +1702,21 @@ import WebKit
                 record.state.url = failedURL
                 record.retryLoad = .url(failedURL)
             }
+            describeCertificate(nsError, record: record)
         }
         refresh(record)
+    }
+
+    private func describeCertificate(_ error: NSError, record: Record) {
+        let message = record.state.error
+        let url = record.state.url
+        BrowserMobileCertificateFailure.describe(error) { [weak self, weak record] details in
+            guard let self, let record, records[record.id] === record,
+                  record.state.error == message, record.state.url == url
+            else { return }
+            record.state.errorDetails = details
+            emit(record)
+        }
     }
 }
 
