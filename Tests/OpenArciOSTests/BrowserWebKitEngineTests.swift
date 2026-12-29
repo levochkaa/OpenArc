@@ -491,11 +491,19 @@ import WebKit
         let scrollView = view.scrollView
         // While WebKit rubber-bands the page, its pinned header no longer reads as pinned.
         let reportNoHeader = "window.webkit.messageHandlers.openArcPageTools.postMessage({ topColor: null }); 0"
-        scrollView.contentOffset.y = -scrollView.adjustedContentInset.top - 120
+        let pulled = -scrollView.adjustedContentInset.top - 120
+        scrollView.contentOffset.y = pulled
+        // A finger holds the page there; without one WebKit's next frame may put it back.
+        let hold = scrollView.observe(\.contentOffset) { view, _ in
+            MainActor.assumeIsolated {
+                if view.contentOffset.y != pulled { view.contentOffset.y = pulled }
+            }
+        }
         #expect(BrowserWebKitEngine.isPulledPastTop(scrollView))
         _ = try await view.evaluateJavaScript(reportNoHeader, in: nil, contentWorld: BrowserWebKitEngine.pageToolsWorld)
         try? await Task.sleep(for: .milliseconds(200))
         #expect(recorder.states["one"]?.statusColor.map(rgb) == [0, 0, 0], "Pulled, the bar keeps the header's black")
+        hold.invalidate()
         scrollView.contentOffset.y = -scrollView.adjustedContentInset.top
         #expect(!BrowserWebKitEngine.isPulledPastTop(scrollView))
 
