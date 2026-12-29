@@ -103,16 +103,16 @@ modules:
         sed -i -e '/^TryExec=/d' -e '/^X-AppImage-Version=/d' -e 's/^Icon=.*/Icon=su.openarc.OpenArc/'
         /app/share/applications/su.openarc.OpenArc.desktop
       - >-
-        sed -i -e 's/@VERSION@/0.6.9/' -e 's/@DATE@/2026-12-27/'
+        sed -i -e 's/@VERSION@/0.6.12/' -e 's/@DATE@/2026-12-29/'
         -e 's/>openarc.desktop</>su.openarc.OpenArc.desktop</'
         /app/share/metainfo/su.openarc.OpenArc.metainfo.xml
     sources:
       - type: extra-data
         filename: openarc.deb
         only-arches: [x86_64]
-        url: https://github.com/levochkaa/OpenArc/releases/download/v0.6.9-57/openarc_0.6.9.57-1_amd64.deb
-        sha256: 9fca9acfb6fd2fa1fcc32d7438d1cddc31537cbb1ec9fe0c6caa8ff918766dd3
-        size: 233383282
+        url: https://github.com/levochkaa/OpenArc/releases/download/v0.6.12-63/openarc_0.6.12.63-1_amd64.deb
+        sha256: f446d44b7d531338d9ac850f150b5413e00f12d0f6366c65dbe50af782f8272b
+        size: 234057246
       - type: file
         path: openarc.sh
       - type: file
