@@ -1,7 +1,9 @@
 package com.levochkaa.openarc.ui.shell
 
+import android.animation.Animator
 import android.graphics.Insets
 import android.os.Build
+import android.os.CancellationSignal
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimationControlListener
@@ -38,16 +40,23 @@ internal class KeyboardPull(private val view: View) {
         (hold as Hold).release(hides, onEnd)
     }
 
+    /** What the release began is over at once: the keyboard may be asked for again. */
+    fun finish() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) (hold as Hold?)?.finish()
+    }
+
     @RequiresApi(Build.VERSION_CODES.R)
     private inner class Hold : WindowInsetsAnimationControlListener {
         private var controller: WindowInsetsAnimationController? = null
         private var height = Int.MAX_VALUE
         private var hides: Boolean? = null
         private var onEnd = {}
+        private var settling: Animator? = null
+        private val request = CancellationSignal()
 
         fun start() {
             val insets = view.windowInsetsController ?: return ended()
-            insets.controlWindowInsetsAnimation(WindowInsets.Type.ime(), -1, null, null, this)
+            insets.controlWindowInsetsAnimation(WindowInsets.Type.ime(), -1, null, request, this)
         }
 
         fun move(height: Int) {
@@ -64,11 +73,18 @@ internal class KeyboardPull(private val view: View) {
             if (controller != null) settle(hides)
         }
 
+        fun finish() {
+            val hides = hides ?: return
+            settling?.cancel()
+            val controller = controller?.takeIf { it.isReady } ?: return request.cancel()
+            controller.finish(!hides)
+        }
+
         private fun settle(hides: Boolean) {
             val controller = controller ?: return
             val from = controller.currentInsets.bottom
             val to = if (hides) 0 else controller.shownStateInsets.bottom
-            animate(0.2f, Curves.easeOut, onEnd = { if (controller.isReady) controller.finish(!hides) }) {
+            settling = animate(0.2f, Curves.easeOut, onEnd = { if (controller.isReady) controller.finish(!hides) }) {
                 move((from + (to - from) * it).roundToInt())
             }
         }

@@ -75,11 +75,20 @@ class PanelSurface(
         /** The finger that holds the panel is at [y] of the window. */
         fun dragged(y: Float)
 
+        /** A finger comes down where the bar stands while the panel is still on its way there. */
+        fun touchedBar()
+
         /** The highest the panel goes. */
         val highest: Float
     }
 
     var host: Host? = null
+
+    /**
+     * On its way out. The spring's end is too slow to see, and a quick second tap on New Tab comes while the panel still
+     * lies over the bar: its field would take the focus and leave the keyboard to the page.
+     */
+    var isLeaving = false
     val state = PanelState()
 
     /** Where the panel rests open, in the window. */
@@ -207,9 +216,15 @@ class PanelSurface(
         lift = 0f
     }
 
-    fun close(spring: Spring, velocity: Float, onEnd: () -> Unit) = go(spring, velocity, onEnd, closed)
+    fun close(spring: Spring, velocity: Float, onEnd: () -> Unit) {
+        isLeaving = true
+        go(spring, velocity, onEnd, closed)
+    }
 
-    fun close(seconds: Float, curve: TimeInterpolator, onEnd: () -> Unit) = run(seconds, curve, onEnd, closed)
+    fun close(seconds: Float, curve: TimeInterpolator, onEnd: () -> Unit) {
+        isLeaving = true
+        run(seconds, curve, onEnd, closed)
+    }
 
     private fun go(spring: Spring, velocity: Float, onEnd: () -> Unit, change: PanelState.() -> Unit) {
         start(change)
@@ -311,6 +326,13 @@ class PanelSurface(
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         fingerY = event.y + translationY
+        if (isLeaving) {
+            if (event.actionMasked != MotionEvent.ACTION_DOWN || fingerY < barTop) return true
+            val host = host ?: return true
+            host.touchedBar()
+            // On to the bar below.
+            return false
+        }
         return super.dispatchTouchEvent(event)
     }
 

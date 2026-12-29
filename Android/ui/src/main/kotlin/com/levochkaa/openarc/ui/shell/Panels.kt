@@ -176,6 +176,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
                 if (isSearch && keyboard > 0) pull.drag(y, view.height - keyboard)
             }
 
+            override fun touchedBar() = finish()
+
             override val highest: Float get() = view.edges.bars.top.toFloat()
         }
         this.surface = surface
@@ -416,6 +418,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     private fun finish() {
         val surface = surface ?: return
+        // While the field still has the focus, or the next search's keyboard goes down with this one's.
+        pull.finish()
         isClosing = false
         release(surface)
         if (!overSwitcher) window.placeCard(0f, 0f)
@@ -470,6 +474,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         view.removeCallbacks(noKeyboard)
         view.hideKeyboard()
         this.surface = null
+        surface.isLeaving = true
         window.catcher.visibility = View.GONE
         if (keepsPage) dimPage(0f)
         keepsPage = false
