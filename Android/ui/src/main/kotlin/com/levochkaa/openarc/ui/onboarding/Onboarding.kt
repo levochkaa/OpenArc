@@ -89,7 +89,7 @@ object Onboarding {
         }
     }
 
-    /** [onEnd] runs once the person has gone through it or skipped the rest. */
+    /** [onEnd] runs once the person has gone through it. */
     fun show(context: Context, shell: Shell, steps: List<Step> = steps(context), onEnd: () -> Unit = {}) {
         OnboardingView(context.withNight(false), shell, steps, onEnd).show()
     }
@@ -100,7 +100,7 @@ object Onboarding {
 
 /**
  * The welcome: the brand's blue at both ends with cream type, and working steps on paper between them, each with one
- * red action. Every step can be skipped, and what it sets is in Settings later.
+ * red action. Nothing skips it, and what it sets is in Settings later.
  */
 @SuppressLint("ViewConstructor")
 private class OnboardingView(
@@ -198,7 +198,7 @@ private class OnboardingView(
         Onboarding.Step.WELCOME -> blueStep(
             R.string.oa_browser_onboarding_welcome_title,
             R.string.oa_your_spaces_and_pinned_tabs_now_in_your_pocket_a_few_steps_set_it_up,
-            R.string.oa_browser_onboarding_get_started, hasSkip = true,
+            R.string.oa_browser_onboarding_get_started,
         )
         Onboarding.Step.TOUR -> paperStep(R.string.oa_made_for_one_hand, null, tour())
         Onboarding.Step.SEARCH -> paperStep(R.string.oa_search_2, R.string.oa_you_can_change_it_later_in_settings, search())
@@ -215,7 +215,7 @@ private class OnboardingView(
         Onboarding.Step.DONE -> blueStep(
             R.string.oa_browser_onboarding_done_title,
             R.string.oa_swipe_the_bar_at_the_bottom_to_switch_tabs_or_tap_it_to_search,
-            R.string.oa_browser_onboarding_start, hasSkip = false,
+            R.string.oa_browser_onboarding_start,
         )
     }
 
@@ -235,7 +235,7 @@ private class OnboardingView(
         }, linear())
     }
 
-    private fun blueStep(title: Int, subtitle: Int, action: Int, hasSkip: Boolean): View {
+    private fun blueStep(title: Int, subtitle: Int, action: Int): View {
         // A phone on its side or a flip's outer screen.
         val isLow = resources.configuration.screenHeightDp < 440
         val content = context.column {
@@ -245,11 +245,10 @@ private class OnboardingView(
             addView(title(title, if (isLow) 30f else 40f, Brand.CREAM).centered(), linear().apply { topMargin = dp(if (isLow) 12 else 28) })
             addView(text(subtitle, 17f, 400, Brand.CREAM).centered(), linear().apply { topMargin = dp(if (isLow) 8 else 18) })
         }
-        val buttons = listOfNotNull(primary(action, ::advance), if (hasSkip) skip(Brand.CREAM) else null)
         return BlueField(context).apply {
             blockTouches()
             ViewCompat.setAccessibilityPaneTitle(this, context.getString(title))
-            addView(page(content, buttons, sides = 24), frame())
+            addView(page(content, listOf(primary(action, ::advance)), sides = 24), frame())
         }
     }
 
@@ -268,12 +267,7 @@ private class OnboardingView(
             setBackgroundColor(Brand.PAPER)
             blockTouches()
             ViewCompat.setAccessibilityPaneTitle(this, context.getString(title))
-            addView(skip(Brand.BLUE), linear(WRAP, WRAP).apply {
-                gravity = Gravity.END
-                topMargin = dp(4)
-                marginEnd = dp(8)
-            })
-            addView(page(content, buttons, sides = 24), linear(height = 0, weight = 1f))
+            addView(page(content, buttons, sides = 24), linear(height = 0, weight = 1f).apply { topMargin = dp(24) })
         }
     }
 
@@ -504,8 +498,6 @@ private class OnboardingView(
         setOnClickListener { onClick() }
         PressFeedback(this, 0.97f)
     }
-
-    private fun skip(color: Int) = quiet(R.string.oa_browser_onboarding_skip, color, ::finish).apply { checkId = "browser.onboarding.skip" }
 
     private fun quiet(title: Int, color: Int, onClick: () -> Unit): View = text(title, 17f, 500, color).apply {
         gravity = Gravity.CENTER

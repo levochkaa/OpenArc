@@ -142,6 +142,13 @@ private func scratchDefaults() throws -> UserDefaults {
     let defaults = try scratchDefaults()
     let onboarding = BrowserMobileOnboardingViewController(defaults: defaults, canBeDefaultBrowser: false)
     onboarding.loadViewIfNeeded()
+    func buttons(in view: UIView) -> [UIView] {
+        view is UIButton ? [view] : view.subviews.flatMap(buttons)
+    }
+    #expect(
+        buttons(in: onboarding.view).map(\.accessibilityIdentifier) == ["browser.onboarding.primary"],
+        "nothing skips the welcome",
+    )
     var seen = [onboarding.step]
     while onboarding.step != .done {
         onboarding.advance()

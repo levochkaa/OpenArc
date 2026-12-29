@@ -472,11 +472,6 @@ enum BrowserStrings {
         comment: "First-run welcome window.",
     ) }
 
-    static var onboardingSkip: String { BrowserAppLanguage.localized(
-        "browser.onboarding.skip",
-        comment: "First-run welcome window.",
-    ) }
-
     static var onboardingNotNow: String { BrowserAppLanguage.localized(
         "browser.onboarding.not_now",
         comment: "First-run welcome window.",

@@ -14244,7 +14244,7 @@
       "platforms": ["ios", "ipados", "android"],
       "priority": "p0",
       "preconditions": [
-        "Fresh install on an iPhone simulator, an iPhone Duo simulator (the folding iPhone) and an iPad simulator; onboarding left with Skip (`browser.onboarding.skip`) on the first launch",
+        "Fresh install on an iPhone simulator, an iPhone Duo simulator (the folding iPhone) and an iPad simulator; onboarding gone through to Start Browsing (`browser.onboarding.primary` on each step) on the first launch",
         "No automation or accessibility client attached before the first launch; then the same run with the driver attached",
         "A fixture page with a link to a second page and three screens of text"
       ],

@@ -26,8 +26,8 @@ enum BrowserMobileOnboarding {
 // MARK: - BrowserMobileOnboardingViewController
 
 /// The iPhone's welcome, a branded moment like the Mac's: blue bookends with
-/// cream type, working steps on paper, one red action on each. Every step
-/// can be skipped, and what it sets is in Settings later.
+/// cream type, working steps on paper, one red action on each. Nothing
+/// skips it, and what it sets is in Settings later.
 final class BrowserMobileOnboardingViewController: UIViewController {
     // MARK: Internal
 
@@ -137,7 +137,6 @@ final class BrowserMobileOnboardingViewController: UIViewController {
                 title: BrowserStrings.onboardingWelcomeTitle,
                 subtitle: String(mobile: "Your Spaces and pinned tabs, now in your pocket. A few steps set it up."),
                 action: BrowserStrings.onboardingGetStarted,
-                showsSkip: true,
             )
         case .tour:
             paperStep(
@@ -182,7 +181,6 @@ final class BrowserMobileOnboardingViewController: UIViewController {
                 title: BrowserStrings.onboardingDoneTitle,
                 subtitle: String(mobile: "Swipe the bar at the bottom to switch tabs, or tap it to search."),
                 action: BrowserStrings.onboardingStart,
-                showsSkip: false,
             )
         }
     }
@@ -191,7 +189,7 @@ final class BrowserMobileOnboardingViewController: UIViewController {
 
     /// A bookend: the arch mark and centered cream type on the grained blue field,
     /// the action at the bottom.
-    private func blueStep(title: String, subtitle: String, action: String, showsSkip: Bool) -> UIView {
+    private func blueStep(title: String, subtitle: String, action: String) -> UIView {
         let field = BrowserMobileOnboardingBlueField()
         field.accessibilityIdentifier = "browser.onboarding.\(step)"
         let mark = BrowserMobileOnboardingArchMark(color: Palette.cream)
@@ -205,13 +203,7 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         column.alignment = .center
         column.spacing = 18
         column.setCustomSpacing(28, after: mark)
-        var actions: [UIView] = [primaryButton(action) { [weak self] in self?.advance() }]
-        if showsSkip {
-            actions.append(quietButton(BrowserStrings.onboardingSkip, color: Palette.cream) { [weak self] in
-                self?.finish()
-            })
-        }
-        let bar = actionBar(actions)
+        let bar = actionBar([primaryButton(action) { [weak self] in self?.advance() }])
         for view in [column, bar] {
             view.translatesAutoresizingMaskIntoConstraints = false
             field.addSubview(view)
@@ -231,8 +223,8 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         return field
     }
 
-    /// A working step on paper: Skip at the top, a blue title, the step's own
-    /// body, and the red action at the bottom.
+    /// A working step on paper: a blue title, the step's own body, and the red
+    /// action at the bottom.
     private func paperStep(
         title: String,
         subtitle: String?,
@@ -244,10 +236,6 @@ final class BrowserMobileOnboardingViewController: UIViewController {
         let paper = UIView()
         paper.backgroundColor = Palette.paper
         paper.accessibilityIdentifier = "browser.onboarding.\(step)"
-        let skip = quietButton(BrowserStrings.onboardingSkip, color: Palette.brandBlue) { [weak self] in
-            self?.finish()
-        }
-        skip.accessibilityIdentifier = "browser.onboarding.skip"
         let titleLabel = label(title, style: .title1, size: 30, weight: .heavy, rounded: true, color: Palette.brandBlue)
         titleLabel.accessibilityTraits = .header
         var views: [UIView] = [titleLabel]
@@ -274,17 +262,15 @@ final class BrowserMobileOnboardingViewController: UIViewController {
             actions.append(quietButton(quietAction, color: Palette.brandBlue) { [weak self] in self?.advance() })
         }
         let bar = actionBar(actions)
-        for view in [skip, scroll, bar, column] {
+        for view in [scroll, bar, column] {
             view.translatesAutoresizingMaskIntoConstraints = false
         }
-        for view in [skip, scroll, bar] {
+        for view in [scroll, bar] {
             paper.addSubview(view)
         }
         let guide = paper.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            skip.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -12),
-            skip.topAnchor.constraint(equalTo: guide.topAnchor, constant: 4),
-            scroll.topAnchor.constraint(equalTo: skip.bottomAnchor, constant: 8),
+            scroll.topAnchor.constraint(equalTo: guide.topAnchor, constant: 24),
             scroll.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -16),

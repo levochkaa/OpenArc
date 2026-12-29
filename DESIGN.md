@@ -13,7 +13,7 @@ OpenArc has two kinds of surface, and they follow different rules:
 
 Reading this as: a first-run welcome and website for people moving from a browser that is shutting down. The visual language is the site's: a flat blue field, cream rounded type, and one red action. Dial ENERGY 2 / RHYTHM 2 / MOTION 1.
 
-Who reads it: someone who has just installed OpenArc to keep their way of browsing. They want their Spaces, pins and sign-ins back fast. The welcome sets OpenArc up, and every step can be skipped.
+Who reads it: someone who has just installed OpenArc to keep their way of browsing. They want their Spaces, pins and sign-ins back fast. The welcome sets OpenArc up. On a computer every step can be skipped; on a phone or tablet the few steps are gone through once.
 
 ## Identity
 
