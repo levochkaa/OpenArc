@@ -9,6 +9,7 @@ import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.Curves
+import com.levochkaa.openarc.ui.kit.GlassLevel
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import com.levochkaa.openarc.ui.kit.GlassView
 import com.levochkaa.openarc.ui.kit.SymbolWeight
@@ -36,14 +37,14 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
     private val glass = GlassView(getContext()).apply {
         backdrop = window.content
         style = GlassStyle.reading
-        paneAlpha = 0f
     }
 
-    /** Glass over a white page is too light for white text. */
-    private val shade = View(getContext()).apply {
-        setBackgroundColor(0x73000000)
-        alpha = 0f
-    }
+    /** How much of the glass is there. The page blurs and darkens under it, where the device can; else the glass fades in. */
+    private var presence = 0f
+        set(value) {
+            field = value
+            if (GlassLevel.current <= GlassLevel.BLUR) glass.clarity = 1 - value else glass.paneAlpha = value
+        }
     protected val heading = getContext().text(TextStyle.HEADLINE, title).apply {
         gravity = Gravity.CENTER
         ViewCompat.setAccessibilityHeading(this, true)
@@ -74,7 +75,7 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
     init {
         blockTouches()
         addView(glass, frame())
-        addView(shade, frame())
+        presence = 0f
         ViewCompat.setAccessibilityPaneTitle(this, title)
         window.onEdges(this) {
             edges = it
@@ -95,8 +96,7 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
                 if (!isClosing) onOpened()
             }) {
                 if (isClosing) return@animate
-                glass.paneAlpha = it
-                shade.alpha = it
+                presence = it
                 moveIn(it)
             }
             animate(0.26f, Curves.easeInOut, delay = 0.19f) { share -> if (!isClosing) fading.forEach { it.alpha = share } }
@@ -108,14 +108,13 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
         isClosing = true
         window.hideKeyboard()
         onClosing()
-        val from = glass.paneAlpha
+        val from = presence
         animate(0.32f, onEnd = {
             context.activity.window.hasDarkStatusIcons = hadDarkIcons
             window.remove(this)
             onClosed()
         }) {
-            glass.paneAlpha = from * (1 - it)
-            shade.alpha = from * (1 - it)
+            presence = from * (1 - it)
             for (child in listOf(heading, closeButton) + appearing) child.alpha = minOf(child.alpha, 1 - it)
             moveOut(it)
         }

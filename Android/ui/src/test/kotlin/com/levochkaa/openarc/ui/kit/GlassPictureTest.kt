@@ -81,6 +81,18 @@ class GlassPictureTest {
     }
 
     @Test
+    fun `glass to read on darkens a page and keeps its color`() {
+        val pane = pane()
+        fun over(color: Int) = pane.picture(300, 200, GlassStyle.reading, color, color).getPixel(150, 100)
+        assertEquals(87f, Color.red(over(Color.WHITE)).toFloat(), 3f)
+        assertTrue(Color.red(over(Color.BLACK)) < 45)
+        val red = over(Color.RED)
+        assertTrue(Color.red(red) > 130 && Color.green(red) < 45)
+        // The next style on the same pane is without it.
+        assertEquals(Color.WHITE, pane.picture(300, 200, GlassStyle(Color.TRANSPARENT, solid = Color.RED), Color.WHITE, Color.WHITE).getPixel(150, 100))
+    }
+
+    @Test
     fun `a pane used before draws like a new one`() {
         val used = pane()
         val frames = listOf<(GlassView) -> Bitmap>(

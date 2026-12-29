@@ -42,6 +42,8 @@ data class GlassStyle(
     val lens: Float = 0f,
     /** The light on the edge where it faces up. It is dim along the sides and weaker again at the bottom. */
     val edge: Int = Color.TRANSPARENT,
+    /** In place of the tint and [saturation], for a flat pane. */
+    val tone: GlassTone? = null,
 ) {
     companion object {
         /** The bottom bar over a light and a dark page. */
@@ -52,7 +54,11 @@ data class GlassStyle(
         val panel = GlassStyle(0x7F3C3D41, solid = 0xFF1C1C1E.toInt(), blur = 39f, saturation = 1f)
 
         /** Behind a long text to read, so little of the page shows. */
-        val reading = GlassStyle(0xCC101012.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 32f)
+        val reading = GlassStyle(
+            Color.TRANSPARENT, solid = 0xFF1C1C1E.toInt(), blur = 39f,
+            // Fitted to iOS's chrome material over two dozen colors, two levels of 255 off at most.
+            tone = GlassTone(0.0683f, 0.9285f, -1.2653f, 0.6104f, chroma = 0.5f),
+        )
 
         /** The page menu keeps the bar's color, and its text reads over any picture. */
         val menuLight = GlassStyle(0xDBF8F8F8.toInt(), solid = 0xFFF6F6F6.toInt(), blur = 20f)
@@ -383,7 +389,16 @@ class GlassView(context: Context) : FrameLayout(context) {
     @RequiresApi(Build.VERSION_CODES.S)
     private fun makeBlur(size: Float): RenderEffect {
         val radius = size / shrink
-        val matrix = android.graphics.ColorMatrix().apply { setSaturation(lerp(style.saturation, 1f, clarity)) }
+        val tone = style.tone
+        if (tone != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val effect = tone.effect(clarity)
+            if (radius < 0.1f) return effect
+            return RenderEffect.createChainEffect(
+                effect, RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.MIRROR),
+            )
+        }
+        val matrix = tone?.matrix(clarity)
+            ?: android.graphics.ColorMatrix().apply { setSaturation(lerp(style.saturation, 1f, clarity)) }
         val colors = android.graphics.ColorMatrixColorFilter(matrix)
         if (radius < 0.1f) return RenderEffect.createColorFilterEffect(colors)
         val blur = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.MIRROR)
@@ -409,6 +424,7 @@ class GlassView(context: Context) : FrameLayout(context) {
         picture.restoreToCount(saved)
         small.blur(max(1, (dp(style.blur) / PICTURE_SCALE).roundToInt()))
         paint.alpha = (255 * alpha).roundToInt()
+        paint.colorFilter = style.tone?.let { android.graphics.ColorMatrixColorFilter(it.matrix()) }
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
         canvas.drawBitmap(small.bitmap, null, rect, paint)
         return true
