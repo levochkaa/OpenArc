@@ -4361,7 +4361,7 @@ impl BrowserWindow {
         .detach();
     }
 
-    fn close_icon_picker(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_icon_picker(&mut self, cx: &mut Context<Self>) {
         if let Some((handle, _)) = self.icon_picker.take() {
             // The browser window takes the keys back first, and the picker goes a moment later: AppKit keeps
             // walking the key window's responders for the Touch Bar until its display cycle ends, and a key window

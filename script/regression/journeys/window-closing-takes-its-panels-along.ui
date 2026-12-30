@@ -1,0 +1,14 @@
+fresh
+openarc open {site}/red.html
+press Mod+N
+press Escape
+wait --settled
+# A menu with a window of its own goes with the window under it.
+click browser.sidebar.create-space --window w2
+wait browser.sidebar.create-menu.space
+on macos-gpui: click browser.window.control.0 --window w2
+on windows linux: click browser.window.close --window w2
+wait browser.sidebar.create-menu.space --gone
+wait browser.sidebar.create-space --window w1
+click 'browser.sidebar.tab.* "Red"' --window w1
+wait 'browser.sidebar.tab.* "Red"' --window w1 --state selected

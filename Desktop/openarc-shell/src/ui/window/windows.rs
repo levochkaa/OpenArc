@@ -667,7 +667,12 @@ fn start(
         // The native window is gone from GPUI's list, but it still owns its root. Don't wait
         // for the last external Entity reference to disappear to retire the remaining pages.
         if let Some(browser) = browser {
-            browser.update(cx, |view, cx| view.close_remaining_pages(cx)).ok();
+            browser
+                .update(cx, |view, cx| {
+                    view.close_panels(cx);
+                    view.close_remaining_pages(cx);
+                })
+                .ok();
         }
         // A window of ours closing (a small window, Peek, a browser window) leaves the keys with the next browser
         // window in front, as AppKit makes the next window key: GPUI's windows can leave none key, and ⌘R and the
@@ -4017,6 +4022,7 @@ impl BrowserWindow {
         if std::mem::replace(&mut self.windows.closing, true) {
             return;
         }
+        self.close_panels(cx);
         self.close_boost_editor_with_window(cx);
         self.close_command_bar(cx);
         self.dismiss_find_bar(cx);

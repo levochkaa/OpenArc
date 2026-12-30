@@ -4722,6 +4722,16 @@ impl BrowserWindow {
         self.fit_command_bar_popup(cx);
     }
 
+    /// The window is gone: what it opened in windows of their own would stay on the screen with nothing behind it.
+    pub(super) fn close_panels(&mut self, cx: &mut Context<Self>) {
+        self.close_create_menu(cx);
+        self.close_site_controls(cx);
+        self.close_icon_picker(cx);
+        self.close_theme_editor(cx);
+        self.close_downloads(cx);
+        self.close_command_bar(cx);
+    }
+
     fn close_command_bar(&mut self, cx: &mut Context<Self>) -> Option<OpenCommandBar> {
         let open = self.command_bar.take()?;
         self.command_bar_field.clear();
