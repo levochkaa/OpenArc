@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ads page</title>
+<style>body{margin:24px;background:#2f6f5e;color:#fff;font:600 24px system-ui,sans-serif}
+#ad-banner-atf{width:200px;height:80px;background:#d23c3c}</style>
+<!-- As blocked.html, asked again every half second: a fresh app blocks once its lists have come. The twin is on no list. -->
+<div id="ad-banner-atf"></div>
+<p id="state">Asking</p>
+<script>
+const loads = { ad: null, tracker: null, twin: null };
+function ask(name, address) {
+  const image = new Image();
+  image.onload = () => { loads[name] = true; };
+  image.onerror = () => { loads[name] = false; };
+  image.src = `${address}${address.includes("?") ? "&" : "?"}n=${Date.now()}`;
+}
+function look() {
+  ask("ad", "/adbanners/banner.svg");
+  ask("tracker", "/pixel.gif?parity");
+  ask("twin", "/chart.png");
+  document.getElementById("state").textContent = JSON.stringify(loads);
+}
+look();
+setInterval(look, 500);
+</script>

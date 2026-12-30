@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>App link</title>
+<style>html,body{margin:0;height:100%;background:#334155;color:#fff;font:600 24px system-ui,sans-serif}
+button{font:inherit;display:block;width:80%;margin:24px auto;padding:20px}</style>
+<body><button id="open">Open the app</button>
+<script>
+// As a store's "smart banner" does: the app first, and its page in the store when nothing took the user away.
+document.getElementById("open").onclick = () => {
+  location.href = "openarc-parity-app:open";
+  setTimeout(() => { location.href = "itms-appss://apps.apple.com/app/id1"; }, 200);
+};
+</script></body>

@@ -61,7 +61,7 @@ opened `{site}/up/{run}/…`, and `{site}` answers as a sync server that offers 
 iOS shows the field for that server because the script starts it with `--show-sync-server`.
 
 A failure prints the step, the reason and the path of a picture of the screen. To add a journey, write its file, play it
-with `--only`, and list the file in the journey's `exercised_by`
+with `--only`, and list the file in the journey's `automated_by`
 ([script/regression/README.md](../script/regression/README.md)).
 
 ## How it works

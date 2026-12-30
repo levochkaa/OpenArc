@@ -1,0 +1,42 @@
+welcome
+expect heading "The browser you loved, still open."
+expect button "Set Up OpenArc"
+expect button "Skip" --gone
+click browser.onboarding.primary
+wait heading "Made for one hand"
+expect browser.onboarding.move.search
+expect button "Skip" --gone
+
+# Ended in the middle, the app comes back to the welcome.
+relaunch
+wait browser.onboarding.primary
+expect button "Skip" --gone
+expect browser.newTab --gone
+ios: wait heading "The browser you loved, still open."
+ios: click browser.onboarding.primary
+wait heading "Made for one hand"
+click browser.onboarding.primary
+wait heading "Search"
+expect button "Skip" --gone
+click browser.onboarding.primary
+wait heading "Pick an icon for your Home Screen"
+expect button "Skip" --gone
+click browser.onboarding.primary
+wait heading "Pages without the noise"
+expect switch "Block Ads" --state checked
+expect button "More Block Lists"
+expect button "Skip" --gone
+click browser.onboarding.primary
+ios: wait heading "Open links here?"
+ios: expect button "Use OpenArc by Default"
+ios: click button "Not Now"
+wait heading "You're all set"
+click browser.onboarding.primary
+ios: wait browser.newTab
+android: wait browser.searchField
+expect browser.onboarding.primary --gone
+
+# Once is enough.
+relaunch
+wait browser.searchField
+expect browser.onboarding.primary --gone

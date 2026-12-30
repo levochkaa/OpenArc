@@ -1,0 +1,35 @@
+wait browser.searchField
+click browser.dismissPanel
+wait browser.searchPanel --gone
+
+# With no page: the mark in the middle, and Spaces, New Tab and Settings in the bar.
+expect browser.homeLogo
+ios: measure left screen left browser.homeLogo --is 60..600
+ios: phone: measure top browser.homeLogo --is 200..500
+expect browser.spaces
+expect browser.newTab
+expect browser.settings
+expect browser.showTabs --gone
+expect browser.pageMenu --gone
+
+# A finger spins it: around it, past it and with a flick it stays in its place, and the bar with it.
+touch 75%,50% 50%,65% 25%,50% 50%,35% 75%,50% --ms 900
+expect browser.homeLogo
+touch 70%,40% 70%,65% --ms 150
+wait --settled
+expect browser.homeLogo
+expect browser.settings
+expect browser.searchPanel --gone
+
+# Search comes up over it and leaves it as it was, and so do the settings.
+click browser.newTab
+expect browser.searchPanel
+expect browser.searchField --state focused
+click browser.dismissPanel
+wait browser.searchPanel --gone
+expect browser.homeLogo
+click browser.settings
+wait browser.settingsList
+click browser.settings.done
+wait browser.settingsList --gone
+expect browser.homeLogo

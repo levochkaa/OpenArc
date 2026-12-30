@@ -1,0 +1,18 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+click browser.pageMenu
+dblclick browser.downloads
+ios: wait browser.downloads.done
+ios: click browser.downloads.done
+ios: wait browser.downloads.done --gone
+android: wait button "Clear Completed"
+android: press Back
+android: wait button "Clear Completed" --gone
+expect browser.pageMenuPanel
+dblclick browser.appSettings
+wait browser.settingsList
+click browser.settings.done
+wait browser.settingsList --gone
+! wait browser.settingsList --ms 1000

@@ -1,0 +1,52 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+rclick browser.showTabs
+click button "New Space"
+fill browser.prompt.name Work
+click button "Save"
+wait browser.spaces --value Work
+click browser.spaces
+click "New Folder"
+expect browser.prompt.name --state focused
+fill browser.prompt.name Docs
+click button "Save"
+rclick row "Docs"
+click "New Folder"
+fill browser.prompt.name Deep
+click button "Save"
+expect row "Deep" --value Expanded
+ios: click browser.spaces.close
+android: click browser.spaces.done
+
+# The pin menu puts a page in a folder; one inside another goes by its path.
+click browser.pageMenu
+click browser.pin
+click "Work"
+click "Docs / Deep"
+wait button "Unpin"
+click browser.dismissPanel
+rclick browser.showTabs
+measure bottom row "Docs" top row "Deep" --is 0
+measure bottom row "Deep" top row "Red" --is 0
+
+click row "Deep"
+wait row "Red" --gone
+expect row "Deep" --value Collapsed
+click row "Deep"
+wait row "Red"
+click row "Docs"
+wait row "Deep" --gone
+expect row "Red" --gone
+expect row "Docs" --value Collapsed
+
+# The sheet comes back with the folders as they were left.
+ios: click browser.spaces.close
+android: click browser.spaces.done
+wait browser.newTab
+rclick browser.showTabs
+expect row "Docs" --value Collapsed
+expect row "Deep" --gone
+click row "Docs"
+expect row "Red"

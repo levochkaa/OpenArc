@@ -1,0 +1,40 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField t
+expect row "Red, Tab"
+
+# Down and back up before the finger lifts: search stays, typing goes on.
+ios: touch 50%,50% 50%,75% 50%,55% --ms 900
+android: touch 50%,82% 50%,95% 50%,84% --ms 900
+wait --settled
+expect browser.searchPanel
+expect browser.searchField --state focused
+ios: expect system.keyboard
+
+# Down past the keyboard: it folds into the bar with its three controls.
+ios: touch 50%,50% 50%,97% --ms 700
+android: touch 50%,82% 50%,99% --ms 700
+wait browser.newTab
+expect browser.searchPanel --gone
+expect browser.showTabs
+expect browser.pageMenu
+ios: expect system.keyboard --gone
+
+# So it does each time, and a tap brings it back with the keyboard.
+click browser.newTab
+expect browser.searchField --state focused
+ios: expect system.keyboard
+ios: touch 50%,50% 50%,97% --ms 300
+android: drag browser.searchSuggestions 0,300 --ms 200
+wait browser.newTab
+expect browser.searchPanel --gone
+click browser.newTab
+expect browser.searchField --state focused
+ios: touch 50%,50% 50%,97% --ms 1200
+android: drag browser.searchSuggestions 0,300
+wait browser.newTab
+expect browser.searchPanel --gone
+expect browser.page --value "{site}/red.html"

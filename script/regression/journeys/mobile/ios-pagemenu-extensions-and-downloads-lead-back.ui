@@ -1,0 +1,35 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+
+# The extensions unfold in the menu, with the way to all of them at their end.
+click browser.pageMenu
+ios: click browser.extensions
+ios: expect browser.extensionActions.none
+ios: expect browser.pageMenuPanel
+ios: click browser.extensionActions.manage
+ios: wait browser.extensionsList
+ios: expect browser.extensions.chrome
+ios: click browser.extensions.done
+ios: wait browser.extensionsList --gone
+ios: expect browser.pageMenuPanel
+ios: expect browser.address
+
+# Downloads and the settings go over the menu, and closing them leads back where each came from.
+click browser.downloads
+ios: wait browser.downloads.done
+ios: click browser.downloads.done
+ios: wait browser.downloads.done --gone
+android: wait button "Clear Completed"
+android: press Back
+android: wait button "Clear Completed" --gone
+expect browser.pageMenuPanel
+click browser.appSettings
+wait browser.settingsList
+click browser.settings.downloads
+wait browser.sheet.back
+click browser.sheet.back
+expect heading "Settings"
+click browser.settings.done
+wait browser.settingsList --gone

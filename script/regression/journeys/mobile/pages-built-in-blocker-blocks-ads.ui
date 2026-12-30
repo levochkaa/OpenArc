@@ -1,0 +1,18 @@
+# A fresh app fetches its lists; from then on what they name does not load, and its twin does.
+wait browser.searchField
+fill browser.searchField {site}/mobile-ads.html
+press Enter
+wait --url mobile-ads.html
+wait --js "loads.ad === false && loads.tracker === false && loads.twin === true" --ms 60000
+
+# Off for the site in the page menu, all of it loads.
+click browser.pageMenu
+click browser.blocking
+expect browser.siteSettings.block.ads --state checked
+click browser.siteSettings.block.ads
+expect browser.siteSettings.block.ads --state not-checked
+drag browser.address 0,700
+wait browser.pageMenuPanel --gone
+wait --url mobile-ads.html
+wait --js "loads.ad === true && loads.twin === true" --ms 20000
+eval "loads.tracker" --is false

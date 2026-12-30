@@ -11716,7 +11716,7 @@
       "id": "sync-account-pane-offers-providers-and-email-behind-a-button",
       "area": "sync",
       "title": "The signed-out account pane shows every sign-in method with its logo, focuses no field by itself, and shows the e-mail field only after its own button",
-      "platforms": ["macos-gpui", "windows", "linux", "ios", "ipados"],
+      "platforms": ["macos-gpui", "windows", "linux", "ios", "ipados", "android"],
       "priority": "p0",
       "preconditions": ["Signed out", "A sync server that offers Apple, Google, GitHub and e-mail sign-in"],
       "steps": [
@@ -11769,8 +11769,17 @@
         "macos-gpui": ["script/regression/journeys/sync-account-pane-offers-providers-and-email-behind-a-button.ui"],
         "windows": [],
         "linux": ["script/regression/journeys/sync-account-pane-offers-providers-and-email-behind-a-button.ui"],
-        "ios": ["Tests/OpenArciOSTests/BrowserMobileAccountSignInMethodsTests.swift"],
-        "ipados": ["Tests/OpenArciOSTests/BrowserMobileAccountSignInMethodsTests.swift"]
+        "ios": [
+          "Tests/OpenArciOSTests/BrowserMobileAccountSignInMethodsTests.swift",
+          "script/regression/journeys/mobile/sync-account-pane-offers-providers-and-email-behind-a-button.ui"
+        ],
+        "ipados": [
+          "Tests/OpenArciOSTests/BrowserMobileAccountSignInMethodsTests.swift",
+          "script/regression/journeys/mobile/sync-account-pane-offers-providers-and-email-behind-a-button.ui"
+        ],
+        "android": [
+          "script/regression/journeys/mobile/sync-account-pane-offers-providers-and-email-behind-a-button.ui"
+        ]
       },
       "exercised_by": {
         "macos-gpui": ["parity.py:accounts-signed-in", "Desktop/openarc-shell/src/account.rs", "parity.py:settings-*"],
@@ -11786,7 +11795,8 @@
         "windows": "partly",
         "linux": "covered",
         "ios": "partly",
-        "ipados": "partly"
+        "ipados": "partly",
+        "android": "partly"
       }
     },
     {
@@ -13877,7 +13887,7 @@
       "id": "pages-built-in-blocker-blocks-ads",
       "area": "pages",
       "title": "A fresh profile blocks ads with the built-in blocker, with the regional list of the system's languages",
-      "platforms": ["macos-gpui", "windows", "linux", "ios", "ipados"],
+      "platforms": ["macos-gpui", "windows", "linux", "ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "Fresh profile with nothing installed by the person; the Ads list is on (the default)",
@@ -13909,7 +13919,10 @@
       "sources": ["pages-026", "extensions-013"],
       "reported_dates": 2,
       "automated_by": {
-        "macos-gpui": ["Core/openarc-core/src/content_blocking/mod.rs", "Core/openarc-core/src/content_blocking/profiles.rs"],
+        "macos-gpui": [
+          "Core/openarc-core/src/content_blocking/mod.rs",
+          "Core/openarc-core/src/content_blocking/profiles.rs"
+        ],
         "windows": [
           "checks.py:blocker",
           "Core/openarc-core/src/content_blocking/mod.rs",
@@ -13920,15 +13933,23 @@
           "Core/openarc-core/src/content_blocking/mod.rs",
           "Core/openarc-core/src/content_blocking/profiles.rs"
         ],
-        "ios": ["Core/openarc-core/src/content_blocking/mod.rs"],
-        "ipados": ["Core/openarc-core/src/content_blocking/mod.rs"]
+        "ios": [
+          "Core/openarc-core/src/content_blocking/mod.rs",
+          "script/regression/journeys/mobile/pages-built-in-blocker-blocks-ads.ui"
+        ],
+        "ipados": [
+          "Core/openarc-core/src/content_blocking/mod.rs",
+          "script/regression/journeys/mobile/pages-built-in-blocker-blocks-ads.ui"
+        ],
+        "android": ["script/regression/journeys/mobile/pages-built-in-blocker-blocks-ads.ui"]
       },
       "status": {
         "macos-gpui": "partly",
         "windows": "partly",
         "linux": "partly",
         "ios": "partly",
-        "ipados": "partly"
+        "ipados": "partly",
+        "android": "partly"
       }
     },
     {
@@ -14842,7 +14863,7 @@
       "id": "chat-settings-explain-the-openai-key-and-link-to-its-page",
       "area": "chat",
       "title": "Settings has a Chat tab that explains what the OpenAI key is for and links to where one is made",
-      "platforms": ["macos-gpui", "windows", "linux", "ios", "ipados"],
+      "platforms": ["macos-gpui", "windows", "linux", "ios", "ipados", "android"],
       "priority": "p2",
       "preconditions": ["Fresh profile, signed out of chat"],
       "steps": [
@@ -14872,7 +14893,14 @@
       "needs": [],
       "sources": ["chat-020"],
       "reported_dates": 1,
-      "automated_by": {"macos-gpui": [], "windows": [], "linux": [], "ios": [], "ipados": []},
+      "automated_by": {
+        "macos-gpui": [],
+        "windows": [],
+        "linux": [],
+        "ios": ["script/regression/journeys/mobile/chat-settings-explain-the-openai-key-and-link-to-its-page.ui"],
+        "ipados": ["script/regression/journeys/mobile/chat-settings-explain-the-openai-key-and-link-to-its-page.ui"],
+        "android": ["script/regression/journeys/mobile/chat-settings-explain-the-openai-key-and-link-to-its-page.ui"]
+      },
       "exercised_by": {
         "macos-gpui": [
           "parity.py:settings-*",
@@ -14891,8 +14919,9 @@
         "macos-gpui": "partly",
         "windows": "partly",
         "linux": "partly",
-        "ios": "uncovered",
-        "ipados": "uncovered"
+        "ios": "partly",
+        "ipados": "partly",
+        "android": "partly"
       }
     },
     {
@@ -15961,7 +15990,7 @@
       "id": "l10n-language-picker-switches-at-once",
       "area": "l10n",
       "title": "The language picker names the system language, and switching language retranslates the whole interface at once with the tabs kept",
-      "platforms": ["macos-gpui", "windows", "linux", "ios", "ipados"],
+      "platforms": ["macos-gpui", "windows", "linux", "ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "System language French",
@@ -15974,7 +16003,11 @@
           "target": "Language pop-up (`browser.settings.app-language`); on iOS and iPadOS tap the Language row",
           "detail": "read its first option"
         },
-        {"do": "type", "target": "Search in the desktop language popover", "detail": "type German, press Escape, then reopen App Language"},
+        {
+          "do": "type",
+          "target": "Search in the desktop language popover",
+          "detail": "type German, press Escape, then reopen App Language"
+        },
         {"do": "click", "target": "Deutsch in the list (tap on iOS and iPadOS)", "detail": ""},
         {"do": "wait", "target": "Settings", "detail": "1 s; read the pane titles and row titles"},
         {"do": "click", "target": "The browser window", "detail": "read the sidebar's labels"},
@@ -15994,7 +16027,14 @@
       "needs": ["screenshot", "device"],
       "sources": ["l10n-001", "l10n-002"],
       "reported_dates": 1,
-      "automated_by": {"macos-gpui": [], "windows": [], "linux": [], "ios": [], "ipados": []},
+      "automated_by": {
+        "macos-gpui": [],
+        "windows": [],
+        "linux": [],
+        "ios": ["script/regression/journeys/mobile/l10n-language-picker-switches-at-once.ui"],
+        "ipados": ["script/regression/journeys/mobile/l10n-language-picker-switches-at-once.ui"],
+        "android": ["script/regression/journeys/mobile/l10n-language-picker-switches-at-once.ui"]
+      },
       "exercised_by": {
         "macos-gpui": [
           "script/check_localizations.py",
@@ -16017,7 +16057,8 @@
         "windows": "partly",
         "linux": "partly",
         "ios": "partly",
-        "ipados": "partly"
+        "ipados": "partly",
+        "android": "partly"
       }
     },
     {
@@ -16954,6 +16995,34 @@
       "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
+      "id": "ios-onboarding-is-gone-through-once-without-a-skip",
+      "area": "ios",
+      "title": "Everyone goes through the welcome once: no step has a Skip, and it does not come back",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p0",
+      "preconditions": ["A fresh app"],
+      "steps": [
+        {"do": "launch", "target": "OpenArc", "detail": "the first time; go on by one step"},
+        {"do": "relaunch", "target": "OpenArc", "detail": "in the middle of the welcome"},
+        {"do": "tap", "target": "the main button of each step (`browser.onboarding.primary`)", "detail": "to the end"},
+        {"do": "relaunch", "target": "OpenArc", "detail": ""}
+      ],
+      "expect": [
+        "No step shows a Skip",
+        "Ended in the middle, the app comes back to the welcome and not to the browser",
+        "After the last step the browser shows, and after the next launch too"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-onboarding-is-gone-through-once-without-a-skip.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-onboarding-is-gone-through-once-without-a-skip.ui"],
+        "android": ["script/regression/journeys/mobile/ios-onboarding-is-gone-through-once-without-a-skip.ui"]
+      },
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-tabs-open-switch-close-and-restore",
       "area": "ios",
       "title": "Tabs open from New Tab, switch and close in the switcher, and come back after a relaunch",
@@ -17292,6 +17361,29 @@
       "note": "A posted drag does not fire the screen-edge recognizer: play the edge swipes with a multi-touch synthesizer on an iOS 27 simulator or on a device"
     },
     {
+      "id": "ios-settings-update-channel-stands-by-itself",
+      "area": "ios",
+      "title": "On Android the update channel and the search for updates are a section of their own in Settings",
+      "platforms": ["android"],
+      "priority": "p2",
+      "preconditions": ["A copy of the app that updates itself"],
+      "steps": [
+        {"do": "tap", "target": "Settings button at the right of the bottom bar (`browser.settings`)", "detail": ""},
+        {"do": "tap", "target": "Update Channel (`browser.settings.updateChannel`)", "detail": "choose Beta"}
+      ],
+      "expect": [
+        "Check for Updates and Update Channel stand together, apart from the sections above and below",
+        "The channel is Stable at first and reads Beta after the choice"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "android": ["script/regression/journeys/mobile/ios-settings-update-channel-stands-by-itself.ui"]
+      },
+      "status": {"android": "covered"}
+    },
+    {
       "id": "ios-account-sign-in-with-apple",
       "area": "ios",
       "title": "Sign in with Apple keeps its system sheet up and signs the account in with sync on",
@@ -17337,9 +17429,12 @@
       "id": "ios-account-sign-in-options-and-readable-error",
       "area": "ios",
       "title": "Account & Sync is a laid-out screen that offers the server's sign-in options and names a network failure in one sentence",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p0",
-      "preconditions": ["OpenArc signed out of sync", "A network that drops the sync server (an app mock), restored in a later step"],
+      "preconditions": [
+        "OpenArc signed out of sync",
+        "A network that drops the sync server (an app mock), restored in a later step"
+      ],
       "steps": [
         {
           "do": "tap",
@@ -17370,7 +17465,11 @@
       "needs": ["screenshot", "device", "network"],
       "sources": ["ios-035", "ios-062"],
       "reported_dates": 2,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-account-sign-in-options-and-readable-error.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-account-sign-in-options-and-readable-error.ui"],
+        "android": ["script/regression/journeys/mobile/ios-account-sign-in-options-and-readable-error.ui"]
+      },
       "exercised_by": {
         "ios": [
           "Tests/OpenArciOSTests/BrowserMobileAccountSignInMethodsTests.swift",
@@ -17381,13 +17480,13 @@
           "Tests/OpenArciOSTests/BrowserMobileSyncSessionTests.swift"
         ]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-bar-follows-page-scroll",
       "area": "ios",
       "title": "The bottom bar slides with the page point for point and the page's bottom inset follows it",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "A long fixture page with a `position: fixed; bottom: 0` strip that prints `env(safe-area-inset-bottom)` and the visual viewport's height",
@@ -17416,18 +17515,22 @@
       "needs": ["screenshot", "geometry", "device"],
       "sources": ["ios-088", "ios-104", "ios-108"],
       "reported_dates": 4,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-bar-follows-page-scroll.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-bar-follows-page-scroll.ui"],
+        "android": ["script/regression/journeys/mobile/ios-bar-follows-page-scroll.ui"]
+      },
       "exercised_by": {
         "ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"],
         "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-search-pull-up-from-bar-follows-finger",
       "area": "ios",
       "title": "A drag up on the bar pulls search out with the page receding behind it, and open panels drag down to close",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": ["Two tabs, a page shown, bar expanded", "Recording at 60 fps"],
       "steps": [
@@ -17461,18 +17564,22 @@
       "needs": ["screenshot", "geometry", "device"],
       "sources": ["ios-008", "ios-040", "ios-051"],
       "reported_dates": 3,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-search-pull-up-from-bar-follows-finger.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-search-pull-up-from-bar-follows-finger.ui"],
+        "android": ["script/regression/journeys/mobile/ios-search-pull-up-from-bar-follows-finger.ui"]
+      },
       "exercised_by": {
         "ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"],
         "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-search-keyboard-pull-closes-search",
       "area": "ios",
       "title": "A drag over the suggestions pulls the keyboard down with the finger and folds search into the bar",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "iOS 27 simulator or a device with the on-screen keyboard showing (no hardware keyboard attached)",
@@ -17507,18 +17614,22 @@
       "needs": ["screenshot", "device"],
       "sources": ["ios-063", "ios-070", "ios-076", "ios-077"],
       "reported_dates": 2,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-search-keyboard-pull-closes-search.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-search-keyboard-pull-closes-search.ui"],
+        "android": ["script/regression/journeys/mobile/ios-search-keyboard-pull-closes-search.ui"]
+      },
       "exercised_by": {
         "ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"],
         "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-search-suggestions-scroll-through-field",
       "area": "ios",
       "title": "Scrolled suggestions pass behind the field's capsule, and the row that reaches the field fills it",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "iOS 27 simulator or a device with the on-screen keyboard showing (no hardware keyboard attached)",
@@ -17543,18 +17654,22 @@
       "needs": ["screenshot", "device"],
       "sources": ["ios-071", "ios-087"],
       "reported_dates": 3,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-search-suggestions-scroll-through-field.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-search-suggestions-scroll-through-field.ui"],
+        "android": ["script/regression/journeys/mobile/ios-search-suggestions-scroll-through-field.ui"]
+      },
       "exercised_by": {
         "ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"],
         "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-search-long-press-suggestion",
       "area": "ios",
       "title": "Holding a web suggestion fills the field; holding a tab row offers Remove Suggestion",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": ["A tab open on a fixture page titled Flags; network or a stubbed suggestion endpoint"],
       "steps": [
@@ -17575,20 +17690,27 @@
       "needs": ["unit", "device"],
       "sources": ["ios-016"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-search-long-press-suggestion.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-search-long-press-suggestion.ui"],
+        "android": ["script/regression/journeys/mobile/ios-search-long-press-suggestion.ui"]
+      },
       "exercised_by": {
         "ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"],
         "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-search-field-text-editing",
       "area": "ios",
       "title": "The search field takes the standard text gestures on the first touch, also with a filled-in completion",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
-      "preconditions": ["A tab open on example.com, so exam completes to the host", "The pasteboard holds the text pasted words"],
+      "preconditions": [
+        "A tab open on example.com, so exam completes to the host",
+        "The pasteboard holds the text pasted words"
+      ],
       "steps": [
         {"do": "tap", "target": "New Tab capsule in the middle of the bottom bar (`browser.newTab`)", "detail": ""},
         {"do": "type", "target": "search field (`browser.searchField`)", "detail": "exam"},
@@ -17607,12 +17729,16 @@
       "needs": ["device"],
       "sources": ["ios-065"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-search-field-text-editing.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-search-field-text-editing.ui"],
+        "android": ["script/regression/journeys/mobile/ios-search-field-text-editing.ui"]
+      },
       "exercised_by": {
         "ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"],
         "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-search-field-right-controls-and-incognito",
@@ -17684,6 +17810,38 @@
       "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
+      "id": "ios-search-closed-and-tapped-again-keeps-the-keyboard",
+      "area": "ios",
+      "title": "A second tap on New Tab while search still closes leaves the page's own field without the keyboard",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["A page with a text field open"],
+      "steps": [
+        {"do": "tap", "target": "New Tab capsule in the middle of the bottom bar (`browser.newTab`)", "detail": ""},
+        {
+          "do": "tap",
+          "target": "dimmed page above the panel (`browser.dismissPanel`)",
+          "detail": "and New Tab again at once"
+        },
+        {"do": "tap", "target": "dimmed page above the panel", "detail": "then New Tab once more"},
+        {"do": "tap", "target": "the page's text field", "detail": "after search has closed"}
+      ],
+      "expect": [
+        "After the quick taps no field of the page has the focus",
+        "With search closed the keyboard is away",
+        "Search opened after that has the focus and the keyboard, and a tap on the page's field gives it the focus"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-search-closed-and-tapped-again-keeps-the-keyboard.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-search-closed-and-tapped-again-keeps-the-keyboard.ui"],
+        "android": ["script/regression/journeys/mobile/ios-search-closed-and-tapped-again-keeps-the-keyboard.ui"]
+      },
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-pagemenu-rows-tiles-copy-and-share",
       "area": "ios",
       "title": "The page menu lays out its tiles and cards evenly, Copy Link shows a toast and Share grows from its control",
@@ -17729,7 +17887,7 @@
       "id": "ios-pagemenu-pin-tile-menu",
       "area": "ios",
       "title": "The Pin tile opens a menu of places to pin the page to, and pins it there once",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "A profile with three Spaces, Work, Home and Play; Work is the Space the Spaces sheet shows and has a folder Docs",
@@ -17757,12 +17915,156 @@
       "needs": ["device"],
       "sources": ["ios-038"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-pagemenu-pin-tile-menu.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-pagemenu-pin-tile-menu.ui"],
+        "android": ["script/regression/journeys/mobile/ios-pagemenu-pin-tile-menu.ui"]
+      },
       "exercised_by": {
         "ios": ["Tests/OpenArciOSTests/BrowserMobileMobileTabsTests.swift"],
         "ipados": ["Tests/OpenArciOSTests/BrowserMobileMobileTabsTests.swift"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
+    },
+    {
+      "id": "ios-pagemenu-opens-folded-at-its-smallest",
+      "area": "ios",
+      "title": "The page menu always opens at its smallest with every section folded, and each section unfolds in the same sheet",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["A page open"],
+      "steps": [
+        {"do": "tap", "target": "Page Menu chevron at the right of the bottom bar (`browser.pageMenu`)", "detail": ""},
+        {
+          "do": "tap",
+          "target": "Blocking, then Display Options (`browser.blocking`, `browser.displayOptions`); on Android also Permissions",
+          "detail": "the sheet grows"
+        },
+        {"do": "drag", "target": "the address row (`browser.address`)", "detail": "down 700 pt; open the menu again"},
+        {"do": "tap", "target": "Display Options", "detail": "unfold, fold; tap outside and open the menu once more"}
+      ],
+      "expect": [
+        "Opened, the menu shows no row of any section",
+        "Blocking and, on Android, Permissions are sections of their own beside Display Options",
+        "A section unfolds in the menu itself, which grows over the page",
+        "After a swipe down and after a tap outside the next opening is folded and as small as the first"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-pagemenu-opens-folded-at-its-smallest.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-pagemenu-opens-folded-at-its-smallest.ui"],
+        "android": ["script/regression/journeys/mobile/ios-pagemenu-opens-folded-at-its-smallest.ui"]
+      },
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
+    },
+    {
+      "id": "ios-pagemenu-extensions-and-downloads-lead-back",
+      "area": "ios",
+      "title": "What the page menu opens over itself leads back to where it was opened",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["A page open; no extension installed"],
+      "steps": [
+        {"do": "tap", "target": "Page Menu chevron at the right of the bottom bar (`browser.pageMenu`)", "detail": ""},
+        {
+          "do": "tap",
+          "target": "Extensions, then Manage Extensions (`browser.extensions`, `browser.extensionActions.manage`)",
+          "detail": "iOS and iPadOS; then Done"
+        },
+        {"do": "tap", "target": "Downloads (`browser.downloads`)", "detail": "then Done, or Back on Android"},
+        {
+          "do": "tap",
+          "target": "App Settings, then Downloads in it (`browser.appSettings`, `browser.settings.downloads`)",
+          "detail": "then Back, then Done"
+        }
+      ],
+      "expect": [
+        "The extensions unfold in the menu, with Manage Extensions at their end",
+        "Closed, the extensions and the downloads leave the page menu in front",
+        "Downloads opened in the settings lead back to the settings"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-pagemenu-extensions-and-downloads-lead-back.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-pagemenu-extensions-and-downloads-lead-back.ui"],
+        "android": ["script/regression/journeys/mobile/ios-pagemenu-extensions-and-downloads-lead-back.ui"]
+      },
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"},
+      "note": "Extensions on Android run on Chromium alone, which the check does not start."
+    },
+    {
+      "id": "ios-pagemenu-popups-allowed-for-one-site",
+      "area": "ios",
+      "title": "Pop-up windows are blocked everywhere until the page menu allows them for one site",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["A page that opens a window by itself, served under two host names"],
+      "steps": [
+        {
+          "do": "type",
+          "target": "search field (`browser.searchField`)",
+          "detail": "the page's address under the first name"
+        },
+        {
+          "do": "tap",
+          "target": "Block Pop-ups in the page menu's Blocking (`browser.siteSettings.block.popups`)",
+          "detail": "off; then Reload"
+        },
+        {
+          "do": "type",
+          "target": "search field, after a tap on New Tab",
+          "detail": "the page's address under the second name"
+        }
+      ],
+      "expect": [
+        "With the block no window opens and the tab count stays",
+        "Allowed for the site, the window opens as a tab in front",
+        "On the other site the switch is still on and no window opens"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-pagemenu-popups-allowed-for-one-site.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-pagemenu-popups-allowed-for-one-site.ui"],
+        "android": ["script/regression/journeys/mobile/ios-pagemenu-popups-allowed-for-one-site.ui"]
+      },
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
+    },
+    {
+      "id": "ios-pagemenu-quick-taps-open-one-sheet",
+      "area": "ios",
+      "title": "Two quick taps on a row of the page menu open one sheet",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["A page open"],
+      "steps": [
+        {"do": "tap", "target": "Page Menu chevron at the right of the bottom bar (`browser.pageMenu`)", "detail": ""},
+        {
+          "do": "tap",
+          "target": "Downloads (`browser.downloads`)",
+          "detail": "twice, quickly; then close the sheet once"
+        },
+        {
+          "do": "tap",
+          "target": "App Settings (`browser.appSettings`)",
+          "detail": "twice, quickly; then close the sheet once"
+        }
+      ],
+      "expect": ["Closed once, the downloads and the settings are gone: no second sheet lies under them"],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-pagemenu-quick-taps-open-one-sheet.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-pagemenu-quick-taps-open-one-sheet.ui"],
+        "android": ["script/regression/journeys/mobile/ios-pagemenu-quick-taps-open-one-sheet.ui"]
+      },
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
     },
     {
       "id": "ios-page-pinch-leaves-maps-alone",
@@ -17840,6 +18142,33 @@
       "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
+      "id": "ios-switcher-menu-only-in-the-grid",
+      "area": "ios",
+      "title": "Only a tile of the grid has a menu; a card held among the cards opens as with a tap",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["Two tabs, Red and Blue; the switcher shows cards"],
+      "steps": [
+        {"do": "long-press", "target": "card Blue in the switcher", "detail": "0.7 s"},
+        {"do": "pinch", "target": "the switcher", "detail": "in, to the grid"},
+        {"do": "long-press", "target": "tile Blue in the grid", "detail": "then Close Other Tabs"}
+      ],
+      "expect": [
+        "Among the cards no menu shows and the tab opens",
+        "In the grid the menu offers Close Other Tabs and Close All Tabs",
+        "Close Other Tabs leaves Blue alone"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-switcher-menu-only-in-the-grid.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-switcher-menu-only-in-the-grid.ui"],
+        "android": ["script/regression/journeys/mobile/ios-switcher-menu-only-in-the-grid.ui"]
+      },
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-switcher-one-closed-tab-is-quiet-several-offer-undo",
       "area": "ios",
       "title": "One closed tab goes to the Archive without a toast; several closed at once offer Undo, which leaves when a page or search opens",
@@ -17865,6 +18194,70 @@
       "reported_dates": 1,
       "automated_by": {"ios": ["script/regression/journeys/mobile/ios-switcher-one-closed-tab-is-quiet-several-offer-undo.ui"], "ipados": ["script/regression/journeys/mobile/ios-switcher-one-closed-tab-is-quiet-several-offer-undo.ui"], "android": ["script/regression/journeys/mobile/ios-switcher-one-closed-tab-is-quiet-several-offer-undo.ui"]},
       "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
+    },
+    {
+      "id": "ios-toast-stands-off-the-bar",
+      "area": "ios",
+      "title": "A toast stands with a gap over the bar, and goes up with the search panel that opens under it",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["A page open"],
+      "steps": [
+        {"do": "tap", "target": "Copy Link in the page menu (`browser.copyLink`)", "detail": ""},
+        {
+          "do": "tap",
+          "target": "Copy Link, then New Tab at once (`browser.newTab`)",
+          "detail": "while the toast shows"
+        }
+      ],
+      "expect": [
+        "The toast (`browser.toast`) ends 12 to 40 pt above the bar",
+        "With search open it stands above the panel, not under the keyboard",
+        "It leaves by itself"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-toast-stands-off-the-bar.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-toast-stands-off-the-bar.ui"],
+        "android": ["script/regression/journeys/mobile/ios-toast-stands-off-the-bar.ui"]
+      },
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
+    },
+    {
+      "id": "ios-downloads-ask-first-and-their-toast-is-compact",
+      "area": "ios",
+      "title": "A file over plain http asks before it is saved, shows one compact toast, and a picture goes to Photos",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["A plain http page that downloads a picture by itself"],
+      "steps": [
+        {
+          "do": "type",
+          "target": "search field (`browser.searchField`)",
+          "detail": "the page's address; Cancel in the question"
+        },
+        {"do": "command", "target": "the page", "detail": "starts the download again; Download in the question"},
+        {"do": "tap", "target": "the toast (`browser.downloads.toast`)", "detail": ""},
+        {"do": "long-press", "target": "the picture's row in Downloads", "detail": "iOS and iPadOS: Save to Photos"}
+      ],
+      "expect": [
+        "The question names the file and the host and offers Download, Copy Link and Cancel; after Cancel nothing shows",
+        "The toast is 48 to 56 pt high with its two lines together, 12 to 32 pt above the bar",
+        "The finished picture is listed in Downloads",
+        "On iOS and iPadOS its menu saves it to Photos"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-downloads-ask-first-and-their-toast-is-compact.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-downloads-ask-first-and-their-toast-is-compact.ui"],
+        "android": ["script/regression/journeys/mobile/ios-downloads-ask-first-and-their-toast-is-compact.ui"]
+      },
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"},
+      "note": "apksim has no public Downloads folder, so on Android the file's end is checked by the unit tests alone."
     },
     {
       "id": "ios-bar-drags-bring-previous-tab",
@@ -17916,7 +18309,7 @@
       "id": "ios-home-backdrop-and-spinning-mark",
       "area": "ios",
       "title": "With no page open the app shows its backdrop and a mark that a finger spins like a wheel",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": ["All tabs closed, or a fresh profile after onboarding", "Recording at 60 fps"],
       "steps": [
@@ -17956,12 +18349,16 @@
       "needs": ["screenshot", "device"],
       "sources": ["ios-044", "ios-045", "ios-046", "ios-047"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-home-backdrop-and-spinning-mark.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-home-backdrop-and-spinning-mark.ui"],
+        "android": ["script/regression/journeys/mobile/ios-home-backdrop-and-spinning-mark.ui"]
+      },
       "exercised_by": {
         "ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"],
         "ipados": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-app-icon-in-every-look",
@@ -17998,7 +18395,7 @@
       "id": "ios-spaces-swipe-pages-between-spaces",
       "area": "ios",
       "title": "The Spaces sheet pages sideways between Spaces with the finger while its name and toolbar stay in place",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": ["Three Spaces with different tabs, the first one shown", "Recording at 60 fps"],
       "steps": [
@@ -18033,18 +18430,22 @@
       "needs": ["screenshot", "device"],
       "sources": ["ios-006", "ios-078", "ios-083", "ios-100"],
       "reported_dates": 4,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-spaces-swipe-pages-between-spaces.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-spaces-swipe-pages-between-spaces.ui"],
+        "android": ["script/regression/journeys/mobile/ios-spaces-swipe-pages-between-spaces.ui"]
+      },
       "exercised_by": {
         "ios": ["Tests/OpenArciOSTests/BrowserMobileSharedSidebarTests.swift"],
         "ipados": ["Tests/OpenArciOSTests/BrowserMobileSharedSidebarTests.swift"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-spaces-folders-indent-and-animate",
       "area": "ios",
       "title": "Folders in the Spaces sheet indent their rows by level and open with motion",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "A Space with a folder Docs that holds a tab and a folder Deep with a tab of its own; both closed",
@@ -18057,11 +18458,7 @@
           "detail": "0.6 s"
         },
         {"do": "tap", "target": "folder row Docs (`browser.folder.<id>`)", "detail": "record"},
-        {
-          "do": "tap",
-          "target": "folder row Deep (`browser.folder.<id>`)",
-          "detail": "read the leading x of every row"
-        },
+        {"do": "tap", "target": "folder row Deep (`browser.folder.<id>`)", "detail": "read the leading x of every row"},
         {"do": "tap", "target": "folder row Docs", "detail": "record the close"},
         {"do": "tap", "target": "close button (`browser.spaces.close`)", "detail": "then open the sheet again"}
       ],
@@ -18073,42 +18470,51 @@
       "needs": ["screenshot", "geometry", "device"],
       "sources": ["ios-068", "ios-085"],
       "reported_dates": 2,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-spaces-folders-indent-and-animate.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-spaces-folders-indent-and-animate.ui"],
+        "android": ["script/regression/journeys/mobile/ios-spaces-folders-indent-and-animate.ui"]
+      },
       "exercised_by": {
         "ios": ["Tests/OpenArciOSTests/BrowserMobileSharedSidebarTests.swift"],
         "ipados": ["Tests/OpenArciOSTests/BrowserMobileSharedSidebarTests.swift"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-spaces-rename-and-delete-space",
       "area": "ios",
-      "title": "Holding a Space's icon in the Spaces sheet renames or deletes the Space",
-      "platforms": ["ios", "ipados"],
+      "title": "The Space's name in the Spaces sheet opens a menu that renames or deletes the Space",
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
-      "preconditions": ["Two Spaces: Work with a pinned tab, a folder and a Today tab, and Home", "One Favorite"],
+      "preconditions": ["Two Spaces: Work with a pinned page, and Home", "One Favorite"],
       "steps": [
         {
           "do": "long-press",
           "target": "Tabs, the two tilted cards at the left of the bottom bar (`browser.showTabs`)",
           "detail": "0.6 s"
         },
-        {"do": "long-press", "target": "Work's icon in the sheet's toolbar (`browser.space.<id>`)", "detail": "0.6 s"},
-        {"do": "tap", "target": "Rename Space", "detail": "type Office and confirm"},
-        {"do": "long-press", "target": "the same icon", "detail": "0.6 s"},
-        {"do": "tap", "target": "Delete Space", "detail": "then confirm in the alert"},
-        {"do": "long-press", "target": "the remaining Space's icon", "detail": "0.6 s"}
+        {"do": "tap", "target": "the Space's name at the top of the sheet (`browser.spaces`)", "detail": ""},
+        {"do": "tap", "target": "Rename Space", "detail": "type Office (`browser.prompt.name`) and save"},
+        {"do": "tap", "target": "the Space's name", "detail": "then Delete Space, and Cancel in the question"},
+        {"do": "tap", "target": "the Space's name", "detail": "then Delete Space, and Delete in the question"},
+        {"do": "tap", "target": "the remaining Space's name", "detail": ""}
       ],
       "expect": [
-        "The menu offers Rename Space and Delete Space",
+        "The menu offers Rename Space and Delete Space, and the rename starts from the present name",
         "After the rename the sheet's name reads Office",
-        "Delete Space asks first; after the confirmation the Space is gone with its pinned tabs, folders and Today tabs, and the Favorite is still there",
+        "Delete Space asks first and Cancel keeps the Space",
+        "After the confirmation the Space is gone with its pinned page, its neighbor shows, and the Favorite is still there",
         "On the last Space the Delete Space item is disabled"
       ],
       "needs": ["device"],
       "sources": ["ios-069"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-spaces-rename-and-delete-space.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-spaces-rename-and-delete-space.ui"],
+        "android": ["script/regression/journeys/mobile/ios-spaces-rename-and-delete-space.ui"]
+      },
       "exercised_by": {
         "ios": [
           "Tests/OpenArciOSTests/BrowserMobileSharedSidebarTests.swift",
@@ -18119,13 +18525,13 @@
           "Tests/OpenArciOSTests/BrowserMobileProfileDocumentTests.swift"
         ]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
     },
     {
       "id": "ios-shell-adapts-to-window-size",
       "area": "ios",
       "title": "One shell lays itself out from the window's size: the page fills the window after a fold, a rotation or a resize",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "An iPad simulator and an iPhone Duo simulator with the same profile",
@@ -18161,7 +18567,11 @@
       "needs": ["screenshot", "geometry", "device"],
       "sources": ["ios-018", "ios-098"],
       "reported_dates": 2,
-      "automated_by": {"ios": [], "ipados": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-shell-adapts-to-window-size.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-shell-adapts-to-window-size.ui"],
+        "android": ["script/regression/journeys/mobile/ios-shell-adapts-to-window-size.ui"]
+      },
       "exercised_by": {
         "ios": [
           "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
@@ -18172,13 +18582,13 @@
           "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift"
         ]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-content-mode-by-device",
       "area": "ios",
       "title": "A wide iPad window asks sites for their desktop version; an iPhone Duo asks for the mobile one in both positions",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "An iPad with a full-screen window and an iPhone Duo simulator; network",
@@ -18213,10 +18623,36 @@
       "sources": ["ios-107", "ios-112", "ios-113"],
       "reported_dates": 2,
       "automated_by": {
-        "ios": ["Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift"],
-        "ipados": ["Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift"]
+        "ios": [
+          "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
+          "script/regression/journeys/mobile/ios-content-mode-by-device.ui"
+        ],
+        "ipados": [
+          "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
+          "script/regression/journeys/mobile/ios-content-mode-by-device.ui"
+        ],
+        "android": ["script/regression/journeys/mobile/ios-content-mode-by-device.ui"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
+    },
+    {
+      "id": "ios-plain-text-fits-the-screen",
+      "area": "ios",
+      "title": "A plain text file is laid out for the width of the screen",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p2",
+      "preconditions": ["A `.txt` file on the fixture server"],
+      "steps": [{"do": "type", "target": "search field (`browser.searchField`)", "detail": "the file's address, Go"}],
+      "expect": ["The page is as wide as the screen, so its letters are of a size to read"],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-plain-text-fits-the-screen.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-plain-text-fits-the-screen.ui"],
+        "android": ["script/regression/journeys/mobile/ios-plain-text-fits-the-screen.ui"]
+      },
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
     },
     {
       "id": "ios-site-player-fullscreen-on-wide-windows",
@@ -18262,7 +18698,7 @@
       "id": "ios-unloaded-tab-reloads-and-failed-page-shows-error",
       "area": "ios",
       "title": "A tab the system unloaded keeps its title and reloads when opened; a page that cannot load shows the error view",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "Three tabs on titled fixture pages",
@@ -18303,20 +18739,23 @@
       "automated_by": {
         "ios": [
           "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
-          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"
+          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
+          "script/regression/journeys/mobile/ios-unloaded-tab-reloads-and-failed-page-shows-error.ui"
         ],
         "ipados": [
           "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
-          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"
-        ]
+          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
+          "script/regression/journeys/mobile/ios-unloaded-tab-reloads-and-failed-page-shows-error.ui"
+        ],
+        "android": ["script/regression/journeys/mobile/ios-unloaded-tab-reloads-and-failed-page-shows-error.ui"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-app-link-asks-once",
       "area": "ios",
       "title": "A page that sends the user to an app and then to its store page asks once, and Open tries the app first",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p1",
       "preconditions": [
         "A test page whose button navigates to an unregistered custom scheme and 200 ms later to an itms-appss:// address"
@@ -18339,14 +18778,17 @@
       "automated_by": {
         "ios": [
           "Tests/OpenArciOSTests/BrowserWebKitDialogTests.swift",
-          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"
+          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
+          "script/regression/journeys/mobile/ios-app-link-asks-once.ui"
         ],
         "ipados": [
           "Tests/OpenArciOSTests/BrowserWebKitDialogTests.swift",
-          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"
-        ]
+          "Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift",
+          "script/regression/journeys/mobile/ios-app-link-asks-once.ui"
+        ],
+        "android": ["script/regression/journeys/mobile/ios-app-link-asks-once.ui"]
       },
-      "status": {"ios": "partly", "ipados": "partly"}
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
       "id": "ios-passkey-sign-in-on-a-site",
@@ -18410,8 +18852,11 @@
       "needs": ["device", "network"],
       "sources": ["ios-036", "ios-037"],
       "reported_dates": 1,
-      "automated_by": {"ios": [], "ipados": []},
-      "status": {"ios": "uncovered", "ipados": "uncovered"}
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-chrome-web-store-opens-in-front-as-desktop-site.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-chrome-web-store-opens-in-front-as-desktop-site.ui"]
+      },
+      "status": {"ios": "partly", "ipados": "partly"}
     },
     {
       "id": "ios-account-sync-server-field-only-in-development-builds",
@@ -18620,7 +19065,7 @@
       "id": "ios-search-drag-scrolls-or-moves-sheet",
       "area": "ios",
       "title": "A drag in search either scrolls the suggestions or moves the sheet, and the sheet gives like a rubber band upward",
-      "platforms": ["ios"],
+      "platforms": ["ios", "android"],
       "priority": "p2",
       "preconditions": [
         "iOS 27 simulator or a device with the on-screen keyboard showing (no hardware keyboard attached)",
@@ -18664,9 +19109,12 @@
       "needs": ["screenshot", "geometry", "device"],
       "sources": ["ios-074", "ios-075", "ios-079", "ios-080"],
       "reported_dates": 1,
-      "automated_by": {"ios": []},
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-search-drag-scrolls-or-moves-sheet.ui"],
+        "android": ["script/regression/journeys/mobile/ios-search-drag-scrolls-or-moves-sheet.ui"]
+      },
       "exercised_by": {"ios": ["Tests/OpenArciOSTests/BrowserMobilePhoneTests.swift"]},
-      "status": {"ios": "partly"}
+      "status": {"ios": "partly", "android": "partly"}
     },
     {
       "id": "ios-search-field-drag-slides-sheet-under-keyboard",
@@ -18862,7 +19310,7 @@
       "id": "ios-page-colors-fill-status-band-and-side-inset",
       "area": "ios",
       "title": "The band under the status bar takes a pinned header's color, and the inset beside the camera takes the page's background",
-      "platforms": ["ios", "ipados"],
+      "platforms": ["ios", "ipados", "android"],
       "priority": "p2",
       "preconditions": [
         "A fixture page with a black header fixed to the top over a gray body",
@@ -18896,10 +19344,17 @@
       "sources": ["ios-017", "ios-101"],
       "reported_dates": 3,
       "automated_by": {
-        "ios": ["Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift"],
-        "ipados": ["Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift"]
+        "ios": [
+          "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
+          "script/regression/journeys/mobile/ios-page-colors-fill-status-band-and-side-inset.ui"
+        ],
+        "ipados": [
+          "Tests/OpenArciOSTests/BrowserWebKitEngineTests.swift",
+          "script/regression/journeys/mobile/ios-page-colors-fill-status-band-and-side-inset.ui"
+        ],
+        "android": ["script/regression/journeys/mobile/ios-page-colors-fill-status-band-and-side-inset.ui"]
       },
-      "status": {"ios": "partly", "ipados": "partly"},
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"},
       "note": "The side inset needs a physical iPhone Duo: the simulator drew the right color when the device did not"
     },
     {

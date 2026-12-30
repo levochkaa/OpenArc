@@ -1,0 +1,60 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+rclick browser.showTabs
+click button "New Space"
+expect browser.prompt.name --state focused
+fill browser.prompt.name Work
+click button "Save"
+wait browser.spaces --value Work
+ios: click browser.spaces.close
+android: click browser.spaces.done
+click browser.pageMenu
+click browser.pin
+click "Work"
+expect button "Unpin"
+click browser.dismissPanel
+click browser.newTab
+fill browser.searchField {site}/green.html
+press Enter
+wait --url green.html
+click browser.pageMenu
+click browser.pin
+click "Favorite in App"
+click browser.dismissPanel
+
+rclick browser.showTabs
+expect row "Red"
+expect row "Green"
+# The only Space cannot go.
+click browser.spaces
+expect "Rename Space"
+expect "Delete Space" --state disabled
+click "Rename Space"
+expect browser.prompt.name --value Work
+fill browser.prompt.name Office
+click button "Save"
+wait browser.spaces --value Office
+click browser.spaces
+click "New Space"
+fill browser.prompt.name Home
+click button "Save"
+wait browser.spaces --value Home
+expect row "Red" --gone
+expect row "Green"
+
+click button "Office"
+wait browser.spaces --value Office
+click browser.spaces
+click "Delete Space"
+click button "Cancel"
+expect browser.spaces --value Office
+click browser.spaces
+click "Delete Space"
+click button "Delete"
+wait browser.spaces --value Home
+expect row "Red" --gone
+expect row "Green"
+click browser.spaces
+expect "Delete Space" --state disabled

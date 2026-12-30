@@ -1,0 +1,28 @@
+wait browser.searchField
+fill browser.searchField {site}/download-picture.html
+press Enter
+wait --url download-picture.html
+
+# The file comes over plain http: nothing is written before the answer.
+expect "from 127.0.0.1"
+expect button "Copy Link"
+click button "Cancel"
+wait button "Download" --gone
+! wait browser.downloads.toast --ms 1000
+eval "document.getElementById('file').click()"
+wait button "Download"
+click button "Download"
+
+# One card over the bar, its two lines close together.
+wait browser.downloads.toast
+wait --settled
+measure height browser.downloads.toast --is 48..56
+measure bottom browser.downloads.toast top browser.phoneBar --is 12..32
+ios: wait button "chart.png, Tap to open download"
+click browser.downloads.toast
+ios: wait browser.downloads.list
+ios: expect row "chart.png"
+ios: rclick row "chart.png"
+ios: click "Save to Photos"
+ios: wait --settled
+ios: snapshot --ids

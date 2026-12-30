@@ -1,0 +1,40 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+click browser.pageMenu
+measure bottom browser.pageMenuPanel bottom screen --is -40..40
+phone: measure height browser.pageMenuPanel --is 480..640
+expect browser.siteSettings.block.ads --gone
+expect browser.desktopSite --gone
+ios: expect browser.extensionActions.manage --gone
+android: expect browser.siteSettings.permission.camera --gone
+
+# Each section unfolds in the same sheet, which grows over the page.
+click browser.blocking
+expect browser.siteSettings.block.ads
+expect browser.siteSettings.block.popups
+phone: measure height browser.pageMenuPanel --is 660..900
+click browser.displayOptions
+expect browser.desktopSite
+expect browser.pageMenuPanel
+android: click browser.permissions
+android: expect browser.siteSettings.permission.camera
+
+# Swiped away and opened again it is as at first, and so it is after a tap outside.
+drag browser.address 0,700
+wait browser.pageMenuPanel --gone
+click browser.pageMenu
+expect browser.siteSettings.block.ads --gone
+expect browser.desktopSite --gone
+phone: measure height browser.pageMenuPanel --is 480..640
+click browser.displayOptions
+expect browser.desktopSite
+click browser.displayOptions
+wait browser.desktopSite --gone
+phone: measure height browser.pageMenuPanel --is 480..640
+click browser.dismissPanel
+wait browser.pageMenuPanel --gone
+click browser.pageMenu
+expect browser.desktopSite --gone
+phone: measure height browser.pageMenuPanel --is 480..640

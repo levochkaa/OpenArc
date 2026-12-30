@@ -1,0 +1,60 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+rclick browser.showTabs
+click button "New Space"
+fill browser.prompt.name One
+click button "Save"
+wait browser.spaces --value One
+click browser.spaces
+click "New Folder"
+fill browser.prompt.name First
+click button "Save"
+click browser.spaces
+click "New Space"
+fill browser.prompt.name Two
+click button "Save"
+wait browser.spaces --value Two
+click browser.spaces
+click "New Folder"
+fill browser.prompt.name Second
+click button "Save"
+click browser.spaces
+click "New Space"
+fill browser.prompt.name Three
+click button "Save"
+wait browser.spaces --value Three
+expect 'browser.space.* "Three"' --state selected
+expect row "Second" --gone
+
+# Past half its width the page turns, with its name, rows and icon.
+drag browser.tabs 60%,0
+wait browser.spaces --value Two
+expect 'browser.space.* "Two"' --state selected
+expect row "Second"
+expect row "First" --gone
+# A short pull springs back.
+drag browser.tabs 20%,0
+expect browser.spaces --value Two
+expect 'browser.space.* "Two"' --state selected
+swipe right browser.tabs
+wait browser.spaces --value One
+expect row "First"
+expect row "Second" --gone
+# Nothing lies before the first.
+drag browser.tabs 60%,0
+expect browser.spaces --value One
+expect row "First"
+# Turned on at once, each goes on from the one before.
+swipe left browser.tabs --no-changes
+swipe left browser.tabs --no-changes
+wait browser.spaces --value Three
+expect 'browser.space.* "Three"' --state selected
+drag browser.tabs -60%,0
+expect browser.spaces --value Three
+# A tap on an icon turns to its Space.
+click 'browser.space.* "One"'
+wait browser.spaces --value One
+expect 'browser.space.* "One"' --state selected
+expect row "First"

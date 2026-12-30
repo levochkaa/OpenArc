@@ -1,0 +1,43 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/blue.html
+press Enter
+wait --url blue.html
+click browser.showTabs
+click browser.settings
+reveal "App Language"
+click "App Language"
+expect "System (English)" --state selected
+
+# German at once, without a restart: this screen, the settings behind it, the switcher and the page's bar.
+ios: reveal browser.appLanguage.de
+ios: click browser.appLanguage.de
+ios: expect heading "App-Sprache"
+ios: expect "Deutsch" --state selected
+ios: click browser.sheet.back
+ios: expect heading "Einstellungen"
+ios: expect "App-Sprache, Deutsch"
+ios: click browser.settings.done
+ios: expect browser.settings --value Einstellungen
+ios: phone: pinch in
+ios: wait --settled
+ios: rclick button "Blue"
+ios: expect "Andere Tabs schließen"
+ios: expect "Close Other Tabs" --gone
+ios: click "Andere Tabs schließen"
+ios: wait button "Red" --gone
+ios: click button "Blue"
+# apksim has no language of an app's own to change: there the choice is kept and shown.
+android: click browser.sheet.language.de
+android: expect "Deutsch" --state selected
+android: expect "System (English)" --state not-selected
+android: click browser.sheet.back
+android: expect row "App Language, Deutsch"
+android: click browser.settings.done
+android: click button "Blue"
+wait --url blue.html
+ios: expect browser.showTabs --value 1
+android: expect browser.showTabs --value 2

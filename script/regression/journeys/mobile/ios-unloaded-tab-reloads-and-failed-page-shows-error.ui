@@ -1,0 +1,49 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/down/{run}/green.html
+press Enter
+wait browser.loadError
+expect heading "Loading Error"
+# The words stand between the status bar and the bar, with no button of their own.
+measure top screen top "Loading Error" --is 100..700
+expect button "Reload" --gone
+
+click browser.showTabs
+expect button "Red"
+click button "Cannot Load Page"
+expect browser.loadError
+# Reload keeps the error while the site is away.
+click browser.pageMenu
+click browser.reload
+click browser.dismissPanel
+wait browser.loadError
+
+click browser.newTab
+fill browser.searchField {site}/up/{run}/blue.html
+press Enter
+wait --url blue.html
+click browser.showTabs
+click button "Cannot Load Page"
+wait browser.pageMenu
+click browser.pageMenu
+click browser.reload
+click browser.dismissPanel
+wait --url green.html
+expect browser.loadError --gone
+click browser.showTabs
+expect button "Green"
+expect button "Cannot Load Page" --gone
+
+# Tabs of an earlier launch load again when they are opened, under their own titles.
+click button "Green"
+relaunch
+wait --url green.html
+click browser.dismissPanel
+click browser.showTabs
+expect button "Red"
+click button "Blue"
+wait --url blue.html
+wait --js "document.title === 'Blue'"

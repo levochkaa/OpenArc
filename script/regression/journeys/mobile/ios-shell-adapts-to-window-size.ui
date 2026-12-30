@@ -1,0 +1,56 @@
+wait browser.searchField
+fill browser.searchField {site}/teal.html
+press Enter
+wait --url teal.html
+measure width browser.page width screen --is 0
+measure top browser.page top screen --is 0
+
+# Turned, the page fills the window at once and the bar keeps its three controls inside it.
+rotate landscape
+measure width browser.page width screen --is 0
+wait --js "innerWidth > innerHeight"
+expect browser.showTabs
+expect browser.newTab
+expect browser.pageMenu
+measure left screen left browser.showTabs --is 0..120
+measure right browser.pageMenu right screen --is 0..120
+measure right browser.showTabs left browser.newTab --is 1..2000
+measure right browser.newTab left browser.pageMenu --is 1..2000
+
+# On a wide window the page menu is a column in the middle, and so is search.
+click browser.pageMenu
+measure width browser.address --is 200..601
+ios: measure width browser.share --is 40..200
+drag browser.address 0,250
+wait browser.pageMenuPanel --gone
+click browser.newTab
+measure width browser.searchField --is 150..601
+expect browser.searchField --state focused
+drag browser.searchField 0,250
+wait browser.searchPanel --gone
+
+# Turned with the page menu open, it stays whole and works on.
+click browser.pageMenu
+rotate portrait
+expect browser.pageMenuPanel
+measure width browser.pageMenuPanel width screen --is 0
+measure left screen left browser.address --is 0..200
+click browser.dismissPanel
+wait browser.pageMenuPanel --gone
+measure width browser.page width screen --is 0
+wait --js "innerWidth < innerHeight"
+
+# The switcher has its three controls either way.
+click browser.showTabs
+expect browser.spaces
+expect browser.settings
+rotate landscape
+expect browser.spaces
+expect browser.newTab
+expect browser.settings
+measure right browser.settings right screen --is 0..120
+click button "Teal"
+wait --url teal.html
+measure width browser.page width screen --is 0
+rotate portrait
+measure width browser.page width screen --is 0

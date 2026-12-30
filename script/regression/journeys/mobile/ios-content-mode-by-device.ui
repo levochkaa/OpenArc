@@ -1,0 +1,28 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile-agent.html
+press Enter
+wait --url mobile-agent.html
+wait --settled
+ios: phone: eval "navigator.userAgent.includes('iPhone')" --is true
+ios: tablet: eval "navigator.userAgent.includes('Macintosh')" --is true
+android: phone: eval "/Android.* Mobile /.test(navigator.userAgent)" --is true
+
+# The other kind of site, until it is asked for back.
+click browser.pageMenu
+click browser.displayOptions
+phone: expect browser.desktopSite --value "Request Desktop Site"
+tablet: ios: expect browser.desktopSite --value "Request Mobile Site"
+click browser.desktopSite
+wait browser.pageMenuPanel --gone
+phone: wait --js "!/iPhone|Mobile/.test(navigator.userAgent)"
+ios: tablet: wait --js "/iPad|iPhone/.test(navigator.userAgent)"
+expect browser.page --value "{site}/mobile-agent.html"
+click browser.pageMenu
+click browser.displayOptions
+phone: expect browser.desktopSite --value "Request Mobile Site"
+tablet: ios: expect browser.desktopSite --value "Request Desktop Site"
+click browser.desktopSite
+wait browser.pageMenuPanel --gone
+ios: phone: wait --js "navigator.userAgent.includes('iPhone')"
+ios: tablet: wait --js "navigator.userAgent.includes('Macintosh')"
+android: phone: wait --js "/ Mobile /.test(navigator.userAgent)"

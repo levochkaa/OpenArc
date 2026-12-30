@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bar page</title>
+<style>body{margin:0;background:#fff;font:17px system-ui,sans-serif}
+.tall{height:5000px;background:linear-gradient(#e8f0ff,#ffe8f0)}
+#strip{position:fixed;left:0;right:0;bottom:0;height:40px;background:#206040}
+#inset{position:fixed;bottom:0;height:env(safe-area-inset-bottom,0px);width:1px;visibility:hidden}</style>
+<div class="tall"></div><div id="strip"></div><div id="inset"></div>
+<script>
+// Where the strip ends, from the top of what the page shows.
+function foot() { return Math.round(document.getElementById("strip").getBoundingClientRect().bottom); }
+</script>

@@ -1,0 +1,27 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/blue.html
+press Enter
+wait --url blue.html
+click browser.showTabs
+
+# A card held among the cards opens as with a tap; a tablet has the grid alone.
+phone: rclick button "Blue"
+phone: expect "Close Other Tabs" --gone
+phone: wait browser.showTabs
+phone: click browser.showTabs
+phone: pinch in
+phone: wait --settled
+
+# A tile of the grid has its menu.
+rclick button "Blue"
+expect "Close Other Tabs"
+expect "Close All Tabs"
+click "Close Other Tabs"
+wait button "Red" --gone
+click button "Blue"
+wait --url blue.html
+expect browser.showTabs --value 1

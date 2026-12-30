@@ -256,7 +256,7 @@ journey does not apply there.
 | `updates-restart-and-update-relaunches-into-one-window` | Restart and Update installs the update and comes back as one window with the session kept | network, installer, two-launches | p | p | p |  |  |  |  |
 | `updates-refused-update-says-update-failed-and-offers-the-download` | Restart and Update never does nothing: an update that cannot be installed shows Update Failed with Download Update | network, installer | p | p | p |  |  |  |  |
 | `updates-check-for-updates-and-channel-change-always-answer` | Check for Updates is always enabled, and a manual check or a channel change always shows what it is doing | network, installer | **u** | **u** | **u** |  |  |  |  |
-| `sync-account-pane-offers-providers-and-email-behind-a-button` | The signed-out account pane shows every sign-in method with its logo, focuses no field by itself, and shows the e-mail field only after its own button | screenshot, device, network | c | p | c | p | p |  |  |
+| `sync-account-pane-offers-providers-and-email-behind-a-button` | The signed-out account pane shows every sign-in method with its logo, focuses no field by itself, and shows the e-mail field only after its own button | screenshot, device, network | c | p | c | p | p | p |  |
 | `sync-sign-in-on-a-fresh-release-install-reaches-the-server` | On a freshly installed release build, e-mail sign-in completes against the production server and sync starts | real-keyboard, network, installer | p | p | p |  |  |  |  |
 | `sync-provider-sign-in-through-the-web-completes` | Continue with Apple, Google or GitHub opens the provider's page from openarcbrowser.app and ends signed in | unit, network | p | p | p | p | p |  | p |
 | `pages-render-at-full-size` | A page fills its whole page area at every zoom level, after a tab switch, a Space change and a reload | screenshot, geometry | c | p | c |  |  |  |  |
@@ -272,6 +272,7 @@ journey does not apply there.
 | `crash-release-build-pages` | Pages load and run JavaScript in the release build as it ships | installer | p | **u** | **u** |  |  |  |  |
 | `crash-leave-video-tab` | Leaving and closing a tab that plays video works on every engine |  | p | p | p |  |  |  |  |
 | `ios-launch-takes-touches-without-abort` | The app launches cold and takes taps, typing and scrolling without aborting, in every fold state | device, two-launches |  |  |  | p | p | p |  |
+| `ios-onboarding-is-gone-through-once-without-a-skip` | Everyone goes through the welcome once: no step has a Skip, and it does not come back | device |  |  |  | c | c | c |  |
 | `ios-tabs-open-switch-close-and-restore` | Tabs open from New Tab, switch and close in the switcher, and come back after a relaunch | device, two-launches |  |  |  | p | p | p |  |
 | `ios-edge-swipe-goes-back-or-closes-tab` | A swipe from the screen's edge goes back and forward in history, and closes the tab when there is no history | device |  |  |  | p | p | p |  |
 | `ios-bar-controls-open-their-panels` | The bottom bar's three controls sit in their places and open the switcher, search and the page menu | geometry, device |  |  |  | p | p | p |  |
@@ -279,7 +280,7 @@ journey does not apply there.
 | `ios-default-browser-choice-and-links-from-other-apps` | OpenArc can be chosen as the default browser from its own button, and links from other apps open in a tab | device, installer, two-launches |  |  |  | p | p |  |  |
 | `ios-settings-opens-pushes-and-closes` | Settings opens from the switcher's bar, every screen it pushes goes back by button and by edge swipe, and Done closes it | device |  |  |  | p | p | p |  |
 | `ios-account-sign-in-with-apple` | Sign in with Apple keeps its system sheet up and signs the account in with sync on | device, network |  |  |  | p | p |  |  |
-| `ios-account-sign-in-options-and-readable-error` | Account & Sync is a laid-out screen that offers the server's sign-in options and names a network failure in one sentence | screenshot, device, network |  |  |  | p | p |  |  |
+| `ios-account-sign-in-options-and-readable-error` | Account & Sync is a laid-out screen that offers the server's sign-in options and names a network failure in one sentence | screenshot, device, network |  |  |  | p | p | p |  |
 | `web-download-buttons-serve-the-latest-stable-disk-image` | Every download button on the site serves the newest stable build as a notarized disk image, with no account | network, installer |  |  |  |  |  |  | p |
 
 ## What today's checks cannot see

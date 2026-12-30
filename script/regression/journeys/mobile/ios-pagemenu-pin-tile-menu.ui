@@ -1,0 +1,60 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+rclick browser.showTabs
+click button "New Space"
+fill browser.prompt.name Home
+click button "Save"
+wait browser.spaces --value Home
+click browser.spaces
+click "New Space"
+fill browser.prompt.name Work
+click button "Save"
+wait browser.spaces --value Work
+click browser.spaces
+click "New Folder"
+fill browser.prompt.name Docs
+click button "Save"
+wait row "Docs"
+ios: click browser.spaces.close
+android: click browser.spaces.done
+
+# From the top: a favorite, then the Spaces in their order.
+click browser.pageMenu
+click browser.pin
+measure top "Favorite in App" top "Pin to Space:" --is 20..120
+measure top "Pin to Space:" top "Home" --is 20..120
+measure top "Home" top "Work" --is 20..120
+
+# A Space without folders takes the page at once; the tab stays.
+click "Home"
+expect browser.pin --value Unpin
+click browser.dismissPanel
+expect browser.showTabs --value 1
+expect browser.page --value "{site}/mobile.html"
+rclick browser.showTabs
+expect browser.spaces --value Work
+expect row "Mobile Page" --gone
+click button "Home"
+wait browser.spaces --value Home
+expect row "Mobile Page"
+ios: click browser.spaces.close
+android: click browser.spaces.done
+
+click browser.pageMenu
+click browser.pin
+expect browser.pin --value Pin
+
+# One with folders asks where.
+click browser.pin
+click "Work"
+expect "Docs"
+click "Docs"
+expect browser.pin --value Unpin
+click browser.dismissPanel
+rclick browser.showTabs
+expect row "Mobile Page" --gone
+click button "Work"
+wait browser.spaces --value Work
+measure bottom row "Docs" top row "Mobile Page" --is 0

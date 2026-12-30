@@ -1,0 +1,9 @@
+wait browser.searchField
+fill browser.searchField {site}/notes.txt
+press Enter
+wait --url notes.txt
+wait --text "Plain text"
+# As wide as the screen, not as a desktop's window shrunk to it.
+phone: wait --js "innerWidth <= 500"
+phone: eval "Math.abs(innerWidth - screen.width) <= 2" --is true
+ios: tablet: eval "innerWidth === screen.width" --is true

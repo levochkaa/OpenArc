@@ -1,0 +1,29 @@
+wait browser.searchField
+fill browser.searchField {site}/long-title.html
+press Enter
+wait --url long-title.html
+click browser.newTab
+
+# A held web suggestion goes into the field, to be typed on.
+fill browser.searchField weath
+wait row "weather" --ms 15000
+rclick row "weather"
+expect browser.searchField --value weather
+expect browser.searchField --state focused
+expect browser.searchPanel
+
+# A held tab offers to leave the suggestions, and stays open.
+fill browser.searchField long-title
+rclick row "Shopping Cart"
+expect "Remove Suggestion"
+click "Remove Suggestion"
+wait row "Shopping Cart" --gone
+click browser.searchClear
+fill browser.searchField long-title
+! wait row "Shopping Cart" --ms 1500
+click browser.dismissPanel
+expect browser.showTabs --value 1
+relaunch
+wait --url long-title.html
+fill browser.searchField long-title
+! wait row "Shopping Cart" --ms 1500

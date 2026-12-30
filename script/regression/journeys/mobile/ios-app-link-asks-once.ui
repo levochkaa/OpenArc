@@ -1,0 +1,18 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile-app-link.html
+press Enter
+wait --url mobile-app-link.html
+
+# The page asks for the app and, 200 ms later, for the app's page in the store: one question, which stays.
+page-tap #open
+expect "Open this page in another app?"
+! wait "Open this page in another app?" --gone --ms 1500
+click button "Cancel"
+wait button "Open" --gone
+! wait button "Open" --ms 1500
+expect browser.page --value "{site}/mobile-app-link.html"
+expect browser.showTabs --value 1
+
+page-tap #open
+click button "Open"
+wait --settled

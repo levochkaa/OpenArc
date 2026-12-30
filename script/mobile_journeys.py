@@ -8,9 +8,10 @@
 
 `script/regression/journeys/mobile/<journey id>.ui` plays that journey of `script/regression/journeys.json` with the
 commands of `script/mobile_ui.sh` (docs/mobile-ui-checks.md), one a line. In a file `{site}` is where the fixture pages
-are served and `{host}` the same without the scheme, and a line that starts with `ios:`, `android:`, `phone:` or
-`tablet:` is for that app or size alone. Each journey starts on a fresh app and ends with `coverage`, which fails when something in sight takes a tap and
-has no name.
+are served, `{host}` the same without the scheme, `{port}` its port and `{run}` a word of this play alone. A line that
+starts with `ios:`, `android:`, `phone:` or `tablet:` is for that app or size alone, and a first line `welcome` starts
+the app as for someone new. Each journey starts on a fresh app and ends with `coverage`, which fails when something in
+sight takes a tap and has no name.
 
 Exit status: 0 when every journey passed, 1 when one failed, 2 when an app did not start. Standard library only.
 """
@@ -24,11 +25,17 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+from typing import ClassVar
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "script"))
+from smoke_test import QuietHandler  # noqa: E402
+
 JOURNEYS = ROOT / "script/regression/journeys/mobile"
 PAGES = ROOT / "script/gpui_shell/parity/pages"
 TOOL = ROOT / "script/mobile_ui.sh"
@@ -39,13 +46,69 @@ JOURNEY_LIMIT = 120
 LAUNCH_LIMIT = 300
 
 
+def serve() -> ThreadingHTTPServer:
+    """Serves the pages on a port of its own until `shutdown`."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Pages, directory=str(PAGES)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
 class NotStarted(RuntimeError):
     """The app does not run, so no journey can."""
 
 
+def shows_welcome(path: Path) -> bool:
+    """Whether the first line is the marker `welcome`: the app starts as for someone new."""
+    return path.read_text(encoding="utf-8").startswith("welcome\n")
+
+
 def commands(path: Path, site: str) -> str:
-    text = path.read_text(encoding="utf-8")
-    return text.replace("{site}", site).replace("{host}", site.partition("://")[2]) + "\ncoverage\n"
+    text = path.read_text(encoding="utf-8").removeprefix("welcome\n")
+    values = {"{site}": site, "{host}": site.partition("://")[2], "{port}": site.rpartition(":")[2],
+              "{run}": uuid.uuid4().hex}
+    for name, value in values.items():
+        text = text.replace(name, value)
+    return text + "\ncoverage\n"
+
+
+class Pages(QuietHandler):
+    """The fixture pages, and what a phone's journeys need of a server besides:
+
+    - `/down/<word>/red.html` breaks the connection off until someone has opened `/up/<word>/…`.
+    - `/v1/auth/…` answers as a sync server that offers every way to sign in and takes no code.
+    """
+
+    up: ClassVar[set[str]] = set()
+
+    def do_GET(self) -> None:
+        if self.path == "/v1/auth/providers":
+            return self.answer(200, {"providers": ["apple", "google", "github", "email"]})
+        way, _, rest = self.path[1:].partition("/")
+        if way in ("up", "down"):
+            word, _, page = rest.partition("/")
+            if way == "up":
+                self.up.add(word)
+            elif word not in self.up:
+                self.close_connection = True
+                return None
+            self.path = f"/{page}"
+        return super().do_GET()
+
+    def do_POST(self) -> None:
+        if not self.path.startswith("/v1/auth/"):
+            return super().do_POST()
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/v1/auth/email/start":
+            return self.answer(202, {"expiresIn": 600, "resendIn": 30})
+        return self.answer(401, {"error": "invalid_code"})
+
+    def answer(self, status: int, value: dict) -> None:
+        body = json.dumps(value).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
 
 def problem_of(steps) -> str | None:
@@ -81,12 +144,17 @@ class Lane:
         return subprocess.run([TOOL, "--on", self.name, *arguments], input=stdin, capture_output=True, text=True,
                               timeout=JOURNEY_LIMIT)
 
-    def launch(self) -> None:
+    def launch(self, welcome: bool) -> None:
         words = ["launch", self.platform, "--as", self.name, "--fresh"]
+        if welcome:
+            words.append("--onboarding")
         if self.options.device:
             words += ["--device", self.options.device]
         if self.options.os and self.platform == "ios":
             words += ["--os", self.options.os]
+        if self.platform == "ios":
+            # The account's own server, which Android's debug app lets choose by itself.
+            words += ["--", "--show-sync-server"]
         done = subprocess.run([TOOL, *words], capture_output=True, text=True, timeout=LAUNCH_LIMIT)
         if done.returncode:
             raise NotStarted((done.stderr or done.stdout).strip()[-2000:])
@@ -107,7 +175,7 @@ class Lane:
                 except queue.Empty:
                     return
                 began = time.monotonic()
-                self.launch()
+                self.launch(shows_welcome(path))
                 try:
                     problem = self.play(path, site)
                 except subprocess.TimeoutExpired:
@@ -117,6 +185,8 @@ class Lane:
                     results.failed[self.platform].append(path.stem)
                     picture = self.out / f"{path.stem}-{self.platform}.png"
                     self.call("screenshot", str(picture))
+                    # A turned simulator would fail the next one too.
+                    self.call("rotate", "portrait")
                     text += f"\n     {problem}\n     {picture}"
                 print(text, flush=True)
         except (NotStarted, subprocess.SubprocessError, OSError) as error:
@@ -169,14 +239,12 @@ def main() -> int:
 
     out = options.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    from smoke_test import FixtureServer
-
     if options.build and not build(platforms):
         return 2
     # The first call builds the tool, which several at once would do again.
     subprocess.run([TOOL, "status"], stdout=subprocess.DEVNULL, check=True)
-    server = FixtureServer(PAGES)
-    site = f"http://127.0.0.1:{server.port}"
+    server = serve()
+    site = f"http://127.0.0.1:{server.server_port}"
     started = time.monotonic()
     results = Results(platforms)
     try:
@@ -193,7 +261,7 @@ def main() -> int:
         for thread in threads:
             thread.join()
     finally:
-        server.close()
+        server.shutdown()
     status = 0
     for platform in platforms:
         failed = results.failed[platform]

@@ -1,0 +1,27 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField t
+wait row "translate" --ms 15000
+wait --settled
+ios: measure top browser.searchPanel top system.keyboard --is 295..307
+
+# Up, the list scrolls and the sheet stays where it is.
+drag browser.searchSuggestions 0,-112
+wait --settled
+! expect browser.searchField --value t --ms 300
+ios: measure top browser.searchPanel top system.keyboard --is 295..307
+# Down, it scrolls back to its top first.
+drag browser.searchSuggestions 0,100
+wait --settled
+expect browser.searchPanel
+expect browser.searchField --value t
+
+# Pulled up by its field the sheet gives and comes back.
+drag browser.searchField 0,-150
+wait --settled
+expect browser.searchPanel
+expect browser.searchField --state focused
+ios: measure top browser.searchPanel top system.keyboard --is 295..307

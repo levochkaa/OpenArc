@@ -1,0 +1,13 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile-header.html
+press Enter
+wait --url mobile-header.html
+wait --settled
+pixel 50%,1% --is #000000
+swipe up browser.page
+wait --settled
+pixel 50%,1% --is #000000
+open {site}/gray.html
+wait --url gray.html
+wait --settled
+pixel 50%,1% --is #8a8f98

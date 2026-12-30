@@ -1,0 +1,23 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile-bar.html
+press Enter
+wait --url mobile-bar.html
+expect browser.newTab
+measure top browser.phoneBar bottom screen --is 60..120
+
+# A long swipe takes the bar down to a strip, and a tap on the strip brings it back.
+swipe up browser.page
+wait button "Show Toolbar"
+expect browser.newTab --gone
+wait --settled
+eval "foot() >= innerHeight - 1" --is true
+click browser.phoneBar
+wait browser.newTab
+expect browser.showTabs
+expect browser.pageMenu
+
+# So does a tap while the page still rolls.
+swipe up browser.page --no-changes
+tap 50%,99%
+wait browser.newTab
+expect browser.pageMenu

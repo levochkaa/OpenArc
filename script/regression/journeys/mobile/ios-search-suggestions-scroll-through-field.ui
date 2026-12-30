@@ -1,0 +1,26 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField t
+wait row "Red, Tab"
+wait row "translate" --ms 15000
+measure height row "Red, Tab" --is 40..80
+
+# The list turns through the field: the row that reaches it stands in it, ready to open.
+drag browser.searchSuggestions 0,-112
+wait --settled
+expect browser.searchField --value "{host}/red.html"
+expect browser.searchField --state focused
+ios: expect system.keyboard
+# Back at the top what was typed is there again.
+drag browser.searchSuggestions 0,112
+wait --settled
+expect browser.searchField --value t
+expect row "Red, Tab"
+drag browser.searchSuggestions 0,-112
+wait --settled
+press Enter
+wait --url red.html
+expect browser.showTabs --value 1

@@ -1,0 +1,19 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+click browser.pageMenu
+click browser.copyLink
+wait browser.toast
+measure bottom browser.toast top browser.phoneBar --is 12..40
+measure left screen left browser.toast --is 8..700
+wait browser.toast --gone
+# Over search it goes up with the panel.
+click browser.pageMenu
+click browser.copyLink
+wait browser.toast
+click browser.newTab
+wait --settled
+ios: measure bottom browser.toast top browser.searchPanel --is 8..160
+# Without a keyboard to stand on, as in apksim, the panel goes down again and the toast does not.
+android: measure bottom browser.toast top browser.searchPanel --is 8..400

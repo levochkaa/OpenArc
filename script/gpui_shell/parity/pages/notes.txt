@@ -1,0 +1,3 @@
+Notes
+
+Plain text, with no page around it. The letters are of a size to read on a phone, and a line as long as this one wraps or scrolls.

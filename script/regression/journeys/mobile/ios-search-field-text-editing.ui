@@ -1,0 +1,31 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+
+# A tap puts the caret where the finger is, not at the end.
+fill browser.searchField "one two three four five six seven eight nine"
+click browser.searchField
+press x
+! expect browser.searchField --value "one two three four five six seven eight ninex"
+! expect browser.searchField --value "one two three four five six seven eight nine"
+
+# Two take the word; the field of an address on Android, as everywhere there, all of it.
+fill browser.searchField "one two three four five six seven eight nine"
+dblclick browser.searchField
+ios: expect "Cut"
+ios: expect "Copy"
+press x
+android: expect browser.searchField --value x
+ios: ! expect browser.searchField --value x
+ios: ! expect browser.searchField --value "one two three four five six seven eight nine"
+
+# Each letter is typed after the one before, and Backspace takes one.
+click browser.searchClear
+press r
+press e
+press d
+press Backspace
+expect browser.searchField --value re
+expect browser.searchField --state focused

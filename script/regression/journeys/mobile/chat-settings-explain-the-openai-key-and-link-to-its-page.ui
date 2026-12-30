@@ -1,0 +1,16 @@
+wait browser.searchField
+click browser.dismissPanel
+click browser.settings
+reveal browser.settings.whisper
+click browser.settings.whisper
+expect heading "Whisper Dictation"
+expect "OpenAI API Key"
+# What the key is for, who pays, and where one is made.
+ios: expect label "Create an API key on OpenAI’s website and paste it above to use Whisper."
+android: expect label "With a key, OpenArc sends each recording to OpenAI"
+click "Create an OpenAI API Key"
+# In a tab; on iOS over the key's screen, to come back with the key.
+android: wait browser.pageMenu
+android: expect browser.settingsList --gone
+android: expect browser.showTabs --value 1
+ios: wait "Create an OpenAI API Key" --gone

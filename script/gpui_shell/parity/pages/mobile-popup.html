@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pop-up page</title>
+<style>body{margin:24px;background:#4b2f6f;color:#fff;font:600 24px system-ui,sans-serif}</style>
+<p>Opens a window by itself, without a tap.</p>
+<script>
+let hasTried = false;
+setTimeout(() => { hasTried = true; window.open("blue.html"); }, 300);
+</script>

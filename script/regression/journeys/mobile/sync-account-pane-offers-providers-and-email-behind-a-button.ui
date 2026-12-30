@@ -1,0 +1,38 @@
+wait browser.searchField
+click browser.dismissPanel
+click browser.settings
+reveal browser.settings.account
+click browser.settings.account
+wait account.title
+fill account.server {site}
+click account.saveServer
+wait account.continue.google
+
+# The ways to sign in, all of them usable, and no field to type an address in.
+expect account.continue.google --state not-disabled
+expect account.continue.github --state not-disabled
+ios: expect account.signIn --state not-disabled
+android: expect account.continue.apple --state not-disabled
+expect account.continue.email --state not-disabled
+expect account.email --gone
+expect account.sendCode --gone
+
+# The field comes after its own button. No address or a wrong one goes nowhere and says so.
+click account.continue.email
+expect account.email --state focused
+expect account.continue.email --gone
+click account.sendCode
+wait account.error --value "Enter a valid email address."
+fill account.email abc
+click account.sendCode
+expect account.error --value "Enter a valid email address."
+expect account.codeSent --gone
+
+fill account.email someone@example.com
+click account.sendCode
+wait account.codeSent --value "Enter the 6-digit code sent to someone@example.com."
+expect account.error --gone
+expect account.code
+click account.differentEmail
+wait account.codeSent --gone
+expect account.continue.google

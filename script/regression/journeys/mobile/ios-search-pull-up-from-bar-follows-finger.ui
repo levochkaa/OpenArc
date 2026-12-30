@@ -1,0 +1,34 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+
+# Let go on the way up search opens, let go on the way back down it does not.
+drag browser.newTab 0,-120
+expect browser.searchPanel
+expect browser.searchField --state focused
+click browser.dismissPanel
+wait browser.searchPanel --gone
+touch 50%,96% 50%,82% 50%,96% --ms 700
+wait browser.newTab
+expect browser.searchPanel --gone
+expect browser.pageMenu
+expect browser.showTabs
+measure width browser.page width screen --is 0
+
+# An open panel goes down with the finger: by its field, and the page menu by its address.
+click browser.newTab
+drag browser.searchField 0,200
+wait browser.searchPanel --gone
+click browser.pageMenu
+drag browser.address 0,40
+expect browser.pageMenuPanel
+expect browser.address
+drag browser.address 0,120
+wait browser.pageMenuPanel --gone
+expect browser.newTab
+# A flick from the address closes it too.
+click browser.pageMenu
+drag browser.address 0,300 --ms 120
+wait browser.pageMenuPanel --gone
+expect browser.newTab

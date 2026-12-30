@@ -1,0 +1,24 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile.html
+press Enter
+wait --url mobile.html
+
+# A second tap while search still folds into the bar opens it again; the page's own field gets nothing.
+click browser.newTab
+expect browser.searchField --state focused
+click browser.dismissPanel --no-changes
+click browser.newTab --no-changes
+wait --settled
+eval "document.activeElement.id" --is ""
+click browser.dismissPanel --no-changes
+wait browser.searchPanel --gone
+wait browser.newTab
+ios: expect system.keyboard --gone
+eval "document.activeElement.id" --is ""
+click browser.newTab
+expect browser.searchField --state focused
+ios: expect system.keyboard
+click browser.dismissPanel
+wait browser.searchPanel --gone
+page-tap #field
+wait --js "document.activeElement.id === 'field'"

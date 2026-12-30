@@ -1,0 +1,32 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile-popup.html
+press Enter
+wait --url mobile-popup.html
+# A window nobody asked for does not open.
+wait --js hasTried
+! wait --url blue.html --ms 1000
+expect browser.showTabs --value 1
+
+click browser.pageMenu
+click browser.blocking
+expect browser.siteSettings.block.popups --state checked
+click browser.siteSettings.block.popups
+expect browser.siteSettings.block.popups --state not-checked
+# Allowed on this site, it does.
+click browser.reload
+wait --url blue.html
+drag browser.address 0,700
+wait browser.pageMenuPanel --gone
+expect browser.showTabs --value 2
+
+# Another site keeps the block.
+click browser.newTab
+fill browser.searchField http://localhost:{port}/mobile-popup.html
+press Enter
+wait --url localhost
+wait --js hasTried
+! wait --url blue.html --ms 1000
+expect browser.showTabs --value 3
+click browser.pageMenu
+click browser.blocking
+expect browser.siteSettings.block.popups --state checked

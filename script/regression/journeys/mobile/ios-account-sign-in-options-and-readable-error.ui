@@ -1,0 +1,39 @@
+wait browser.searchField
+click browser.dismissPanel
+click browser.settings
+reveal browser.settings.account
+click browser.settings.account
+wait account.title
+expect account.title --value "Sync your Spaces"
+expect account.status
+
+# A server that is away is told of in one sentence.
+fill account.server http://127.0.0.1:1
+click account.saveServer
+wait account.error --value "Couldn’t reach the sync server. Check your connection and try again."
+expect account.loadProviders
+
+# One that answers offers its ways to sign in.
+fill account.server {site}
+click account.saveServer
+wait account.continue.google
+expect account.error --gone
+expect account.continue.github
+ios: expect account.signIn
+android: expect account.continue.apple
+measure height account.continue.google --is 48..56
+measure bottom account.continue.google top account.continue.github --is 8..16
+expect account.email --gone
+click account.continue.email
+expect account.email --state focused
+fill account.email someone@example.com
+click account.sendCode
+wait account.codeSent
+expect account.code --state focused
+expect account.sendAgain --state disabled
+fill account.code 123456
+click account.signInWithCode
+wait account.error
+click account.differentEmail
+wait account.code --gone
+expect account.continue.google

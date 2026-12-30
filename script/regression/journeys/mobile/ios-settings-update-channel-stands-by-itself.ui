@@ -1,0 +1,12 @@
+wait browser.searchField
+click browser.dismissPanel
+click browser.settings
+wait browser.settingsList
+android: reveal browser.settings.updateChannel
+android: expect row "Update Channel, Stable"
+android: measure bottom browser.settings.update top browser.settings.updateChannel --is -2..2
+android: measure bottom browser.settings.account top browser.settings.update --is 8..60
+android: measure bottom browser.settings.updateChannel top browser.settings.tips --is 8..60
+android: click browser.settings.updateChannel
+android: click button "Beta"
+android: expect row "Update Channel, Beta"

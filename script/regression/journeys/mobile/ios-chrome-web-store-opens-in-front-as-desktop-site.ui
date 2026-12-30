@@ -1,0 +1,13 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.showTabs
+click browser.settings
+# On Android the store's extensions run on Chromium alone, which has no simulator.
+android: expect browser.settings.extensions --gone
+ios: click browser.settings.extensions
+ios: click browser.extensions.chrome
+ios: wait browser.page --value "https://chromewebstore.google.com/" --ms 20000
+ios: expect browser.settingsList --gone
+ios: expect browser.showTabs --value 2
