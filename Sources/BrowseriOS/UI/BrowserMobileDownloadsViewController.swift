@@ -125,6 +125,7 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         tableView.estimatedRowHeight = 68
         tableView.register(BrowserMobileDownloadCell.self, forCellReuseIdentifier: "Download")
         doneButton = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
+        doneButton.accessibilityLabel = Self.localized("Done")
         doneButton.accessibilityIdentifier = "browser.downloads.done"
         clearButton = UIBarButtonItem(
             image: UIImage(systemName: "trash"), style: .plain,

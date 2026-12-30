@@ -1967,7 +1967,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard presentedViewController == nil else { return }
         let title = String(mobile: "New Space")
         let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
-        alert.addTextField { $0.autocapitalizationType = .sentences }
+        alert.addTextField { field in
+            field.accessibilityLabel = title
+            field.accessibilityIdentifier = "browser.prompt.name"
+            field.autocapitalizationType = .sentences
+        }
         alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: String(mobile: "Save"), style: .default) { [weak self, weak alert] _ in
             let name = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

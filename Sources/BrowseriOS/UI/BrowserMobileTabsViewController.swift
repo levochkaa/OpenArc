@@ -2098,7 +2098,10 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         guard presentedViewController == nil else { return }
         workspace.dismissFindInPage()
         let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
-        alert.addTextField { field in field.text = value
+        alert.addTextField { field in
+            field.text = value
+            field.accessibilityLabel = title
+            field.accessibilityIdentifier = "browser.prompt.name"
             field.autocapitalizationType = .sentences
         }
         alert.addAction(UIAlertAction(title: String(mobile: "Cancel"), style: .cancel))

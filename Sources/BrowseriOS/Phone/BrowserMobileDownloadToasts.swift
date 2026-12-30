@@ -166,6 +166,7 @@ extension BrowserMobileDownloadToasts {
             close.accessibilityLabel = String(mobile: "Close")
             open.isAccessibilityElement = true
             open.accessibilityTraits = .button
+            open.accessibilityIdentifier = "browser.downloads.toast"
             for view in [open, mark, title, subtitle, close] as [UIView] {
                 addSubview(view)
             }
