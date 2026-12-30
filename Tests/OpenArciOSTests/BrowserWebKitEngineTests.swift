@@ -663,7 +663,7 @@ import WebKit
     }
 
     /// WebKit fills what the bar covers with the color of a header that sticks to the top and only passes the edge.
-    @Test @available(iOS 26,*) func onlyWhatThePageHoldsAtItsBottomFillsTheStripUnderTheBar() async throws {
+    @Test @available(iOS 26,*) func webKitFillsOnlyTheStripUnderTheBarAndOnlyForAPinnedBottom() async throws {
         let fixture = try LocalBrowserHTTPFixture()
         try await fixture.start()
         defer { fixture.stop() }
@@ -675,19 +675,32 @@ import WebKit
         window.addSubview(engine.hostView)
         window.isHidden = false
         defer { window.isHidden = true }
-        engine.setObscuredInsets(UIEdgeInsets(top: 0, left: 0, bottom: 90, right: 0))
+        engine.setObscuredInsets(UIEdgeInsets(top: 50, left: 0, bottom: 90, right: 0))
         let recorder = MobileWebKitRecorder(engine: engine)
         try engine.createTab(id: "one", url: fixture.url(path: "passing"))
         engine.selectTab(id: "one")
         #expect(await eventually { recorder.finished("one", title: "Passing") })
         let page = try #require(engine.webView(for: "one") as? BrowserPageWebView)
         func fill() -> UIView? {
-            page.scrollView.subviews.first { NSStringFromClass(type(of: $0)) == "WKColorExtensionView" && !$0.isHidden }
+            page.scrollView.subviews.first {
+                NSStringFromClass(type(of: $0)) == "WKColorExtensionView" && !$0.isHidden
+                    && $0.frame.minY > page.scrollView.contentOffset.y + 400
+            }
+        }
+        func topFill() -> UIView? {
+            page.scrollView.subviews.first {
+                NSStringFromClass(type(of: $0)) == "WKColorExtensionView" && !$0.isHidden && !$0.frame.isEmpty
+                    && $0.frame.minY < page.scrollView.contentOffset.y + 100
+            }
         }
         _ = try await page.evaluateJavaScript("scrollTo(0, header.offsetTop - innerHeight + 20); 0")
         #expect(await eventually { fill() != nil }, "WebKit takes the passing header for a pinned one")
         #expect(await eventually { fill()?.layer.mask != nil })
         #expect(!page.hasPinnedBottom)
+
+        _ = try await page.evaluateJavaScript("scrollTo(0, header.offsetTop + 100); 0")
+        #expect(await eventually { topFill() != nil }, "WebKit colors the strip over a stuck header")
+        #expect(await eventually { topFill()?.layer.mask != nil }, "The browser draws that strip itself")
 
         _ = try await page.evaluateJavaScript(
             "header.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:40px;background:red'; scrollBy(0, 5); 0",

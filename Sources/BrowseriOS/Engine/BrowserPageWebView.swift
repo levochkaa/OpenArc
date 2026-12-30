@@ -24,6 +24,9 @@ final class BrowserPageWebView: WKWebView {
     /// The room left between a field brought back and the keyboard.
     private static let fieldMargin: CGFloat = 20
 
+    /// What WebKit covers the insets above and below the page with, in the color of what the page pins there.
+    private static let fillClass: AnyClass? = NSClassFromString("WKColorExtensionView")
+
     /// What the status bar and the browser's bar cover of the page.
     var coveredInsets = UIEdgeInsets.zero {
         didSet {
@@ -34,18 +37,16 @@ final class BrowserPageWebView: WKWebView {
         }
     }
 
-    /// Whether the page holds something at its bottom edge. WebKit then fills what the bar covers with its color, and
-    /// does the same for a header that sticks to the top and only passes the edge: a solid strip in place of the page
-    /// under the bar.
+    /// Whether the page holds something at its bottom edge, whose color then belongs under the bar.
     var hasPinnedBottom = false {
-        didSet { if hasPinnedBottom != oldValue { updateBottomFill() } }
+        didSet { if hasPinnedBottom != oldValue { updateFills() } }
     }
 
     /// Whether the page takes the whole screen, beside the camera too.
     var isFullWidth = { BrowserMobileTabLayout.isFullWidth }
 
-    private weak var bottomFill: UIView?
     private var scrollObservation: NSKeyValueObservation?
+    private var isFillCheckScheduled = false
 
     /// What the page adds to the system's adjustment. Only the bottom: the
     /// system turns the rest along with the screen, and the page keeps its
@@ -68,9 +69,8 @@ final class BrowserPageWebView: WKWebView {
         super.init(frame: frame, configuration: configuration)
         guard #available(iOS 26,*) else { return }
         scrollView.contentInsetAdjustmentBehavior = .always
-        // WebKit adds the fill once a page first needs it, as it scrolls.
         self.scrollObservation = scrollView.observe(\.contentOffset) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.updateBottomFill() }
+            MainActor.assumeIsolated { self?.pageScrolled() }
         }
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardDidShow), name: UIResponder.keyboardDidShowNotification, object: nil,
@@ -94,16 +94,29 @@ final class BrowserPageWebView: WKWebView {
     /// Takes up the insets that full screen held back.
     func refreshScrollInsets() { updateScrollInsets(followsBar: false) }
 
-    /// WebKit shows, hides and colors the fill itself; an empty mask keeps it out of sight through all of that.
-    private func updateBottomFill() {
-        if bottomFill == nil, !hasPinnedBottom {
-            bottomFill = scrollView.subviews.first {
-                NSStringFromClass(type(of: $0)) == "WKColorExtensionView"
-                    && $0.frame.minY - scrollView.contentOffset.y > scrollView.bounds.height / 2
-            }
+    /// WebKit takes a header that sticks to the top for one pinned to the bottom as it passes that edge, and leaves
+    /// either fill in place after the header has gone: a solid strip instead of the page. So the one at the bottom
+    /// shows only over what the page holds there, and the one at the top never does, for the browser draws that strip
+    /// itself. WebKit shows, hides and colors them on its own; an empty mask keeps one out of sight through all of it.
+    private func updateFills() {
+        guard let fillClass = Self.fillClass else { return }
+        let middle = scrollView.contentOffset.y + scrollView.bounds.height / 2
+        for fill in scrollView.subviews where fill.isKind(of: fillClass) && !fill.frame.isEmpty {
+            let shows = hasPinnedBottom && fill.frame.midY > middle
+            guard (fill.layer.mask == nil) != shows else { continue }
+            fill.layer.mask = shows ? nil : CALayer()
         }
-        guard let bottomFill, (bottomFill.layer.mask == nil) != hasPinnedBottom else { return }
-        bottomFill.layer.mask = hasPinnedBottom ? nil : CALayer()
+    }
+
+    private func pageScrolled() {
+        updateFills()
+        // A fill comes a little after the scroll that calls for it.
+        guard !isFillCheckScheduled else { return }
+        isFillCheckScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.isFillCheckScheduled = false
+            self?.updateFills()
+        }
     }
 
     /// Unfolding or folding iPhone Duo with the keyboard up, the system ends
