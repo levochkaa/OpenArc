@@ -214,7 +214,8 @@ builds of the same commit.
 | Ubuntu 22.04 on WSL2, Wayland | `linux_wayland_extensions_check.py` | Passed |
 
 Not run: Ladybird's steps, the `person-j-` journeys, the Intel build on an Intel Mac, Windows on ARM. The installers and
-packages themselves were not installed; the Mac apps' signatures were checked with Gatekeeper and `stapler`.
+packages themselves were not installed; the Windows installers' signatures were checked on Windows 11, the Mac apps' with
+Gatekeeper and `stapler`.
 
 ## Release 0.6.12 (63), 2026-12-29
 
