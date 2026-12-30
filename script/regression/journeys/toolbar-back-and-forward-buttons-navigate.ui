@@ -1,6 +1,8 @@
 openarc open {site}/red.html
 openarc navigate {site}/blue.html
 expect browser.site.forward --state disabled
+# The page can show a moment before its history reaches the buttons.
+wait browser.site.back --state not-disabled
 click browser.site.back
 wait button Red --state selected
 click browser.site.forward
