@@ -33,6 +33,33 @@ enum BrowserMobileBarStyle: String, CaseIterable {
     }
 }
 
+// MARK: - BrowserMobilePlusMotion
+
+/// What New Tab does in the floating bar as the switcher opens and closes.
+enum BrowserMobilePlusMotion: String, CaseIterable {
+    /// The plus travels between its circle and the middle capsule.
+    case moves
+    /// It fades out in one and in in the other.
+    case fades
+
+    static let key = "BrowserMobileSettings.plusMotion"
+
+    var title: String {
+        switch self {
+        case .moves: "Moves"
+        case .fades: "Fades"
+        }
+    }
+
+    static func current(_ defaults: UserDefaults = .standard) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .moves
+    }
+
+    func save(in defaults: UserDefaults = .standard) {
+        defaults.set(rawValue, forKey: Self.key)
+    }
+}
+
 // MARK: - BrowserMobileFloatingBarLayout
 
 /// Where the floating bar's glass and controls stand, in the bar's coordinates.
@@ -163,6 +190,28 @@ final class BrowserMobileFloatingGlass: UIView {
             let raised = pressed ? 1 + 5 / max(piece.bounds.height, 1) : 1
             piece.transform = CGAffineTransform(scaleX: grown, y: raised)
         }
+    }
+}
+
+// MARK: - BrowserMobilePanelGlass
+
+/// The glass of a panel out of the floating bar: the bar's own piece, grown. It fills the panel and is what is left of
+/// it at the bar, so the two change places unseen.
+@available(iOS 26, *) final class BrowserMobilePanelGlass: UIVisualEffectView {
+    init(frame: CGRect) {
+        super.init(effect: UIGlassEffect(style: .regular))
+        self.frame = frame
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        isUserInteractionEnabled = false
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func round(top: CGFloat, bottom: CGFloat) {
+        cornerConfiguration = .corners(
+            topLeftRadius: .fixed(top), topRightRadius: .fixed(top),
+            bottomLeftRadius: .fixed(bottom), bottomRightRadius: .fixed(bottom),
+        )
     }
 }
 

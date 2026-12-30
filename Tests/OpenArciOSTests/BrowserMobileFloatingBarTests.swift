@@ -43,6 +43,29 @@ struct BrowserMobileFloatingBarTests {
         #expect(BrowserMobileBarStyle.current(defaults) == .docked)
     }
 
+    @Test(arguments: [BrowserMobilePhoneBarView.PanelSource.address, .newTab])
+    @MainActor func whatAPanelCoversRidesHomeWithIt(source: BrowserMobilePhoneBarView.PanelSource) {
+        let bar = BrowserMobilePhoneBarView(frame: CGRect(
+            x: 0,
+            y: 0,
+            width: 402,
+            height: Layout.height(safeBottom: 34),
+        ))
+        bar.safeBottom = 34
+        bar.style = .floating
+        bar.panelSource = source
+        let covered: UIView = source == .address ? bar.addressButton : bar.plusButton
+        let home = covered.center
+        bar.hideControls(duration: 0)
+        bar.ride(from: CGPoint(x: 40, y: -300))
+        #expect(covered.center == CGPoint(x: 40, y: -300))
+        #expect(covered.alpha == 0)
+        bar.land()
+        bar.restoreControls()
+        #expect(covered.center == home)
+        #expect(covered.alpha == 1)
+    }
+
     private func layout(width: CGFloat, showsSwitcher: Bool = false) -> BrowserMobileFloatingBarLayout {
         Layout(
             size: CGSize(width: width, height: Layout.height(safeBottom: 34)), safeBottom: 34,

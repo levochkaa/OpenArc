@@ -363,7 +363,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
     /// moving the panel does.
     func setGlassShare(_ share: CGFloat, interactive: Bool = false) {
         glassShare = share
-        wash.alpha = 1 - share
+        wash.alpha = showsMaterial ? 1 - share : 0
         shade.alpha = share
         if interactive {
             if glassAnimator == nil {

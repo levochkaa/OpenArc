@@ -91,6 +91,14 @@ final class BrowserMobilePhoneBarView: UIView {
     /// A panel stands in for the piece of glass it grew out of, and covers the others.
     private var isSourceCovered = false
     private var areSidesCovered = false
+    /// A closing panel's glass still stands in for the source's, under its controls, which show already.
+    private var isGlassLent = false
+    /// How far from its place the covered plus or name is, while it comes down with a closing panel's own.
+    private var rideOffset = CGPoint.zero
+    /// The plus that stays behind and fades as New Tab changes places without travelling.
+    private let plusEcho = UIImageView(image: UIImage(
+        systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold),
+    ))
 
     /// The floating bar shows the page's address, which the panels grow out of.
     var showsAddress: Bool { style.isFloating && !showsSwitcherControls }
@@ -289,8 +297,18 @@ final class BrowserMobilePhoneBarView: UIView {
     /// Swaps the tab stack and the page menu for Spaces and Settings; call it
     /// inside an animation to crossfade them, the bar's material with them.
     func setShowsSwitcherControls(_ shows: Bool, showsMaterial: Bool? = nil) {
+        let changes = shows != showsSwitcherControls
         showsSwitcherControls = shows
         guard !style.isFloating else {
+            if changes, BrowserMobilePlusMotion.current() == .fades { leavePlusBehind() }
+            if changes, shows, UIView.inheritedAnimationDuration > 0 {
+                // Gone before New Tab gets to their place.
+                UIView.animate(withDuration: 0.07, delay: 0, options: [
+                    .overrideInheritedDuration, .overrideInheritedCurve, .allowUserInteraction,
+                ]) {
+                    for view in [self.addressButton, self.moreButton, self.reloadButton] as [UIView] { view.alpha = 0 }
+                }
+            }
             layoutFloating()
             return
         }
@@ -344,12 +362,20 @@ final class BrowserMobilePhoneBarView: UIView {
         }
     }
 
+    /// What stands on the glass comes back over a closing panel's, which is the bar's own glass until it lands.
+    func restoreSource() {
+        isSourceCovered = false
+        isGlassLent = true
+        showFloating()
+    }
+
     /// The controls come back after a panel stood in for them.
     func restoreControls() {
+        isGlassLent = false
         isSourceCovered = false
         areSidesCovered = false
         guard !style.isFloating else {
-            layoutFloating()
+            showFloating()
             return
         }
         sideControls.forEach { $0.alpha = 1 }
@@ -368,6 +394,7 @@ final class BrowserMobilePhoneBarView: UIView {
         }
         // The piece the panel grows out of turns into it at once; the panel spreads over the others as they fade.
         isSourceCovered = true
+        isGlassLent = false
         UIView.performWithoutAnimation { layoutFloating() }
         areSidesCovered = true
         UIView.animate(withDuration: duration * 1.6, delay: 0, options: [.beginFromCurrentState]) {
@@ -379,7 +406,21 @@ final class BrowserMobilePhoneBarView: UIView {
     func restoreSides() {
         guard style.isFloating else { return }
         areSidesCovered = false
-        layoutFloating()
+        showFloating()
+    }
+
+    /// Puts the covered plus or name where the closing panel's own is, at `point` in the bar. `land()`, called in the
+    /// panel's animation, takes it home at the same pace, so as the two crossfade they look like one.
+    func ride(from point: CGPoint) {
+        guard style.isFloating else { return }
+        rideOffset = CGPoint(x: point.x - panelFrame.midX, y: point.y - panelFrame.midY)
+        UIView.performWithoutAnimation { placeFloating() }
+    }
+
+    func land() {
+        guard style.isFloating else { return }
+        rideOffset = .zero
+        placeFloating()
     }
 
     /// Where a panel's field starts, in the panel laid out over the whole width.
@@ -419,6 +460,9 @@ final class BrowserMobilePhoneBarView: UIView {
         reloadButton.tintColor = .label
         BrowserMobilePressFeedback.attach(to: reloadButton, scale: 0.88, duration: 0.1)
         BrowserMobilePressFeedback.attach(to: addressButton, duration: 0.1) { _ in }
+        plusEcho.alpha = 0
+        plusEcho.tintColor = .label
+        background.contentView.addSubview(plusEcho)
         for view in [addressButton, reloadButton] as [UIView] {
             view.isHidden = true
             background.contentView.addSubview(view)
@@ -467,6 +511,41 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     private func layoutFloating() {
+        placeFloating()
+        showFloating()
+    }
+
+    /// New Tab stands in its new place at once, unseen, and a copy of its plus stays where it was; `showFloating`
+    /// then fades one in and the other out.
+    private func leavePlusBehind() {
+        guard bounds.width > 0 else { return }
+        UIView.performWithoutAnimation {
+            plusEcho.center = plusButton.center
+            plusEcho.alpha = plusButton.alpha
+            plusButton.alpha = 0
+            placePlus()
+        }
+    }
+
+    private func placePlus() {
+        let layout = floatingLayout
+        let isRow = !showsSwitcherControls
+        let core = layout.mini(titleWidth: addressButton.shrunkWidth)
+        let place = BrowserMobileFloatingBarLayout.mix(isRow ? layout.trailing : layout.address, core, collapse)
+        plusButton.bounds.size = isRow
+            ? CGSize(width: BrowserMobileFloatingBarLayout.side, height: BrowserMobileFloatingBarLayout.side)
+            : CGSize(width: Self.plusWidth, height: Self.controlHeight)
+        if plusCapsule.superview === plusButton {
+            plusCapsule.center = CGPoint(x: plusButton.bounds.midX, y: plusButton.bounds.midY)
+        }
+        plusButton.center = CGPoint(x: place.midX, y: place.midY)
+        if !panelShowsAddress {
+            plusButton.center.x += rideOffset.x
+            plusButton.center.y += rideOffset.y
+        }
+    }
+
+    private func placeFloating() {
         guard bounds.width > 0 else { return }
         typealias Layout = BrowserMobileFloatingBarLayout
         let layout = floatingLayout
@@ -483,10 +562,13 @@ final class BrowserMobilePhoneBarView: UIView {
         glass.trailing.place(trailing)
         glass.address.contentView.layer.cornerRadius = address.height / 2
 
-        let isRow = !showsSwitcherControls
-        addressButton.openWidth = layout.address.width
+        let nameOffset = panelShowsAddress ? rideOffset : .zero
+        // The page's own width over the switcher too: the name fades out whole as its capsule narrows around New Tab.
+        var page = layout
+        page.showsSwitcher = false
+        addressButton.openWidth = page.address.width
         addressButton.shrink = share
-        addressButton.frame = address
+        addressButton.frame = address.offsetBy(dx: nameOffset.x, dy: nameOffset.y)
         addressButton.setNeedsLayout()
         addressButton.layoutIfNeeded()
 
@@ -496,26 +578,29 @@ final class BrowserMobilePhoneBarView: UIView {
             height: Self.roundButtonSide,
         ) }
         tabStack.bounds.size = CGSize(width: 56, height: Layout.side)
-        plusButton.bounds.size = isRow
-            ? CGSize(width: Layout.side, height: Layout.side)
-            : CGSize(width: Self.plusWidth, height: Self.controlHeight)
-        if plusCapsule.superview === plusButton {
-            plusCapsule.center = CGPoint(x: plusButton.bounds.midX, y: plusButton.bounds.midY)
-        }
         func middle(_ rect: CGRect) -> CGPoint { CGPoint(x: rect.midX, y: rect.midY) }
         tabStack.center = middle(leading)
         spacesButton.center = middle(leading)
         settingsButton.center = middle(trailing)
-        plusButton.center = middle(isRow ? trailing : address)
+        placePlus()
         moreButton.center = CGPoint(x: address.minX + 24, y: address.midY)
         reloadButton.center = CGPoint(x: address.maxX - 24, y: address.midY)
+        loadingLine.frame = CGRect(
+            x: 0, y: address.height - BrowserMobileLoadingLine.glowAbove - 1.5, width: address.width,
+            height: BrowserMobileLoadingLine.glowAbove + BrowserMobileLoadingLine.glowBelow,
+        )
+    }
 
+    /// What of the floating bar shows. It moves nothing, so a panel's crossfade leaves the ride home alone.
+    private func showFloating() {
+        let share = collapse
+        let isRow = !showsSwitcherControls
         let growsFromSide = isRow && panelSource == .newTab
         let addressShown: CGFloat = (growsFromSide ? areSidesCovered : isSourceCovered) ? 0 : 1
         let trailingShown: CGFloat = (growsFromSide ? isSourceCovered : areSidesCovered) ? 0 : 1
         let leadingShown: CGFloat = areSidesCovered ? 0 : 1
-        glass.address.alpha = addressShown
-        glass.trailing.alpha = trailingShown
+        glass.address.alpha = isGlassLent && !growsFromSide ? 0 : addressShown
+        glass.trailing.alpha = isGlassLent && growsFromSide ? 0 : trailingShown
         glass.leading.alpha = leadingShown
         // The controls are gone by the middle of the way; the name stays to the end.
         let shown = 1 - min(share * 2.6, 1)
@@ -532,11 +617,8 @@ final class BrowserMobilePhoneBarView: UIView {
         show(tabStack, isRow, alpha: shown * leadingShown)
         show(spacesButton, !isRow, alpha: shown * leadingShown)
         show(settingsButton, !isRow, alpha: shown * trailingShown)
+        plusEcho.alpha = 0
         glass.address.contentView.alpha = isRow ? 1 : 0
-        loadingLine.frame = CGRect(
-            x: 0, y: address.height - BrowserMobileLoadingLine.glowAbove - 1.5, width: address.width,
-            height: BrowserMobileLoadingLine.glowAbove + BrowserMobileLoadingLine.glowBelow,
-        )
     }
 
     private func nameStrip() {

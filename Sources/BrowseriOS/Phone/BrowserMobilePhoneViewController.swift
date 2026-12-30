@@ -245,7 +245,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// turning into the panel's glass as it rises.
     private var surfaceTint: BrowserMobileBarMaterial?
     /// A light panel's material.
-    private var surfaceGlass: BrowserMobileBarMaterial?
+    private var surfaceGlass: UIView?
     private var dismissCatcher: UIView?
     /// Search opened from the page menu: the page stays full screen under
     /// the menu's dimming instead of shrinking into a card.
@@ -1157,6 +1157,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard let tint = surfaceTint else { return }
         tint.overrideUserInterfaceStyle = bar.isDark ? .dark : .light
         tint.showsMaterial = bar.background.showsMaterial
+        // On the bar's glass it is only the panel's own darker blur.
+        if let surface, panelGlass(of: surface) != nil { tint.showsMaterial = false }
     }
 
     /// `blendsColors`: the controls' colors change in place instead of the
@@ -1511,7 +1513,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             BrowserMobileToast.rise(in: self.view, barTop: target.minY)
             surface.frame = target
             self.pagePanel.frame.origin.x = 0
-            surface.layer.cornerRadius = 36
+            self.round(surface, 36)
         }
         rise.addCompletion { [weak self] _ in self?.squareLowerCorners(of: surface) }
         rise.isUserInteractionEnabled = true
@@ -1549,6 +1551,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let floats = bar.style.isFloating
         let resting = floats ? restingBarFrame : bar.frame
         let surface = UIView(frame: resting)
+        var ownGlass: UIView?
+        if #available(iOS 26, *), floats {
+            let glass = BrowserMobilePanelGlass(frame: surface.bounds)
+            glass.overrideUserInterfaceStyle = bar.isDark ? .dark : .light
+            surface.addSubview(glass)
+            ownGlass = glass
+        }
         let materialHeight = max(view.bounds.width, view.bounds.height) + 100
         let materialFrame = CGRect(
             x: 0, y: surface.bounds.height - materialHeight, width: surface.bounds.width, height: materialHeight,
@@ -1558,12 +1567,25 @@ final class BrowserMobilePhoneViewController: UIViewController {
             let tint = BrowserMobileBarMaterial()
             tint.frame = materialFrame
             tint.autoresizingMask = [.flexibleWidth, .flexibleTopMargin]
+            if floats {
+                // Out of the floating bar the surface widens too: the blur keeps its width as it does its height.
+                tint.frame = CGRect(
+                    x: -view.bounds.width, y: materialFrame.minY, width: view.bounds.width * 3, height: materialHeight,
+                )
+                tint.autoresizingMask = [.flexibleRightMargin, .flexibleTopMargin]
+            }
             // Leans the glass toward the backdrop so it reads darker over light pages.
-            tint.shadeColor = view.backgroundColor?.withAlphaComponent(0.1)
+            // Over the floating bar's glass, which lightens what is under it, more so.
+            tint.shadeColor = view.backgroundColor?.withAlphaComponent(ownGlass == nil ? 0.1 : 0.22)
             surface.addSubview(tint)
             surfaceTint = tint
             matchSurfaceTintToBar()
+            if ownGlass != nil { tint.showsMaterial = false }
             setSurfaceTint(1)
+        } else if let ownGlass {
+            ownGlass.overrideUserInterfaceStyle = .unspecified
+            surface.overrideUserInterfaceStyle = bar.isDark ? .dark : .light
+            surfaceGlass = ownGlass
         } else {
             let glass = BrowserMobileBarMaterial()
             glass.frame = materialFrame
@@ -1576,11 +1598,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
         surface.layer.cornerCurve = .continuous
         // Out of a floating bar all four corners are round; the lower two end under the screen's own.
         if !floats { surface.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner] }
-        surface.layer.cornerRadius = restingSurfaceRadius
+        round(surface, restingSurfaceRadius)
         surface.clipsToBounds = true
         // Laid out over the whole width from the start, so only the surface around it grows.
         content.frame = CGRect(x: -resting.minX, y: 0, width: view.bounds.width, height: height)
         content.autoresizingMask = floats ? [] : [.flexibleWidth]
+        content.alpha = 1
         surface.addSubview(content)
         // The tab stack and the page menu button ride the panel's top edge
         // and fade; they come back the same way when it closes.
@@ -1611,6 +1634,21 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func squareLowerCorners(of surface: UIView) {
         guard self.surface === surface, mode == .search || mode == .pageMenu else { return }
         surface.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        if #available(iOS 26, *) {
+            (panelGlass(of: surface) as? BrowserMobilePanelGlass)?.round(top: surface.layer.cornerRadius, bottom: 0)
+        }
+    }
+
+    /// The floating bar's glass under a panel grown out of it.
+    private func panelGlass(of surface: UIView) -> UIView? {
+        guard #available(iOS 26, *) else { return nil }
+        return surface.subviews.first as? BrowserMobilePanelGlass
+    }
+
+    private func round(_ surface: UIView, _ radius: CGFloat) {
+        surface.layer.cornerRadius = radius
+        guard #available(iOS 26, *) else { return }
+        (panelGlass(of: surface) as? BrowserMobilePanelGlass)?.round(top: radius, bottom: radius)
     }
 
     /// Shrinks the open panel back into the bar. A panel let go by a finger
@@ -1669,9 +1707,20 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // A critically damped spring started faster than its own pace
         // overshoots, so a hard flick is capped there.
         let springVelocity = min(max(velocity ?? 0, 0) / distance, CGFloat(2 * Double.pi / duration))
+        if bar.style.isFloating {
+            // The bar's name and buttons come back on the panel's glass, not under it.
+            if panelGlass(of: surface) != nil { view.insertSubview(surface, belowSubview: bar) }
+            let glyph = isPageMenu ? pagePanel.collapsedGlyph : searchPanel.collapsedGlyph
+            // Where it shows now: the panel may still be on its way up.
+            let layer = glyph.layer.presentation() ?? glyph.layer
+            let root = view.layer.presentation() ?? view.layer
+            let middle = layer.convert(CGPoint(x: layer.bounds.midX, y: layer.bounds.midY), to: root)
+            bar.ride(from: CGPoint(x: middle.x - bar.frame.minX, y: middle.y - bar.frame.minY))
+        }
         let shrink = {
             surface.frame = resting
-            surface.layer.cornerRadius = self.restingSurfaceRadius
+            self.bar.land()
+            self.round(surface, self.restingSurfaceRadius)
             if self.bar.style.isFloating {
                 (isPageMenu ? self.pagePanel : self.searchPanel as UIView).frame.origin.x = -resting.minX
             }
@@ -1724,11 +1773,24 @@ final class BrowserMobilePhoneViewController: UIViewController {
             UIView.animate(withDuration: 0.16, delay: start * 0.6, options: [.beginFromCurrentState]) {
                 self.bar.restoreSides()
             }
-            UIView.animate(withDuration: 0.14, delay: start, options: [.beginFromCurrentState]) {
-                self.bar.restoreControls()
-            }
-            UIView.animate(withDuration: 0.14, delay: start + 0.06, options: [.beginFromCurrentState]) {
-                surface.alpha = 0
+            if panelGlass(of: surface) != nil {
+                // One glass all the way: the bar takes over from it once it has landed.
+                let content = isPageMenu ? pagePanel : searchPanel as UIView
+                UIView.animate(withDuration: 0.14, delay: start, options: [.beginFromCurrentState]) {
+                    self.bar.restoreSource()
+                    content.alpha = 0
+                } completion: { [surfaceTint] _ in
+                    // Only the glass is left: nothing cuts its edge and shadow off any more.
+                    surfaceTint?.isHidden = true
+                    surface.clipsToBounds = false
+                }
+            } else {
+                UIView.animate(withDuration: 0.14, delay: start, options: [.beginFromCurrentState]) {
+                    self.bar.restoreControls()
+                }
+                UIView.animate(withDuration: 0.14, delay: start + 0.06, options: [.beginFromCurrentState]) {
+                    surface.alpha = 0
+                }
             }
         }
         if isPageMenu || isFingerSearchClose {
@@ -1790,7 +1852,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         UIView.performWithoutAnimation {
             surfaceGhosts.forEach { $0.alpha = 0 }
             search.frame = menuFrame
-            search.layer.cornerRadius = 36
+            round(search, 36)
             searchPanel.frame.origin.x = 0
             searchPanel.setFieldExpanded(true)
             search.layoutIfNeeded()
@@ -2199,7 +2261,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             self.layoutSearchPanel(keyboardTop: bottom)
-            surface.layer.cornerRadius = 36
+            self.round(surface, 36)
             self.setSurfaceTint(0)
             self.searchPanel.setFieldExpanded(true)
             self.surfaceGhosts.forEach { $0.alpha = 0 }
@@ -4416,7 +4478,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             searchPanel.frame.origin.x = -side
             searchPanel.setLift(rows: max(widening * 2 - 1, 0), glass: min(progress * 2, 1))
         }
-        surface.layer.cornerRadius = restingSurfaceRadius + (36 - restingSurfaceRadius) * widening
+        round(surface, restingSurfaceRadius + (36 - restingSurfaceRadius) * widening)
         setSurfaceTint(1 - min(progress * 2, 1), interactive: true)
         // The page recedes into its card over the same way, and a little
         // further about its middle past it.

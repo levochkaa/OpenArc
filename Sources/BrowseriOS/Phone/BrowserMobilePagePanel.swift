@@ -150,6 +150,9 @@ final class BrowserMobilePagePanel: UIView {
 
     var isExpanded: Bool { groups.contains(where: \.isExpanded) }
 
+    /// The page's name, which closes with the address row.
+    var collapsedGlyph: UIView { addressContent }
+
     /// The cards that open in place, top to bottom.
     private var groups: [BrowserMobilePagePanelGroup] {
         allGroups.filter { !$0.isHidden }
@@ -361,8 +364,10 @@ final class BrowserMobilePagePanel: UIView {
         let opacity: CGFloat = expanded ? 1 : 0
         let duration = UIView.inheritedAnimationDuration
         let hostOpacity = bar.showsAddress ? 1 : opacity
+        // Beside a floating bar's address New Tab has a place of its own and keeps its plus.
+        let plusOpacity = bar.showsAddress ? 1 : 1 - opacity
         guard duration > 0 else {
-            glyph.alpha = 1 - opacity
+            glyph.alpha = plusOpacity
             addressContent.alpha = hostOpacity
             controls.forEach { $0.alpha = opacity }
             body.alpha = opacity
@@ -377,7 +382,7 @@ final class BrowserMobilePagePanel: UIView {
             options: [.beginFromCurrentState, .allowUserInteraction],
         ) {
             UIView.addKeyframe(withRelativeStartTime: expanded ? 0 : 0.32, relativeDuration: expanded ? 0.30 : 0.55) {
-                glyph.alpha = 1 - opacity
+                glyph.alpha = plusOpacity
             }
             UIView.addKeyframe(withRelativeStartTime: expanded ? 0.30 : 0, relativeDuration: expanded ? 0.52 : 0.32) {
                 self.addressContent.alpha = hostOpacity

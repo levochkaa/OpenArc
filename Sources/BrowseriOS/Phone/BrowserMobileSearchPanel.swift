@@ -302,6 +302,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// its top and the drag went on to move the panel; nil while it scrolls.
     private var panelPullStart: CGFloat?
 
+    /// The plus or the name that closes with the field.
+    var collapsedGlyph: UIView { collapsedTitle == nil ? plusGlyph : titleGlyph }
+
     /// A drag on the suggestions moves the panel instead of scrolling them.
     var isPullingPanel: Bool { panelPullStart != nil && table.isTracking }
 
