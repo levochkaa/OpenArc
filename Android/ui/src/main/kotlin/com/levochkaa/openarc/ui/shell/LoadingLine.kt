@@ -65,6 +65,14 @@ class LoadingLine(context: Context) : View(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    /** The page is not the one that shows; the line goes on unseen. */
+    var isAway = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     /** Shows [progress] for the page while it loads; another page starts the line again from the left. */
     fun update(pageId: String?, isLoading: Boolean, progress: Float) {
         if (pageId != this.pageId) {
@@ -146,6 +154,7 @@ class LoadingLine(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (isAway) return
         if (!isRunning) return
         val width = width.toFloat()
         val left = head - trailLength

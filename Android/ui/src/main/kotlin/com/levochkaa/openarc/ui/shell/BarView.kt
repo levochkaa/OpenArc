@@ -247,13 +247,15 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     private fun applyStyle() {
         tabStack.cardScale = if (isFloating) 0.78f else 1f
         for (button in listOf(newTab, more, spaces, settings, reload)) button.isBare = isFloating
-        // The page's load line runs along the docked bar's top, and along the bottom of the floating bar's address.
+        // The page's load line runs along the docked bar's top, along the bottom of the floating bar's address, and
+        // under the buttons, whose New Tab is too short for it, along the screen's edge.
         (loadingLine.parent as? ViewGroup)?.removeView(loadingLine)
-        if (isFloating) address.addView(loadingLine) else addView(loadingLine)
+        if (hasAddress) address.addView(loadingLine) else addView(loadingLine)
+        placeLine()
         for (view in pieces + listOf(address, reload)) view.visibility = if (isFloating) VISIBLE else GONE
         hairline.visibility = if (isFloating) GONE else VISIBLE
         if (!hasAddress) reload.visibility = GONE
-        // Without a name it is only the load line in New Tab's capsule.
+        // Without a name nothing of it shows in New Tab's capsule.
         address.importantForAccessibility = if (hasAddress) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO
         edgeBlur.visibility = if (style == BarStyle.BUTTONS) VISIBLE else GONE
         pull = 0f
@@ -334,7 +336,19 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         if (moves) placeFloating()
     }
 
+    /** The buttons' load line stays on the screen's edge while the bar slides past it. */
+    override fun setTranslationY(translationY: Float) {
+        super.setTranslationY(translationY)
+        placeLine()
+    }
+
+    private fun placeLine() {
+        loadingLine.translationY = if (style == BarStyle.BUTTONS) -translationY else 0f
+    }
+
     private fun applyAlphas() {
+        // The line is the page's: not over the tabs, nor under a panel.
+        loadingLine.isAway = switcherShare > 0f || isCovered
         if (isFloating) return applyFloatingAlphas()
         val shown = if (isCovered) 0f else 1 - collapse
         show(newTab, shown)
@@ -552,6 +566,10 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
             val reach = dp(EdgeBlur.REACH).roundToInt()
             measure(edgeBlur, right - left, bottom - top + reach)
             edgeBlur.layout(0, -reach, right - left, bottom - top)
+            if (!hasAddress) {
+                val line = bottom - top - dp(1f).roundToInt()
+                loadingLine.layout(0, line - dp(LoadingLine.GLOW_ABOVE).roundToInt(), right - left, line + dp(LoadingLine.GLOW_BELOW).roundToInt())
+            }
             return placeFloating()
         }
         val width = right - left
