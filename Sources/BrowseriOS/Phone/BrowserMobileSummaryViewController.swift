@@ -51,9 +51,11 @@ final class BrowserMobileSummarySettings: UITableViewController, @preconcurrency
         switch row {
         case .status(let connected):
             var content = UIListContentConfiguration.subtitleCell()
-            content.image = UIImage(systemName: connected
-                ? "person.crop.circle.fill.badge.checkmark"
-                : "person.crop.circle.fill")
+            content.image = UIImage(
+                systemName: connected
+                    ? "person.crop.circle.fill.badge.checkmark"
+                    : "person.crop.circle.fill",
+            )
             content.imageProperties.preferredSymbolConfiguration = .init(pointSize: 38)
             content.imageProperties.tintColor = .systemTeal
             content.text = connected ? String(mobile: "Signed In") : "ChatGPT"
@@ -82,9 +84,9 @@ final class BrowserMobileSummarySettings: UITableViewController, @preconcurrency
         case .apple, .cloud:
             let cloud = row == .cloud
             cell.textLabel?.text = cloud ? "ChatGPT" : "Apple Intelligence"
-            if !cloud && !Service
+            if !cloud, !Service
                 .hasAppleModel { cell.detailTextLabel?.text = String(mobile: "Unavailable on this device") }
-            if cloud && !Service.signedIn { cell.detailTextLabel?.text = BrowserStrings.chatSignInButton }
+            if cloud, !Service.signedIn { cell.detailTextLabel?.text = BrowserStrings.chatSignInButton }
             cell.accessoryType = cloud == Service.usesCloud ? .checkmark : .none
         }
         return cell
@@ -170,7 +172,8 @@ final class BrowserMobileSummarySettings: UITableViewController, @preconcurrency
 // MARK: - BrowserMobileSummaryViewController
 
 final class BrowserMobileSummaryViewController: BrowserMobileAnswerViewController,
-UIAdaptivePresentationControllerDelegate {
+                                                UIAdaptivePresentationControllerDelegate
+{
     private typealias Service = BrowserMobileSummaries
 
     override var appearingViews: [UIView] { [metadata, answer, progress, settings] }
@@ -345,9 +348,11 @@ UIAdaptivePresentationControllerDelegate {
             return
         }
         guard cloud ? Service.signedIn : Service.hasAppleModel else {
-            message(pageTab.isPrivate
-                ? String(mobile: "Private summaries require Apple Intelligence.")
-                : String(mobile: "Enable Apple Intelligence in Settings or choose ChatGPT in Page Summaries."))
+            message(
+                pageTab.isPrivate
+                    ? String(mobile: "Private summaries require Apple Intelligence.")
+                    : String(mobile: "Enable Apple Intelligence in Settings or choose ChatGPT in Page Summaries."),
+            )
             return
         }
         progress.startAnimating()
@@ -367,9 +372,11 @@ UIAdaptivePresentationControllerDelegate {
                 Service.remember(result, for: key)
             } catch {
                 if !Task.isCancelled {
-                    self?.message(cloud
-                        ? error.localizedDescription
-                        : String(mobile: "Couldn’t summarize this page. Check your summary settings."))
+                    self?.message(
+                        cloud
+                            ? error.localizedDescription
+                            : String(mobile: "Couldn’t summarize this page. Check your summary settings."),
+                    )
                 }
             }
         }
@@ -398,7 +405,7 @@ UIAdaptivePresentationControllerDelegate {
                 self?.dismiss(animated: true) { self?.resume() }
             },
         )
-        let nav = UINavigationController(rootViewController: controller)
+        let nav = BrowserMobileNavigationController(rootViewController: controller)
         nav.presentationController?.delegate = self
         task?.cancel()
         present(nav, animated: true)

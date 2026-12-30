@@ -143,7 +143,7 @@ final class BrowserMobileAppIconViewController: UIViewController {
 
     /// Shows the picker as a short sheet over `presenter`.
     static func present(from presenter: UIViewController) {
-        let navigation = UINavigationController(rootViewController: BrowserMobileAppIconViewController())
+        let navigation = BrowserMobileNavigationController(rootViewController: BrowserMobileAppIconViewController())
         // Over Settings, it keeps Settings' look.
         navigation.overrideUserInterfaceStyle = presenter.traitCollection.userInterfaceStyle
         if let sheet = navigation.sheetPresentationController {

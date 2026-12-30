@@ -140,7 +140,7 @@ import WebKit
         await withCheckedContinuation { continuation in
             let prompt = BrowserMobileExtensionInstallViewController(pending: pending)
             prompt.onAnswer = { continuation.resume(returning: $0) }
-            let navigation = UINavigationController(rootViewController: prompt)
+            let navigation = BrowserMobileNavigationController(rootViewController: prompt)
             navigation.presentationController?.delegate = prompt
             navigation.sheetPresentationController?.detents = [.medium(), .large()]
             navigation.sheetPresentationController?.prefersGrabberVisible = true

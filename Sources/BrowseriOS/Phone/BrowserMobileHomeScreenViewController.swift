@@ -129,7 +129,7 @@ final class BrowserMobileHomeScreenViewController: UIViewController, UIScrollVie
     // MARK: Internal
 
     static func present(from presenter: UIViewController) {
-        let navigation = UINavigationController(rootViewController: BrowserMobileHomeScreenViewController())
+        let navigation = BrowserMobileNavigationController(rootViewController: BrowserMobileHomeScreenViewController())
         // Over Settings, it keeps Settings' look.
         navigation.overrideUserInterfaceStyle = presenter.traitCollection.userInterfaceStyle
         navigation.sheetPresentationController?.detents = [.large()]

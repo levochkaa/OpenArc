@@ -2081,7 +2081,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
 
     private func showAccount(_ session: BrowserMobileSyncSession) {
         guard presentedViewController == nil else { return }
-        let navigation = UINavigationController(
+        let navigation = BrowserMobileNavigationController(
             rootViewController: BrowserMobileAccountViewController(session: session),
         )
         navigation.overrideUserInterfaceStyle = .dark

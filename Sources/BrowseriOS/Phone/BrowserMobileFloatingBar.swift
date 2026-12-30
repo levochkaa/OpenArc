@@ -36,6 +36,23 @@ enum BrowserMobileBarStyle: String, CaseIterable {
     }
 }
 
+// MARK: - BrowserMobileGlass
+
+/// Whether the browser's bars and panels are Liquid Glass. Off, or before iOS 26, they are the plain blur. The system's
+/// own menus, alerts and switches keep their look from iOS 26: it has no switch for them.
+enum BrowserMobileGlass {
+    static let key = "BrowserMobileSettings.liquidGlass"
+
+    /// The system has it, so there is a choice.
+    static var isSupported: Bool {
+        if #available(iOS 26, *) { true } else { false }
+    }
+
+    static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
+        isSupported && defaults.object(forKey: key) as? Bool ?? true
+    }
+}
+
 // MARK: - BrowserMobileFloatingBarLayout
 
 /// Where the floating bar's glass and controls stand, in the bar's coordinates.
@@ -118,22 +135,26 @@ final class BrowserMobileFloatingGlass: UIView {
     final class Piece: UIVisualEffectView {
         init() {
             super.init(effect: nil)
-            if #available(iOS 26, *) {
+            layer.cornerCurve = .continuous
+            layer.borderColor = UIColor(white: 0.5, alpha: 0.3).cgColor
+            if #available(iOS 26, *) { cornerConfiguration = .capsule() }
+        }
+
+        @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+
+        func setLiquid(_ isLiquid: Bool) {
+            transform = .identity
+            clipsToBounds = !isLiquid
+            layer.borderWidth = isLiquid ? 0 : 1 / 3
+            if #available(iOS 26, *), isLiquid {
                 // It swells and lights up under a finger with all it holds.
                 let glass = UIGlassEffect(style: .regular)
                 glass.isInteractive = true
                 effect = glass
-                cornerConfiguration = .capsule()
             } else {
                 effect = UIBlurEffect(style: .systemThinMaterial)
-                layer.cornerCurve = .continuous
-                layer.borderWidth = 1 / 3
-                layer.borderColor = UIColor(white: 0.5, alpha: 0.3).cgColor
-                clipsToBounds = true
             }
         }
-
-        @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 
         func place(_ frame: CGRect) {
             // The bounds and the center: a pressed piece keeps its transform.
@@ -147,19 +168,18 @@ final class BrowserMobileFloatingGlass: UIView {
     let trailing = Piece()
     let address = Piece()
 
-    private let container: UIVisualEffectView
+    /// Liquid Glass, or the plain blur of earlier systems.
+    var isLiquid = BrowserMobileGlass.isOn() {
+        didSet { if isLiquid != oldValue { applyMaterial() } }
+    }
+
+    private let container = UIVisualEffectView(effect: nil)
 
     override init(frame: CGRect) {
-        if #available(iOS 26, *) {
-            let effect = UIGlassContainerEffect()
-            effect.spacing = BrowserMobileFloatingBarLayout.gap
-            self.container = UIVisualEffectView(effect: effect)
-        } else {
-            self.container = UIVisualEffectView(effect: nil)
-        }
         super.init(frame: frame)
         addSubview(container)
         for piece in [leading, trailing, address] { container.contentView.addSubview(piece) }
+        applyMaterial()
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -171,7 +191,7 @@ final class BrowserMobileFloatingGlass: UIView {
 
     /// The glass swells under a finger with what it holds, where the system's own does not.
     func press(_ piece: Piece, _ pressed: Bool) {
-        if #available(iOS 26, *) { return }
+        guard !isLiquid else { return }
         UIView.browserSpring(
             springDuration: pressed ? 0.2 : 0.4, bounce: pressed ? 0 : 0.35, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
@@ -181,6 +201,17 @@ final class BrowserMobileFloatingGlass: UIView {
             let raised = pressed ? 1 + 5 / max(piece.bounds.height, 1) : 1
             piece.transform = CGAffineTransform(scaleX: grown, y: raised)
         }
+    }
+
+    private func applyMaterial() {
+        if #available(iOS 26, *), isLiquid {
+            let effect = UIGlassContainerEffect()
+            effect.spacing = BrowserMobileFloatingBarLayout.gap
+            container.effect = effect
+        } else {
+            container.effect = nil
+        }
+        for piece in [leading, trailing, address] { piece.setLiquid(isLiquid) }
     }
 }
 

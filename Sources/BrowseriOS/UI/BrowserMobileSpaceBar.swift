@@ -79,13 +79,14 @@ import UIKit
 
     private let lensHost = UIView()
     private let group: UIVisualEffectView = {
-        guard #available(iOS 26,*) else { return UIVisualEffectView() }
+        guard #available(iOS 26,*), BrowserMobileGlass.isOn() else { return UIVisualEffectView() }
         let effect = UIGlassContainerEffect()
         // Keep the strip and More separate even as a held vertical strip grows toward the button.
         effect.spacing = 0
         return UIVisualEffectView(effect: effect)
     }()
 
+    private let isLiquid = BrowserMobileGlass.isOn()
     private let moreGlass = UIVisualEffectView()
     private let glass = UIVisualEffectView(effect: barEffect())
 
@@ -109,14 +110,17 @@ import UIKit
         addSubview(lensHost)
         lensHost.addSubview(group)
         group.contentView.addSubview(glass)
-        glass.clipsToBounds = false
-        if #available(iOS 26,*) { glass.cornerConfiguration = .capsule() } else { glass.clipsToBounds = true }
+        glass.clipsToBounds = !isLiquid
+        if #available(iOS 26,*) { glass.cornerConfiguration = .capsule() }
         let strip = glass.contentView
         strip.addSubview(selected)
         selected.isUserInteractionEnabled = false
         selected.accessibilityElementsHidden = true
         strip.addSubview(normal)
-        self.lens = BrowserMobileSpaceLens(host: lensHost, normal: normal, selected: selected)
+        // Only glass has the lens over the chosen Space.
+        if isLiquid {
+            self.lens = BrowserMobileSpaceLens(host: lensHost, normal: normal, selected: selected)
+        }
         if lens == nil {
             selected.isHidden = true
             fallback.backgroundColor = UIColor.white.withAlphaComponent(0.16)
@@ -128,7 +132,8 @@ import UIKit
         press.allowableMovement = .greatestFiniteMagnitude
         glass.addGestureRecognizer(press)
         group.contentView.addSubview(moreGlass)
-        if #available(iOS 26,*) { moreGlass.cornerConfiguration = .capsule() } else { moreGlass.clipsToBounds = true }
+        moreGlass.clipsToBounds = !isLiquid
+        if #available(iOS 26,*) { moreGlass.cornerConfiguration = .capsule() }
         moreGlass.contentView.addSubview(more)
         more.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         more.frame = moreGlass.bounds
@@ -220,7 +225,7 @@ import UIKit
     }
 
     private static func barEffect(tint: UIColor? = nil) -> UIVisualEffect {
-        guard #available(iOS 26, *) else { return UIBlurEffect(style: .systemMaterial) }
+        guard #available(iOS 26, *), BrowserMobileGlass.isOn() else { return UIBlurEffect(style: .systemMaterial) }
         let effect = UIGlassEffect()
         effect.isInteractive = true
         effect.tintColor = tint

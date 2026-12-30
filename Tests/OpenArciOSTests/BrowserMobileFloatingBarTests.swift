@@ -88,6 +88,63 @@ struct BrowserMobileFloatingBarTests {
         #expect(BrowserMobileBarStyle.current(defaults) == .docked)
     }
 
+    @Test func glassIsOnUntilTurnedOff() throws {
+        let name = "BrowserMobileFloatingBarTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(BrowserMobileGlass.isOn(defaults) == BrowserMobileGlass.isSupported)
+        defaults.set(false, forKey: BrowserMobileGlass.key)
+        #expect(!BrowserMobileGlass.isOn(defaults))
+    }
+
+    /// Without Liquid Glass the pieces are the blur of earlier systems, and swell by themselves under a finger.
+    @Test @MainActor func piecesTurnIntoPlainBlurAndBack() {
+        guard #available(iOS 26, *) else { return }
+        let bar = floatingBar()
+        let pieces = [bar.glass.leading, bar.glass.address, bar.glass.trailing]
+        bar.glass.isLiquid = false
+        #expect(pieces.allSatisfy { $0.effect is UIBlurEffect && $0.clipsToBounds })
+        bar.glass.press(bar.glass.leading, true)
+        #expect(bar.glass.leading.transform.a > 1)
+        bar.glass.isLiquid = true
+        #expect(pieces.allSatisfy { $0.effect is UIGlassEffect && $0.transform == .identity })
+        bar.glass.press(bar.glass.leading, true)
+        #expect(bar.glass.leading.transform == .identity)
+    }
+
+    /// The setting reaches the bars of an open sheet at once, both ways.
+    @Test @MainActor func navigationBarsLoseTheirGlassAndGetItBack() throws {
+        guard #available(iOS 26, *) else { return }
+        let defaults = UserDefaults.standard
+        let before = defaults.object(forKey: BrowserMobileGlass.key)
+        func set(_ value: Any?) {
+            defaults.set(value, forKey: BrowserMobileGlass.key)
+            NotificationCenter.default.post(name: BrowserMobileTabLayout.didChange, object: defaults)
+        }
+        defer { set(before) }
+        set(true)
+        let root = UITableViewController()
+        root.title = "First"
+        let done = UIBarButtonItem(title: "Done")
+        root.navigationItem.rightBarButtonItem = done
+        let navigation = BrowserMobileNavigationController(rootViewController: root)
+        navigation.loadViewIfNeeded()
+        let page = UIViewController()
+        navigation.pushViewController(page, animated: false)
+        #expect(!done.hidesSharedBackground && page.navigationItem.leftBarButtonItem == nil)
+        set(false)
+        #expect(done.hidesSharedBackground)
+        #expect(page.navigationItem.hidesBackButton)
+        let back = try #require(page.navigationItem.leftBarButtonItem?.customView as? UIButton)
+        #expect(back.accessibilityLabel == "First")
+        set(true)
+        #expect(!done.hidesSharedBackground && done.tintColor == nil)
+        #expect(!page.navigationItem.hidesBackButton && page.navigationItem.leftBarButtonItem == nil)
+        set(false)
+        (page.navigationItem.leftBarButtonItem?.customView as? UIButton)?.sendActions(for: .primaryActionTriggered)
+        #expect(navigation.topViewController === root)
+    }
+
     @Test(arguments: [BrowserMobilePhoneBarView.PanelSource.address, .newTab])
     @MainActor func whatAPanelCoversRidesHomeWithIt(source: BrowserMobilePhoneBarView.PanelSource) {
         let bar = BrowserMobilePhoneBarView(frame: CGRect(

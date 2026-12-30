@@ -404,7 +404,7 @@ final class BrowserMobileOnboardingViewController: UIViewController {
                         list?.dismiss(animated: true)
                     },
                 )
-                present(UINavigationController(rootViewController: list), animated: true)
+                present(BrowserMobileNavigationController(rootViewController: list), animated: true)
             }, for: .touchUpInside)
             let name = label(title, style: .body, size: 17, weight: .medium, color: Palette.ink)
             name.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -477,7 +477,7 @@ final class BrowserMobileOnboardingViewController: UIViewController {
                 systemItem: .done,
                 primaryAction: UIAction { [weak settings] _ in settings?.dismiss(animated: true) },
             )
-            present(UINavigationController(rootViewController: settings), animated: true)
+            present(BrowserMobileNavigationController(rootViewController: settings), animated: true)
         }, for: .touchUpInside)
         card.addArrangedSubview(extra)
         return card

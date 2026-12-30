@@ -434,8 +434,9 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         color: UIColor,
         key: String,
         toggle: UISwitch = UISwitch(),
+        isOn: Bool? = nil,
     ) -> Row {
-        toggle.isOn = defaults.bool(forKey: key)
+        toggle.isOn = isOn ?? defaults.bool(forKey: key)
         toggle.accessibilityIdentifier = key
         toggle.addAction(UIAction(identifier: .init(key)) { [weak toggle, defaults] _ in
             defaults.set(toggle?.isOn == true, forKey: key)
@@ -452,6 +453,20 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             opensPage: false,
             toggle: toggle,
         ) {}
+    }
+
+    /// Off, the bars and panels are the plain blur they are before iOS 26.
+    private func glassRows() -> [Row] {
+        guard BrowserMobileGlass.isSupported else { return [] }
+        return [
+            toggleRow(
+                String(mobile: "Liquid Glass"),
+                symbol: "drop.fill",
+                color: .systemCyan,
+                key: BrowserMobileGlass.key,
+                isOn: BrowserMobileGlass.isOn(defaults),
+            ),
+        ]
     }
 
     private func duoRows() -> [Row] {
@@ -633,6 +648,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                         )
                     },
                 ) {},
+            ] + glassRows() + [
                 toggleRow(
                     String(mobile: "Move Recent Tabs to End"),
                     symbol: "arrow.right.to.line",
@@ -1114,7 +1130,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         let sheet = BrowserMobileClearDataViewController(store: websiteDataStore) { [workspace] in
             await workspace.clearPageTraces()
         }
-        let navigation = UINavigationController(rootViewController: sheet)
+        let navigation = BrowserMobileNavigationController(rootViewController: sheet)
         navigation.overrideUserInterfaceStyle = traitCollection.userInterfaceStyle
         navigation.modalPresentationStyle = .formSheet
         if let presentation = navigation.sheetPresentationController {

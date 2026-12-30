@@ -1600,7 +1600,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let resting = floats ? restingBarFrame : bar.frame
         let surface = UIView(frame: resting)
         var ownGlass: UIView?
-        if #available(iOS 26, *), floats {
+        if #available(iOS 26, *), floats, bar.glass.isLiquid {
             let glass = BrowserMobilePanelGlass(frame: surface.bounds)
             glass.overrideUserInterfaceStyle = bar.isDark ? .dark : .light
             surface.addSubview(glass)
@@ -2233,7 +2233,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private func showAccount() {
         guard presentedViewController == nil, let session = workspace.syncSession else { return }
-        let navigation = UINavigationController(
+        let navigation = BrowserMobileNavigationController(
             rootViewController: BrowserMobileAccountViewController(session: session),
         )
         navigation.overrideUserInterfaceStyle = .dark
@@ -2851,7 +2851,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             account.onSignedIn = { [weak self, weak account] in
                 account?.dismiss(animated: true) { self?.startChat(question) }
             }
-            present(UINavigationController(rootViewController: account), animated: true)
+            present(BrowserMobileNavigationController(rootViewController: account), animated: true)
             return
         }
         closeSearchForPage()
@@ -2951,7 +2951,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Stands the bar the way Settings says, at once.
     private func applyBarStyle() {
-        guard bar.style != .current() else { return }
+        let isLiquid = BrowserMobileGlass.isOn()
+        guard bar.style != .current() || bar.glass.isLiquid != isLiquid else { return }
+        // The docked bar shows no glass, and what is open over it stays.
+        guard bar.style != .current() || bar.style.isFloating else {
+            bar.glass.isLiquid = isLiquid
+            return
+        }
         // Settings opened from the page menu leaves it up under the sheet, grown out of the old bar.
         if mode == .pageMenu { dropPageMenu() }
         // Any other panel closes into the bar it came from; the new one follows.
@@ -2959,6 +2965,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         setBarCollapsed(false, animated: false)
         closeTip()
         UIView.transition(with: bar, duration: 0.25, options: [.transitionCrossDissolve]) {
+            self.bar.glass.isLiquid = isLiquid
             self.bar.style = .current()
             self.layoutBar()
             self.bar.layoutIfNeeded()
@@ -3774,7 +3781,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         close.accessibilityIdentifier = "browser.spaces.close"
         if #available(iOS 27.1, *) { close.axisBehavior = .horizontalOnly }
         controller.navigationItem.rightBarButtonItem = close
-        let navigation = UINavigationController(rootViewController: controller)
+        let navigation = BrowserMobileNavigationController(rootViewController: controller)
         navigation.overrideUserInterfaceStyle = .dark
         navigation.sheetPresentationController?.detents = [.large()]
         navigation.sheetPresentationController?.preferredCornerRadius = 40
@@ -3788,7 +3795,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Out of the floating bar a sheet grows from the glass circle that opened it, and folds back into it.
     private func grow(_ sheet: UIViewController, from source: UIView?) {
-        guard #available(iOS 26, *), bar.style.isFloating, let source else { return }
+        guard #available(iOS 26, *), bar.style.isFloating, bar.glass.isLiquid, let source else { return }
         sheet.preferredTransition = .zoom { _ in source }
     }
 
@@ -3828,7 +3835,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         controller.didRestoreFromArchive = { [weak self] in self?.showTabOpenedOverPanel() }
         // A store link opens its tab over the switcher or the page menu Settings came from.
         controller.didOpenTab = controller.didRestoreFromArchive
-        let navigation = UINavigationController(rootViewController: controller)
+        let navigation = BrowserMobileNavigationController(rootViewController: controller)
         navigation.overrideUserInterfaceStyle = .dark
         navigation.sheetPresentationController?.preferredCornerRadius = 36
         if let page { controller.show(page, animated: false) }
@@ -4286,7 +4293,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard let downloads = workspace.downloads, presentedViewController == nil else { return }
         let controller = BrowserMobileDownloadsViewController(downloads: downloads)
         controller.workspace = workspace
-        let navigation = UINavigationController(rootViewController: controller)
+        let navigation = BrowserMobileNavigationController(rootViewController: controller)
         navigation.modalPresentationStyle = .formSheet
         present(navigation, animated: true)
     }

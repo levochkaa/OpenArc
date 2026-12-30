@@ -161,7 +161,9 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
         searchController.searchBar.placeholder = String(mobile: "Search Archive")
         searchController.searchBar.searchTextField.accessibilityIdentifier = "browser.archive.search"
         navigationItem.searchController = searchController
-        if #available(iOS 26, *) { navigationItem.preferredSearchBarPlacement = .integrated }
+        if #available(iOS 26, *) {
+            navigationItem.preferredSearchBarPlacement = BrowserMobileGlass.isOn() ? .integrated : .stacked
+        }
         tableView.keyboardDismissMode = .interactive
         navigationItem.hidesSearchBarWhenScrolling = false
         definesPresentationContext = true
@@ -373,7 +375,7 @@ final class BrowserMobileArchiveViewController: UITableViewController, UISearchR
             items = [timingButton, UIBarButtonItem(systemItem: .flexibleSpace), clearButton]
         } else {
             if cursors.count > 1 { items.append(newerButton) }
-            if #available(iOS 26, *) {
+            if #available(iOS 26, *), BrowserMobileGlass.isOn() {
                 items.append(navigationItem.searchBarPlacementBarButtonItem)
             } else if !items.isEmpty { items.append(UIBarButtonItem(systemItem: .flexibleSpace)) }
             if nextCursor != nil { items.append(olderButton) }

@@ -12,7 +12,7 @@ final class BrowserMobileChatComposer: UIView, UITextViewDelegate {
     var onError: ((String) -> Void)?
     var responding = false { didSet { update() } }
 
-    private let bubble: UIVisualEffectView
+    private let bubble = UIVisualEffectView(effect: nil)
     private let field = UITextView()
     private let hint = UILabel()
     private let microphone = UIButton(type: .system)
@@ -25,17 +25,10 @@ final class BrowserMobileChatComposer: UIView, UITextViewDelegate {
     private var draft: String { field.text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     override init(frame: CGRect) {
-        if #available(iOS 26, *) {
-            let glass = UIGlassEffect()
-            glass.isInteractive = true
-            self.bubble = UIVisualEffectView(effect: glass)
-        } else {
-            self.bubble = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterialDark))
-            bubble.layer.borderWidth = 0.5
-            bubble.layer.borderColor = UIColor.white.withAlphaComponent(0.24).cgColor
-        }
         super.init(frame: frame)
+        applyMaterial()
         addSubview(bubble)
+        bubble.layer.borderColor = UIColor.white.withAlphaComponent(0.24).cgColor
         bubble.clipsToBounds = true
         bubble.layer.cornerCurve = .continuous
         for child in [field, hint, microphone, send] {
@@ -69,6 +62,12 @@ final class BrowserMobileChatComposer: UIView, UITextViewDelegate {
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // A chat outlives its screen, and Settings may have changed since.
+        if window != nil { applyMaterial() }
+    }
+
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let text = field.sizeThatFits(CGSize(width: max(1, size.width - 114), height: .greatestFiniteMagnitude))
         let line = ceil(field.font?.lineHeight ?? 21)
@@ -97,6 +96,18 @@ final class BrowserMobileChatComposer: UIView, UITextViewDelegate {
     }
 
     func stopDictation() { dictation.stop() }
+
+    private func applyMaterial() {
+        if #available(iOS 26, *), BrowserMobileGlass.isOn() {
+            let glass = UIGlassEffect()
+            glass.isInteractive = true
+            bubble.effect = glass
+            bubble.layer.borderWidth = 0
+        } else {
+            bubble.effect = UIBlurEffect(style: .systemMaterialDark)
+            bubble.layer.borderWidth = 0.5
+        }
+    }
 
     private func update() {
         hint.isHidden = !field.text.isEmpty
@@ -132,8 +143,10 @@ final class BrowserMobileChatComposer: UIView, UITextViewDelegate {
         } else {
             prefix = draft.isEmpty ? "" : draft + " "
             dictation
-                .start(language: BrowserMobileVoiceSearchLanguages
-                    .language(keyboard: field.textInputMode?.primaryLanguage))
+                .start(
+                    language: BrowserMobileVoiceSearchLanguages
+                        .language(keyboard: field.textInputMode?.primaryLanguage),
+                )
         }
     }
 

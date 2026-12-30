@@ -203,7 +203,7 @@ import WebKit
         let page = BrowserMobileExtensionPageViewController(
             url: url, configuration: configuration, title: library.record(id: id)?.name,
         )
-        presenter.present(UINavigationController(rootViewController: page), animated: true)
+        presenter.present(BrowserMobileNavigationController(rootViewController: page), animated: true)
     }
 
     /// Shows Settings when an extension opens Chrome's page of extensions; false for any other address.
@@ -255,7 +255,7 @@ import WebKit
                 url: url, configuration: configuration, title: context.webExtension.displayName,
             )
             Self.presenter(for: engine.hostView)?.present(
-                UINavigationController(rootViewController: page), animated: true,
+                BrowserMobileNavigationController(rootViewController: page), animated: true,
             )
             completionHandler(nil, nil)
             return

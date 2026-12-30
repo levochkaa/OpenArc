@@ -4,7 +4,7 @@ import UIKit
 
 /// A screen the page menu opens over itself, in a sheet that looks like the one of Settings. The back swipe on its
 /// first page closes it, which leads back to the menu; on a page pushed later it goes back as usual.
-final class BrowserMobilePageMenuSheet: UINavigationController {
+final class BrowserMobilePageMenuSheet: BrowserMobileNavigationController {
     // MARK: Private
 
     private let backSwipe = UIScreenEdgePanGestureRecognizer()
