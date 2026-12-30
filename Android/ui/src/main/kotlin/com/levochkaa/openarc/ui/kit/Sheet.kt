@@ -159,6 +159,8 @@ class Sheet(
         dim.alpha = 0f
         card.visibility = INVISIBLE
         post {
+            // Dismissed before it was up.
+            if (isClosing) return@post
             card.visibility = VISIBLE
             isShown = true
             offset.snapTo(closedOffset)
@@ -227,6 +229,7 @@ class Sheet(
         card.translationY = offset
         footer.translationY = -offset
         if (closedOffset > 0) dim.alpha = 0.32f * (1 - (offset / closedOffset).coerceIn(0f, 1f))
+        if (isClosing && this.offset.isRunning && offset >= closedOffset) leave()
     }
 
     // Screens
@@ -359,11 +362,19 @@ class Sheet(
         isClosing = true
         window.hideKeyboard()
         topScreen.onHide()
-        offset.animateTo(closedOffset, CLOSE, velocity) {
-            window.remove(this)
-            onEnd?.invoke()
-            onDismiss?.invoke()
-        }
+        afterClose = onEnd
+        // A spring slows down before its end: headed for the edge itself, the sheet's last strip would creep out of sight.
+        offset.animateTo(closedOffset + dp(PAST_EDGE), CLOSE, velocity, onEnd = ::leave)
+    }
+
+    private var afterClose: (() -> Unit)? = null
+
+    /** Nothing of the sheet is in the window any more. */
+    private fun leave() {
+        offset.stop()
+        window.remove(this)
+        afterClose.also { afterClose = null }?.invoke()
+        onDismiss?.invoke()
     }
 
     override fun onBack(): Boolean {
@@ -510,6 +521,9 @@ class Sheet(
         private val OPEN = Spring(0.42f)
         private val CLOSE = Spring(0.32f)
         private val PUSH = Spring(0.38f)
+
+        /** How far below the window a closing sheet is headed, in dp: it is still quick when its top passes the edge. */
+        private const val PAST_EDGE = 40f
 
         /** With [top] the sheet comes up on it, and Back leads to [root]. */
         fun show(

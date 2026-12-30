@@ -8,6 +8,7 @@ import androidx.core.view.ViewCompat
 import java.time.Duration
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -72,5 +73,35 @@ class SheetTest {
         val places = sheet.places()
         assertTrue("Highest ${places.min()}", places.all { it >= 0f })
         assertEquals(0f, places.last(), 0f)
+    }
+
+    @Test
+    fun `a closing sheet does not linger as a strip on the bottom edge`() {
+        var closed = 0
+        val sheet = Sheet.show(activity, Plain(activity, list), onDismiss = { closed++ })
+        idle(2000)
+        val card = sheet.getChildAt(1)
+        sheet.dismiss { closed++ }
+        // How much of the sheet is still in the window, frame by frame, until it is gone.
+        val strips = generateSequence {
+            idle(8)
+            if (sheet.parent == null) null else sheet.height - card.top - card.translationY
+        }.take(200).toList()
+        val thin = strips.filter { it < 16 * activity.resources.displayMetrics.density }
+        assertTrue("The last strips: $thin", thin.size <= 3)
+        assertTrue("Left the window: $thin", thin.all { it > 0 })
+        idle(1000)
+        assertEquals("Each callback runs once", 2, closed)
+        assertFalse(window.hasOverlays)
+    }
+
+    @Test
+    fun `a sheet dismissed before it is up does not come back`() {
+        var closed = 0
+        val sheet = Sheet.show(activity, Plain(activity, list), onDismiss = { closed++ })
+        sheet.dismiss()
+        idle(2000)
+        assertEquals(1, closed)
+        assertFalse(window.hasOverlays)
     }
 }
