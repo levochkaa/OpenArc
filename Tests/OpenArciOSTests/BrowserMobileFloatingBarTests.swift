@@ -66,6 +66,25 @@ struct BrowserMobileFloatingBarTests {
         #expect(covered.alpha == 1)
     }
 
+    /// The tab grid opens in a property animator, which would stretch a nested animation over all of its own time.
+    @Test @MainActor func nameLeavesForTheSwitcherAtItsOwnPace() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let bar = BrowserMobilePhoneBarView(frame: CGRect(x: 0, y: 784, width: 402, height: 90))
+        window.addSubview(bar)
+        window.isHidden = false
+        bar.safeBottom = 34
+        bar.style = .floating
+        let animator = UIViewPropertyAnimator(duration: 5, dampingRatio: 1)
+        animator.addAnimations { bar.setShowsSwitcherControls(true) }
+        animator.startAnimation()
+        for view in [bar.addressButton, bar.moreButton, bar.reloadButton, bar.tabStack] as [UIView] {
+            #expect(view.alpha == 0)
+            #expect(view.layer.animation(forKey: "opacity") == nil)
+            #expect(try #require(view.layer.animation(forKey: "contents")).duration < 0.1)
+        }
+        animator.stopAnimation(true)
+    }
+
     @Test @MainActor func liftedPlusStaysInACircleUntilTheFieldOpens() throws {
         let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
         panel.collapsedCapsule = CGRect(x: 326, y: 0, width: 48, height: 48)

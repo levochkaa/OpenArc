@@ -1743,16 +1743,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         let finish = {
             if self.surface === surface {
-                if isPageMenu { self.pagePanel.returnCapsule() }
-                self.bar.restoreControls()
-                surface.removeFromSuperview()
-                self.surface = nil
-                self.surfaceGhosts = []
-                self.surfaceTint = nil
-                self.surfaceGlass = nil
-                if self.pageContainer.transform.isIdentity { self.pageContainer.mask = nil }
-                self.layoutPage()
-                self.layoutBar()
+                self.removeSurface(surface, isPageMenu: isPageMenu)
+                self.applyBarStyle()
             }
             completion?()
         }
@@ -1826,6 +1818,32 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 ghosts.forEach { $0.alpha = 1 }
             }
         }
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
+    /// The panel is the bar again.
+    private func removeSurface(_ surface: UIView, isPageMenu: Bool) {
+        if isPageMenu { pagePanel.returnCapsule() }
+        bar.restoreControls()
+        surface.removeFromSuperview()
+        self.surface = nil
+        surfaceGhosts = []
+        surfaceTint = nil
+        surfaceGlass = nil
+        if pageContainer.transform.isIdentity { pageContainer.mask = nil }
+        layoutPage()
+        layoutBar()
+    }
+
+    /// Takes the page menu away without a move, where a sheet covers it.
+    private func dropPageMenu() {
+        guard mode == .pageMenu, let surface else { return }
+        mode = .browsing
+        surfacePan = nil
+        dismissCatcher?.removeFromSuperview()
+        dismissCatcher = nil
+        UIView.performWithoutAnimation { removeSurface(surface, isPageMenu: true) }
+        pageMenuClosed()
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -2825,17 +2843,25 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     // MARK: Switcher
 
-    @objc private func tabLayoutChanged() {
-        if bar.style != .current(), surface == nil {
-            setBarCollapsed(false, animated: false)
-            closeTip()
-            UIView.transition(with: bar, duration: 0.25, options: [.transitionCrossDissolve]) {
-                self.bar.style = .current()
-                self.layoutBar()
-                self.bar.layoutIfNeeded()
-            }
-            updateBarHidden()
+    /// Stands the bar the way Settings says, at once.
+    private func applyBarStyle() {
+        guard bar.style != .current() else { return }
+        // Settings opened from the page menu leaves it up under the sheet, grown out of the old bar.
+        if mode == .pageMenu { dropPageMenu() }
+        // Any other panel closes into the bar it came from; the new one follows.
+        guard surface == nil else { return }
+        setBarCollapsed(false, animated: false)
+        closeTip()
+        UIView.transition(with: bar, duration: 0.25, options: [.transitionCrossDissolve]) {
+            self.bar.style = .current()
+            self.layoutBar()
+            self.bar.layoutIfNeeded()
         }
+        updateBarHidden()
+    }
+
+    @objc private func tabLayoutChanged() {
+        applyBarStyle()
         refreshStatusCorner()
         setNeedsStatusBarAppearanceUpdate()
         updateObscuredInsets()

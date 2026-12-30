@@ -304,14 +304,9 @@ final class BrowserMobilePhoneBarView: UIView {
         let changes = shows != showsSwitcherControls
         showsSwitcherControls = shows
         guard !style.isFloating else {
-            if changes { leavePlusBehind() }
-            if changes, shows, UIView.inheritedAnimationDuration > 0 {
-                // Gone before New Tab gets to their place.
-                UIView.animate(withDuration: 0.07, delay: 0, options: [
-                    .overrideInheritedDuration, .overrideInheritedCurve, .allowUserInteraction,
-                ]) {
-                    for view in [self.addressButton, self.moreButton, self.reloadButton] as [UIView] { view.alpha = 0 }
-                }
+            if changes {
+                leavePlusBehind()
+                if UIView.inheritedAnimationDuration > 0 { swapContents(forSwitcher: shows) }
             }
             layoutFloating()
             return
@@ -541,6 +536,33 @@ final class BrowserMobilePhoneBarView: UIView {
             plusButton.alpha = 0
             placePlus()
         }
+    }
+
+    /// What leaves the glass is gone before what comes gets to its place. The fades are the layers' own: inside a
+    /// property animator, which opens the grid, UIKit stretches a shorter animation over the whole of it.
+    private func swapContents(forSwitcher shows: Bool) {
+        let ofPage: [UIView] = [addressButton, moreButton, reloadButton]
+        for view in (shows ? ofPage + [tabStack] : glassGlyphs) + [plusEcho] {
+            let opacity = view.layer.presentation()?.opacity ?? view.layer.opacity
+            UIView.performWithoutAnimation { view.alpha = 0 }
+            fade(view, from: opacity, to: 0, duration: 0.07)
+        }
+        guard !shows else { return }
+        for view in ofPage {
+            UIView.performWithoutAnimation { view.alpha = 1 }
+            fade(view, from: 0, to: 1, duration: 0.14, delay: 0.06)
+        }
+    }
+
+    private func fade(_ view: UIView, from: Float, to: Float, duration: TimeInterval, delay: TimeInterval = 0) {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = from
+        fade.toValue = to
+        fade.duration = duration
+        fade.beginTime = view.layer.convertTime(CACurrentMediaTime(), from: nil) + delay
+        fade.fillMode = .backwards
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        view.layer.add(fade, forKey: "contents")
     }
 
     private func placePlus() {
