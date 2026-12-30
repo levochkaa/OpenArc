@@ -103,12 +103,14 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/common/isolated_world_ids.h"
+#include "content/public/common/referrer.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "openarc/embed_content_blocking.h"
 #include "openarc/embed_extensions.h"
 #include "openarc/embed_notifications.h"
 #include "openarc/tab_pages.h"
 #include "services/media_session/public/cpp/media_metadata.h"
+#include "services/network/public/mojom/referrer_policy.mojom.h"
 #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
 #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
@@ -2227,7 +2229,14 @@ void DownloadFromFrame(content::RenderFrameHost* frame, const GURL& url) {
       })");
   std::unique_ptr<download::DownloadUrlParameters> parameters =
       frame->CreateDownloadUrlParameters(url, annotation);
-  parameters->set_referrer(frame->GetLastCommittedURL());
+  // The network service refuses a request whose referrer says more than its policy allows, such as an https page's
+  // address to an http one.
+  content::Referrer page{frame->GetLastCommittedURL(), network::mojom::ReferrerPolicy::kStrictOriginWhenCrossOrigin};
+  if (url.SchemeIsHTTPOrHTTPS()) {
+    page = content::Referrer::SanitizeForRequest(url, page);
+  }
+  parameters->set_referrer(page.url);
+  parameters->set_referrer_policy(content::Referrer::ReferrerPolicyForUrlRequest(page.policy));
   parameters->set_download_source(download::DownloadSource::CONTEXT_MENU);
   frame->GetBrowserContext()->GetDownloadManager()->DownloadUrl(std::move(parameters));
 }
