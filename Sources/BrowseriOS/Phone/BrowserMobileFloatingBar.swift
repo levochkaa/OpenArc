@@ -33,33 +33,6 @@ enum BrowserMobileBarStyle: String, CaseIterable {
     }
 }
 
-// MARK: - BrowserMobilePlusMotion
-
-/// What New Tab does in the floating bar as the switcher opens and closes.
-enum BrowserMobilePlusMotion: String, CaseIterable {
-    /// The plus travels between its circle and the middle capsule.
-    case moves
-    /// It fades out in one and in in the other.
-    case fades
-
-    static let key = "BrowserMobileSettings.plusMotion"
-
-    var title: String {
-        switch self {
-        case .moves: "Moves"
-        case .fades: "Fades"
-        }
-    }
-
-    static func current(_ defaults: UserDefaults = .standard) -> Self {
-        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .moves
-    }
-
-    func save(in defaults: UserDefaults = .standard) {
-        defaults.set(rawValue, forKey: Self.key)
-    }
-}
-
 // MARK: - BrowserMobileFloatingBarLayout
 
 /// Where the floating bar's glass and controls stand, in the bar's coordinates.

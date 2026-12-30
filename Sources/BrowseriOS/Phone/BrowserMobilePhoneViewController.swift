@@ -1717,6 +1717,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
             let middle = layer.convert(CGPoint(x: layer.bounds.midX, y: layer.bounds.midY), to: root)
             bar.ride(from: CGPoint(x: middle.x - bar.frame.minX, y: middle.y - bar.frame.minY))
         }
+        let floats = bar.style.isFloating
+        let returnPage = {
+            self.pageContainer.transform = .identity
+            self.pageContainer.frame = self.view.bounds
+            self.pageContainer.layer.cornerRadius = 0
+            self.pageCardMask.frame = self.pageContainer.bounds
+            self.pageCardMask.layer.cornerRadius = 0
+            self.pageDim.alpha = 0
+        }
         let shrink = {
             surface.frame = resting
             self.bar.land()
@@ -1724,17 +1733,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
             if self.bar.style.isFloating {
                 (isPageMenu ? self.pagePanel : self.searchPanel as UIView).frame.origin.x = -resting.minX
             }
-            self.setSurfaceTint(1)
+            if !floats { self.setSurfaceTint(1) }
             if isPageMenu {
                 self.pagePanel.setAddressExpanded(false)
             } else if closingMode == .search {
                 self.searchPanel.setFieldExpanded(false)
-                self.pageContainer.transform = .identity
-                self.pageContainer.frame = self.view.bounds
-                self.pageContainer.layer.cornerRadius = 0
-                self.pageCardMask.frame = self.pageContainer.bounds
-                self.pageCardMask.layer.cornerRadius = 0
-                self.pageDim.alpha = 0
+                if !floats { returnPage() }
             }
         }
         let finish = {
@@ -1752,11 +1756,17 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
             completion?()
         }
+        // A panel a finger already brought all the way down has nowhere to go, and still waits for the bar to show.
+        var pending = floats && panelGlass(of: surface) != nil ? 2 : 1
+        let arrive = {
+            pending -= 1
+            if pending == 0 { finish() }
+        }
         if isPageMenu, velocity == nil {
             // Tapped away, the page menu falls as it rose.
             let fall = UIViewPropertyAnimator(duration: 0.5, timingParameters: Self.pageMenuFall)
             fall.addAnimations(shrink)
-            fall.addCompletion { _ in finish() }
+            fall.addCompletion { _ in arrive() }
             fall.isUserInteractionEnabled = true
             fall.startAnimation()
         } else {
@@ -1765,9 +1775,22 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 springDuration: duration, bounce: 0, initialSpringVelocity: springVelocity, delay: 0,
                 options: [.allowUserInteraction, .beginFromCurrentState],
                 animations: shrink,
-            ) { _ in finish() }
+            ) { _ in arrive() }
         }
-        if bar.style.isFloating {
+        if floats {
+            // The small glass hides neither the page's edges nor a dark panel's own color: both are gone before it
+            // lands.
+            if closingMode == .search {
+                UIView.browserSpring(
+                    springDuration: duration * 0.6, bounce: 0, initialSpringVelocity: 0, delay: 0,
+                    options: [.allowUserInteraction, .beginFromCurrentState], animations: returnPage,
+                )
+            }
+            UIView.animate(withDuration: duration * 0.5, delay: 0, options: [
+                .allowUserInteraction, .beginFromCurrentState, .curveEaseOut,
+            ]) {
+                self.setSurfaceTint(1)
+            }
             // The panel gives way to the glass over the last of its way.
             let start = (isPageMenu && velocity == nil ? 0.5 : duration) * 0.6
             UIView.animate(withDuration: 0.16, delay: start * 0.6, options: [.beginFromCurrentState]) {
@@ -1783,6 +1806,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     // Only the glass is left: nothing cuts its edge and shadow off any more.
                     surfaceTint?.isHidden = true
                     surface.clipsToBounds = false
+                    arrive()
                 }
             } else {
                 UIView.animate(withDuration: 0.14, delay: start, options: [.beginFromCurrentState]) {
@@ -3607,13 +3631,20 @@ final class BrowserMobilePhoneViewController: UIViewController {
         navigation.sheetPresentationController?.preferredCornerRadius = 40
         navigation.view.backgroundColor = BrowserMobileTabsViewController.phoneSheetColor
         presentedTabs = controller
+        grow(navigation, from: mode == .switcher ? bar.glass.leading : nil)
         present(navigation, animated: true)
+    }
+
+    /// Out of the floating bar a sheet grows from the glass circle that opened it, and folds back into it.
+    private func grow(_ sheet: UIViewController, from source: UIView?) {
+        guard #available(iOS 26, *), bar.style.isFloating, let source else { return }
+        sheet.preferredTransition = .zoom { _ in source }
     }
 
     /// Settings over the switcher or the page menu.
     private func showSettings() {
         guard presentedViewController == nil else { return }
-        presentSettings(opening: nil, from: self)
+        presentSettings(opening: nil, from: self, source: mode == .switcher ? bar.glass.trailing : nil)
     }
 
     /// Opens Settings on an extension's page, over the extension's own page the link was in. Settings, or the list of
@@ -3640,6 +3671,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private func presentSettings(
         opening page: BrowserMobilePhoneSettingsViewController.Page?, from presenter: UIViewController,
+        source: UIView? = nil,
     ) {
         let controller = BrowserMobilePhoneSettingsViewController(workspace: workspace)
         controller.didRestoreFromArchive = { [weak self] in self?.showTabOpenedOverPanel() }
@@ -3649,6 +3681,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         navigation.overrideUserInterfaceStyle = .dark
         navigation.sheetPresentationController?.preferredCornerRadius = 36
         if let page { controller.show(page, animated: false) }
+        grow(navigation, from: source)
         presenter.present(navigation, animated: true)
     }
 
@@ -4476,7 +4509,11 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         )
         if bar.style.isFloating {
             searchPanel.frame.origin.x = -side
-            searchPanel.setLift(rows: max(widening * 2 - 1, 0), glass: min(progress * 2, 1))
+            // The field opens over the second half of the way.
+            let opening = min(max((progress - 0.4) / 0.6, 0), 1)
+            searchPanel.setLift(
+                seat: widening, width: opening * opening * (3 - 2 * opening), glass: min(progress * 2, 1),
+            )
         }
         round(surface, restingSurfaceRadius + (36 - restingSurfaceRadius) * widening)
         setSurfaceTint(1 - min(progress * 2, 1), interactive: true)

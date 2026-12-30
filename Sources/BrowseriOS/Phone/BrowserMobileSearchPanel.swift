@@ -247,6 +247,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// How fast, in points a second and down positive, that finger was going.
     private(set) var suggestionsReleaseVelocity: CGFloat = 0
 
+    /// How far a finger has lifted the closed field out of a floating bar: `seat` takes it from the bar's glass to its
+    /// place in the panel, with the field's own margins and look, and `width` from there to the whole field.
+    private var lift = (seat: CGFloat.zero, width: CGFloat.zero)
+
     private let titleGlyph = UILabel()
 
     private let fieldBackground = UIView()
@@ -447,12 +451,15 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         // The suggestions keep the field's margins on either side of it.
         let column = full.insetBy(dx: -Self.margin, dy: 0)
         let capsule = collapsedCapsule ?? BrowserMobilePhoneBarView.capsuleFrame(width: bounds.width)
-        let frame = isFieldExpanded ? full : capsule
+        let frame = isFieldExpanded ? full : liftedCapsule(capsule, field: full)
         fieldBackground.frame = frame
         fieldBackground.layer.cornerRadius = frame.height / 2
         // The text and the icons at its end keep the full width, so they do
         // not reflow while the capsule widens; the capsule clips them.
-        accessories.frame = CGRect(x: 0, y: 0, width: full.width, height: frame.height)
+        // Out of a floating bar the field widens away from the plus, and the icons wait at its end.
+        accessories.frame = CGRect(
+            x: collapsedCapsule == nil ? 0 : frame.width - full.width, y: 0, width: full.width, height: frame.height,
+        )
         let eyesX = full.width - Self.eyesInset
         eyesButton.frame = CGRect(x: eyesX - 22, y: (frame.height - 44) / 2, width: 44, height: 44)
         micButton.frame = eyesButton.frame.offsetBy(dx: -Self.accessorySpacing, dy: 0)
@@ -475,9 +482,12 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let start: CGFloat = selectedSite == nil ? 24 : chip + 18
         field.frame = CGRect(x: start, y: 0, width: max(fieldEnd - start, 0), height: frame.height)
         let glyphSide = BrowserMobilePhoneBarView.controlHeight
+        var glyphX = isFieldExpanded ? 4 : (frame.width - glyphSide) / 2
+        if let collapsedCapsule, collapsedCapsule.midX > full.midX + 1 {
+            glyphX = frame.width - (min(frame.width, frame.height) + glyphSide) / 2
+        }
         plusGlyph.frame = CGRect(
-            x: isFieldExpanded ? 4 : (frame.width - glyphSide) / 2, y: (frame.height - glyphSide) / 2,
-            width: glyphSide, height: glyphSide,
+            x: glyphX, y: (frame.height - glyphSide) / 2, width: glyphSide, height: glyphSide,
         )
         titleGlyph.bounds = CGRect(x: 0, y: 0, width: max(capsule.width - 88, 20), height: 24)
         titleGlyph.center = CGPoint(x: frame.width / 2, y: frame.height / 2)
@@ -537,6 +547,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// call it inside an animation to morph between them.
     func setFieldExpanded(_ expanded: Bool) {
         isFieldExpanded = expanded
+        lift = (0, 0)
         fieldBackground.clipsToBounds = true
         setNeedsLayout()
         layoutIfNeeded()
@@ -574,13 +585,25 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     }
 
     /// A finger lifts the panel out of a floating bar: its rows show as it gets as wide as they are, and what it grew
-    /// out of turns white as the glass turns into the panel's own.
-    func setLift(rows: CGFloat, glass: CGFloat) {
-        suggestionsClip.alpha = rows
+    /// out of turns white as the glass turns into the panel's own. The plus or the name stays in its capsule, which
+    /// widens into the field over the rest of the way.
+    func setLift(seat: CGFloat, width: CGFloat, glass: CGFloat) {
+        lift = (seat, width)
+        setNeedsLayout()
+        layoutIfNeeded()
+        suggestionsClip.alpha = max(seat * 2 - 1, 0)
         let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
-        let color = BrowserMobileBackdrop.glyph.resolvedColor(with: bar).mixed(with: .white, by: glass)
+        // Quickly, while the glass is still light enough for the one and dark enough for the other.
+        let turn = min(max((glass - 0.3) / 0.15, 0), 1)
+        let color = BrowserMobileBackdrop.glyph.resolvedColor(with: bar).mixed(with: .white, by: turn)
         plusGlyph.tintColor = color
         titleGlyph.textColor = color
+        plusGlyph.alpha = 1 - min(width * 3, 1)
+        titleGlyph.alpha = plusGlyph.alpha
+        field.alpha = min(max(width * 3 - 1, 0), 1)
+        accessories.alpha = field.alpha
+        fieldBackground.backgroundColor = UIColor(white: 1, alpha: (0.18 - 0.08 * width) * seat)
+        fieldBackground.layer.borderColor = UIColor(white: 1, alpha: 0.12 * seat).cgColor
     }
 
     /// Whether a downward drag at `point` should move the panel rather than
@@ -755,6 +778,18 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     func startDictation() {
         guard !dictation.isListening else { return }
         toggleDictation()
+    }
+
+    private func liftedCapsule(_ capsule: CGRect, field: CGRect) -> CGRect {
+        guard lift.seat > 0 else { return capsule }
+        typealias Layout = BrowserMobileFloatingBarLayout
+        // The plus in a circle at the field's end, the name in a capsule over its middle.
+        let isPlus = capsule.midX > field.midX + 1
+        let width = isPlus ? field.height : min(capsule.width, field.width)
+        let seat = CGRect(
+            x: isPlus ? field.maxX - width : field.midX - width / 2, y: field.minY, width: width, height: field.height,
+        )
+        return Layout.mix(Layout.mix(capsule, seat, lift.seat), field, lift.width)
     }
 
     private func configureAccessories() {

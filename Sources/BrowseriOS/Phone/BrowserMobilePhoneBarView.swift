@@ -300,7 +300,7 @@ final class BrowserMobilePhoneBarView: UIView {
         let changes = shows != showsSwitcherControls
         showsSwitcherControls = shows
         guard !style.isFloating else {
-            if changes, BrowserMobilePlusMotion.current() == .fades { leavePlusBehind() }
+            if changes { leavePlusBehind() }
             if changes, shows, UIView.inheritedAnimationDuration > 0 {
                 // Gone before New Tab gets to their place.
                 UIView.animate(withDuration: 0.07, delay: 0, options: [

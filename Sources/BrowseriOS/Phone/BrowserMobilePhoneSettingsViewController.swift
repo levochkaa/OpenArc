@@ -178,7 +178,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private static let exportRowID = "browser.settings.exportData"
     private static let layoutRowID = "browser.settings.tabLayout"
     private static let barRowID = "browser.settings.barStyle"
-    private static let plusRowID = "browser.settings.plusMotion"
     private static let appLinksRowID = "browser.settings.appLinks"
 
     private static let whisperRowID = "browser.settings.whisper"
@@ -629,26 +628,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                                 UIAction(title: style.title, state: style == current ? .on : .off) { _ in
                                     style.save(in: defaults)
                                     self?.refreshPicker(Self.barRowID)
-                                }
-                            },
-                        )
-                    },
-                ) {},
-                .init(
-                    title: "New Tab in Tab View",
-                    symbol: "plus",
-                    color: .systemBlue,
-                    id: Self.plusRowID,
-                    isEnabled: true,
-                    opensPage: false,
-                    picker: { [weak self, defaults] in
-                        let current = BrowserMobilePlusMotion.current(defaults)
-                        return UIMenu(
-                            options: .singleSelection,
-                            children: BrowserMobilePlusMotion.allCases.map { motion in
-                                UIAction(title: motion.title, state: motion == current ? .on : .off) { _ in
-                                    motion.save(in: defaults)
-                                    self?.refreshPicker(Self.plusRowID)
                                 }
                             },
                         )
