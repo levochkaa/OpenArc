@@ -1785,3 +1785,24 @@ Chromium 160.0.8195.45 with embed table version 23, Debug shells.
 - The first Windows pictures showed Chrome's own download list over the page, at every download: the layer for Windows
   and Linux never set `g_downloads_ui_off`. It does now.
 - Not run: Windows and Linux on ARM, whose engines were not rebuilt; an Intel Mac; native Wayland.
+
+### Ladybird 2026.53.0, OpenArc 0.6.14 (66) · 30 December 2026
+
+These checks cover [v0.6.14-66](https://github.com/levochkaa/OpenArc/releases/tag/v0.6.14-66), a Beta.
+
+| System | Mode | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64, Release, isolated copies | `script/smoke_test.sh`, Ladybird | 26 passed, one warning; extensions, request blocking, Cast, OpenArc's screen share picker, devices and translation skipped |
+| The same | `script/smoke_test.sh`, Chrome and WebKit | 35 and 24 passed, one and two warnings |
+| macOS 26.7.1, the Release's Intel slice under Rosetta | `script/smoke_test.sh --engine ladybird --arch x86_64` | No failure, one warning |
+| macOS 26.7.1 arm64, Debug, Ladybird | live, in the background | Middle click and the menus of links and images, downloads into the chosen folder, a `<select>`, the colour panel moving between two tabs, a 200 KB value in IndexedDB, an alert from a page in full screen |
+| Linux x86_64 under WSL2, Xvfb, Debug | `linux_check.py --area=ladybird`; `check_downloads.py` on the packaged host | 49 of 49; 2 of 2 |
+| The same | `linux_ladybird_clear_check.sh` | Passed: cookies and storage went, the rest stayed |
+| Windows 11 x86_64, 150 %, Debug | `windows_check.py --area=ladybird` | 56 of 56, four only when played again in one copy |
+
+- The warnings: no macOS request for notifications to compare with, and passkeys in a re-signed copy.
+- Fixed on the way: the alert that notifications are off held the main queue until it was answered, on every engine; a
+  link opened in a new tab from a Ladybird page went nowhere; the window stayed in full screen after a dialog.
+- An alert of a frame stays until it is answered when the page takes the frame out but its process lives on.
+- Not run: a shared screen, a call, a subdomain of a site without the blocker, a native
+  Intel Mac, and Linux on Wayland.
