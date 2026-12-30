@@ -115,12 +115,15 @@
             </intent-filter>
         </activity>
         <!-- An app the person put on the Home Screen: WebApp. Its shortcut opens it in the browser's own name, so no other
-             app has to. Each one is a task, told apart by the address in its intent. -->
+             app has to. Each one is a task, told apart by the address in its intent. The label and the icon are for
+             launchers that do not take the site's own into the list of recent apps. -->
         <activity
             android:name="com.levochkaa.openarc.WebAppActivity"
             android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
             android:documentLaunchMode="intoExisting"
             android:exported="false"
+            android:icon="@mipmap/web_app_icon"
+            android:label="@string/oa_web_app"
             android:taskAffinity="com.levochkaa.openarc.webapp"
             android:windowSoftInputMode="adjustNothing" />
         <!-- The icons to choose from in Settings (ui's AppIcons). Exactly one is enabled at a time. -->

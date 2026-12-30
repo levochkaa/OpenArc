@@ -92,10 +92,11 @@ page gets a shortcut that opens a tab.
 - Links open in the browser through `MainActivity` when the page or the person asks for a tab.
 - Pages see `display-mode` from `ChromiumActivity.pageDisplay`. The WebView build always says `browser`.
 - The window gives its card in the list of recent apps the site's name and icon (`setTaskDescription`), and each launcher
-  takes what it wants, by the code of the launchers as shipped in 2026. Xiaomi's and POCO's (HyperOS 3) show both; the
-  Pixel's shows the icon under the name OpenArc, from the activity's label in the manifest; Samsung's (One UI, Galaxy S26
-  Ultra) takes name and icon from the manifest, so the card looks like the browser's. Only the Pixel's was seen running.
-  Another name there needs an APK for each site, which Google's developer verification would refuse on most devices.
+  takes what it wants. Xiaomi's and POCO's (HyperOS 3) show both. The Pixel's shows the icon, but the name from the
+  activity's label in the manifest; Samsung's (One UI, Galaxy S26 Ultra) takes both from there. So the manifest gives
+  `WebAppActivity` a label, Web App, and an icon of its own, or the card would look like the browser's. The Pixel's was seen
+  running, the others are read from their code. A site's name there needs an APK for each site, which Google's developer
+  verification would refuse on most devices.
 - Web push comes through Google Play services, also while OpenArc is not running; without them there is none. The page a
   site opens from its notification goes to its app when that is on the Home Screen and the address is in its scope, else to
   a tab (`SiteWindows`). The launcher's pinned shortcuts are the list of apps (`HomeScreen.app`).

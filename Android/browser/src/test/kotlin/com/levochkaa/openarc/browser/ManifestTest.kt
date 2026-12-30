@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutManager
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.net.Uri
 import android.view.View
 import android.widget.FrameLayout
@@ -117,6 +118,16 @@ class ManifestTest {
         assertEquals(ActivityInfo.DOCUMENT_LAUNCH_INTO_EXISTING, window.documentLaunchMode)
         val browser = packages.getActivityInfo(ComponentName(context, "com.levochkaa.openarc.MainActivity"), 0)
         assertNotEquals("its task is not the browser's", browser.taskAffinity, window.taskAffinity)
+    }
+
+    @Test
+    fun `an app's window has a name and an icon of its own`() {
+        // Asked as Samsung's launcher asks: the window is no entry of the launcher.
+        val window = ComponentName(context, WebApp.ACTIVITY)
+        val info = packages.getActivityInfo(window, 0)
+        assertEquals("Web App", info.loadLabel(packages).toString())
+        assertNotEquals(info.applicationInfo.icon, info.iconResource)
+        assertTrue(packages.getDrawable(context.packageName, info.iconResource, null) is AdaptiveIconDrawable)
     }
 
     @Test
