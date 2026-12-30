@@ -107,6 +107,7 @@ private final class BrowserEmptyListButtons: UIStackView {
         didSet { update() }
     }
 
+    private var bottom: NSLayoutConstraint?
     private let first = UIButton()
     private let second = UIButton()
 
@@ -134,6 +135,13 @@ private final class BrowserEmptyListButtons: UIStackView {
         update()
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // A table tells its background nothing of the home indicator's strip.
+        let lift = -12 - (window?.safeAreaInsets.bottom ?? 0)
+        if bottom?.constant != lift { bottom?.constant = lift }
+    }
+
     private static func look(_ title: String?, isMain: Bool) -> UIButton.Configuration {
         var look = isMain ? UIButton.Configuration.filled() : .gray()
         look.title = title
@@ -154,15 +162,15 @@ private final class BrowserEmptyListButtons: UIStackView {
         view.addSubview(self)
         let width = widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -48)
         width.priority = .defaultHigh
-        let bottom = bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        let bottom = bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12)
         bottom.priority = .defaultHigh
+        self.bottom = bottom
         NSLayoutConstraint.activate([
             width,
             widthAnchor.constraint(lessThanOrEqualToConstant: 440),
             centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             topAnchor.constraint(equalTo: content.bottomAnchor, constant: 12),
             bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -12),
-            bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
             bottom,
         ])
     }
