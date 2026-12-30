@@ -341,7 +341,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var safeBottom: CGFloat { view.safeAreaInsets.bottom }
     private var expandedBarHeight: CGFloat {
         bar.style.isFloating
-            ? BrowserMobileFloatingBarLayout.height(bar.style, safeBottom: safeBottom)
+            ? BrowserMobileFloatingBarLayout.height(safeBottom: safeBottom)
             : BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: false)
     }
 
@@ -457,6 +457,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         return insets
     }
 
+    // MARK: Theme, icons, tab stack
+
+    /// Over the switcher the bar stays dark, search opened over it included.
+    private var isOverSwitcher: Bool { mode == .switcher || (mode == .search && searchOverSwitcher) }
+
     init(workspace: BrowserMobileWorkspace, contentView: UIView) {
         self.workspace = workspace
         self.contentView = contentView
@@ -553,8 +558,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }, for: .touchUpInside)
         bar.addressButton.menuProvider = { [weak self] in self?.addressMenu() }
         bar.reloadButton.addAction(UIAction { [weak self] _ in self?.workspace.reloadOrStop() }, for: .touchUpInside)
-        bar.backButton.addAction(UIAction { [weak self] _ in self?.workspace.goBack() }, for: .touchUpInside)
-        bar.forwardButton.addAction(UIAction { [weak self] _ in self?.workspace.goForward() }, for: .touchUpInside)
         bar.tabStack.addAction(UIAction { [weak self] _ in self?.openSwitcher() }, for: .touchUpInside)
         // Holding the tab stack opens the Spaces sheet.
         let holdStack = UILongPressGestureRecognizer(target: self, action: #selector(stackHeld(_:)))
@@ -800,8 +803,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         updateTabStack(ordered)
         bar.updateAddress(
             Self.displayAddress(tab?.urlString), isInsecure: tab?.state.url?.scheme?.lowercased() == "http",
-            isLoading: tab?.state.isLoading == true, canGoBack: tab?.state.canGoBack == true,
-            canGoForward: tab?.state.canGoForward == true,
+            isLoading: tab?.state.isLoading == true,
         )
         bar.insecureBadge.isHidden = tab?.state.url?.scheme?.lowercased() != "http"
         favicons.requestIcons(for: ordered, in: workspace)
@@ -960,7 +962,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// What holding the address offers.
     private func addressMenu() -> UIMenu? {
         guard mode == .browsing else { return nil }
-        let page = UIMenu(options: .displayInline, children: [
+        return UIMenu(children: [
             UIAction(title: String(mobile: "New Tab"), image: UIImage(systemName: "plus")) { [weak self] _ in
                 self?.openSearch(text: "", replacesPage: false)
             },
@@ -969,15 +971,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 attributes: shareURL == nil ? .disabled : [],
             ) { [weak self] _ in self?.copyLink() },
         ])
-        let current = bar.style
-        let styles = UIMenu(
-            title: "Address Bar", image: UIImage(systemName: "platter.filled.bottom.iphone"),
-            options: .singleSelection,
-            children: BrowserMobileBarStyle.allCases.map { style in
-                UIAction(title: style.title, state: style == current ? .on : .off) { _ in style.save() }
-            },
-        )
-        return UIMenu(children: [page, styles])
     }
 
     private func layoutBar() {
@@ -1017,14 +1010,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
     }
 
-    // MARK: Theme, icons, tab stack
-
     /// Turns the bar dark over a page whose background is dark. Before the
     /// page reports its background, a picture of the page under the bar
     /// decides.
     private func sampleBackdrop() {
-        // Over the switcher the bar stays dark.
-        guard mode != .switcher else { return }
+        guard !isOverSwitcher else { return }
         guard let tab = workspace.selectedTab, !contentView.isHidden else {
             // The bar sits over the home backdrop or the empty state, not a page.
             setBackdropDark(
@@ -1060,7 +1050,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         oncePageRests(for: 0.15) { [weak self] in
             guard let self else { return }
             isBackdropSampleScheduled = false
-            guard mode != .switcher, let id = workspace.selectedTabID, !contentView.isHidden,
+            guard !isOverSwitcher, let id = workspace.selectedTabID, !contentView.isHidden,
                   bar.style.isFloating || workspace.selectedTab.flatMap({ Self.isDark($0.state) }) == nil
             else { return }
             let height = expandedBarHeight
@@ -1068,7 +1058,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 ? bar.glass.address.frame.offsetBy(dx: 0, dy: bar.frame.minY)
                 : CGRect(x: 0, y: view.bounds.height - height, width: view.bounds.width, height: height)
             workspace.snapshot(tabID: id, rect: rect, width: 32) { [weak self] image in
-                guard let self, workspace.selectedTabID == id, let image = image?.cgImage,
+                guard let self, !isOverSwitcher, workspace.selectedTabID == id, let image = image?.cgImage,
                       let luminance = BrowserMobileBackdrop.luminance(of: image) else { return }
                 pixelSampledTabID = id
                 setBackdropDark(BrowserMobileBackdrop.isDark(luminance: luminance))
@@ -1523,6 +1513,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self.pagePanel.frame.origin.x = 0
             surface.layer.cornerRadius = 36
         }
+        rise.addCompletion { [weak self] _ in self?.squareLowerCorners(of: surface) }
         rise.isUserInteractionEnabled = true
         rise.startAnimation()
     }
@@ -1615,6 +1606,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
         return surface
     }
 
+    /// An open panel ends at the screen's edge: round lower corners would show the page in them where the screen's
+    /// own are smaller.
+    private func squareLowerCorners(of surface: UIView) {
+        guard self.surface === surface, mode == .search || mode == .pageMenu else { return }
+        surface.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+    }
+
     /// Shrinks the open panel back into the bar. A panel let go by a finger
     /// passes `velocity`, the finger's downward speed: it takes longer the
     /// farther it has to go and starts at the finger's speed.
@@ -1647,6 +1645,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         dismissCatcher = nil
         surfacePan = nil
         let ghosts = surfaceGhosts
+        if bar.style.isFloating {
+            surface.layer.maskedCorners = [
+                .layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner,
+            ]
+        }
         matchSurfaceTintToBar()
         matchSearchFieldToBar()
         let resting = restingBarFrame
@@ -1718,6 +1721,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         if bar.style.isFloating {
             // The panel gives way to the glass over the last of its way.
             let start = (isPageMenu && velocity == nil ? 0.5 : duration) * 0.6
+            UIView.animate(withDuration: 0.16, delay: start * 0.6, options: [.beginFromCurrentState]) {
+                self.bar.restoreSides()
+            }
             UIView.animate(withDuration: 0.14, delay: start, options: [.beginFromCurrentState]) {
                 self.bar.restoreControls()
             }
@@ -1740,7 +1746,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// The search field, closed, looks like what it grows out of: New Tab, or the floating bar's address.
     private func matchSearchFieldToBar() {
         searchPanel.collapsedCapsule = bar.style.isFloating ? bar.panelCapsule(width: view.bounds.width) : nil
-        searchPanel.collapsedTitle = bar.showsAddress ? Self.displayAddress(workspace.selectedTab?.urlString) : nil
+        searchPanel.collapsedTitle = bar.panelShowsAddress ? Self.displayAddress(workspace.selectedTab?.urlString) : nil
         searchPanel.collapsedStyle = bar.isDark ? .dark : .light
     }
 
@@ -1808,6 +1814,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func openPageMenu() {
         guard mode == .browsing, surface == nil, workspace.isReady else { return }
         workspace.dismissFindInPage()
+        bar.panelSource = .address
         mode = .pageMenu
         pagePanel.onBack = { [weak self] in self?.workspace.goBack() }
         pagePanel.onForward = { [weak self] in self?.workspace.goForward() }
@@ -2120,7 +2127,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Puts the search panel over the bar, its field still the New Tab
     /// capsule; `finishOpeningSearch` raises it.
-    private func beginSearch(text: String, replacesPage: Bool, followsFinger: Bool = false) -> Bool {
+    /// `source`: the piece of the floating bar it grows out of; without one, the address for the page's own and New
+    /// Tab for a new one.
+    private func beginSearch(
+        text: String, replacesPage: Bool, followsFinger: Bool = false,
+        source: BrowserMobilePhoneBarView.PanelSource? = nil,
+    ) -> Bool {
         guard workspace.isReady else { return false }
         let overSwitcher = mode == .switcher && switcher != nil && !isAnimatingSwitcher
         if mode == .switcher, !overSwitcher {
@@ -2138,6 +2150,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         searchKeepsPage = false
         mode = .search
         searchReplacesPage = replacesPage
+        bar.panelSource = source ?? (replacesPage ? .address : .newTab)
         searchPanel.candidates = searchCandidates()
         searchPanel.onSubmit = { [weak self] text in self?.submitSearch(text) }
         searchPanel.onChat = { [weak self] query in
@@ -2190,6 +2203,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self.setSurfaceTint(0)
             self.searchPanel.setFieldExpanded(true)
             self.surfaceGhosts.forEach { $0.alpha = 0 }
+        } completion: { [weak self] _ in
+            self?.squareLowerCorners(of: surface)
         }
         UIView.browserSpring(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
@@ -4331,7 +4346,9 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
                 let translation = gesture.translation(in: view)
                 swipe?.finger = location
                 swipe?.fingerStart = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
-            } else if beginSearch(text: "", replacesPage: false, followsFinger: true), let surface {
+            } else if beginSearch(
+                text: "", replacesPage: false, followsFinger: true, source: swipeSource(gesture),
+            ), let surface {
                 surfaceDragStartTop = surface.frame.minY
             }
         case .changed:
@@ -4363,6 +4380,13 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         }
     }
 
+    /// The piece of the floating bar a swipe up lifts. By then the finger is already over the bar, so only the side
+    /// it is at tells.
+    private func swipeSource(_ gesture: UIPanGestureRecognizer) -> BrowserMobilePhoneBarView.PanelSource {
+        let plus = bar.plusButton.frame
+        return (plus.minX...plus.maxX).contains(gesture.location(in: bar).x) ? .newTab : .address
+    }
+
     /// A lift out of the bar opens search unless the finger heads back down:
     /// a short lift still moving up is enough, a held one needs 50 points.
     nonisolated static func barLiftOpensSearch(travel: CGFloat, velocity: CGFloat) -> Bool {
@@ -4388,7 +4412,10 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             x: side, y: y, width: full.width - (full.width - resting.width) * (1 - widening),
             height: full.height - (view.bounds.height - resting.maxY) * (1 - widening),
         )
-        if bar.style.isFloating { searchPanel.frame.origin.x = -side }
+        if bar.style.isFloating {
+            searchPanel.frame.origin.x = -side
+            searchPanel.setLift(rows: max(widening * 2 - 1, 0), glass: min(progress * 2, 1))
+        }
         surface.layer.cornerRadius = restingSurfaceRadius + (36 - restingSurfaceRadius) * widening
         setSurfaceTint(1 - min(progress * 2, 1), interactive: true)
         // The page recedes into its card over the same way, and a little

@@ -352,6 +352,8 @@ final class BrowserMobilePagePanel: UIView {
     func setAddressExpanded(_ expanded: Bool) {
         guard let bar = sourceBar else { return }
         addressExpanded = expanded
+        // Closed, the row is the bar's own glass.
+        ownCapsule.backgroundColor = expanded ? BrowserMobileBackdrop.buttonFill : .clear
         setNeedsLayout()
         layoutIfNeeded()
         let glyph = bar.plusGlyph
@@ -383,9 +385,17 @@ final class BrowserMobilePagePanel: UIView {
             UIView.addKeyframe(withRelativeStartTime: expanded ? 0.93 : 0, relativeDuration: expanded ? 0.07 : 0.06) {
                 controls.forEach { $0.alpha = opacity }
             }
+            guard !bar.showsAddress else { return }
             UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: expanded ? 0.56 : 0.30) {
                 self.body.alpha = opacity
             }
+        }
+        guard bar.showsAddress else { return }
+        // Out of a floating bar's address the panel starts narrower than its rows, which wait until they fit.
+        UIView.animate(withDuration: expanded ? 0.18 : 0.08, delay: expanded ? 0.09 : 0, options: [
+            .beginFromCurrentState, .allowUserInteraction, .overrideInheritedDuration, .overrideInheritedCurve,
+        ]) {
+            self.body.alpha = opacity
         }
     }
 
@@ -550,7 +560,6 @@ final class BrowserMobilePagePanel: UIView {
     /// and its New Tab stays where it is.
     private func capsule(of bar: BrowserMobilePhoneBarView) -> UIView {
         guard bar.showsAddress else { return bar.plusCapsule }
-        ownCapsule.backgroundColor = BrowserMobileBackdrop.buttonFill
         ownCapsule.layer.cornerCurve = .continuous
         ownCapsule.clipsToBounds = true
         return ownCapsule

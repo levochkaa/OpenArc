@@ -9,14 +9,8 @@ import UIKit
 enum BrowserMobileBarStyle: String, CaseIterable {
     /// The full-width bar with New Tab in the middle.
     case docked
-    /// Tabs, the address and the page menu, each its own piece of glass.
-    case compact
-    /// Tabs, the address with the page menu inside, and New Tab.
-    case newTab
-    /// Everything inside one capsule.
-    case capsule
-    /// The address over a row of buttons.
-    case stacked
+    /// Tabs, the address with the page menu inside, and New Tab, each its own piece of glass.
+    case floating
 
     static let key = "BrowserMobileSettings.barStyle"
 
@@ -25,10 +19,7 @@ enum BrowserMobileBarStyle: String, CaseIterable {
     var title: String {
         switch self {
         case .docked: "Docked"
-        case .compact: "A · Compact"
-        case .newTab: "B · Compact with New Tab"
-        case .capsule: "C · Single Capsule"
-        case .stacked: "D · Address over Buttons"
+        case .floating: "Floating"
         }
     }
 
@@ -44,7 +35,7 @@ enum BrowserMobileBarStyle: String, CaseIterable {
 
 // MARK: - BrowserMobileFloatingBarLayout
 
-/// Where a floating bar's glass and controls stand, in the bar's coordinates.
+/// Where the floating bar's glass and controls stand, in the bar's coordinates.
 struct BrowserMobileFloatingBarLayout {
     static let side: CGFloat = 48
     static let gap: CGFloat = 8
@@ -53,7 +44,6 @@ struct BrowserMobileFloatingBarLayout {
     static let maxWidth: CGFloat = 560
     static let miniHeight: CGFloat = 32
 
-    let style: BrowserMobileBarStyle
     let size: CGSize
     /// Room at the sides the bar keeps clear of.
     var insets: (left: CGFloat, right: CGFloat) = (0, 0)
@@ -61,13 +51,12 @@ struct BrowserMobileFloatingBarLayout {
     /// Spaces, New Tab and Settings, as over the switcher.
     var showsSwitcher = false
 
-    /// The row that holds the buttons; the address has its own over it in the stacked bar.
+    /// All the glass together.
     var row: CGRect {
         let left = max(Self.margin, insets.left + 8)
         let right = max(Self.margin, insets.right + 8)
         let width = min(size.width - left - right, Self.maxWidth)
-        let y = style == .stacked ? Self.top + Self.side + Self.gap : Self.top
-        return CGRect(x: left + (size.width - left - right - width) / 2, y: y, width: width, height: Self.side)
+        return CGRect(x: left + (size.width - left - right - width) / 2, y: Self.top, width: width, height: Self.side)
     }
 
     var leading: CGRect { CGRect(x: row.minX, y: row.minY, width: Self.side, height: Self.side) }
@@ -75,24 +64,12 @@ struct BrowserMobileFloatingBarLayout {
 
     /// The capsule that shows the address, or New Tab over the switcher.
     var address: CGRect {
-        if showsSwitcher {
-            guard style != .capsule else { return row.insetBy(dx: max((row.width - 232) / 2, 0), dy: 0) }
-            return CGRect(x: row.midX - 48, y: row.minY, width: 96, height: Self.side)
-        }
-        switch style {
-        case .stacked: return CGRect(x: row.minX, y: Self.top, width: row.width, height: Self.side)
-        case .capsule, .docked: return row
-        case .compact, .newTab: return row.insetBy(dx: Self.side + Self.gap, dy: 0)
-        }
+        showsSwitcher
+            ? CGRect(x: row.midX - 48, y: row.minY, width: 96, height: Self.side)
+            : row.insetBy(dx: Self.side + Self.gap, dy: 0)
     }
 
-    /// All the glass together: what a panel grows out of.
-    var whole: CGRect { style == .stacked && !showsSwitcher ? row.union(address) : row }
-
-    static func height(_ style: BrowserMobileBarStyle, safeBottom: CGFloat) -> CGFloat {
-        let rows: CGFloat = style == .stacked ? side * 2 + gap : side
-        return top + rows + max(safeBottom - 6, 12)
-    }
+    static func height(safeBottom: CGFloat) -> CGFloat { top + side + max(safeBottom - 6, 12) }
 
     /// The small pill with the site's name that scrolling leaves, over the home indicator.
     static func miniBottom(safeBottom: CGFloat) -> CGFloat { max(safeBottom - 20, 8) }
@@ -118,7 +95,7 @@ struct BrowserMobileFloatingBarLayout {
 
 // MARK: - BrowserMobileFloatingGlass
 
-/// The floating bar's glass: up to four pieces that melt into one another as
+/// The floating bar's glass: three pieces that melt into one another as
 /// they meet.
 final class BrowserMobileFloatingGlass: UIView {
     final class Piece: UIVisualEffectView {
@@ -150,7 +127,6 @@ final class BrowserMobileFloatingGlass: UIView {
     let leading = Piece()
     let trailing = Piece()
     let address = Piece()
-    let tools = Piece()
 
     private let container: UIVisualEffectView
 
@@ -166,7 +142,7 @@ final class BrowserMobileFloatingGlass: UIView {
         isUserInteractionEnabled = false
         container.isUserInteractionEnabled = false
         addSubview(container)
-        for piece in [tools, leading, trailing, address] { container.contentView.addSubview(piece) }
+        for piece in [leading, trailing, address] { container.contentView.addSubview(piece) }
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }

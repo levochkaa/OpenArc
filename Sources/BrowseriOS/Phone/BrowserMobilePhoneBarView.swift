@@ -9,6 +9,9 @@ import UIKit
 /// home indicator. Over the tab switcher the same bar shows Spaces and
 /// Settings in place of the tab stack and the page menu.
 final class BrowserMobilePhoneBarView: UIView {
+    /// What a panel grows out of in the floating bar: the address's capsule, or New Tab's circle.
+    enum PanelSource { case address, newTab }
+
     // MARK: Internal
 
     static let controlHeight: CGFloat = 40
@@ -43,10 +46,8 @@ final class BrowserMobilePhoneBarView: UIView {
     let glass = BrowserMobileFloatingGlass()
     let addressButton = BrowserMobileAddressButton()
     let reloadButton = UIButton(type: .custom)
-    let backButton = UIButton(type: .custom)
-    let forwardButton = UIButton(type: .custom)
 
-    /// Docked to the screen's edge, or one of the floating bars.
+    /// Docked to the screen's edge, or floating.
     var style = BrowserMobileBarStyle.docked {
         didSet { if style != oldValue { applyStyle() } }
     }
@@ -84,9 +85,12 @@ final class BrowserMobilePhoneBarView: UIView {
         }
     }
 
+    var panelSource = PanelSource.address
+
     private var collapse: CGFloat = 0
-    /// A panel that grew out of the floating bar stands in for it.
-    private var isUnderPanel = false
+    /// A panel stands in for the piece of glass it grew out of, and covers the others.
+    private var isSourceCovered = false
+    private var areSidesCovered = false
 
     /// The floating bar shows the page's address, which the panels grow out of.
     var showsAddress: Bool { style.isFloating && !showsSwitcherControls }
@@ -97,8 +101,14 @@ final class BrowserMobilePhoneBarView: UIView {
         showsSwitcherControls ? [spacesButton, settingsButton] : [tabStack, moreButton]
     }
 
-    /// The bar's glass in its own coordinates: a panel grows out of it.
-    var panelFrame: CGRect { style.isFloating ? floatingLayout.whole : bounds }
+    /// The panel starts as the address itself.
+    var panelShowsAddress: Bool { showsAddress && panelSource == .address }
+
+    /// What the panel grows out of, in the bar's coordinates.
+    var panelFrame: CGRect {
+        guard style.isFloating else { return bounds }
+        return showsAddress && panelSource == .newTab ? floatingLayout.trailing : floatingLayout.address
+    }
 
     // MARK: Private
 
@@ -108,7 +118,7 @@ final class BrowserMobilePhoneBarView: UIView {
 
     private var floatingLayout: BrowserMobileFloatingBarLayout {
         BrowserMobileFloatingBarLayout(
-            style: style, size: bounds.size, insets: sideInsets ?? (safeAreaInsets.left, safeAreaInsets.right),
+            size: bounds.size, insets: sideInsets ?? (safeAreaInsets.left, safeAreaInsets.right),
             safeBottom: safeBottom, showsSwitcher: showsSwitcherControls,
         )
     }
@@ -237,7 +247,7 @@ final class BrowserMobilePhoneBarView: UIView {
         // Between the pieces of glass a finger is on the page.
         if style.isFloating {
             let reach: CGFloat = isCollapsed ? 12 : 4
-            return [glass.leading, glass.trailing, glass.address, glass.tools].contains {
+            return [glass.leading, glass.trailing, glass.address].contains {
                 !$0.isHidden && $0.frame.insetBy(dx: -reach, dy: -reach).contains(point)
             }
         }
@@ -336,9 +346,9 @@ final class BrowserMobilePhoneBarView: UIView {
 
     /// The controls come back after a panel stood in for them.
     func restoreControls() {
-        isUnderPanel = false
+        isSourceCovered = false
+        areSidesCovered = false
         guard !style.isFloating else {
-            glass.alpha = 1
             layoutFloating()
             return
         }
@@ -356,21 +366,30 @@ final class BrowserMobilePhoneBarView: UIView {
             }
             return
         }
-        isUnderPanel = true
-        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState]) {
-            self.glass.alpha = 0
+        // The piece the panel grows out of turns into it at once; the panel spreads over the others as they fade.
+        isSourceCovered = true
+        UIView.performWithoutAnimation { layoutFloating() }
+        areSidesCovered = true
+        UIView.animate(withDuration: duration * 1.6, delay: 0, options: [.beginFromCurrentState]) {
             self.layoutFloating()
         }
+    }
+
+    /// The pieces beside the one a closing panel goes back into show again before it gets there.
+    func restoreSides() {
+        guard style.isFloating else { return }
+        areSidesCovered = false
+        layoutFloating()
     }
 
     /// Where a panel's field starts, in the panel laid out over the whole width.
     func panelCapsule(width: CGFloat) -> CGRect {
         guard style.isFloating else { return Self.capsuleFrame(width: width) }
-        return floatingLayout.address.offsetBy(dx: 0, dy: -floatingLayout.whole.minY)
+        return panelFrame.offsetBy(dx: 0, dy: -panelFrame.minY)
     }
 
     /// The page's address and what its buttons can do.
-    func updateAddress(_ title: String, isInsecure: Bool, isLoading: Bool, canGoBack: Bool, canGoForward: Bool) {
+    func updateAddress(_ title: String, isInsecure: Bool, isLoading: Bool) {
         if addressButton.title != title, style.isFloating, window != nil, !addressButton.title.isEmpty,
            addressButton.slide == 0
         {
@@ -383,8 +402,6 @@ final class BrowserMobilePhoneBarView: UIView {
         addressButton.isInsecure = isInsecure
         reloadButton.setImage(Self.floatingSymbol(isLoading ? "xmark" : "arrow.clockwise"), for: .normal)
         reloadButton.accessibilityLabel = isLoading ? String(mobile: "Stop") : String(mobile: "Reload")
-        backButton.isEnabled = canGoBack
-        forwardButton.isEnabled = canGoForward
         if style.isFloating { layoutFloating() }
     }
 
@@ -396,26 +413,17 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     private func configureFloatingControls() {
-        for (button, symbol, name, id) in [
-            (reloadButton, "arrow.clockwise", String(mobile: "Reload"), "browser.bar.reload"),
-            (backButton, "chevron.backward", String(mobile: "Back"), "browser.bar.back"),
-            (forwardButton, "chevron.forward", String(mobile: "Forward"), "browser.bar.forward"),
-        ] {
-            button.setImage(Self.floatingSymbol(symbol), for: .normal)
-            button.accessibilityLabel = name
-            button.accessibilityIdentifier = id
-            button.tintColor = .label
-            BrowserMobilePressFeedback.attach(to: button, scale: 0.88, duration: 0.1)
-        }
+        reloadButton.setImage(Self.floatingSymbol("arrow.clockwise"), for: .normal)
+        reloadButton.accessibilityLabel = String(mobile: "Reload")
+        reloadButton.accessibilityIdentifier = "browser.bar.reload"
+        reloadButton.tintColor = .label
+        BrowserMobilePressFeedback.attach(to: reloadButton, scale: 0.88, duration: 0.1)
         BrowserMobilePressFeedback.attach(to: addressButton, duration: 0.1) { _ in }
-        for view in [addressButton, reloadButton, backButton, forwardButton] as [UIView] {
-            view.alpha = 0
-            view.isUserInteractionEnabled = false
+        for view in [addressButton, reloadButton] as [UIView] {
+            view.isHidden = true
             background.contentView.addSubview(view)
         }
-        for control in [addressButton, reloadButton, backButton, forwardButton, tabStack, plusButton]
-            as [UIControl] + roundButtons
-        {
+        for control in [addressButton, reloadButton, tabStack, plusButton] as [UIControl] + roundButtons {
             control.addAction(UIAction { [weak self, weak control] _ in
                 control.map { self?.pressGlass(under: $0, true) }
             }, for: [.touchDown, .touchDragEnter])
@@ -428,7 +436,7 @@ final class BrowserMobilePhoneBarView: UIView {
     private func pressGlass(under control: UIControl, _ pressed: Bool) {
         guard style.isFloating else { return }
         let middle = control.center
-        let piece = [glass.leading, glass.trailing, glass.address, glass.tools].first {
+        let piece = [glass.leading, glass.trailing, glass.address].first {
             !$0.isHidden && $0.frame.contains(middle)
         }
         guard let piece else { return }
@@ -442,16 +450,14 @@ final class BrowserMobilePhoneBarView: UIView {
         background.showsTopHairline = !floats
         tabStack.cardScale = floats ? 0.78 : 1
         insecureBadge.alpha = floats ? 0 : 1
+        addressButton.isHidden = !floats
+        reloadButton.isHidden = !floats
         if floats {
             glass.address.contentView.addSubview(loadingLine)
             glass.address.contentView.clipsToBounds = true
             glass.address.contentView.layer.cornerCurve = .continuous
         } else {
             addSubview(loadingLine)
-            for view in [addressButton, reloadButton, backButton, forwardButton] as [UIView] {
-                view.alpha = 0
-                view.isUserInteractionEnabled = false
-            }
             setShowsSwitcherControls(showsSwitcherControls)
             setCollapseProgress(collapse)
         }
@@ -472,82 +478,60 @@ final class BrowserMobilePhoneBarView: UIView {
         let address = Layout.mix(layout.address, mini, share)
         let leading = Layout.mix(layout.leading, core, share)
         let trailing = Layout.mix(layout.trailing, core, share)
-        let tools = Layout.mix(layout.row, core, share)
         glass.address.place(address)
         glass.leading.place(leading)
         glass.trailing.place(trailing)
-        glass.tools.place(tools)
-        let hasSides = style == .compact || style == .newTab || style == .stacked && showsSwitcherControls
-        glass.leading.isHidden = !hasSides
-        glass.trailing.isHidden = !hasSides
-        glass.tools.isHidden = style != .stacked || showsSwitcherControls
         glass.address.contentView.layer.cornerRadius = address.height / 2
 
         let isRow = !showsSwitcherControls
         addressButton.openWidth = layout.address.width
-        addressButton.sideRoom = style == .capsule ? 60 : 40
         addressButton.shrink = share
         addressButton.frame = address
         addressButton.setNeedsLayout()
         addressButton.layoutIfNeeded()
 
-        let side = CGSize(width: Layout.side, height: Layout.side)
-        for button in [reloadButton, backButton, forwardButton] { button.bounds.size = side }
+        reloadButton.bounds.size = CGSize(width: Layout.side, height: Layout.side)
         for button in roundButtons { button.bounds.size = CGSize(
             width: Self.roundButtonSide,
             height: Self.roundButtonSide,
         ) }
         tabStack.bounds.size = CGSize(width: 56, height: Layout.side)
-        plusButton.bounds.size = CGSize(width: Self.plusWidth, height: Self.controlHeight)
+        plusButton.bounds.size = isRow
+            ? CGSize(width: Layout.side, height: Layout.side)
+            : CGSize(width: Self.plusWidth, height: Self.controlHeight)
+        if plusCapsule.superview === plusButton {
+            plusCapsule.center = CGPoint(x: plusButton.bounds.midX, y: plusButton.bounds.midY)
+        }
         func middle(_ rect: CGRect) -> CGPoint { CGPoint(x: rect.midX, y: rect.midY) }
-        func slot(_ index: CGFloat) -> CGPoint {
-            let inset = 32 * (1 - share)
-            return CGPoint(x: tools.minX + inset + (tools.width - inset * 2) * index / 4, y: tools.midY)
-        }
+        tabStack.center = middle(leading)
+        spacesButton.center = middle(leading)
+        settingsButton.center = middle(trailing)
+        plusButton.center = middle(isRow ? trailing : address)
+        moreButton.center = CGPoint(x: address.minX + 24, y: address.midY)
         reloadButton.center = CGPoint(x: address.maxX - 24, y: address.midY)
-        backButton.center = slot(0)
-        forwardButton.center = slot(1)
-        switch style {
-        case .docked: break
-        case .compact:
-            tabStack.center = middle(leading)
-            moreButton.center = middle(trailing)
-            plusButton.center = middle(address)
-        case .newTab:
-            tabStack.center = middle(leading)
-            moreButton.center = CGPoint(x: address.minX + 24, y: address.midY)
-            plusButton.center = showsSwitcherControls ? middle(address) : middle(trailing)
-        case .capsule:
-            tabStack.center = CGPoint(x: address.minX + 32, y: address.midY)
-            moreButton.center = CGPoint(x: address.maxX - 28, y: address.midY)
-            plusButton.center = middle(address)
-        case .stacked:
-            plusButton.center = showsSwitcherControls ? middle(address) : slot(2)
-            tabStack.center = slot(3)
-            moreButton.center = slot(4)
-        }
-        let ends = style == .capsule
-            ? (CGPoint(x: address.minX + 32, y: address.midY), CGPoint(x: address.maxX - 32, y: address.midY))
-            : (middle(leading), middle(trailing))
-        spacesButton.center = ends.0
-        settingsButton.center = ends.1
 
+        let growsFromSide = isRow && panelSource == .newTab
+        let addressShown: CGFloat = (growsFromSide ? areSidesCovered : isSourceCovered) ? 0 : 1
+        let trailingShown: CGFloat = (growsFromSide ? isSourceCovered : areSidesCovered) ? 0 : 1
+        let leadingShown: CGFloat = areSidesCovered ? 0 : 1
+        glass.address.alpha = addressShown
+        glass.trailing.alpha = trailingShown
+        glass.leading.alpha = leadingShown
         // The controls are gone by the middle of the way; the name stays to the end.
-        let shown = isUnderPanel ? 0 : 1 - min(share * 2.6, 1)
-        func show(_ view: UIView, _ visible: Bool, alpha: CGFloat? = nil) {
-            view.alpha = visible ? alpha ?? shown : 0
-            view.isUserInteractionEnabled = visible && share < 0.5 && !isUnderPanel
+        let shown = 1 - min(share * 2.6, 1)
+        func show(_ view: UIView, _ visible: Bool, alpha: CGFloat) {
+            view.alpha = visible ? alpha : 0
+            view.isUserInteractionEnabled = visible && share < 0.5 && !isSourceCovered
         }
-        show(addressButton, isRow, alpha: isUnderPanel ? 0 : 1)
-        show(tabStack, isRow)
+        // The buttons in the address's capsule leave the way of a name a swipe moves.
         let aside = max(1 - abs(addressButton.slide) * 8, 0)
-        show(moreButton, isRow, alpha: style == .newTab ? shown * aside : shown)
-        show(plusButton, showsSwitcherControls || style == .newTab || style == .stacked)
-        show(reloadButton, isRow && style != .capsule, alpha: shown * aside)
-        show(backButton, isRow && style == .stacked, alpha: backButton.isEnabled ? shown : shown * 0.3)
-        show(forwardButton, isRow && style == .stacked, alpha: forwardButton.isEnabled ? shown : shown * 0.3)
-        show(spacesButton, showsSwitcherControls)
-        show(settingsButton, showsSwitcherControls)
+        show(addressButton, isRow, alpha: addressShown)
+        show(moreButton, isRow, alpha: shown * aside * addressShown)
+        show(reloadButton, isRow, alpha: shown * aside * addressShown)
+        show(plusButton, true, alpha: shown * (isRow ? trailingShown : addressShown))
+        show(tabStack, isRow, alpha: shown * leadingShown)
+        show(spacesButton, !isRow, alpha: shown * leadingShown)
+        show(settingsButton, !isRow, alpha: shown * trailingShown)
         glass.address.contentView.alpha = isRow ? 1 : 0
         loadingLine.frame = CGRect(
             x: 0, y: address.height - BrowserMobileLoadingLine.glowAbove - 1.5, width: address.width,

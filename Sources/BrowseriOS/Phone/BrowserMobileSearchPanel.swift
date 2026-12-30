@@ -2,6 +2,8 @@
 
 import UIKit
 
+// MARK: - BrowserMobileSearchPanel
+
 /// The search sheet that grows out of the bar for New Tab: a field over a
 /// dark glass panel, with suggestions under it. The field starts as the
 /// bar's New Tab capsule and widens once the panel is up. At the field's end,
@@ -539,9 +541,12 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         // The plus fades as the capsule starts to widen and the placeholder
         // comes in after it, so the two do not overlap.
         let inAnimation = UIView.inheritedAnimationDuration > 0
+        // A panel out of a floating bar starts narrower than its rows, which wait until they fit.
+        let showsSuggestions = expanded || collapsedCapsule == nil
         guard inAnimation else {
             field.alpha = expanded ? 1 : 0
             accessories.alpha = field.alpha
+            suggestionsClip.alpha = showsSuggestions ? 1 : 0
             plusGlyph.alpha = expanded ? 0 : 1
             titleGlyph.alpha = plusGlyph.alpha
             return
@@ -558,6 +563,21 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             self.field.alpha = expanded ? 1 : 0
             self.accessories.alpha = self.field.alpha
         }
+        UIView.animate(withDuration: showsSuggestions ? 0.2 : 0.08, delay: showsSuggestions ? 0.16 : 0, options: [
+            .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
+        ]) {
+            self.suggestionsClip.alpha = showsSuggestions ? 1 : 0
+        }
+    }
+
+    /// A finger lifts the panel out of a floating bar: its rows show as it gets as wide as they are, and what it grew
+    /// out of turns white as the glass turns into the panel's own.
+    func setLift(rows: CGFloat, glass: CGFloat) {
+        suggestionsClip.alpha = rows
+        let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
+        let color = BrowserMobileBackdrop.glyph.resolvedColor(with: bar).mixed(with: .white, by: glass)
+        plusGlyph.tintColor = color
+        titleGlyph.textColor = color
     }
 
     /// Whether a downward drag at `point` should move the panel rather than
@@ -587,8 +607,11 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     func focus() {
         field.becomeFirstResponder()
-        if field.text?.isEmpty == false {
-            DispatchQueue.main.async { [weak self] in self?.field.selectAll(nil) }
+        guard let text = field.text, !text.isEmpty else { return }
+        // The selection's handles show whatever the field's opacity, so out of a floating bar they wait for the field.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (collapsedCapsule == nil ? 0 : 0.2)) { [weak self] in
+            guard let self, field.isFirstResponder, field.text == text else { return }
+            field.selectAll(nil)
         }
     }
 
@@ -957,8 +980,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// The field's fill over the dark panel, or the bar's New Tab button.
     private func applyFieldLook() {
         let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
-        plusGlyph.tintColor = BrowserMobileBackdrop.glyph.resolvedColor(with: bar)
-        titleGlyph.textColor = plusGlyph.tintColor
+        if !isFieldExpanded {
+            plusGlyph.tintColor = BrowserMobileBackdrop.glyph.resolvedColor(with: bar)
+            titleGlyph.textColor = plusGlyph.tintColor
+        }
         if isFieldExpanded {
             fieldBackground.backgroundColor = UIColor(white: 1, alpha: isIncognito ? 0.13 : 0.1)
             fieldBackground.layer.borderColor = UIColor(white: 1, alpha: 0.12).cgColor
@@ -1124,5 +1149,19 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             // What shows no longer completes the typed text.
             field.dropCompletion()
         }
+    }
+}
+
+private extension UIColor {
+    /// `share` of the way to `other`.
+    func mixed(with other: UIColor, by share: CGFloat) -> UIColor {
+        var from: (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        var to = from
+        guard getRed(&from.0, green: &from.1, blue: &from.2, alpha: &from.3),
+              other.getRed(&to.0, green: &to.1, blue: &to.2, alpha: &to.3) else { return self }
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * share }
+        return UIColor(
+            red: mix(from.0, to.0), green: mix(from.1, to.1), blue: mix(from.2, to.2), alpha: mix(from.3, to.3),
+        )
     }
 }
