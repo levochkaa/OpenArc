@@ -100,9 +100,7 @@ final class BrowserMobileToast: UIView {
         let safe = host.safeAreaInsets
         let room = min(host.bounds.width - safe.left - safe.right - 40, 480)
         toast.bounds = CGRect(origin: .zero, size: toast.sizeThatFits(CGSize(width: room, height: .infinity)))
-        // Over a panel that reaches the top of the screen it still shows whole.
-        let top = max(barTop - 24.5 - toast.bounds.height, safe.top + 8)
-        toast.center = CGPoint(x: host.bounds.midX, y: top + toast.bounds.height / 2)
+        toast.center = CGPoint(x: host.bounds.midX, y: toast.middle(in: host, barTop: barTop))
         toast.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin]
         host.addSubview(toast)
         // The keyboard's animation may be running and would grow the text from nothing.
@@ -123,6 +121,14 @@ final class BrowserMobileToast: UIView {
         return toast
     }
 
+    /// Moves what `host` shows up when a panel or the keyboard rises under it to
+    /// `barTop`. It never comes down again.
+    @MainActor static func rise(in host: UIView, barTop: CGFloat) {
+        for toast in host.subviews.compactMap({ $0 as? BrowserMobileToast }) where !toast.isHiding {
+            toast.center.y = min(toast.center.y, toast.middle(in: host, barTop: barTop))
+        }
+    }
+
     func performAction() {
         guard !isHiding else { return }
         hide()
@@ -139,5 +145,11 @@ final class BrowserMobileToast: UIView {
         } completion: { _ in
             self.removeFromSuperview()
         }
+    }
+
+    /// Where the toast stands over `barTop`. Over a panel that reaches the top
+    /// of the screen it still shows whole.
+    private func middle(in host: UIView, barTop: CGFloat) -> CGFloat {
+        max(barTop - 24.5 - bounds.height, host.safeAreaInsets.top + 8) + bounds.height / 2
     }
 }

@@ -249,6 +249,19 @@ import UIKit
     #expect(top.center.y - top.bounds.height / 2 >= 0, "it stays on the screen over a full-height panel")
 }
 
+@MainActor @Test func toastRisesWithWhatOpensUnderItAndNeverComesDown() {
+    let host = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+    let toast = BrowserMobileToast.show("Copied URL", in: host, barTop: 720)
+    func bottom() -> CGFloat { toast.center.y + toast.bounds.height / 2 }
+    #expect(abs(bottom() - 695.5) < 0.5)
+    BrowserMobileToast.rise(in: host, barTop: 300)
+    #expect(abs(bottom() - 275.5) < 0.5)
+    BrowserMobileToast.rise(in: host, barTop: 720)
+    #expect(abs(bottom() - 275.5) < 0.5)
+    BrowserMobileToast.rise(in: host, barTop: 20)
+    #expect(toast.center.y - toast.bounds.height / 2 >= 0)
+}
+
 @MainActor @Test func pinOffersWhatBringsASpace() {
     #expect(BrowserMobileSpaceOffer(isSignedIn: false, isSyncing: false) == .signIn)
     #expect(BrowserMobileSpaceOffer(isSignedIn: true, isSyncing: false) == .enableSync)

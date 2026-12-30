@@ -1441,6 +1441,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let rise = UIViewPropertyAnimator(duration: 0.42, timingParameters: Self.pageMenuRise)
         rise.addAnimations {
             self.pagePanel.setAddressExpanded(true)
+            BrowserMobileToast.rise(in: self.view, barTop: target.minY)
             surface.frame = target
             surface.layer.cornerRadius = 36
         }
@@ -2159,6 +2160,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let panelTop = searchPanelTop(keyboardTop: keyboardTop)
         surface.frame = CGRect(x: 0, y: panelTop, width: view.bounds.width, height: view.bounds.height - panelTop)
         searchPanel.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: keyboardTop - panelTop)
+        BrowserMobileToast.rise(in: view, barTop: panelTop)
     }
 
     @objc private func keyboardChanged(_ notification: Notification) {
