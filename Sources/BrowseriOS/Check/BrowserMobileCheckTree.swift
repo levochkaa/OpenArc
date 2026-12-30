@@ -245,6 +245,8 @@
             case let text as UITextView: text.isEditable ? text.text : nil
             case let slider as UISlider: "\(slider.value)"
             case is UISwitch: nil
+            // UIKit makes a row an element only once a screen reader asks.
+            case let cell as UITableViewCell: cell.accessibilityValue.flatMap { $0.isEmpty ? nil : $0 }
             default: view.isAccessibilityElement ? view.accessibilityValue.flatMap { $0.isEmpty ? nil : $0 } : nil
             }
         }
@@ -260,8 +262,20 @@
                 add("selected", control.isSelected)
                 add("disabled", !control.isEnabled)
             }
+            if isMenuItem(view) { add("disabled", isDim(view)) }
             add("focused", view is any UITextInput && view.isFirstResponder)
             return states
+        }
+
+        /// The system draws an item of its menus that cannot be chosen in the second label color, from iOS 27 in the
+        /// third, and tells no more. Of one that can, only the subtitle is dim.
+        private static func isDim(_ item: UIView) -> Bool {
+            let colors = labels(in: item).map(\.textColor)
+            return !colors.isEmpty && colors.allSatisfy { $0 == .secondaryLabel || $0 == .tertiaryLabel }
+        }
+
+        private static func labels(in view: UIView) -> [UILabel] {
+            ((view as? UILabel).map { [$0] } ?? []) + view.subviews.flatMap(labels)
         }
 
         private static func states(of traits: UIAccessibilityTraits) -> [String] {
