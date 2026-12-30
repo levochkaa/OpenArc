@@ -15,6 +15,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.MalformedURLException
 import java.net.URL
 import java.net.URLDecoder
 import java.util.UUID
@@ -25,6 +26,22 @@ import uniffi.openarc_core.coreMobileDownloadSafeFilename
 /** A file name from what the server and the address say. */
 internal fun fileName(url: String, disposition: String?, mimeType: String?): String =
     coreMobileDownloadSafeFilename(URLUtilCompat.guessFileName(url, disposition, mimeType))
+
+/** What [target] may know of the [page] it is downloaded from, as Chromium sends it: another site gets the origin alone. */
+internal fun referer(page: String, target: URL): String? {
+    if (!page.startsWith("http://") && !page.startsWith("https://")) return null
+    val source = try {
+        URL(page)
+    } catch (_: MalformedURLException) {
+        return null
+    }
+    fun URL.origin() = Triple(protocol, host.lowercase(), if (port == -1) defaultPort else port)
+    return when {
+        source.origin() == target.origin() -> page.substringBefore('#')
+        source.protocol == "https" && target.protocol != "https" -> null
+        else -> "${source.protocol}://${source.host}${if (source.port == -1) "" else ":${source.port}"}/"
+    }
+}
 
 /**
  * Transfers over HttpURLConnection, one thread each, into the app's cache. They end with the process.
@@ -154,8 +171,7 @@ internal class WebViewDownloads(
             connection.connectTimeout = TIMEOUT_MILLIS
             connection.readTimeout = TIMEOUT_MILLIS
             headers(url.toString(), transfer.isPrivate).forEach(connection::setRequestProperty)
-            transfer.referrer?.takeIf { it.startsWith("http") }
-                ?.let { connection.setRequestProperty("Referer", it.substringBefore('#')) }
+            transfer.referrer?.let { referer(it, url) }?.let { connection.setRequestProperty("Referer", it) }
             // Unpacked by the stream, a compressed file would not match its length.
             connection.setRequestProperty("Accept-Encoding", "identity")
             if (received > 0) {

@@ -36,6 +36,7 @@
 #include "content/public/browser/storage_partition.h"
 #include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/common/referrer.h"
 #include "net/base/address_list.h"
 #include "net/base/net_errors.h"
 #include "net/base/network_anonymization_key.h"
@@ -44,9 +45,9 @@
 #include "net/dns/public/host_resolver_results.h"
 #include "net/dns/public/resolve_error_info.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
-#include "net/url_request/referrer_policy.h"
 #include "services/network/public/mojom/host_resolver.mojom.h"
 #include "services/network/public/mojom/network_context.mojom.h"
+#include "services/network/public/mojom/referrer_policy.mojom.h"
 #include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
@@ -394,10 +395,15 @@ static void JNI_PageBridge_Download(JNIEnv* env,
   }
   std::unique_ptr<download::DownloadUrlParameters> parameters =
       content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(web_contents, address, kTrafficAnnotation);
-  const GURL page(referrer);
-  if (page.is_valid()) {
-    parameters->set_referrer(page);
-    parameters->set_referrer_policy(net::ReferrerPolicy::REDUCE_GRANULARITY_ON_TRANSITION_CROSS_ORIGIN);
+  content::Referrer page{GURL(referrer), network::mojom::ReferrerPolicy::kStrictOriginWhenCrossOrigin};
+  if (page.url.is_valid()) {
+    // The network service refuses a request whose referrer says more than its policy allows. A file the page made goes
+    // over no network, and the browser reads its page from here.
+    if (address.SchemeIsHTTPOrHTTPS()) {
+      page = content::Referrer::SanitizeForRequest(address, page);
+    }
+    parameters->set_referrer(page.url);
+    parameters->set_referrer_policy(content::Referrer::ReferrerPolicyForUrlRequest(page.policy));
   }
   parameters->set_suggested_name(name);
   parameters->set_prefer_cache(true);

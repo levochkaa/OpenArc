@@ -7,10 +7,12 @@ import com.levochkaa.openarc.engine.PageError
 import com.levochkaa.openarc.engine.page.OtherApps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.net.URL
 
 @RunWith(RobolectricTestRunner::class)
 class AddressRulesTest {
@@ -31,6 +33,16 @@ class AddressRulesTest {
             agents.mobile,
         )
         assertTrue("Chrome/145.0.0.0 Safari" in agents.desktop)
+    }
+
+    @Test
+    fun anotherSiteLearnsOnlyTheOriginOfAPage() {
+        val page = "https://a.com/search?q=car#top"
+        assertEquals("https://a.com/search?q=car", referer(page, URL("https://a.com:443/car.png")))
+        assertEquals("https://a.com/", referer(page, URL("https://cdn.a.com/car.png")))
+        assertEquals("http://a.com:8080/", referer("http://a.com:8080/x", URL("https://b.com/")))
+        assertNull(referer(page, URL("http://a.com/car.png")))
+        assertNull(referer("about:blank", URL("https://a.com/")))
     }
 
     @Test

@@ -91,6 +91,9 @@ Things to know when changing it:
 - Chromium starts a download before the person answers, so a refused file may be complete by then: `ChromiumDownloads`
   deletes it. A closed window answers its open question with no, so no transfer keeps the private profile alive. What a
   killed app left behind, a private page's file included, goes when the engine next starts.
+- A file asked for by address (`PageBridge.download`, the image menu) names its page as the referrer. The network service
+  refuses a referrer that says more than its policy allows, so another site gets the origin alone; with the page's whole
+  address every image from another host failed.
 - `downloads.patch` also keeps Chrome's job that resumes a download from being scheduled: it shows Chrome's own
   notification and holds a service in the foreground. The engine resumes by itself when the network is back, while the
   browser's `DownloadService` keeps the process. `download-names.patch` takes out Chrome's questions about an
