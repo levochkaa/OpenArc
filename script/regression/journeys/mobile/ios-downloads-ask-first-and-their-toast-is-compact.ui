@@ -24,5 +24,4 @@ ios: wait browser.downloads.list
 ios: expect row "chart.png"
 ios: rclick row "chart.png"
 ios: click "Save to Photos"
-ios: wait --settled
-ios: snapshot --ids
+ios: wait row "chart.png, 635 bytes · Saved to Photos"
