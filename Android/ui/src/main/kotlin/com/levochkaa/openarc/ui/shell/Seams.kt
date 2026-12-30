@@ -71,6 +71,9 @@ interface SwitcherStage {
     /** The page as it shows now, the size of the window or smaller by a whole share; null for a page never drawn. */
     val pagePicture: Bitmap?
 
+    /** The bar is out of sight while the page follows the fingers. */
+    val isBarHidden: Boolean get() = false
+
     /** The stack's front card (0) and back card (1), in the window. */
     fun stackCard(slot: Int): StackPose
 

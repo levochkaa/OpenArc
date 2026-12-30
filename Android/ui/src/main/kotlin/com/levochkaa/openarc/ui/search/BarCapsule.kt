@@ -146,7 +146,7 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
         frame.set(lerp(frame.left, left, share), lerp(frame.top, top, share), lerp(frame.right, right, share), lerp(frame.bottom, bottom, share))
 
     /** New Tab's circle at the floating bar's end: the field widens away from it. */
-    private val isAtEnd: Boolean get() = isBare && title == null && capsule.centerX() - left > width / 2f + 1
+    private val isAtEnd: Boolean get() = isBare && title == null && capsule.width() < capsule.height() * 1.5f && capsule.centerX() - left > width / 2f + 1
 
     override fun dispatchDraw(canvas: Canvas) {
         val radius = frame.height() / 2

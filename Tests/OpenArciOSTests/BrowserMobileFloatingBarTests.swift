@@ -27,9 +27,54 @@ struct BrowserMobileFloatingBarTests {
     }
 
     @Test func overTheSwitcherTheMiddleIsNewTab() {
-        let layout = layout(width: 402, showsSwitcher: true)
+        let layout = layout(width: 402, centersPlus: true)
         #expect(layout.address.width == 96)
         #expect(abs(layout.address.midX - 201) < 0.01)
+    }
+
+    @Test func pulledPlusTakesThePlaceOfTheAddress() {
+        let layout = layout(width: 402)
+        let half = layout.pulled(0.5)
+        #expect(half.trailing.maxX == layout.trailing.maxX)
+        #expect(half.address.maxX + Layout.gap == half.trailing.minX)
+        #expect(layout.pulled(1).trailing.minX == layout.address.minX)
+        #expect(layout.pulled(0).trailing == layout.trailing)
+        let buttons = self.layout(width: 402, centersPlus: true).pulled(1)
+        #expect(buttons.address.minX == layout.leading.maxX + Layout.gap)
+        #expect(buttons.address.maxX == layout.trailing.minX - Layout.gap)
+    }
+
+    @Test func plusOpensSearchPulledFarEnoughOrFlicked() {
+        typealias Phone = BrowserMobilePhoneViewController
+        #expect(!Phone.pullOpensSearch(travel: 80, width: 402, velocity: 0))
+        #expect(Phone.pullOpensSearch(travel: 130, width: 402, velocity: 0))
+        #expect(Phone.pullOpensSearch(travel: 40, width: 402, velocity: 900))
+        #expect(!Phone.pullOpensSearch(travel: 200, width: 402, velocity: -500))
+        #expect(!Phone.pullOpensSearch(travel: -20, width: 402, velocity: 900))
+    }
+
+    /// The point the finger took stays under it, up to where the page hardly shrinks any more.
+    @Test(arguments: [40, 150, 280, 420] as [CGFloat]) func draggedPageStaysUnderTheFinger(travel: CGFloat) {
+        let size = CGSize(width: 402, height: 874)
+        let start = CGPoint(x: 250, y: 820)
+        var motion = BrowserMobileTabPinch(origin: .page(index: 1, count: 2), start: start)
+        let finger = CGPoint(x: 270, y: start.y - travel)
+        motion.drag(to: finger, width: size.width, height: size.height)
+        let scale = 1 - motion.progress * 0.68
+        #expect(scale > 0.32 && scale < 1)
+        let middle = CGPoint(
+            x: size.width / 2 + motion.shift * BrowserMobileTabPinch.pageStride(scale: scale, width: size.width),
+            y: size.height / 2 + motion.verticalOffset,
+        )
+        #expect(abs(middle.x + (start.x - size.width / 2) * scale - finger.x) < 0.01)
+        #expect(abs(middle.y + (start.y - size.height / 2) * scale - finger.y) < 0.01)
+    }
+
+    @Test func draggedPageOpensTheTabsUnlessItHeadsBack() {
+        #expect(BrowserMobileTabPinch.dragOpensTabs(travel: 100, velocity: 0))
+        #expect(BrowserMobileTabPinch.dragOpensTabs(travel: 20, velocity: -900))
+        #expect(!BrowserMobileTabPinch.dragOpensTabs(travel: 30, velocity: 0))
+        #expect(!BrowserMobileTabPinch.dragOpensTabs(travel: 300, velocity: 700))
     }
 
     @Test func barStaysDockedUntilFloatingIsChosen() throws {
@@ -111,6 +156,24 @@ struct BrowserMobileFloatingBarTests {
         }
     }
 
+    @Test @MainActor func buttonsKeepTheDockedBarsPlacesOnGlass() {
+        let bar = floatingBar(.buttons)
+        #expect(!bar.showsAddress)
+        #expect(bar.addressButton.isHidden && bar.reloadButton.isHidden)
+        #expect(!bar.edgeBlur.isHidden)
+        #expect(bar.plusButton.center.x == 201)
+        #expect(bar.moreButton.center == bar.glass.trailing.center)
+        #expect(bar.panelFrame == bar.glass.address.frame)
+        bar.seat()
+        #expect(bar.plusButton.isDescendant(of: bar.glass.address))
+        #expect(bar.moreButton.isDescendant(of: bar.glass.trailing))
+        bar.setCollapseProgress(1)
+        #expect(bar.glass.address.alpha == 0)
+        #expect(bar.point(inside: CGPoint(x: 120, y: 20), with: nil))
+        bar.style = .docked
+        #expect(bar.edgeBlur.isHidden)
+    }
+
     @Test @MainActor func liftedPlusStaysInACircleUntilTheFieldOpens() throws {
         let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
         panel.collapsedCapsule = CGRect(x: 326, y: 0, width: 48, height: 48)
@@ -140,19 +203,19 @@ struct BrowserMobileFloatingBarTests {
         #expect(capsule.frame == CGRect(x: 84, y: 17, width: 234, height: 46))
     }
 
-    @MainActor private func floatingBar() -> BrowserMobilePhoneBarView {
+    @MainActor private func floatingBar(_ style: BrowserMobileBarStyle = .floating) -> BrowserMobilePhoneBarView {
         let bar = BrowserMobilePhoneBarView(frame: CGRect(
             x: 0, y: 0, width: 402, height: Layout.height(safeBottom: 34),
         ))
         bar.safeBottom = 34
-        bar.style = .floating
+        bar.style = style
         return bar
     }
 
-    private func layout(width: CGFloat, showsSwitcher: Bool = false) -> BrowserMobileFloatingBarLayout {
+    private func layout(width: CGFloat, centersPlus: Bool = false) -> BrowserMobileFloatingBarLayout {
         Layout(
             size: CGSize(width: width, height: Layout.height(safeBottom: 34)), safeBottom: 34,
-            showsSwitcher: showsSwitcher,
+            centersPlus: centersPlus,
         )
     }
 }

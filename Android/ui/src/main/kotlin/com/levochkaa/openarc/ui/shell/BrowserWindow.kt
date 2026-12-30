@@ -639,9 +639,9 @@ class BrowserWindow(
     // The page as a card behind search
 
     /** [share] 0 is the whole page, 1 the card above search; [lift] is how far a finger holds the panel past its place. */
-    internal fun placeCard(share: Float, lift: Float) {
+    internal fun placeCard(share: Float, lift: Float, shift: Float = 0f) {
         val pose = CardShape.of(view.width.toFloat(), view.height.toFloat(), view.edges.bars.top.toFloat(), view.dp(1f), share, lift)
-        stage.setCard(pose.scale, 0f, pose.y - view.height / 2f, pose.radius, pose.cut)
+        stage.setCard(pose.scale, shift, pose.y - view.height / 2f, pose.radius, pose.cut)
         if (flights.isActive) return
         stage.dim = 0.2f * share.coerceIn(0f, 1f)
     }
@@ -677,7 +677,7 @@ class BrowserWindow(
         val page = pageInsets(edges)
         val hides = services.settings.hidesBottomBar.value
         val vanishes = hides && !BarView.hasButtons(bottom)
-        val strip = if (floats && !vanishes) FloatingBarLayout.collapsedHeight(bottom) else BarView.height(bottom, gestures, isCollapsed = true, hides = hides)
+        val strip = if (bar.hasAddress && !vanishes) FloatingBarLayout.collapsedHeight(bottom) else BarView.height(bottom, gestures, isCollapsed = true, hides = hides)
         val collapsed = (strip * density).roundToInt()
         bar.setRoom(bottom, (height - collapsed) / density, vanishes)
         workspace.engine.setInsetRange(page.copy(bottom = collapsed), page.copy(bottom = height))

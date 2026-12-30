@@ -382,7 +382,9 @@ final class BrowserMobilePagePanel: UIView {
         guard let bar = sourceBar else { return }
         addressExpanded = expanded
         // Closed, the row is the bar's own glass.
-        ownCapsule.backgroundColor = expanded ? BrowserMobileBackdrop.buttonFill : .clear
+        if bar.style.isFloating {
+            capsule(of: bar).backgroundColor = expanded ? BrowserMobileBackdrop.buttonFill : .clear
+        }
         setNeedsLayout()
         layoutIfNeeded()
         insecureLabel.alpha = 1

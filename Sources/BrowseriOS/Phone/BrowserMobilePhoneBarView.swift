@@ -19,6 +19,14 @@ final class BrowserMobilePhoneBarView: UIView {
     static let plusWidth: CGFloat = 76
     static let controlTopInset: CGFloat = 12
 
+    override var isHidden: Bool {
+        didSet { showEdgeBlur() }
+    }
+
+    override var alpha: CGFloat {
+        didSet { edgeBlur.alpha = alpha }
+    }
+
     /// The material over the page under the bar: it turns light over light
     /// pages and dark over dark ones, and the controls inside follow.
     let background = BrowserMobileBarMaterial()
@@ -46,6 +54,8 @@ final class BrowserMobilePhoneBarView: UIView {
     let glass = BrowserMobileFloatingGlass()
     let addressButton = BrowserMobileAddressButton()
     let reloadButton = UIButton(type: .custom)
+    /// Under the floating buttons and whatever goes back into them, so it stands in the view the bar is in.
+    let edgeBlur = BrowserMobileEdgeBlur()
 
     /// Docked to the screen's edge, or floating.
     var style = BrowserMobileBarStyle.docked {
@@ -80,6 +90,7 @@ final class BrowserMobilePhoneBarView: UIView {
         didSet {
             guard isDark != oldValue else { return }
             glass.overrideUserInterfaceStyle = isDark ? .dark : .light
+            edgeBlur.isDark = isDark
             background.overrideUserInterfaceStyle = isDark ? .dark : .light
             applyTheme()
         }
@@ -100,6 +111,8 @@ final class BrowserMobilePhoneBarView: UIView {
     private var isSeated = false
     /// A sheet is out of the page menu's arrow and goes back into it.
     private var isArrowLent = false
+    /// How far a swipe past the last tab has pulled New Tab out of its place.
+    private var pull: CGFloat = 0
     /// Clips the load line to the address's capsule.
     private let lineClip = UIView()
     /// The plus that stays behind and fades as New Tab changes places without travelling.
@@ -112,7 +125,7 @@ final class BrowserMobilePhoneBarView: UIView {
     private lazy var glassGlyphs = [spacesButton, settingsButton].map { UIImageView(image: $0.image(for: .normal)) }
 
     /// The floating bar shows the page's address, which the panels grow out of.
-    var showsAddress: Bool { style.isFloating && !showsSwitcherControls }
+    var showsAddress: Bool { style == .floating && !showsSwitcherControls }
 
     /// The controls beside New Tab that show now: the tab stack and the page
     /// menu, or Spaces and Settings.
@@ -126,7 +139,15 @@ final class BrowserMobilePhoneBarView: UIView {
     /// What the panel grows out of, in the bar's coordinates.
     var panelFrame: CGRect {
         guard style.isFloating else { return bounds }
-        return showsAddress && panelSource == .newTab ? floatingLayout.trailing : floatingLayout.address
+        let pieces = floatingLayout.pulled(pull)
+        return growsFromSide ? pieces.trailing : pieces.address
+    }
+
+    /// Where New Tab begins and where it goes as it is pulled all the way out.
+    var pullTravel: CGFloat {
+        let layout = floatingLayout
+        let whole = layout.pulled(1)
+        return showsAddress ? layout.trailing.minX - whole.trailing.minX : layout.address.minX - whole.address.minX
     }
 
     // MARK: Private
@@ -138,9 +159,15 @@ final class BrowserMobilePhoneBarView: UIView {
     private var floatingLayout: BrowserMobileFloatingBarLayout {
         BrowserMobileFloatingBarLayout(
             size: bounds.size, insets: sideInsets ?? (safeAreaInsets.left, safeAreaInsets.right),
-            safeBottom: safeBottom, showsSwitcher: showsSwitcherControls,
+            safeBottom: safeBottom, centersPlus: !showsAddress,
         )
     }
+
+    /// The panel comes out of New Tab's own circle, beside the address.
+    private var growsFromSide: Bool { showsAddress && panelSource == .newTab }
+
+    /// The bar with an address shrinks into a pill as the page scrolls; the buttons slide away as the docked bar does.
+    private var shrink: CGFloat { style == .floating ? collapse : 0 }
 
     private var pieces: [BrowserMobileFloatingGlass.Piece] { [glass.leading, glass.trailing, glass.address] }
 
@@ -269,6 +296,8 @@ final class BrowserMobilePhoneBarView: UIView {
         }
         let piece = pieces.min { distance(from: point, to: $0) < distance(from: point, to: $1) }
         guard let piece else { return nil }
+        // Between the buttons it is on the bar itself, which swipes.
+        guard distance(from: point, to: piece) <= 4 else { return self }
         // A finger just beside the glass is on it.
         let inside = piece.bounds.insetBy(dx: 1, dy: 1)
         let local = convert(point, to: piece)
@@ -286,8 +315,9 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        // Between the pieces of glass a finger is on the page.
-        if style.isFloating {
+        // Between the pieces of glass a finger is on the page. The buttons, wide apart over the blur, have the whole
+        // width as the docked bar does, its strip too.
+        if style == .floating {
             let reach: CGFloat = isCollapsed ? 12 : 4
             return [glass.leading, glass.trailing, glass.address].contains {
                 !$0.isHidden && $0.frame.insetBy(dx: -reach, dy: -reach).contains(point)
@@ -336,7 +366,7 @@ final class BrowserMobilePhoneBarView: UIView {
         showsSwitcherControls = shows
         guard !style.isFloating else {
             if changes {
-                leavePlusBehind()
+                if style == .floating { leavePlusBehind() }
                 if UIView.inheritedAnimationDuration > 0 { swapContents(forSwitcher: shows) }
             }
             layoutFloating()
@@ -404,6 +434,7 @@ final class BrowserMobilePhoneBarView: UIView {
 
     /// The controls come back after a panel stood in for them.
     func restoreControls() {
+        endPull()
         isGlassLent = false
         isSourceCovered = false
         areSidesCovered = false
@@ -488,6 +519,23 @@ final class BrowserMobilePhoneBarView: UIView {
         layoutFloating()
     }
 
+    /// A swipe past the last tab pulls New Tab out toward the other side, `share` of the way there.
+    func pullPlus(_ share: CGFloat) {
+        guard style.isFloating, share != pull else { return }
+        unseat()
+        pull = min(max(share, 0), 1)
+        layoutFloating()
+    }
+
+    /// The panel the pulled New Tab turned into covers the bar, which stands as ever under it.
+    func endPull() {
+        guard pull != 0 else { return }
+        UIView.performWithoutAnimation {
+            pull = 0
+            slideAddress(0)
+        }
+    }
+
     /// Stands the controls over the glass again, where they move and fade apart from it.
     func unseat() {
         guard isSeated else { return }
@@ -510,15 +558,15 @@ final class BrowserMobilePhoneBarView: UIView {
     /// A sheet that grows out of the page menu's arrow grows out of the arrow's own circle, as on the docked bar. In
     /// glass it would take the whole address along, so no finger seats it there until the sheet is gone.
     func setArrowCircle(_ shows: Bool) {
+        guard style == .floating else { return }
         isArrowLent = shows
-        guard style.isFloating else { return }
         if shows { unseat() }
         moreButton.backgroundColor = shows ? BrowserMobileBackdrop.buttonFill : .clear
     }
 
     /// The controls get into the glass, each where it stands.
     func seat() {
-        guard style.isFloating, !isSeated, !isArrowLent, collapse == 0, rideOffset == .zero,
+        guard style.isFloating, !isSeated, !isArrowLent, collapse == 0, pull == 0, rideOffset == .zero,
               !isSourceCovered, !areSidesCovered, !isGlassLent else { return }
         // Not while the glass is on its way.
         let stands = pieces.allSatisfy { piece in
@@ -590,7 +638,8 @@ final class BrowserMobilePhoneBarView: UIView {
         switch control {
         case spacesButton, tabStack: glass.leading
         case settingsButton: glass.trailing
-        case plusButton: showsSwitcherControls ? glass.address : glass.trailing
+        case plusButton: showsAddress ? glass.trailing : glass.address
+        case moreButton: style == .floating ? glass.address : glass.trailing
         default: glass.address
         }
     }
@@ -620,13 +669,16 @@ final class BrowserMobilePhoneBarView: UIView {
         background.showsMaterial = !floats
         background.showsTopHairline = !floats
         tabStack.cardScale = floats ? 0.78 : 1
-        insecureBadge.alpha = floats ? 0 : 1
-        addressButton.isHidden = !floats
-        reloadButton.isHidden = !floats
+        insecureBadge.alpha = style == .floating ? 0 : 1
+        addressButton.isHidden = style != .floating
+        reloadButton.isHidden = style != .floating
+        showEdgeBlur()
         for (button, glyph) in zip([spacesButton, settingsButton], glassGlyphs) {
             button.setImage(floats ? nil : glyph.image, for: .normal)
         }
         if floats {
+            pull = 0
+            if plusCapsule.superview === plusButton { restoreCapsule() }
             lineClip.addSubview(loadingLine)
         } else {
             addSubview(loadingLine)
@@ -660,7 +712,7 @@ final class BrowserMobilePhoneBarView: UIView {
     /// What leaves the glass is gone before what comes gets to its place. The fades are the layers' own: inside a
     /// property animator, which opens the grid, UIKit stretches a shorter animation over the whole of it.
     private func swapContents(forSwitcher shows: Bool) {
-        let ofPage: [UIView] = [addressButton, moreButton, reloadButton]
+        let ofPage: [UIView] = style == .floating ? [addressButton, moreButton, reloadButton] : [moreButton]
         for view in (shows ? ofPage + [tabStack] : glassGlyphs) + [plusEcho] {
             let opacity = view.layer.presentation()?.opacity ?? view.layer.opacity
             UIView.performWithoutAnimation { view.alpha = 0 }
@@ -693,10 +745,11 @@ final class BrowserMobilePhoneBarView: UIView {
 
     private func placePlus() {
         let layout = floatingLayout
-        let isRow = !showsSwitcherControls
-        let core = pill(in: layout)
-        let place = BrowserMobileFloatingBarLayout.mix(isRow ? layout.trailing : layout.address, core, collapse)
-        plusButton.bounds.size = isRow
+        let pulled = layout.pulled(pull)
+        let place = BrowserMobileFloatingBarLayout.mix(
+            showsAddress ? pulled.trailing : pulled.address, pill(in: layout), shrink,
+        )
+        plusButton.bounds.size = showsAddress
             ? CGSize(width: BrowserMobileFloatingBarLayout.side, height: BrowserMobileFloatingBarLayout.side)
             : CGSize(width: Self.plusWidth, height: Self.controlHeight)
         if plusCapsule.superview === plusButton {
@@ -713,13 +766,14 @@ final class BrowserMobilePhoneBarView: UIView {
         guard bounds.width > 0 else { return }
         typealias Layout = BrowserMobileFloatingBarLayout
         let layout = floatingLayout
-        let share = collapse
+        let share = shrink
+        let pulled = layout.pulled(pull)
         let mini = pill(in: layout)
         // The side pieces run into the address and melt away inside it.
         let core = CGRect(x: mini.midX - 12, y: mini.midY - 12, width: 24, height: 24)
-        let address = Layout.mix(layout.address, mini, share)
+        let address = Layout.mix(pulled.address, mini, share)
         let leading = Layout.mix(layout.leading, core, share)
-        let trailing = Layout.mix(layout.trailing, core, share)
+        let trailing = Layout.mix(pulled.trailing, core, share)
         glass.address.place(address)
         glass.leading.place(leading)
         glass.trailing.place(trailing)
@@ -729,7 +783,7 @@ final class BrowserMobilePhoneBarView: UIView {
         let nameOffset = panelShowsAddress ? rideOffset : .zero
         // The page's own width over the switcher too: the name fades out whole as its capsule narrows around New Tab.
         var page = layout
-        page.showsSwitcher = false
+        page.centersPlus = false
         addressButton.openWidth = page.address.width
         addressButton.shrink = share
         addressButton.bounds = CGRect(origin: .zero, size: address.size)
@@ -748,7 +802,12 @@ final class BrowserMobilePhoneBarView: UIView {
         stand(spacesButton, at: middle(leading))
         stand(settingsButton, at: middle(trailing))
         placePlus()
-        stand(moreButton, at: CGPoint(x: address.minX + 24, y: address.midY))
+        stand(
+            moreButton,
+            at: style == .floating
+                ? CGPoint(x: address.minX + 24, y: address.midY)
+                : middle(trailing),
+        )
         stand(reloadButton, at: CGPoint(x: address.maxX - 24, y: address.midY))
         loadingLine.frame = CGRect(
             x: 0, y: address.height - BrowserMobileLoadingLine.glowAbove - 1.5, width: address.width,
@@ -764,33 +823,40 @@ final class BrowserMobilePhoneBarView: UIView {
 
     /// What of the floating bar shows. It moves nothing, so a panel's crossfade leaves the ride home alone.
     private func showFloating() {
-        let share = collapse
-        let isRow = !showsSwitcherControls
-        let growsFromSide = isRow && panelSource == .newTab
+        let isPage = !showsSwitcherControls
+        let slidesAway = style == .buttons
+        let glassShown = slidesAway ? 1 - collapse : 1
         let addressShown: CGFloat = (growsFromSide ? areSidesCovered : isSourceCovered) ? 0 : 1
         let trailingShown: CGFloat = (growsFromSide ? isSourceCovered : areSidesCovered) ? 0 : 1
         let leadingShown: CGFloat = areSidesCovered ? 0 : 1
-        glass.address.alpha = isGlassLent && !growsFromSide ? 0 : addressShown
-        glass.trailing.alpha = isGlassLent && growsFromSide ? 0 : trailingShown
-        glass.leading.alpha = leadingShown
+        // Pulled out all the way, New Tab leaves the address no room.
+        let addressRoom = showsAddress ? 1 - min(max((pull - 0.65) / 0.25, 0), 1) : 1
+        glass.address.alpha = isGlassLent && !growsFromSide ? 0 : addressShown * addressRoom * glassShown
+        glass.trailing.alpha = isGlassLent && growsFromSide ? 0 : trailingShown * glassShown
+        glass.leading.alpha = leadingShown * glassShown
         // The controls are gone by the middle of the way; the name stays to the end.
-        let shown = 1 - min(share * 2.6, 1)
+        let shown = slidesAway ? glassShown : 1 - min(collapse * 2.6, 1)
         func show(_ view: UIView, _ visible: Bool, alpha: CGFloat) {
             view.alpha = visible ? alpha : 0
-            view.isUserInteractionEnabled = visible && share < 0.5 && !isSourceCovered
+            view.isUserInteractionEnabled = visible && collapse < 0.5 && !isSourceCovered
         }
         // The buttons in the address's capsule leave the way of a name a swipe moves.
         let aside = max(1 - abs(addressButton.slide) * 8, 0)
-        show(addressButton, isRow, alpha: addressShown)
-        show(moreButton, isRow, alpha: shown * aside * addressShown)
-        show(reloadButton, isRow, alpha: shown * aside * addressShown)
-        show(plusButton, true, alpha: shown * (isRow ? trailingShown : addressShown))
-        show(tabStack, isRow, alpha: shown * leadingShown)
-        show(spacesButton, !isRow, alpha: shown * leadingShown)
-        show(settingsButton, !isRow, alpha: shown * trailingShown)
-        for glyph in glassGlyphs { glyph.alpha = isRow ? 0 : shown }
+        show(addressButton, showsAddress, alpha: addressShown * addressRoom)
+        show(moreButton, isPage, alpha: shown * (slidesAway ? trailingShown : aside * addressShown))
+        show(reloadButton, showsAddress, alpha: shown * aside * addressShown)
+        show(plusButton, true, alpha: shown * (showsAddress ? trailingShown : addressShown))
+        show(tabStack, isPage, alpha: shown * leadingShown)
+        show(spacesButton, !isPage, alpha: shown * leadingShown)
+        show(settingsButton, !isPage, alpha: shown * trailingShown)
+        for glyph in glassGlyphs { glyph.alpha = isPage ? 0 : shown }
         plusEcho.alpha = 0
-        lineClip.alpha = isRow ? 1 : 0
+        lineClip.alpha = isPage ? 1 : 0
+    }
+
+    private func showEdgeBlur() {
+        let hides = isHidden || style != .buttons
+        if edgeBlur.isHidden != hides { edgeBlur.isHidden = hides }
     }
 
     private func nameStrip() {

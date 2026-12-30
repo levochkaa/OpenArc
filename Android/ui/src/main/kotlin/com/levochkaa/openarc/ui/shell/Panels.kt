@@ -403,8 +403,17 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     // The page behind
 
+    /** Where a swipe that pulled search out left the page; it comes back as it becomes a card. */
+    private var pageShift = 0f
+
+    /** Search goes on from the New Tab a finger has pulled out of the bar. */
+    fun openPulled(shift: Float): Boolean {
+        pageShift = shift
+        return openSearch("", replacesPage = false).also { if (!it) pageShift = 0f }
+    }
+
     private fun moved(state: PanelState, isSearch: Boolean) {
-        if (isSearch && !keepsPage && !overSwitcher) window.placeCard(state.card, state.lift)
+        if (isSearch && !keepsPage && !overSwitcher) window.placeCard(state.card, state.lift, pageShift * (1 - state.card))
         bar.sides = state.controls
         window.panelMoved()
     }
@@ -434,6 +443,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         }
         if (!isSearch || keepsPage) dimPage(0f)
         window.catcher.visibility = View.GONE
+        pageShift = 0f
+        bar.endPull()
         stand(surface)
         val density = view.resources.displayMetrics.density
         val seconds = when {
@@ -481,6 +492,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         view.hasPanel = false
         window.catcher.visibility = View.GONE
         surface.panel.onClosed()
+        pageShift = 0f
+        bar.endPull()
     }
 
     fun closeInstantly() {

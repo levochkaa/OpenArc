@@ -5,12 +5,14 @@ import UIKit
 // MARK: - BrowserMobileBarStyle
 
 /// How the bottom bar stands: docked to the screen's edge, or floating over
-/// the page as glass that shows the site's address.
+/// the page as glass, with the site's address or with the docked bar's buttons alone.
 enum BrowserMobileBarStyle: String, CaseIterable {
     /// The full-width bar with New Tab in the middle.
     case docked
     /// Tabs, the address with the page menu inside, and New Tab, each its own piece of glass.
     case floating
+    /// The docked bar's three buttons, each its own piece of glass, over a blur that grows toward the screen's edge.
+    case buttons
 
     static let key = "BrowserMobileSettings.barStyle"
 
@@ -20,6 +22,7 @@ enum BrowserMobileBarStyle: String, CaseIterable {
         switch self {
         case .docked: String(mobile: "Docked")
         case .floating: String(mobile: "Floating")
+        case .buttons: String(mobile: "Floating Buttons")
         }
     }
 
@@ -48,8 +51,8 @@ struct BrowserMobileFloatingBarLayout {
     /// Room at the sides the bar keeps clear of.
     var insets: (left: CGFloat, right: CGFloat) = (0, 0)
     var safeBottom: CGFloat
-    /// Spaces, New Tab and Settings, as over the switcher.
-    var showsSwitcher = false
+    /// New Tab in the middle, between two circles: over the switcher, and always without an address.
+    var centersPlus = false
 
     /// All the glass together.
     var row: CGRect {
@@ -62,9 +65,9 @@ struct BrowserMobileFloatingBarLayout {
     var leading: CGRect { CGRect(x: row.minX, y: row.minY, width: Self.side, height: Self.side) }
     var trailing: CGRect { CGRect(x: row.maxX - Self.side, y: row.minY, width: Self.side, height: Self.side) }
 
-    /// The capsule that shows the address, or New Tab over the switcher.
+    /// The capsule that shows the address, or New Tab in the middle.
     var address: CGRect {
-        showsSwitcher
+        centersPlus
             ? CGRect(x: row.midX - 48, y: row.minY, width: 96, height: Self.side)
             : row.insetBy(dx: Self.side + Self.gap, dy: 0)
     }
@@ -82,6 +85,20 @@ struct BrowserMobileFloatingBarLayout {
             width: from.width + (to.width - from.width) * share,
             height: from.height + (to.height - from.height) * share,
         )
+    }
+
+    /// The pieces with New Tab pulled out by `share` over the place between the circles: out of its own circle over
+    /// the address, which gives way, or out of the middle to both sides.
+    func pulled(_ share: CGFloat) -> (address: CGRect, trailing: CGRect) {
+        guard share > 0 else { return (address, trailing) }
+        let between = row.insetBy(dx: Self.side + Self.gap, dy: 0)
+        guard !centersPlus else { return (Self.mix(address, between, share), trailing) }
+        var wide = between
+        wide.size.width = trailing.maxX - between.minX
+        let plus = Self.mix(trailing, wide, share)
+        var rest = address
+        rest.size.width = max(plus.minX - Self.gap - rest.minX, Self.side / 2)
+        return (rest, plus)
     }
 
     func mini(titleWidth: CGFloat) -> CGRect {

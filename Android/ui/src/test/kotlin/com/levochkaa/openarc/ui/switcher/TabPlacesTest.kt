@@ -145,4 +145,17 @@ class TabPlacesTest {
         front.alpha = 0.5f
         assertEquals("the front one fades", 0f, pose.hiddenUnder(front, isRtl = false), 0f)
     }
+
+    @Test
+    fun `a page dragged by one finger stays under it`() {
+        for (travel in listOf(40f, 150f, 280f, 420f)) {
+            val pinch = PagePinch(1, 3, 250f, 820f, isDrag = true)
+            pinch.drag(270f, 820f - travel, 402f, 874f, 1f)
+            val scale = 1 - pinch.progress * PagePinch.SHRINK
+            val x = 201f + pinch.shift * PagePinch.stride(scale, 402f, 1f) + (250f - 201f) * scale
+            val y = 437f + pinch.verticalOffset + (820f - 437f) * scale
+            assertEquals(270f, x, 0.05f)
+            assertEquals(820f - travel, y, 0.05f)
+        }
+    }
 }

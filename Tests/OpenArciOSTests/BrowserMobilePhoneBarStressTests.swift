@@ -56,7 +56,7 @@ extension BrowserMobileUITests {
         @Test(arguments: [1, 2, 3] as [UInt64])
         func barStandsWhereItShouldAfterAnyOrderOfThings(seed: UInt64) async throws {
             var random = SeededGenerator(state: seed)
-            let start: BrowserMobileBarStyle = seed.isMultiple(of: 2) ? .docked : .floating
+            let start = BrowserMobileBarStyle.allCases[Int(seed % 3)]
             try await withShell(style: start) { shell in
                 for _ in 0..<Self.rounds {
                     shell.root.workspace.selectTab(id: "a")
@@ -177,7 +177,7 @@ private struct SeededGenerator: RandomNumberGenerator {
             let id = Bool.random(using: &random) ? "a" : "b"
             return openCard(id) ? "card \(id)" : "(card)"
         case "style":
-            (style == .docked ? BrowserMobileBarStyle.floating : .docked).save()
+            BrowserMobileBarStyle.allCases.filter { $0 != style }.randomElement(using: &random)?.save()
             return "style"
         case "submit":
             guard root.mode == .search,

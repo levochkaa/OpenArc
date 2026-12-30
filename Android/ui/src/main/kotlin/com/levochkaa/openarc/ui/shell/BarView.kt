@@ -77,6 +77,8 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
             field = value
             if (!value) swells.getValue(addressGlass).animateTo(0f, Spring(0.4f, 0.35f), threshold = 0.001f)
         }
+    /** Under the floating buttons. */
+    private val edgeBlur = EdgeBlur(context, backdrop)
     private val material = GlassView(context).apply { this.backdrop = backdrop }
     private val hairline = View(context)
     private val pageControls = listOf(tabStack, more)
@@ -109,7 +111,36 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
             field = value
             applyStyle()
         }
-    val isFloating: Boolean get() = style == BarStyle.FLOATING
+    val isFloating: Boolean get() = style != BarStyle.DOCKED
+
+    /** The floating bar has the site's name in its middle, and not New Tab. */
+    val hasAddress: Boolean get() = style == BarStyle.FLOATING
+
+    /** How far a swipe past the last tab has pulled New Tab out of its place, 0 to 1. */
+    var pull = 0f
+        set(value) {
+            val share = value.coerceIn(0f, 1f)
+            if (field == share) return
+            field = share
+            placeFloating()
+            applyAlphas()
+        }
+
+    /** How far New Tab's edge goes as it is pulled all the way out, in pixels. */
+    val pullTravel: Float
+        get() {
+            val layout = floatingLayout
+            val whole = layout.pulled(1f, centered = !hasAddress)
+            val from = if (hasAddress) layout.trailing.left - whole.trailing.left else layout.address(1f).left - whole.address.left
+            return from * resources.displayMetrics.density
+        }
+
+    /** The panel the pulled New Tab turned into covers the bar, which stands as ever under it. */
+    fun endPull() {
+        if (pull == 0f) return
+        slideAddress(0f)
+        pull = 0f
+    }
 
     /** The system's strip under the bar and how far the bar slides down, in dp; a bar that [vanishes] takes its pill along. */
     private var bottomInset = 0f
@@ -189,7 +220,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     init {
         clipChildren = false
-        for (view in listOf(material, hairline) + pieces + listOf(address, tabStack, more, reload, spaces, settings, newTab, loadingLine)) {
+        for (view in listOf(edgeBlur, material, hairline) + pieces + listOf(address, tabStack, more, reload, spaces, settings, newTab, loadingLine)) {
             addView(view)
         }
         for (piece in pieces) piece.backdrop = backdrop
@@ -221,6 +252,11 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         if (isFloating) address.addView(loadingLine) else addView(loadingLine)
         for (view in pieces + listOf(address, reload)) view.visibility = if (isFloating) VISIBLE else GONE
         hairline.visibility = if (isFloating) GONE else VISIBLE
+        if (!hasAddress) reload.visibility = GONE
+        // Without a name it is only the load line in New Tab's capsule.
+        address.importantForAccessibility = if (hasAddress) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO
+        edgeBlur.visibility = if (style == BarStyle.BUTTONS) VISIBLE else GONE
+        pull = 0f
         applyTheme()
         applyAlphas()
         requestLayout()
@@ -282,6 +318,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         material.style = shaded(GlassStyle.barLight, GlassStyle.barDark)
         hairline.setBackgroundColor(mix(0x1A000000, 0x1AFFFFFF, darkness))
         tabStack.darkness = darkness
+        edgeBlur.darkness = darkness
         for (button in listOf(newTab, more, spaces, settings, reload)) button.darkness = darkness
         address.color = mix(0xFF1C1C1E.toInt(), -1, darkness)
         if (isFloating) for (piece in pieces) piece.style = glassStyle
@@ -336,14 +373,17 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     /** Whether the bar stands as over the switcher: Spaces, New Tab in the middle and Settings. */
     private val isOverSwitcher: Boolean get() = switcherShare > 0.5f
 
+    /** New Tab in the middle, between two circles. */
+    private val centersPlus: Boolean get() = isOverSwitcher || !hasAddress
+
     private val sourceGlass: GlassView
-        get() = if (isOverSwitcher || panelSource == PanelSource.ADDRESS) addressGlass else trailingGlass
+        get() = if (centersPlus || panelSource == PanelSource.ADDRESS) addressGlass else trailingGlass
 
     /** Whether the panel over the bar shows the address it grew out of. */
-    val panelShowsAddress: Boolean get() = isFloating && !isOverSwitcher && panelSource == PanelSource.ADDRESS
+    val panelShowsAddress: Boolean get() = hasAddress && !isOverSwitcher && panelSource == PanelSource.ADDRESS
 
     /** The piece under a finger at [x]; by then the finger may be over the bar, so only the side it is at tells. */
-    fun sourceAt(x: Float): PanelSource = if (x >= trailingGlass.left - dp(4)) PanelSource.NEW_TAB else PanelSource.ADDRESS
+    fun sourceAt(x: Float): PanelSource = if (!hasAddress || x >= trailingGlass.left - dp(4)) PanelSource.NEW_TAB else PanelSource.ADDRESS
 
     private val floatingLayout: FloatingBarLayout
         get() {
@@ -364,7 +404,8 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     private fun piece(control: View): GlassView = when (control) {
         tabStack, spaces -> leadingGlass
         settings -> trailingGlass
-        newTab -> if (isOverSwitcher) addressGlass else trailingGlass
+        newTab -> if (centersPlus) addressGlass else trailingGlass
+        more -> if (hasAddress) addressGlass else trailingGlass
         else -> addressGlass
     }
 
@@ -385,13 +426,16 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         if (!isFloating || width == 0) return
         val density = resources.displayMetrics.density
         val layout = floatingLayout
-        val open = layout.address(switcherShare)
+        // The bar with an address shrinks into a pill as the page scrolls; the buttons slide away as the docked bar does.
+        val collapse = if (hasAddress) collapse else 0f
+        val pulled = layout.pulled(pull, centered = !hasAddress)
+        val open = if (pull > 0f || !hasAddress) pulled.address else layout.address(switcherShare)
         val mini = layout.mini(address.shrunkWidth / density, bottomInset, drop, vanishes)
         // The side pieces run into the address and are gone inside it.
         val core = RectF(mini.centerX() - 12, mini.centerY() - 12, mini.centerX() + 12, mini.centerY() + 12)
         val capsule = open.toward(mini, collapse)
         val leading = layout.leading.toward(core, collapse)
-        val trailing = layout.trailing.toward(core, collapse)
+        val trailing = pulled.trailing.toward(core, collapse)
         for ((piece, frame) in listOf(leadingGlass to leading, trailingGlass to trailing, addressGlass to capsule)) {
             put(piece, frame.scaled(density))
             piece.setCorners(piece.height / 2f)
@@ -405,11 +449,11 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         middle(tabStack, leading.centerX(), leading.centerY(), 56f)
         middle(spaces, leading.centerX(), leading.centerY())
         middle(settings, trailing.centerX(), trailing.centerY())
-        middle(more, capsule.left + 24, capsule.centerY())
+        if (hasAddress) middle(more, capsule.left + 24, capsule.centerY()) else middle(more, trailing.centerX(), trailing.centerY())
         middle(reload, capsule.right - 24, capsule.centerY())
         // New Tab does not travel: it fades out in its circle and in in the middle capsule.
-        val plus = if (isOverSwitcher) capsule else trailing
-        middle(newTab, plus.centerX(), plus.centerY(), if (isOverSwitcher) PLUS_WIDTH else TARGET.toFloat())
+        val plus = if (centersPlus) capsule else trailing
+        middle(newTab, plus.centerX(), plus.centerY(), if (centersPlus) PLUS_WIDTH else TARGET.toFloat())
     }
 
     private fun put(view: View, frame: RectF) {
@@ -423,7 +467,8 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     private fun applyFloatingAlphas() {
         // The controls are gone by the middle of the way to the pill; the name stays to the end.
-        val shown = 1 - min(collapse * 2.6f, 1f)
+        val shown = if (hasAddress) 1 - min(collapse * 2.6f, 1f) else 1 - collapse
+        val glass = if (hasAddress) 1f else 1 - collapse
         val onPage = 1 - min(switcherShare * 2, 1f)
         val overSwitcher = max(switcherShare * 2 - 1, 0f)
         val aside = max(1 - abs(address.slide) * 8, 0f)
@@ -436,29 +481,31 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         val leading = part(leadingGlass)
         val trailing = part(trailingGlass)
         val middle = part(addressGlass)
-        val merged = 1 - ((collapse - 0.5f) * 2).coerceIn(0f, 1f)
+        // Pulled out all the way, New Tab leaves the address no room.
+        val room = if (hasAddress) 1 - ((pull - 0.65f) / 0.25f).coerceIn(0f, 1f) else 1f
+        val merged = if (!hasAddress) glass else 1 - ((collapse - 0.5f) * 2).coerceIn(0f, 1f)
         leadingGlass.paneAlpha = leading * merged * (1 - leadingOut)
         trailingGlass.paneAlpha = trailing * merged * (1 - trailingOut)
-        addressGlass.paneAlpha = middle
+        addressGlass.paneAlpha = middle * room * glass
         if (isCovered) source.paneAlpha = landing
         material.paneAlpha = 0f
-        address.nameAlpha = 1 - min(switcherShare * 4, 1f)
-        show(address, middle)
-        address.isEnabled = !isCovered && collapse < 0.5f && switcherShare < 0.5f
-        show(more, middle * shown * aside * onPage)
-        show(reload, middle * shown * aside * onPage)
+        address.nameAlpha = if (hasAddress) 1 - min(switcherShare * 4, 1f) else 0f
+        show(address, middle * room * glass)
+        address.isEnabled = hasAddress && !isCovered && collapse < 0.5f && switcherShare < 0.5f
+        show(more, (if (hasAddress) middle * aside else trailing) * shown * onPage)
+        if (hasAddress) show(reload, middle * shown * aside * onPage)
         show(tabStack, leading * shown * onPage)
         show(spaces, leading * shown * overSwitcher * (1 - leadingOut))
         show(settings, trailing * shown * overSwitcher * (1 - trailingOut))
-        show(newTab, shown * if (isOverSwitcher) middle * overSwitcher else trailing * onPage)
+        show(newTab, shown * if (!hasAddress) middle else if (isOverSwitcher) middle * overSwitcher else trailing * onPage)
         // A tap on the pill brings the bar back.
         isClickable = collapse >= 1f
         contentDescription = if (isClickable) context.getString(R.string.oa_show_toolbar) else null
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        // Between the pieces of glass a finger is on the page.
-        if (isFloating && event.actionMasked == MotionEvent.ACTION_DOWN && !isOnGlass(event.x, event.y)) return false
+        // Between the pieces of glass a finger is on the page. The buttons, wide apart over the blur, have the whole width.
+        if (hasAddress && event.actionMasked == MotionEvent.ACTION_DOWN && !isOnGlass(event.x, event.y)) return false
         return super.dispatchTouchEvent(event)
     }
 
@@ -496,6 +543,9 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         if (isFloating) {
             systemGestureExclusionRects = listOf(Rect(0, 0, right - left, bottom - top))
+            val reach = dp(EdgeBlur.REACH).roundToInt()
+            measure(edgeBlur, right - left, bottom - top + reach)
+            edgeBlur.layout(0, -reach, right - left, bottom - top)
             return placeFloating()
         }
         val width = right - left

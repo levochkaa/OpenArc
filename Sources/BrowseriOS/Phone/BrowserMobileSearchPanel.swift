@@ -487,7 +487,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         field.frame = CGRect(x: start + originShift, y: 0, width: max(fieldEnd - start, 0), height: frame.height)
         let glyphSide = BrowserMobilePhoneBarView.controlHeight
         var glyphX = isFieldExpanded ? 4 : (frame.width - glyphSide) / 2
-        if let collapsedCapsule, collapsedCapsule.midX > full.midX + 1 {
+        // Pulled out of its circle it is in the middle of what it has become.
+        if let collapsedCapsule, collapsedCapsule.midX > full.midX + 1, collapsedCapsule.width < glyphSide * 1.5 {
             glyphX = frame.width - (min(frame.width, frame.height) + glyphSide) / 2
         }
         plusGlyph.frame = CGRect(

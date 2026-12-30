@@ -27,10 +27,14 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** How the bottom bar stands: docked to the window's edge, or floating over the page as glass with the site's address. */
+/**
+ * How the bottom bar stands: docked to the window's edge, or floating over the page as glass, with the site's address or
+ * with the docked bar's three buttons alone.
+ */
 enum class BarStyle(val id: String) {
     DOCKED("docked"),
-    FLOATING("floating");
+    FLOATING("floating"),
+    BUTTONS("buttons");
 
     companion object {
         fun of(id: String): BarStyle = entries.firstOrNull { it.id == id } ?: DOCKED
@@ -61,12 +65,27 @@ internal class FloatingBarLayout(
     val leading: RectF get() = row.apply { right = left + SIDE }
     val trailing: RectF get() = row.apply { left = right - SIDE }
 
-    /** The capsule with the address, which narrows around New Tab over the switcher as [share] goes to 1. */
+    /** The capsule with the address, which narrows around New Tab in the middle as [share] goes to 1. */
     fun address(share: Float): RectF = row.apply {
         val half = CENTER_WIDTH / 2
         val middle = centerX()
         set(lerp(left + SIDE + GAP, middle - half, share), top, lerp(right - SIDE - GAP, middle + half, share), bottom)
     }
+
+    /**
+     * New Tab pulled by [share] over the place between the circles, and what is left of the address: out of its own
+     * circle over the address, or, [centered], out of the middle to both sides.
+     */
+    fun pulled(share: Float, centered: Boolean): Pulled {
+        if (share <= 0f) return Pulled(address(if (centered) 1f else 0f), trailing)
+        if (centered) return Pulled(address(1f).toward(address(0f), share), trailing)
+        val rest = address(0f)
+        val plus = trailing.toward(RectF(rest.left, rest.top, trailing.right, rest.bottom), share)
+        rest.right = max(plus.left - GAP, rest.left + SIDE / 2)
+        return Pulled(rest, plus)
+    }
+
+    class Pulled(val address: RectF, val trailing: RectF)
 
     /** The small pill with the site's name that scrolling leaves; [drop] is how far down the bar has slid by then. */
     fun mini(titleWidth: Float, bottom: Float, drop: Float, vanishes: Boolean): RectF {

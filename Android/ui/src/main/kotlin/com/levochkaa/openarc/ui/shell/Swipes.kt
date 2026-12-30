@@ -3,6 +3,7 @@ package com.levochkaa.openarc.ui.shell
 import android.graphics.Bitmap
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.ui.kit.Curves
+import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.Motion
 import com.levochkaa.openarc.ui.kit.Spring
 import com.levochkaa.openarc.ui.kit.SpringValue
@@ -33,6 +34,13 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
     private var picture: Bitmap? = null
     private var pictureId: String? = null
     private var isLifting = false
+
+    /** Up from the address, the page comes along with the finger on its way to the tabs. */
+    private var isDragging = false
+
+    /** Past the last tab: New Tab comes out of the floating bar after the finger, and search opens out of it. */
+    private var pullsNewTab = false
+    private var isArmed = false
 
     /** The picture over a page that has not drawn yet. */
     private var cover: PageCard? = null
@@ -66,23 +74,72 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
             return beginSwipe(if (isSideways) TabSwipe.Kind.SIDEWAYS else TabSwipe.Kind.UP, if (isSideways && isForward) -1 else 1)
         }
         if (isSideways) return false
+        if (isBrowsing && !window.panels.isOpen && window.bar.panelShowsAddress) {
+            isDragging = window.switching.beginDrag(x, y)
+            return isDragging
+        }
         isLifting = window.panels.beginLift()
         return isLifting
     }
 
     override fun move(x: Float, y: Float, dx: Float, dy: Float) {
+        if (isDragging) return window.switching.drag(x, y)
         if (isLifting) return window.panels.lift(dy)
+        if (pullsNewTab) pullNewTab(-dx)
         swipe?.move(x, y, dx, dy)
         if (kind == TabSwipe.Kind.SIDEWAYS && swipe != null) slideName(dx)
     }
 
     override fun end(dx: Float, dy: Float, velocityX: Float, velocityY: Float, isCancelled: Boolean) {
+        if (isDragging) {
+            isDragging = false
+            val density = window.view.resources.displayMetrics.density
+            return window.switching.endDrag(!isCancelled && SwipeRules.dragOpensTabs(-dy / density, velocityY / density))
+        }
         if (isLifting) {
             isLifting = false
             return window.panels.endLift(velocityY, isCancelled)
         }
         val swipe = swipe ?: return
+        if (pullsNewTab && !isCancelled && pullOpens(-dx, -velocityX)) return openPulled(swipe)
         if (!isCancelled && swipe.lands(dx, dy, velocityX, velocityY)) land() else cancel()
+    }
+
+    // Past the last tab
+
+    private fun pullOpens(travel: Float, velocity: Float): Boolean {
+        val density = window.view.resources.displayMetrics.density
+        return SwipeRules.pullOpensSearch(travel / density, window.view.width / density, velocity / density)
+    }
+
+    /** New Tab's near side goes with the finger. A tap tells once letting go opens search. */
+    private fun pullNewTab(travel: Float) {
+        pullMotion?.stop()
+        window.bar.pull = travel / window.bar.pullTravel.coerceAtLeast(1f)
+        val isArmed = pullOpens(travel, 0f)
+        if (isArmed != this.isArmed) Haptics.light(window.bar)
+        this.isArmed = isArmed
+    }
+
+    private var pullMotion: SpringValue? = null
+
+    private fun settlePull() {
+        pullsNewTab = false
+        isArmed = false
+        val from = window.bar.pull
+        if (from == 0f) return
+        pullMotion?.stop()
+        pullMotion = SpringValue(from) { window.bar.pull = it }.also { it.animateTo(0f, Spring(0.3f), threshold = 0.001f) }
+    }
+
+    private fun openPulled(swipe: TabSwipe) {
+        val shift = swipe.shift
+        pullsNewTab = false
+        isArmed = false
+        nameMotion?.stop()
+        swipe.abandon()
+        finish(null)
+        if (!window.panels.openPulled(shift)) window.bar.endPull()
     }
 
     // Between tabs
@@ -95,7 +152,8 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         val width = window.view.width.toFloat().coerceAtLeast(1f)
         val next = toId?.let { id -> workspace.state.value.tabs.firstOrNull { it.id == id } }
         val share = dx / width
-        if (next != null) window.bar.slideAddress(share, PageCommands.displayAddress(next.url))
+        if (pullsNewTab) window.bar.slideAddress(share, "")
+        else if (next != null) window.bar.slideAddress(share, PageCommands.displayAddress(next.url))
         else window.bar.slideAddress(Motion.rubberBand(abs(share), 0.12f) * sign(share), "")
     }
 
@@ -125,12 +183,14 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         val incoming = target?.let(::card) ?: reopened?.let { closed ->
             PageCard(thumbnails.image(closed.archiveId), window.pageColor(null, closed.archiveId), window.view.width.toFloat())
         }
+        pullsNewTab = kind == TabSwipe.Kind.SIDEWAYS && direction < 0 && target == null && reopened == null && window.bar.isFloating
+        if (pullsNewTab) window.motion.expand()
         val outgoing = card(current)
         if (pictureId == current.id) picture?.let { outgoing.picture = it }
         if (kind == TabSwipe.Kind.UP && incoming != null) stack.hide(front = true, back = false)
         swipe = TabSwipe(
             window.geometry(), kind, direction, outgoing, incoming, window.view.resources.displayMetrics.density,
-            window.cards, window.flightCards, window.bar,
+            window.cards, window.flightCards, window.bar, give = if (pullsNewTab) 0.4f else 1f,
         ) { window.look.updateIcons() }
         window.updateBackdrop()
         return true
@@ -189,6 +249,7 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         val swipe = swipe ?: return
         swipe.cancel { finish(null) }
         settleName()
+        settlePull()
         window.look.updateIcons()
     }
 
@@ -212,6 +273,9 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         swipe.abandon()
         nameMotion?.stop()
         window.bar.slideAddress(0f)
+        pullMotion?.stop()
+        pullsNewTab = false
+        window.bar.pull = 0f
         finish(null)
     }
 

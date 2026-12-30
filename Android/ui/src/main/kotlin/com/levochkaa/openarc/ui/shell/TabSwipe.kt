@@ -33,6 +33,8 @@ internal class TabSwipe(
     /** Over the bar. */
     private val flights: CardLayer,
     private val haptics: View,
+    /** How much of the finger's way the page goes: less while the finger pulls New Tab. */
+    private val give: Float = 1f,
     private val onRow: () -> Unit,
 ) {
     enum class Kind { SIDEWAYS, UP, BACK }
@@ -57,6 +59,9 @@ internal class TabSwipe(
     private var startY = 0f
 
     private val follower = Follower(FOLLOW)
+
+    /** Where the page stands beside its place. */
+    val shift: Float get() = follower.position
 
     // Where the cards head, and where a snap between the row and the page caught them.
     private val outTarget = CardPose()
@@ -88,7 +93,7 @@ internal class TabSwipe(
         when (kind) {
             Kind.SIDEWAYS -> {
                 val along = dx * direction
-                travel = if (along < 0) -Motion.rubberBand(-along, geometry.width * 0.12f) * direction else dx
+                travel = if (along < 0) -Motion.rubberBand(-along, geometry.width * 0.12f) * direction else dx * give
             }
             Kind.BACK -> {
                 val along = if (incoming == null) Motion.rubberBand(dx * direction, geometry.width * 0.12f) else dx * direction

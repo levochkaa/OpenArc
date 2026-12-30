@@ -36,6 +36,7 @@ class FloatingBarTest {
     fun `a style nobody knows is the docked bar`() {
         assertEquals(BarStyle.FLOATING, BarStyle.of("floating"))
         assertEquals(BarStyle.DOCKED, BarStyle.of("docked"))
+        assertEquals(BarStyle.BUTTONS, BarStyle.of("buttons"))
         assertEquals(BarStyle.DOCKED, BarStyle.of("something"))
     }
 
@@ -145,4 +146,30 @@ class FloatingBarTest {
     }
 
     private fun exactly(size: Int) = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
+
+    @Test
+    fun `New Tab pulled out takes the address's place`() {
+        val half = layout.pulled(0.5f, centered = false)
+        assertEquals(layout.trailing.right, half.trailing.right)
+        assertEquals(half.trailing.left - FloatingBarLayout.GAP, half.address.right, 0.01f)
+        assertEquals(layout.address(0f).left, layout.pulled(1f, centered = false).trailing.left, 0.01f)
+        assertEquals(layout.trailing, layout.pulled(0f, centered = false).trailing)
+        assertEquals(layout.address(0f), layout.pulled(1f, centered = true).address)
+    }
+
+    @Test
+    fun `New Tab opens search pulled far enough or flicked`() {
+        assertFalse(SwipeRules.pullOpensSearch(80f, 411f, 0f))
+        assertTrue(SwipeRules.pullOpensSearch(130f, 411f, 0f))
+        assertTrue(SwipeRules.pullOpensSearch(40f, 411f, 900f))
+        assertFalse(SwipeRules.pullOpensSearch(200f, 411f, -500f))
+    }
+
+    @Test
+    fun `a page dragged up opens the tabs unless it heads back`() {
+        assertTrue(SwipeRules.dragOpensTabs(100f, 0f))
+        assertTrue(SwipeRules.dragOpensTabs(20f, -900f))
+        assertFalse(SwipeRules.dragOpensTabs(30f, 0f))
+        assertFalse(SwipeRules.dragOpensTabs(300f, 700f))
+    }
 }

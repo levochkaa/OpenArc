@@ -68,7 +68,7 @@ internal class BarMotion(private val window: BrowserWindow) {
         if (movement != 0f) {
             stop()
             // The floating bar only shrinks into its pill, over a longer way than it has to go.
-            val travel = (expanded - collapsed).coerceAtLeast(if (bar.isFloating) bar.dp(64) else 1)
+            val travel = (expanded - collapsed).coerceAtLeast(if (bar.hasAddress) bar.dp(64) else 1)
             place((hidden + movement / travel).coerceIn(0f, 1f))
         }
         scheduleSnap()
