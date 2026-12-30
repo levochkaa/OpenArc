@@ -1,0 +1,17 @@
+openarc open {site}/red.html
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.note
+wait browser.note.title --state focused
+fill browser.note.title "Shopping"
+wait 'browser.sidebar.tab.* "Shopping"' --state selected
+fill browser.note.text "Milk and bread"
+expect browser.note.text --value "Milk and bread"
+click button Red
+wait browser.note.text --gone
+click 'browser.sidebar.tab.* "Shopping"'
+wait browser.note.text --value "Milk and bread"
+relaunch
+wait 'browser.sidebar.tab.* "Shopping"'
+click 'browser.sidebar.tab.* "Shopping"'
+wait browser.note.title --value Shopping
+expect browser.note.text --value "Milk and bread"

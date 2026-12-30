@@ -1,0 +1,18 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+rclick button Green
+click menuitem "Archive Tab"
+press Mod+T
+fill browser.command.query "view archive"
+press Enter
+wait 'browser.archive.entry.* "Green"'
+click browser.archive.clear
+wait dialog
+click button Cancel
+wait dialog --gone
+expect 'browser.archive.entry.* "Green"'
+click browser.archive.clear
+wait dialog
+press Enter
+wait 'browser.archive.entry.* "Green"' --gone
+expect button Red

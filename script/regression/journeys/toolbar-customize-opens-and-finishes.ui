@@ -1,0 +1,26 @@
+openarc settings set toolbar page
+openarc open {site}/red.html
+wait browser.site-toolbar.url
+press Mod+T
+fill browser.command.query "customize toolbar"
+press Enter
+wait browser.toolbar.palette.flexibleSpace
+drag browser.toolbar.palette.command:zoomIn browser.site.controls
+wait browser.toolbar.command.zoomIn
+expect browser.toolbar.palette.command:zoomIn --gone
+click browser.toolbar.customize-done
+wait browser.toolbar.palette.flexibleSpace --gone
+click browser.toolbar.command.zoomIn
+wait 'browser.page-note "110%"'
+relaunch
+openarc open {site}/red.html
+wait browser.toolbar.command.zoomIn
+press Mod+T
+fill browser.command.query "customize toolbar"
+press Enter
+wait browser.toolbar.customize-reset
+click browser.toolbar.customize-reset
+wait browser.toolbar.command.zoomIn --gone
+click browser.toolbar.customize-done
+wait browser.toolbar.palette.flexibleSpace --gone
+openarc settings set toolbar sidebar

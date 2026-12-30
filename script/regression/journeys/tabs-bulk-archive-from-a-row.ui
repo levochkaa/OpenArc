@@ -1,0 +1,23 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+openarc open {site}/orange.html
+expect 'browser.sidebar.tab.* "Red"' --above 'browser.sidebar.tab.* "Green"'
+expect 'browser.sidebar.tab.* "Blue"' --above 'browser.sidebar.tab.* "Orange"'
+rclick button Green
+click menuitem "Archive Tabs Below"
+wait 'browser.sidebar.tab.* "Blue"' --gone
+wait 'browser.sidebar.tab.* "Orange"' --gone
+expect button Red
+expect button Green
+rclick button Green
+expect menuitem "Archive Tabs Below" --state disabled
+click menuitem "Archive Tabs Above"
+wait 'browser.sidebar.tab.* "Red"' --gone
+expect button Green
+press Mod+Z
+wait 'browser.sidebar.tab.* "Red"'
+rclick button Green
+click menuitem "Archive Other Tabs"
+wait 'browser.sidebar.tab.* "Red"' --gone
+expect button Green

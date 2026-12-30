@@ -1,0 +1,24 @@
+openarc open {site}/red.html
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.split
+fill browser.command.query {host}/blue.html
+press Enter
+wait group "Split View: Red, Blue"
+wait --settled
+expect 'browser.sidebar.split-member.* "Blue"' --state selected
+expect browser.split.pane-bar.reload.*
+expect toolbar "Red" --left-of 'toolbar "Blue"'
+click 'browser.sidebar.split-member.* "Red"'
+wait 'browser.sidebar.split-member.* "Red"' --state selected
+wait --settled
+# Only the pane with the keyboard can be reloaded from its bar.
+expect browser.split.pane-bar.reload.*
+press Mod+L
+fill browser.command.query {host}/green.html
+press Enter
+wait group "Split View: Green, Blue"
+expect toolbar "Green" --left-of 'toolbar "Blue"'
+press Mod+W
+wait browser.sidebar.split.* --gone
+wait button Blue --state selected
+expect 'browser.sidebar.tab.* "Green"' --gone

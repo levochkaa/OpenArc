@@ -1,0 +1,17 @@
+openarc open {site}/red.html
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.boost
+wait browser.boost-editor
+click browser.boost-editor.font.Georgia
+wait browser.boost-editor.undo --state not-disabled
+click browser.boost-editor.undo
+wait browser.boost-editor.undo --state disabled
+click browser.boost-editor.invert
+wait browser.boost-editor.undo --state not-disabled
+click browser.boost-editor.zap
+wait --settled
+click browser.boost-editor.zap
+wait --settled
+expect browser.boost-editor
+click browser.boost-editor.close
+wait browser.boost-editor --gone

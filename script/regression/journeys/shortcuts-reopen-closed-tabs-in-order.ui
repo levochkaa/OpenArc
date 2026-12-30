@@ -1,0 +1,16 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+press Mod+W
+wait button Blue --gone
+press Mod+W
+wait button Green --gone
+press Mod+Shift+T
+wait button Green --state selected
+press Mod+Shift+T
+wait button Blue --state selected
+press Mod+Shift+T
+wait --settled
+expect button Red
+expect button Green
+expect button Blue

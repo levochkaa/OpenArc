@@ -1,0 +1,22 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+rclick button Blue
+click menuitem "Archive Tab"
+wait 'browser.sidebar.tab.* "Blue"' --gone
+rclick button Green
+click menuitem "Archive Tab"
+wait 'browser.sidebar.tab.* "Green"' --gone
+press Mod+T
+fill browser.command.query "view archive"
+press Enter
+wait browser.archive.search --state focused
+expect browser.archive.restore --state disabled
+expect 'browser.archive.entry.* "Green"' --above 'browser.archive.entry.* "Blue"'
+fill browser.archive.search "blue"
+wait 'browser.archive.entry.* "Green"' --gone
+click 'browser.archive.entry.* "Blue"'
+wait browser.archive.restore --state not-disabled
+click browser.archive.restore
+wait 'browser.sidebar.tab.* "Blue"'
+wait 'browser.archive.entry.* "Blue"' --gone

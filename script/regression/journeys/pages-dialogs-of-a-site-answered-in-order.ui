@@ -1,0 +1,19 @@
+openarc open {site}/engine-dialog.html
+openarc click body
+wait dialog
+expect label "Keep going?"
+click button OK
+wait label "Your name?"
+press Escape
+wait dialog --gone
+openarc click body
+wait label "Keep going?"
+press Enter
+wait label "Your name?"
+click button OK
+wait dialog --gone
+openarc click body
+wait label "Keep going?"
+click button Cancel
+wait dialog --gone
+expect browser.sidebar.tab.* --state selected

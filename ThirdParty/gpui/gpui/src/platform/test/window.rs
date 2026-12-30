@@ -649,17 +649,11 @@ impl PlatformWindow for TestWindow {
         self.0.lock().previewed_file = Some((path.to_path_buf(), dismiss_keystrokes));
     }
 
-    fn show_character_palette(&self) {
-        unimplemented!()
-    }
+    fn show_character_palette(&self) {}
 
-    fn minimize(&self) {
-        unimplemented!()
-    }
+    fn minimize(&self) {}
 
-    fn zoom(&self) {
-        unimplemented!()
-    }
+    fn zoom(&self) {}
 
     fn toggle_fullscreen(&self) {
         let platform = {
@@ -828,13 +822,9 @@ impl PlatformWindow for TestWindow {
         unimplemented!()
     }
 
-    fn show_window_menu(&self, _position: Point<Pixels>) {
-        unimplemented!()
-    }
+    fn show_window_menu(&self, _position: Point<Pixels>) {}
 
-    fn start_window_move(&self) {
-        unimplemented!()
-    }
+    fn start_window_move(&self) {}
 
     fn can_start_external_drag(&self) -> bool {
         true

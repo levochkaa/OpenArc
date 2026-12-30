@@ -1,0 +1,29 @@
+openarc open {site}/red.html
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.tab
+wait browser.command.query --state focused
+press Escape
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.folder
+wait browser.sidebar.rename-folder.* --state focused
+press Enter
+wait browser.sidebar.folder.*
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.boost
+wait browser.boost-editor
+click browser.boost-editor.close
+wait browser.boost-editor --gone
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.chat
+wait browser.chat-panel.title
+click browser.chat-panel.toggle
+wait browser.chat-panel.title --gone
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.space
+wait browser.sidebar.create-space-name --state focused
+click browser.sidebar.create-space-cancel
+wait browser.sidebar.create-space-name --gone
+click browser.sidebar.create-space
+wait browser.sidebar.create-menu.space
+press Escape
+wait browser.sidebar.create-menu.space --gone

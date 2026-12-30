@@ -29,6 +29,10 @@ through what the system puts between the pointer and a control: a page's window 
 window. The keys and the hover stay the app's own, and so does a press right after a `hover`: a window behind others
 shows no hover for the system's pointer, and what the hover uncovered would be gone.
 
+--wander COUNT takes no file: each walk presses, drags and types into whatever shows, picked by its number, and fails
+when the shell panics, hangs, leaves a control without a name or loses its place (ui_check/wander.rs). --seed plays one
+again.
+
 With --windowless the shell's own window plays them in memory over pages that only stand for the engine's
 (Desktop/openarc-shell/src/ui_check.rs): for every edit of the shell. It builds what it needs, plays the journeys side
 by side and draws the same picture every time (--pictures). It sees nothing of a real page, the engine or the system.
@@ -348,6 +352,19 @@ def start_copy(app: Path, out: Path, wanted: frozenset[str], site: str):
     return instance
 
 
+def windowless_environment(home: str) -> dict[str, str]:
+    """What the check gets: a home of its own, English, and nothing of the person's."""
+    kept = ("PATH", "SYSTEMROOT", "RUST_LOG", "RUST_BACKTRACE")
+    env = {name: os.environ[name] for name in kept if name in os.environ}
+    env |= {"HOME": home, "CFFIXED_USER_HOME": home, "TMPDIR": home, "TEMP": home, "TMP": home,
+            # Where Windows programs look for the person's folders.
+            "USERPROFILE": home, "APPDATA": home, "LOCALAPPDATA": home,
+            "OPENARC_DATA_DIR": str(Path(home) / "data"), "LANGUAGE": "en", "LC_ALL": "en_US.UTF-8",
+            # Never the person's browsers: without it an import asks their keychain.
+            "OPENARC_IMPORT_HOME": str(Path(home) / "browsers")}
+    return env
+
+
 def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tuple[str | None, float]:
     """Plays one file in a process and a home of its own: what went wrong, or None, and the seconds it took."""
     began = time.monotonic()
@@ -363,14 +380,7 @@ def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tup
         # The files name controls by their English titles.
         if sys.platform == "darwin":
             command += ["-AppleLanguages", "(en)"]
-        kept = ("PATH", "SYSTEMROOT", "RUST_LOG", "RUST_BACKTRACE")
-        env = {name: os.environ[name] for name in kept if name in os.environ}
-        env |= {"HOME": home, "CFFIXED_USER_HOME": home, "TMPDIR": home, "TEMP": home, "TMP": home,
-                # Where Windows programs look for the person's folders.
-                "USERPROFILE": home, "APPDATA": home, "LOCALAPPDATA": home,
-                "OPENARC_DATA_DIR": str(Path(home) / "data"), "LANGUAGE": "en", "LC_ALL": "en_US.UTF-8",
-                # Never the person's browsers: without it an import asks their keychain.
-                "OPENARC_IMPORT_HOME": str(Path(home) / "browsers")}
+        env = windowless_environment(home)
         if "browsers" in wanted:
             browsers.write(Path(env["OPENARC_IMPORT_HOME"]), f"http://{HOST}:8000")
         steps = 0
@@ -396,12 +406,75 @@ def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tup
     return problem, time.monotonic() - began
 
 
+def walk_start(seed: int) -> Path | None:
+    """The journey whose end the walk of this number starts from."""
+    platforms = planned()
+    files = [path for path in sorted(JOURNEYS.glob("*.ui"))
+             if plays_here(path, platforms) and not needs(path) & {"welcome", "updated", "web-app"}]
+    # A step of a prime number of files: walks beside each other start far apart, and all files take their turn.
+    return files[seed * 37 % len(files)] if seed % 10 else None
+
+
+def walk_windowless(seed: int, steps: int, program: Path, out: Path, keep: bool) -> tuple[str | None, float]:
+    """One walk from `seed` through whatever shows, in a process and a home of its own: what went wrong, or None."""
+    began = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="openarc-ui-walk-") as home:
+        failure = out / f"walk-{seed}.png"
+        for old in (failure, failure.with_suffix(".txt"), failure.with_suffix(".log")):
+            old.unlink(missing_ok=True)
+        env = windowless_environment(home) | {"RUST_BACKTRACE": "1"}
+        browsers.write(Path(env["OPENARC_IMPORT_HOME"]), f"http://{HOST}:8000")
+        command = [str(program), "--pages", str(PAGES), "--failure", str(failure), "--wander", str(seed),
+                   "--steps", str(steps)]
+        # Each walk leaves from where another journey ends; every tenth from an empty window.
+        if start := walk_start(seed):
+            script = Path(home) / start.name
+            script.write_text(launches(commands(start, f"http://{HOST}:8000"))[0], encoding="utf-8")
+            command += [*([FLAGS["as-person"]] if "as-person" in needs(start) else []), str(script)]
+        # Its steps are long: they go to a file, which stays when the walk fails.
+        with failure.with_suffix(".log").open("w", encoding="utf-8") as log:
+            try:
+                done = subprocess.run(command, stdout=subprocess.PIPE, stderr=log, text=True, encoding="utf-8",
+                                      timeout=max(JOURNEY_LIMIT, steps), env=env, cwd=home)
+            except subprocess.TimeoutExpired:
+                return f"no end; its steps: {failure.with_suffix('.log')}", time.monotonic() - began
+    problem = None
+    if done.returncode:
+        text = failure.with_suffix(".log").read_text(encoding="utf-8", errors="replace")
+        panic = re.search(r"panicked at .*(?:\n.*)?", text)
+        problem = (panic[0].replace("\n", " ") if panic else done.stdout.strip()) or f"exit status {done.returncode}"
+        start = walk_start(seed)
+        problem += f"\n     after {start.stem if start else 'an empty window'}: {failure.with_suffix('.log')}"
+    elif not keep:
+        failure.with_suffix(".log").unlink()
+    return problem, time.monotonic() - began
+
+
+def run_walks(count: int, first: int, steps: int, out: Path, program: Path | None, keep: bool) -> int:
+    """`count` walks from the seeds after `first`, side by side."""
+    if program is None and (program := build_windowless()) is None:
+        return 2
+    began = time.monotonic()
+    failed = 0
+    with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) * 2 // 3)) as pool:
+        seeds = range(first, first + count)
+        for seed, (problem, seconds) in zip(seeds, pool.map(
+                lambda seed: walk_windowless(seed, steps, program, out, keep), seeds)):
+            if problem:
+                failed += 1
+                print(f"FAIL walk-{seed}  {seconds:.1f} s\n     {problem}", flush=True)
+    print(f"{count - failed} of {count} walks passed in {time.monotonic() - began:.1f} s, {steps} steps each")
+    return 1 if failed else 0
+
+
+def build_windowless() -> Path | None:
+    built = subprocess.run([str(ROOT / "script/gpui_shell.sh"), "ui-check"], stdout=subprocess.PIPE, text=True)
+    return None if built.returncode else Path(built.stdout.strip().splitlines()[-1])
+
+
 def run_windowless(files: list[Path], out: Path, pictures: bool, program: Path | None = None) -> int:
-    if program is None:
-        built = subprocess.run([str(ROOT / "script/gpui_shell.sh"), "ui-check"], stdout=subprocess.PIPE, text=True)
-        if built.returncode:
-            return 2
-        program = Path(built.stdout.strip().splitlines()[-1])
+    if program is None and (program := build_windowless()) is None:
+        return 2
     began = time.monotonic()
     failed = 0
     # Half the cores: the person works on the others.
@@ -424,6 +497,11 @@ def main() -> int:
     parser.add_argument("--only", action="append", metavar="JOURNEY", help="play only this journey; repeat for more")
     parser.add_argument("--pointer", action="store_true", help="click and drag with the system's events (Mac)")
     parser.add_argument("--windowless", action="store_true", help="play in memory, without an app or an engine")
+    parser.add_argument("--wander", type=int, metavar="COUNT",
+                        help="with --windowless on Linux: COUNT random walks through the interface instead")
+    parser.add_argument("--keep-steps", action="store_true", help="keep the steps of the walks that passed too")
+    parser.add_argument("--seed", type=int, default=1, help="the first walk's number")
+    parser.add_argument("--steps", type=int, default=200, help="the steps of a walk")
     parser.add_argument("--program", type=Path, help="the built check to play with, with --windowless")
     parser.add_argument("--pictures", action="store_true", help="keep a picture of every step, with --windowless")
     parser.add_argument("--out", type=Path, help="where logs and pictures of failures go")
@@ -439,6 +517,10 @@ def main() -> int:
     if (options.pictures or options.program) and not options.windowless:
         parser.error("--pictures and --program go with --windowless")
 
+    if options.wander and not (options.windowless and sys.platform == "linux"):
+        # A random press may open the system's settings, a folder or another app.
+        parser.error("--wander goes with --windowless, on Linux: script/quick_tests.py walks runs it there")
+
     files = sorted(JOURNEYS.glob("*.ui"))
     if options.only:
         unknown = set(options.only) - {path.stem for path in files}
@@ -450,6 +532,9 @@ def main() -> int:
 
     out = (options.out or Path(tempfile.mkdtemp(prefix="openarc-journeys-"))).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    if options.wander:
+        return run_walks(options.wander, options.seed, options.steps, out,
+                         options.program and options.program.resolve(), options.keep_steps)
     if options.windowless:
         return run_windowless(files, out, options.pictures, options.program and options.program.resolve())
     from smoke_test import FixtureServer

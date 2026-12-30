@@ -1,0 +1,13 @@
+openarc open {site}/red.html
+rclick button Red
+click menuitem "Change Icon"
+wait browser.icon-picker.search
+click browser.icon-picker.skin-tone
+wait browser.icon-picker.skin-tone.3
+click browser.icon-picker.skin-tone.3
+wait browser.icon-picker.skin-tone.3 --gone
+fill browser.icon-picker.search "wave"
+wait --settled
+press Escape
+wait browser.icon-picker.search --gone
+expect button Red

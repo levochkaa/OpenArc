@@ -1,0 +1,13 @@
+openarc open {site}/red.html
+press Mod+=
+wait 'browser.page-note "110%"'
+press Mod+=
+wait 'browser.page-note "125%"'
+press Mod+-
+wait 'browser.page-note "110%"'
+press Mod+0
+wait 'browser.page-note "100%"'
+press Mod+-
+wait 'browser.page-note "90%"'
+press Mod+0
+wait browser.page-note --gone --ms 8000

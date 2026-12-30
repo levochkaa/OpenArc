@@ -1,0 +1,31 @@
+openarc open {site}/red.html
+press Mod+,
+click browser.settings.pane.shortcuts
+fill browser.settings.shortcut-search "new tab"
+expect browser.settings.shortcut.reset.newTab --state disabled
+click browser.settings.shortcut.record.newTab
+wait 'browser.settings.shortcut.record.newTab "Press shortcut"'
+press Mod+Shift+Y
+wait 'browser.settings.shortcut.record.newTab "Press shortcut"' --gone
+wait browser.settings.shortcut.reset.newTab --state not-disabled
+press Mod+W
+wait browser.settings.shortcut-search --gone
+press Mod+Shift+Y
+wait browser.command.query --state focused
+press Escape
+wait browser.command.query --gone
+# The old keys do nothing now.
+press Mod+T
+expect browser.command.query --gone
+relaunch
+press Mod+Shift+Y
+wait browser.command.query --state focused
+press Escape
+press Mod+,
+click browser.settings.pane.shortcuts
+fill browser.settings.shortcut-search "new tab"
+click browser.settings.shortcut.reset.newTab
+wait browser.settings.shortcut.reset.newTab --state disabled
+press Mod+W
+press Mod+T
+wait browser.command.query --state focused

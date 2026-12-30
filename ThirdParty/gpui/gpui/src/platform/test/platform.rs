@@ -475,9 +475,7 @@ impl Platform for TestPlatform {
         //
     }
 
-    fn hide(&self) {
-        unimplemented!()
-    }
+    fn hide(&self) {}
 
     fn displays(&self) -> Vec<std::rc::Rc<dyn crate::PlatformDisplay>> {
         self.displays
@@ -602,9 +600,7 @@ impl Platform for TestPlatform {
         true
     }
 
-    fn reveal_path(&self, _path: &std::path::Path) {
-        unimplemented!()
-    }
+    fn reveal_path(&self, _path: &std::path::Path) {}
 
     fn on_quit(&self, _callback: Box<dyn FnMut() -> bool>) {}
 

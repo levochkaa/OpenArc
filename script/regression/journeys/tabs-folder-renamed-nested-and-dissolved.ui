@@ -1,0 +1,20 @@
+openarc open {site}/red.html
+openarc pin
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.folder
+wait browser.sidebar.rename-folder.* --state focused
+fill browser.sidebar.rename-folder.* "Work"
+press Enter
+wait 'browser.sidebar.folder.* "Work"'
+drag 'browser.sidebar.tab.* "Red"' 'browser.sidebar.folder.* "Work"'
+wait --settled
+click 'browser.sidebar.folder.* "Work"'
+wait --settled
+rclick 'browser.sidebar.folder.* "Work"'
+click menuitem "Rename…"
+wait browser.sidebar.rename-folder.* --state focused
+fill browser.sidebar.rename-folder.* "Projects"
+press Enter
+wait 'browser.sidebar.folder.* "Projects"'
+relaunch
+wait 'browser.sidebar.folder.* "Projects"'

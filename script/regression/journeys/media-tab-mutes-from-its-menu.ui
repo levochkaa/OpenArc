@@ -1,0 +1,10 @@
+openarc open {site}/audio.html
+wait --settled
+rclick browser.sidebar.tab.*
+click menuitem Mute
+rclick browser.sidebar.tab.*
+wait menuitem Unmute
+click menuitem Unmute
+rclick browser.sidebar.tab.*
+wait menuitem Mute
+press Escape

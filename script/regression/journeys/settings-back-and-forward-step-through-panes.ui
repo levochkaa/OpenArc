@@ -1,0 +1,11 @@
+press Mod+,
+click browser.settings.pane.search
+wait browser.settings.instant-answers
+click browser.settings.pane.links
+wait browser.settings.link-routes.add
+click browser.settings.back
+wait browser.settings.instant-answers
+expect browser.settings.link-routes.add --gone
+click browser.settings.forward
+wait browser.settings.link-routes.add
+expect browser.settings.forward --state disabled

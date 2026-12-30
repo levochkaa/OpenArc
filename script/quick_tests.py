@@ -5,12 +5,14 @@
     script/quick_tests.py windows linux         # the desktop shell and the core there
     script/quick_tests.py --changed             # the lanes of what this branch and the working tree change
     script/quick_tests.py --only sidebar        # only tests and journeys with this in their name
+    script/quick_tests.py windows:journeys      # one part of a lane
     script/quick_tests.py --list                # the lanes and what is in them
 
 A lane is a system or a part of the repository, its parts run side by side:
 
     mac       the core's and the shell's Rust tests, and the regression journeys in memory (ui_journeys.py --windowless)
     linux     the same three on Linux, built and run on the build host
+    walks     random walks through the shell's interface, in memory on the build host (ui_journeys.py --wander)
     windows   the same three on Windows, cross-built on the build host and run on the laptop, on no screen
     android   the Android app's unit tests on the JVM
     server    the sync server's Rust tests
@@ -57,6 +59,8 @@ SOURCES = ("project.yml", "Core", "Desktop", "ThirdParty/gpui", "Packaging", "Su
 # What they read while they run, for the laptop.
 READ_ON_WINDOWS = ("project.yml", "script", "Core", "Desktop", "Sources/Browser", "Sources/BrowseriOS/Resources")
 CORE_CRATES = ("openarc-core", "openarc-sync-protocol", "openarc-userscripts", "openarc-foundation-json")
+# How many random walks, and the first one's number.
+WALKS = [48, 1]
 # One test program or script past this hangs.
 LIMIT = 600
 PATH_ON_HOST = ("export PATH=$HOME/.cargo/bin:$HOME/chrome-engine-linux/chromium/src/third_party/llvm-build/"
@@ -68,7 +72,7 @@ CHANGED = (
     (r"Backend/", ("server",)),
     (r"Core/openarc-sync-protocol/", ("mac", "linux", "windows", "android", "server")),
     (r"Core/", ("mac", "linux", "windows", "android")),
-    (r"Desktop/|ThirdParty/gpui/|Packaging/nix/", ("mac", "linux", "windows")),
+    (r"Desktop/|ThirdParty/gpui/|Packaging/nix/", ("mac", "linux", "walks", "windows")),
     (r"script/regression/|script/ui_journeys\.py|script/gpui_shell/parity/pages/",
      ("mac", "linux", "windows", "scripts")),
     (r"Android/", ("android",)),
@@ -377,12 +381,26 @@ def remote_parts(tree: Tree, windows: bool, words: str) -> dict[str, object]:
                               f"{f'--only {shlex.quote(words)}' if words else ''}")
         return on_windows(part, programs, how[0], words)
 
+    def walks(part: Part) -> None:
+        tree.wait()
+        command = f"{shell_cargo} build -p openarc-shell --example ui_check --features ui-check"
+        (program, _), = built(part, "Desktop", command, False)
+        out = "/tmp/openarc-walks"
+        done = host(part, f"cd {TREE} && mkdir -p {out} && nice python3 script/ui_journeys.py --windowless --wander "
+                          f"{WALKS[0]} --seed {WALKS[1]} --program {shlex.quote(program)} --out {out}")
+        part.passed += sum(int(count) for count in re.findall(r"^(\d+) of \d+ walks passed", done.stdout, re.MULTILINE))
+        failed = re.findall(r"^FAIL (walk-\d+) .*\n +(.+)", done.stdout, re.MULTILINE)
+        part.failures += [f"{name}: {why}" for name, why in failed]
+        if done.returncode and not failed:
+            part.failures.append(first_error(done.stdout))
+
     crates = " ".join(f"-p {crate}" for crate in CORE_CRATES)
     features = "--features openarc-core/bundled-sqlite"
     core = [f"{cargo} test --locked --no-run {crates} {features}{target}",
             # Its program is the Mac's and Linux's alone; Windows has the library.
             f"{cargo} test --locked --no-run --lib -p openarc-agent-cli{target}"]
-    return {"core": tests("Core", core),
+    return {"walks": walks,
+            "core": tests("Core", core),
             "shell": tests("Desktop", [f"{shell_cargo} test --workspace --no-run{target}"]),
             "journeys": journeys}
 
@@ -456,15 +474,16 @@ def play_journeys(programs: list[list[str]], words: str) -> int:
                            "--out", str(folder), *journeys_named(words)]).returncode
 
 
-LANES = ("mac", "linux", "windows", "android", "server", "website", "scripts")
+LANES = ("mac", "linux", "walks", "windows", "android", "server", "website", "scripts")
 
 
 def parts_of(lane: str, tree: Tree, words: str) -> dict[str, object]:
     if lane == "mac":
         return {"core": mac_rust("rust_core.sh", words), "shell": mac_rust("gpui_shell.sh", words),
                 "journeys": mac_journeys(words)}
-    if lane in ("linux", "windows"):
-        return remote_parts(tree, lane == "windows", words)
+    if lane in ("linux", "windows", "walks"):
+        parts = remote_parts(tree, lane == "windows", words)
+        return {name: work for name, work in parts.items() if (name == "walks") == (lane == "walks")}
     return {"tests": {"android": android, "server": server, "website": website, "scripts": scripts}[lane](words)}
 
 
@@ -485,6 +504,8 @@ def main() -> int:
     parser.add_argument("lanes", nargs="*", metavar="LANE", help=", ".join(LANES))
     parser.add_argument("--changed", action="store_true", help="the lanes of what differs from main")
     parser.add_argument("--only", default="", metavar="TEXT", help="only tests with this in their name")
+    parser.add_argument("--walks", type=int, default=WALKS[0], metavar="COUNT", help="how many random walks")
+    parser.add_argument("--seed", type=int, default=WALKS[1], help="the number of the first one")
     parser.add_argument("--list", action="store_true", help="name the lanes and stop")
     parser.add_argument("--out", type=Path, help="where the logs go")
     # How the other machines run what was built for them.
@@ -494,8 +515,14 @@ def main() -> int:
     for given, play in ((options.programs, play_programs), (options.journeys, play_journeys)):
         if given:
             return play(json.loads(sys.stdin.read() if given == "-" else given), options.only)
+    wanted: dict[str, set[str]] = {}
+    for given in options.lanes:
+        lane, _, part = given.partition(":")
+        wanted.setdefault(lane, set()).update([part] if part else [])
+    options.lanes = [lane for lane in LANES if lane in wanted] + sorted(set(wanted) - set(LANES))
     if unknown := set(options.lanes) - set(LANES):
         parser.error(f"no such lane: {', '.join(sorted(unknown))}; there are {', '.join(LANES)}")
+    WALKS[:] = options.walks, options.seed
     lanes = options.lanes or (changed_lanes() if options.changed else list(LANES))
     if options.list:
         print("\n".join(lanes))
@@ -511,10 +538,12 @@ def main() -> int:
     parts: list[Part] = []
     try:
         with ThreadPoolExecutor(32) as pool:
-            if {"linux", "windows"} & set(lanes):
+            if {"linux", "windows", "walks"} & set(lanes):
                 pool.submit(tree.open)
             for lane in lanes:
                 for name, work in parts_of(lane, tree, options.only).items():
+                    if wanted.get(lane) and name not in wanted[lane]:
+                        continue
                     part = Part(lane, name, out)
                     part.log.unlink(missing_ok=True)
                     parts.append(part)

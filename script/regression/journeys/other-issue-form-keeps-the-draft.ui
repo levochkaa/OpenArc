@@ -1,0 +1,20 @@
+openarc open {site}/red.html
+press Mod+T
+fill browser.command.query "report an issue"
+press Enter
+wait browser.report.message --state focused
+expect browser.report.attach --state checked
+fill browser.report.message "The page is blank"
+click browser.report.email
+press Tab
+fill browser.report.email "me@example.com"
+expect browser.report.message --value "The page is blank"
+click browser.report.attach
+wait browser.report.attach --state not-checked
+# Without a network nothing is sent, and the words stay.
+click browser.report.send
+wait --settled
+wait browser.report.message --value "The page is blank"
+expect browser.report.email --value "me@example.com"
+click browser.report.cancel
+wait browser.report.message --gone

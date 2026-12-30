@@ -1,0 +1,14 @@
+press Mod+T
+wait browser.command.search-menu
+click browser.command.search-menu
+wait menu
+press Escape
+wait menu --gone
+expect browser.command.query --state focused
+press Escape
+openarc settings set search-engine duckduckgo
+press Mod+T
+fill browser.command.query "two words"
+wait 'browser.command.suggestion.search*' --state selected
+press Escape
+openarc settings set search-engine google

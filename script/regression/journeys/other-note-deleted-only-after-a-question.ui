@@ -1,0 +1,19 @@
+openarc open {site}/red.html
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.note
+wait browser.note.title --state focused
+fill browser.note.title "Old plans"
+click browser.note.menu
+expect menuitem "Copy as Markdown"
+click menuitem "Delete Note…"
+wait dialog
+click button Cancel
+wait dialog --gone
+expect browser.note.title --value "Old plans"
+click browser.note.menu
+click menuitem "Delete Note…"
+wait dialog
+click 'button "Delete"'
+wait browser.note.title --gone
+wait 'browser.sidebar.tab.* "Old plans"' --gone
+expect button Red

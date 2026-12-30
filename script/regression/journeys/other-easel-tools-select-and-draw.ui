@@ -1,0 +1,18 @@
+openarc open {site}/red.html
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.easel
+wait browser.easel.toolbar
+expect browser.easel.canvas --state focused
+click browser.easel.tool.rectangle
+drag browser.easel.canvas 120,90
+wait --settled
+click browser.easel.tool.pointer
+expect browser.easel.object.*
+click button Red
+wait browser.easel.toolbar --gone
+click 'browser.sidebar.tab.* "Untitled Easel"'
+wait browser.easel.object.*
+relaunch
+click 'browser.sidebar.tab.* "Untitled Easel"'
+wait browser.easel.toolbar
+wait browser.easel.object.*

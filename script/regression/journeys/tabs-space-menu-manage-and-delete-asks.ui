@@ -1,0 +1,24 @@
+openarc open {site}/red.html
+rclick browser.sidebar.space-header.*
+expect menuitem "Delete Space" --state disabled
+press Escape
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.space
+wait browser.sidebar.create-space-name --state focused
+fill browser.sidebar.create-space-name "Trip"
+press Enter
+wait 'browser.sidebar.space-header.* "Trip"'
+openarc open {site}/green.html
+wait 'browser.sidebar.tab.* "Green"'
+rclick 'browser.sidebar.space-header.* "Trip"'
+click menuitem "Delete Space"
+wait dialog
+click button Cancel
+wait dialog --gone
+expect 'browser.sidebar.space-header.* "Trip"'
+rclick 'browser.sidebar.space-header.* "Trip"'
+click menuitem "Delete Space"
+wait dialog
+press Enter
+wait 'browser.sidebar.select-space.* "Trip"' --gone
+wait button Red

@@ -1,0 +1,22 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.space
+wait browser.sidebar.create-space-name --state focused
+fill browser.sidebar.create-space-name "Trip"
+press Enter
+wait 'browser.sidebar.space-header.* "Trip"'
+click browser.sidebar.select-space.default-space
+rclick button Green
+hover menuitem "Move to"
+click menuitem "Move to"
+wait menuitem "Trip"
+click menuitem "Trip"
+wait --settled
+click 'browser.sidebar.select-space.* "Trip"'
+wait 'browser.sidebar.tab.* "Green"'
+expect 'browser.sidebar.tab.* "Red"' --gone
+press Mod+Z
+wait --settled
+click browser.sidebar.select-space.default-space
+wait 'browser.sidebar.tab.* "Green"'

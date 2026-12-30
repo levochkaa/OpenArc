@@ -1,0 +1,57 @@
+fresh
+openarc settings set default-browser-ask-again off
+openarc settings set sound-effects off
+openarc settings set warn-before-quitting off
+openarc settings set confirm-profile-moves off
+on macos-gpui: openarc settings set automatic-updates off
+openarc settings set blurred-background off
+openarc settings set toolbar-full-url on
+openarc settings set split-focus-ring off
+openarc settings set folder-previews off
+openarc settings set recent-pages-previews off
+openarc settings set mail-previews on
+openarc settings set calendar-previews off
+openarc settings set picture-in-picture off
+openarc settings set tab-sleep-unload off
+openarc settings set tab-sleep-freeze off
+openarc settings set search-suggestions off
+openarc settings set instant-answers off
+openarc settings set small-window-links off
+openarc settings set peek off
+openarc settings set peek-other-sites on
+openarc settings set block-ads off
+openarc settings set block-trackers off
+openarc settings set block-cookie-banners off
+on macos-gpui: openarc settings set share-theme-with-websites off
+relaunch
+press Mod+,
+click browser.settings.pane.general
+expect browser.settings.default-browser-ask-again --state not-checked
+expect browser.settings.sound-effects --state not-checked
+expect browser.settings.warn-before-quitting --state not-checked
+expect browser.settings.confirm-profile-moves --state not-checked
+on macos-gpui: expect browser.settings.automatic-updates --state not-checked
+click browser.settings.pane.appearance
+expect browser.settings.blurred-background --state not-checked
+expect browser.settings.toolbar-full-url --state checked
+expect browser.settings.split-focus-ring --state not-checked
+click browser.settings.pane.tabs
+expect browser.settings.folder-previews --state not-checked
+expect browser.settings.recent-pages-previews --state not-checked
+expect browser.settings.mail-previews --state checked
+expect browser.settings.calendar-previews --state not-checked
+expect browser.settings.picture-in-picture --state not-checked
+expect browser.settings.tab-sleep-unload --state not-checked
+expect browser.settings.tab-sleep-freeze --state not-checked
+click browser.settings.pane.search
+expect browser.settings.search-suggestions --state not-checked
+expect browser.settings.instant-answers --state not-checked
+click browser.settings.pane.links
+expect browser.settings.small-window-links --state not-checked
+expect browser.settings.peek --state not-checked
+expect browser.settings.peek-other-sites --state checked
+click browser.settings.pane.privacy
+expect browser.settings.block-ads --state not-checked
+expect browser.settings.block-trackers --state not-checked
+expect browser.settings.block-cookie-banners --state not-checked
+on macos-gpui: expect browser.settings.share-theme-with-websites --state not-checked

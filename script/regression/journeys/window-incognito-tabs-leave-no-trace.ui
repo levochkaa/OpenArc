@@ -1,0 +1,19 @@
+fresh
+as-person
+openarc open {site}/red.html
+press Mod+Shift+N
+wait browser.command.query --state focused
+fill browser.command.query {host}/violet.html
+press Enter
+wait 'browser.sidebar.tab.* "Violet"'
+hover 'browser.sidebar.tab.* "Violet"'
+click browser.sidebar.close-tab.*
+wait 'browser.sidebar.tab.* "Violet"' --gone
+on macos-gpui: click browser.window.control.0
+on windows linux: click browser.window.close
+wait browser.sidebar.incognito-heading --gone
+press Mod+T
+fill browser.command.query "viol"
+wait --settled
+expect 'browser.command.suggestion.history* "Violet"' --gone
+press Escape

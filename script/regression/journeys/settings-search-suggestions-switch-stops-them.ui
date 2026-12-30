@@ -1,0 +1,12 @@
+press Mod+T
+fill browser.command.query "weather"
+wait 'browser.command.suggestion.googleSuggestion* "weather meaning"'
+press Escape
+openarc settings set search-suggestions off
+press Mod+T
+fill browser.command.query "weather"
+wait 'browser.command.suggestion.search* "weather"'
+wait --settled
+expect 'browser.command.suggestion.googleSuggestion*' --gone
+press Escape
+openarc settings set search-suggestions on

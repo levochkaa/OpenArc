@@ -1,0 +1,19 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+rclick button Red
+click menuitem "Pin Tab"
+wait 'browser.sidebar.tab.* "Red"' --above browser.sidebar.new-tab
+rclick button Red
+expect menuitem "Remove Pin"
+press Escape
+rclick button Green
+click menuitem "Duplicate"
+wait --settled
+rclick browser.sidebar.space-header.*
+click menuitem "Rename Space…"
+wait browser.sidebar.rename-space.* --state focused
+fill browser.sidebar.rename-space.* "Reading"
+press Enter
+wait 'browser.sidebar.space-header.* "Reading"'
+press Mod+Z
+wait --settled

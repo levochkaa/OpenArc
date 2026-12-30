@@ -7,6 +7,8 @@
 //! the `openarc` tool, so a file does here what it does in the app. What only the system or an engine draws or
 //! decides is out of sight: a page over a control, a system menu, real keys, the page itself.
 
+mod wander;
+
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
@@ -36,7 +38,8 @@ const COMMAND_LIMIT: Duration = Duration::from_secs(60);
 
 const USAGE: &str = "ui_check --pages FOLDER [--pictures FOLDER] [--failure PICTURE] [--again STEPS] \
     [--updated-from VERSION] [--web-app URL] \
-    [--ui-press-protected] [--show-onboarding] FILE";
+    [--ui-press-protected] [--show-onboarding] FILE
+ui_check --pages FOLDER --wander SEED --steps COUNT [--failure PICTURE] [FILE]";
 
 struct Options {
     /// The files the check's site serves.
@@ -53,6 +56,8 @@ struct Options {
     web_app: Option<String>,
     /// The steps played before OpenArc was quit and started again, when this is such a start.
     again: Option<usize>,
+    /// After the file, if there is one: the seed of a walk through whatever shows, and its steps ([`wander`]).
+    wander: Option<(u64, usize)>,
     file: String,
 }
 
@@ -60,6 +65,7 @@ impl Options {
     fn parse(mut arguments: impl Iterator<Item = String>) -> Option<Self> {
         let (mut pages, mut pictures, mut failure, mut again, mut file) = (None, None, None, None, None);
         let (mut welcome, mut updated_from, mut web_app) = (false, None, None);
+        let (mut seed, mut steps) = (None, 200);
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
                 "--pages" => pages = Some(arguments.next()?.into()),
@@ -69,6 +75,8 @@ impl Options {
                 "--show-onboarding" => welcome = true,
                 "--updated-from" => updated_from = Some(arguments.next()?),
                 "--web-app" => web_app = Some(arguments.next()?),
+                "--wander" => seed = Some(arguments.next()?.parse().ok()?),
+                "--steps" => steps = arguments.next()?.parse().ok()?,
                 // Read where it counts, `agent::service::ui::tests_protected`.
                 "--ui-press-protected" => {}
                 // AppKit's own arguments, such as `-AppleLanguages (en)`.
@@ -76,7 +84,9 @@ impl Options {
                 _ => file = Some(argument),
             }
         }
-        Some(Self { pages: pages?, pictures, failure, welcome, updated_from, web_app, again, file: file? })
+        let wander = seed.map(|seed| (seed, steps));
+        let file = if wander.is_some() { file.unwrap_or_default() } else { file? };
+        Some(Self { pages: pages?, pictures, failure, welcome, updated_from, web_app, again, wander, file })
     }
 }
 
@@ -107,17 +117,10 @@ pub fn main() -> ExitCode {
 }
 
 fn play(options: &Options) -> Result<usize, String> {
-    let steps = match openarc_agent_cli::command(vec!["ui".into(), "run".into(), options.file.clone()]) {
-        CoreAgentCliCommand::Request { params, .. } => {
-            serde_json::from_str::<Value>(&params).map_err(|error| error.to_string())?["steps"].take()
-        }
-        CoreAgentCliCommand::Failure { message } => return Err(message),
-        other => return Err(format!("not a file of commands: {other:?}")),
-    };
+    let written = if options.file.is_empty() { Vec::new() } else { steps_of(&options.file)? };
     let mut check = Check::open(options)?;
     let played = options.again.unwrap_or_default();
-    let steps = steps.as_array().cloned().unwrap_or_default();
-    for (index, step) in steps.iter().enumerate() {
+    for (index, step) in written.iter().enumerate() {
         let line = step["line"].as_str().unwrap_or_default().to_owned();
         let failure = check.run(step).err();
         if let Some(folder) = &options.pictures {
@@ -125,15 +128,33 @@ fn play(options: &Options) -> Result<usize, String> {
         }
         if let Some(failure) = failure {
             if let Some(path) = &options.failure {
-                check.picture(path)?;
-                let shown = check.request("ui.snapshot", json!({"ids": true, "full": true}))?;
-                std::fs::write(path.with_extension("txt"), shown["snapshot"].as_str().unwrap_or_default()).ok();
+                check.keep_failure(path)?;
             }
             return Err(format!("step {}, {line}: {failure}", played + index + 1));
         }
     }
+    if let Some((seed, steps)) = options.wander {
+        return wander::walk(&mut check, seed, steps).map_err(|problem| {
+            if let Some(path) = &options.failure {
+                check.keep_failure(path).ok();
+            }
+            problem
+        });
+    }
     check.wait(SAVE_TIME);
-    Ok(steps.len())
+    Ok(written.len())
+}
+
+/// The commands of a file, as `openarc ui run` sends them.
+fn steps_of(file: &str) -> Result<Vec<Value>, String> {
+    let steps = match openarc_agent_cli::command(vec!["ui".into(), "run".into(), file.to_owned()]) {
+        CoreAgentCliCommand::Request { params, .. } => {
+            serde_json::from_str::<Value>(&params).map_err(|error| error.to_string())?["steps"].take()
+        }
+        CoreAgentCliCommand::Failure { message } => return Err(message),
+        other => return Err(format!("not a file of commands: {other:?}")),
+    };
+    Ok(steps.as_array().cloned().unwrap_or_default())
 }
 
 struct Check {
@@ -246,6 +267,18 @@ impl Check {
             self.tick();
         }
         answer.take().unwrap_or_else(|| Err("no answer".into()))
+    }
+
+    /// The window as it is now, and what it holds in a text file beside the picture.
+    fn keep_failure(&mut self, path: &Path) -> Result<(), String> {
+        self.picture(path)?;
+        std::fs::write(path.with_extension("txt"), self.outline()?).map_err(|error| error.to_string())
+    }
+
+    /// Every control in every window, a line each.
+    fn outline(&mut self) -> Result<String, String> {
+        let shown = self.request("ui.snapshot", json!({"ids": true, "full": true}))?;
+        Ok(shown["snapshot"].as_str().unwrap_or_default().to_owned())
     }
 
     fn picture(&mut self, path: &Path) -> Result<(), String> {

@@ -1,0 +1,20 @@
+press Mod+,
+click browser.settings.pane.links
+click browser.settings.link-routes.add
+wait browser.settings.link-route.*
+fill browser.settings.link-route.* "example.com"
+press Tab
+click browser.settings.link-routes.destination
+wait menu
+press Escape
+relaunch
+press Mod+,
+click browser.settings.pane.links
+wait browser.settings.link-route.* --value example.com
+click browser.settings.link-routes.remove
+wait browser.settings.link-route.* --gone
+relaunch
+press Mod+,
+click browser.settings.pane.links
+wait browser.settings.link-routes.add
+expect browser.settings.link-route.* --gone

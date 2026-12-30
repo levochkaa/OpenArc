@@ -1,0 +1,16 @@
+openarc open {site}/red.html
+openarc open {site}/engine-beforeunload.html
+openarc click body
+wait button Armed
+press Mod+W
+wait dialog
+expect label "Changes you made may not be saved."
+click button Cancel
+wait dialog --gone
+expect button Armed --state selected
+press Mod+W
+wait dialog
+click button Leave
+wait dialog --gone
+wait button Armed --gone
+expect button Red --state selected

@@ -1,0 +1,14 @@
+openarc open {site}/download-picture.html
+openarc open {site}/download-video.html
+wait --settled
+click browser.sidebar.library
+click browser.library.section.media
+wait button "chart.png"
+fill browser.library.search "nothing like it"
+wait button "chart.png" --gone
+fill browser.library.search "chart"
+wait button "chart.png"
+click browser.library.section.easels
+wait button "chart.png" --gone
+click browser.library.back
+wait browser.library.back --gone

@@ -1,0 +1,10 @@
+press Mod+,
+click browser.settings.pane.general
+fill browser.settings.settings-search "instant answers"
+wait browser.settings.found.*
+click browser.settings.found.*
+wait browser.settings.instant-answers
+click browser.settings.search-clear
+wait browser.settings.pane.general
+fill browser.settings.settings-search "zzzz nothing like it"
+wait browser.settings.found.* --gone

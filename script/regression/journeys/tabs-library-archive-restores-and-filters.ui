@@ -1,0 +1,29 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc open {site}/blue.html
+hover button Green
+click browser.sidebar.close-tab.*
+rclick button Blue
+click menuitem "Archive Tab"
+click browser.sidebar.library
+click browser.library.section.archive
+wait 'browser.library.archived.* "Green"'
+expect 'browser.library.archived.* "Blue"'
+fill browser.library.search "blue"
+wait 'browser.library.archived.* "Green"' --gone
+fill browser.library.search ""
+wait 'browser.library.archived.* "Green"'
+click browser.library.filter
+click menuitem "Archived automatically"
+wait 'browser.library.archived.* "Green"' --gone
+click browser.library.filter
+click menuitem "All"
+rclick 'browser.library.archived.* "Green"'
+click menuitem "Restore"
+wait 'browser.library.archived.* "Green"' --gone
+rclick 'browser.library.archived.* "Blue"'
+click menuitem "Delete"
+wait 'browser.library.archived.* "Blue"' --gone
+click browser.library.back
+wait 'browser.sidebar.tab.* "Green"'
+expect 'browser.sidebar.tab.* "Blue"' --gone

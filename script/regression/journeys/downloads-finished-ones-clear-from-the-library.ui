@@ -1,0 +1,14 @@
+openarc open {site}/download-archive.html
+wait --settled
+click browser.sidebar.library
+click browser.library.section.downloads
+wait browser.library.download.*
+fill browser.library.search "nothing like it"
+wait browser.library.download.* --gone
+fill browser.library.search ""
+wait browser.library.download.*
+rclick browser.library.download.*
+click menuitem "Remove from List"
+wait browser.library.download.* --gone
+click browser.library.back
+wait browser.library.back --gone
