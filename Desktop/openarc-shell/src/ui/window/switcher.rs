@@ -108,7 +108,7 @@ impl BrowserWindow {
                             if this.tab_switcher.is_none() || this.tab_previews.opened != opened {
                                 return false;
                             }
-                            if openarc_native::control_down() == Some(false) {
+                            if openarc_native::control_down() == Some(false) && !crate::agent::ui_holds_control() {
                                 this.choose_in_tab_switcher(window, cx);
                                 return false;
                             }

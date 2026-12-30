@@ -48,7 +48,8 @@ A target is @u3 from a snapshot, an id (browser.sidebar.new-tab, or its start an
 `page` is where the front window shows its page, page \"Title\" a pane of its Split View, and `window` the whole window: the
 pointer can go there (hover, drag), and other things be measured against them. `sidebar` is the empty place under its
 rows, which takes clicks too.
---window <w1|title> keeps to one window. A menu or question an action opens shows in the next lines; click its item.
+--window <w1|title> keeps to one window; p1 is a menu, a question or a panel over one. A menu or question an action opens
+shows in the next lines; click its item.
 A covered or disabled control is refused with what covers it. Controls marked [person only] approve, sign in or change
 what agents may do: only the person presses them.
 ";

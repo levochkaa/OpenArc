@@ -158,6 +158,12 @@ pub(crate) fn button(
                 button
                     .window_control_area(kind.area())
                     .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| kind.press(close, window, cx))
+                    // The system presses it for a person; a click sent inside the app never reaches the system.
+                    .on_click(move |_, window, cx| {
+                        if crate::agent::ui_clicks() {
+                            kind.press(close, window, cx)
+                        }
+                    })
             } else {
                 button.on_click(move |_, window, cx| kind.press(close, window, cx))
             }

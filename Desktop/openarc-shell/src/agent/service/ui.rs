@@ -24,7 +24,10 @@ use serde_json::{Map, Value, json};
 use super::{Agents, Answer, Caller, Params, flag, output_path, required, sleep, text};
 use crate::clock::Instant;
 use crate::ui::{
+    command_bar::CommandBar,
     dialogs,
+    downloads::DownloadsTray,
+    find_bar::FindBar,
     password_prompt::PasswordPrompt,
     permission_prompt::PermissionPrompt,
     popup_menu::{self, MenuPanel},
@@ -63,6 +66,10 @@ thread_local! {
     static HOVERED: Cell<Option<AnyWindowHandle>> = const { Cell::new(None) };
     /// What `ui drag --hold` keeps pressed.
     static HELD: Cell<Option<Held>> = const { Cell::new(None) };
+    /// See [`clicks`].
+    static CLICKS: Cell<bool> = const { Cell::new(false) };
+    /// Since when `ui press --hold` keeps Control down.
+    static CONTROL_HELD: Cell<Option<Instant>> = const { Cell::new(None) };
     /// What size a window had before the first `ui resize`.
     static SIZE_BEFORE: Cell<Option<(WindowId, Size<Pixels>)>> = const { Cell::new(None) };
 }
@@ -90,6 +97,17 @@ pub(crate) fn points_in(window: gpui::WindowId) -> bool {
     POINTS_IN.get() == Some(window)
 }
 
+/// Whether the event being handled is an agent's click, sent inside the app: on Windows the system presses a caption
+/// button itself, and it never sees this one.
+pub(crate) fn clicks() -> bool {
+    CLICKS.get()
+}
+
+/// Whether `ui press Control+… --hold` keeps Control down, which the system's keyboard knows nothing of.
+pub(crate) fn holds_control() -> bool {
+    CONTROL_HELD.get().is_some_and(|since| since.elapsed() < HOLD_LIMIT)
+}
+
 /// Does what an agent asked for at once; what it asks the person shows in the shell's own card, see [`acting`].
 pub(super) fn as_agent<T>(act: impl FnOnce() -> T) -> T {
     let before = ACTING.replace(Some(Instant::now() + ACTION_LIMIT));
@@ -104,6 +122,7 @@ pub(in crate::agent) struct Refs {
     next: u32,
     nodes: HashMap<(WindowId, NodeId), u32>,
     windows: Vec<WindowId>,
+    popups: Vec<WindowId>,
     recent: Recent,
     /// What each ref was when an agent last read it: its role and name.
     shown: HashMap<String, (String, String)>,
@@ -121,12 +140,15 @@ impl Refs {
         format!("u{number}")
     }
 
-    fn window(&mut self, window: WindowId) -> String {
-        let index = self.windows.iter().position(|known| *known == window).unwrap_or_else(|| {
-            self.windows.push(window);
-            self.windows.len() - 1
+    /// `w2`, or `p2` for what is `over` another window. Those count apart: a menu or the command bar is a window of its
+    /// own on one system and a part of the window on another, and the windows' numbers must not depend on it.
+    fn window(&mut self, window: WindowId, over: bool) -> String {
+        let (letter, known) = if over { ('p', &mut self.popups) } else { ('w', &mut self.windows) };
+        let index = known.iter().position(|known| *known == window).unwrap_or_else(|| {
+            known.push(window);
+            known.len() - 1
         });
-        format!("w{}", index + 1)
+        format!("{letter}{}", index + 1)
     }
 }
 
@@ -190,6 +212,23 @@ struct Read {
     bounds: Bounds<Pixels>,
 }
 
+/// A menu, a question or a popover, which is in front of every window while it is open.
+fn is_over(handle: &AnyWindowHandle) -> bool {
+    handle.downcast::<MenuPanel>().is_some()
+        || dialogs::is_dialog(handle)
+        || crate::ui::window::is_popover(handle)
+        || crate::ui::settings::is_popover(handle)
+}
+
+/// Whether the window is a part of another one that has a window of its own only on some systems.
+fn opens_over(handle: &AnyWindowHandle) -> bool {
+    is_over(handle)
+        || handle.downcast::<CommandBar>().is_some()
+        || handle.downcast::<FindBar>().is_some()
+        || handle.downcast::<DownloadsTray>().is_some()
+        || crate::ui::tooltip::is_tooltip(*handle)
+}
+
 /// The windows an agent may read, front to back. A private window's or another profile's stay out, and with one in
 /// front so do the panels over it, which may show its tabs. A check that acts as the person sees them all.
 fn handles(cx: &mut App) -> (Vec<AnyWindowHandle>, usize) {
@@ -203,10 +242,7 @@ fn handles(cx: &mut App) -> (Vec<AnyWindowHandle>, usize) {
     let stack: Vec<WindowId> = cx.window_stack().unwrap_or_default().iter().map(|handle| handle.window_id()).collect();
     all.sort_by_cached_key(|handle| {
         let id = handle.window_id();
-        let over = handle.downcast::<MenuPanel>().is_some()
-            || dialogs::is_dialog(handle)
-            || crate::ui::window::is_popover(handle)
-            || crate::ui::settings::is_popover(handle);
+        let over = is_over(handle);
         let listed = stack.iter().position(|other| *other == id);
         let focused = handle.update(cx, |_, window, cx| window.focused(cx).is_some()).unwrap_or(false);
         let recent = cx.global::<Agents>().service.ui.recent.place(id);
@@ -285,7 +321,7 @@ fn read_window(handle: AnyWindowHandle, protects: bool, cx: &mut App) -> Option<
                 handle,
                 protects,
                 window: UiWindow {
-                    reference: refs.window(handle.window_id()),
+                    reference: refs.window(handle.window_id(), opens_over(&handle)),
                     title: window_name(&controls, window),
                     front: false,
                     controls,
@@ -693,6 +729,8 @@ async fn run(cx: &AsyncApp, method: &str, params: &Params) -> Result<Map<String,
                     .ok_or("OpenArc has no window.")?,
             };
             let key = keystroke(key)?;
+            let held = key.modifiers.control && flag(params, "hold");
+            CONTROL_HELD.set(held.then(Instant::now));
             press(handle, &key, cx)?;
             if key.modifiers.modified() && !flag(params, "hold") {
                 release(handle, cx);
@@ -991,11 +1029,12 @@ async fn into_view(cx: &AsyncApp, goal: &Goal<'_>, presses: bool) -> Result<Aim,
 }
 
 fn send(handle: AnyWindowHandle, event: PlatformInput, cx: &mut App) -> Result<(), String> {
-    handle
-        .update(cx, |_, window, cx| {
-            window.dispatch_event(event, cx);
-        })
-        .map_err(|_| "The window closed.".to_owned())
+    let before = CLICKS.replace(true);
+    let sent = handle.update(cx, |_, window, cx| {
+        window.dispatch_event(event, cx);
+    });
+    CLICKS.set(before);
+    sent.map_err(|_| "The window closed.".to_owned())
 }
 
 /// A two-finger scroll on a trackpad: the fingers come down, move in steps with frames between, and lift.
@@ -1469,6 +1508,17 @@ mod tests {
         assert_eq!(key("Meta+K"), Keystroke::parse("cmd-k").unwrap());
         assert_eq!(key("Escape"), Keystroke::parse("escape").unwrap());
         assert!(keystroke("Hyper+K").is_err());
+    }
+
+    #[test]
+    fn what_opens_over_a_window_does_not_move_the_windows_numbers() {
+        let mut refs = Refs::default();
+        let [bar, browser, menu, settings] = [1u64, 2, 3, 4].map(WindowId::from);
+        assert_eq!(refs.window(bar, true), "p1");
+        assert_eq!(refs.window(browser, false), "w1");
+        assert_eq!(refs.window(menu, true), "p2");
+        assert_eq!(refs.window(settings, false), "w2");
+        assert_eq!(refs.window(browser, false), "w1");
     }
 
     #[test]
