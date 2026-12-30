@@ -92,6 +92,7 @@ impl Profile {
                     CoreDownloadState::Canceled => DownloadState::Canceled,
                     CoreDownloadState::Interrupted => DownloadState::Interrupted,
                 },
+                insecure: false,
             },
             engine: source.engine,
             started: time(item.started_at),
@@ -378,6 +379,7 @@ mod tests {
             total_bytes: 100,
             bytes_per_second: 5,
             state,
+            insecure: false,
         }
     }
 

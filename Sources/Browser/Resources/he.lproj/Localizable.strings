@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "סרט";
 "browser.library.download_kind.audio" = "אודיו";
 "browser.downloads.cancel" = "בטל הורדה";
+"browser.downloads.confirm.title" = "להוריד את %@?";
+"browser.downloads.confirm.source" = "מ-%@";
+"browser.downloads.confirm.unencrypted" = "קובץ זה מגיע דרך חיבור לא מוצפן.";
+"browser.downloads.confirm.download" = "הורד";
 "browser.library.media_sources" = "הצג מדיה מתוך:";
 "browser.library.media_source.documents" = "מסמכים";
 "browser.library.media_source.desktop" = "שולחן עבודה";

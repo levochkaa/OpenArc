@@ -107,7 +107,8 @@ typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info
 /// post OpenArcChromeProfileDownload on the main thread with the profile path as object and the
 /// same info as userInfo. Only regular profiles include profilePath. `info` also holds id,
 /// fileName, url, fullPath, receivedBytes, totalBytes, currentSpeed (bytes a second) and state, a
-/// BrowserDownloadState raw value ("inProgress", "completed", "canceled" or "interrupted").
+/// BrowserDownloadState raw value ("inProgress", "completed", "canceled" or "interrupted"). `insecure`
+/// is YES while a file over plain http waits for the person's answer; Chromium does not finish it before.
 - (void)chromePage:(id)page didUpdateDownload:(NSDictionary<NSString *, id> *)info;
 /// One of Chrome's permission prompts for the page (location, notifications, camera, microphone and the rest),
 /// shown by the app instead of Chrome's bubble. `kinds` are BrowserSitePermissionKind raw values ("other" for a
@@ -315,6 +316,8 @@ typedef void (^BrowserPrivateDownloadHandler)(NSDictionary<NSString *, id> *info
 /// Asks Chrome to close its windows and quit; `OpenArcChromeEngineMain` returns once it has.
 + (void)quit;
 @optional
+/// Lets a download reported with `insecure` finish; cancelDownloadWithID: refuses it.
++ (void)acceptInsecureDownloadWithID:(NSString *)downloadID;
 /// The user agent a page's request goes out with instead of Chrome's, without Chrome's client hints, or nil: Safari's
 /// for the sites whose protected video the bridge plays. `frameURLString` is the requesting
 /// frame's address. Set before the engine starts; runs on the main thread for every request.

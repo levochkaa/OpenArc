@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Film";
 "browser.library.download_kind.audio" = "Dźwięk";
 "browser.downloads.cancel" = "Anuluj pobieranie";
+"browser.downloads.confirm.title" = "Pobrać %@?";
+"browser.downloads.confirm.source" = "z %@";
+"browser.downloads.confirm.unencrypted" = "Ten plik przychodzi przez nieszyfrowane połączenie.";
+"browser.downloads.confirm.download" = "Pobierz";
 "browser.library.media_sources" = "Pokaż multimedia z:";
 "browser.library.media_source.documents" = "Dokumenty";
 "browser.library.media_source.desktop" = "Pulpit";

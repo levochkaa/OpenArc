@@ -31,6 +31,9 @@ pub enum DownloadState {
     Interrupted,
 }
 
+/// The engine's state of a download that is [`Download::insecure`] (`OA_CHROME_DOWNLOAD_INSECURE`).
+pub(crate) const INSECURE_DOWNLOAD: i32 = 4;
+
 impl DownloadState {
     pub(crate) fn from_raw(state: i32) -> Self {
         match state {
@@ -58,6 +61,8 @@ pub struct Download {
     pub total_bytes: i64,
     pub bytes_per_second: i64,
     pub state: DownloadState,
+    /// It comes over plain http and Chrome holds it: `accept_insecure_download` lets it finish.
+    pub insecure: bool,
 }
 
 /// A page's JavaScript dialog.

@@ -5,7 +5,12 @@
 
 mod page;
 
-use std::{cell::RefCell, collections::HashMap, ffi::c_void, path::PathBuf};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    ffi::c_void,
+    path::{Path, PathBuf},
+};
 
 use openarc_core::web::instant_links;
 use serde_json::{Value, json};
@@ -317,16 +322,23 @@ impl Pages {
             total_bytes: size,
             bytes_per_second: 0,
             state: DownloadState::InProgress,
+            // As Chrome, which trusts this computer's own servers.
+            insecure: url.starts_with("http://") && !crate::saved_logins::host(url).ends_with("localhost"),
         };
-        if !source.is_file() {
+        if !source.is_file() || download.insecure {
             download.received_bytes = 1024;
             self.send(PageEvent::DownloadUpdated(download.clone()));
             self.state.borrow_mut().downloads.insert(download.id, download);
             return;
         }
         self.send(PageEvent::DownloadUpdated(download.clone()));
-        let saved = std::fs::create_dir_all(&folder).and_then(|()| std::fs::copy(&source, &path));
-        download.received_bytes = saved.as_ref().map_or(0, |_| size);
+        self.finish(download, &source);
+    }
+
+    fn finish(&self, mut download: Download, source: &Path) {
+        let path = PathBuf::from(&download.path);
+        let saved = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::copy(source, &path));
+        download.received_bytes = saved.as_ref().map_or(0, |_| download.total_bytes);
         download.state = if saved.is_ok() { DownloadState::Complete } else { DownloadState::Interrupted };
         self.send(PageEvent::DownloadUpdated(download));
     }
@@ -606,6 +618,14 @@ impl PageEngine for Pages {
         }
     }
 
+    fn accept_insecure_download(&self, id: u32) {
+        let held = self.state.borrow_mut().downloads.remove(&id);
+        if let Some(download) = held {
+            let source = self.fixtures.join(page::file_name(&download.url));
+            self.finish(Download { insecure: false, ..download }, &source);
+        }
+    }
+
     /// Of the shell's own scripts two have an answer: Instant Links', whose every search finds the same three sites,
     /// and the one that reads a page's language.
     fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
@@ -843,6 +863,26 @@ mod tests {
         assert_eq!(check.downloaded()[0].state, DownloadState::Canceled);
         check.pages.cancel_download(started[0].id);
         assert!(check.downloaded().is_empty());
+    }
+
+    #[test]
+    fn a_file_over_plain_http_waits_for_the_answer() {
+        let check = Check::new();
+        for accepted in [true, false] {
+            check.pages.create("http://plain.example/archive.zip", false, false);
+            let held = check.downloaded();
+            assert_eq!(held.len(), 1);
+            assert!(held[0].insecure && held[0].state == DownloadState::InProgress);
+            assert!(!check.folder.join("archive.zip").exists());
+            if accepted {
+                check.pages.accept_insecure_download(held[0].id);
+                assert_eq!(check.downloaded()[0].state, DownloadState::Complete);
+                std::fs::remove_file(check.folder.join("archive.zip")).unwrap();
+            } else {
+                check.pages.cancel_download(held[0].id);
+                assert_eq!(check.downloaded()[0].state, DownloadState::Canceled);
+            }
+        }
     }
 
     #[test]

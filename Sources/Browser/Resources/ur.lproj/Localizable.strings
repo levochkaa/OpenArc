@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "ویڈیو";
 "browser.library.download_kind.audio" = "آڈیو";
 "browser.downloads.cancel" = "ڈاؤن لوڈ منسوخ کریں";
+"browser.downloads.confirm.title" = "%@ ڈاؤن لوڈ کریں؟";
+"browser.downloads.confirm.source" = "%@ سے";
+"browser.downloads.confirm.unencrypted" = "یہ فائل غیر مرموز کنکشن کے ذریعے آ رہی ہے۔";
+"browser.downloads.confirm.download" = "ڈاؤن لوڈ کریں";
 "browser.library.media_sources" = "یہاں سے میڈیا دکھائیں:";
 "browser.library.media_source.documents" = "دستاویزات";
 "browser.library.media_source.desktop" = "ڈیسک ٹاپ";

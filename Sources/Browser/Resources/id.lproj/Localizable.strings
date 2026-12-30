@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Film";
 "browser.library.download_kind.audio" = "Audio";
 "browser.downloads.cancel" = "Batalkan Unduhan";
+"browser.downloads.confirm.title" = "Unduh %@?";
+"browser.downloads.confirm.source" = "dari %@";
+"browser.downloads.confirm.unencrypted" = "File ini datang melalui koneksi yang tidak terenkripsi.";
+"browser.downloads.confirm.download" = "Unduh";
 "browser.library.media_sources" = "Tampilkan media dari:";
 "browser.library.media_source.documents" = "Dokumen";
 "browser.library.media_source.desktop" = "Desktop";

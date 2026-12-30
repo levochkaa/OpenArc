@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Pel·lícula";
 "browser.library.download_kind.audio" = "Àudio";
 "browser.downloads.cancel" = "Cancel·la la baixada";
+"browser.downloads.confirm.title" = "Vols baixar %@?";
+"browser.downloads.confirm.source" = "de %@";
+"browser.downloads.confirm.unencrypted" = "Aquest fitxer arriba per una connexió no xifrada.";
+"browser.downloads.confirm.download" = "Baixa";
 "browser.library.media_sources" = "Mostra contingut multimèdia de:";
 "browser.library.media_source.documents" = "Documents";
 "browser.library.media_source.desktop" = "Escriptori";

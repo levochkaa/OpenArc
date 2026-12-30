@@ -250,14 +250,17 @@ pub struct Api {
     page_frame_serial: Option<extern "C" fn(PageId) -> u64>,
     page_set_occluded: Option<extern "C" fn(PageId, bool)>,
     page_set_frame: Option<extern "C" fn(PageId, c_int, c_int, c_int, c_int)>,
+    download_accept_insecure: Option<extern "C" fn(u32)>,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
 
 fn api_size(version: u32) -> usize {
     use std::mem::offset_of;
-    if member_available(version, 22) {
+    if member_available(version, 23) {
         size_of::<Api>()
+    } else if member_available(version, 22) {
+        offset_of!(Api, download_accept_insecure)
     } else if member_available(version, 21) {
         offset_of!(Api, page_set_frame)
     } else if member_available(version, 20) {
@@ -451,6 +454,7 @@ extern "C" fn download_updated(
         total_bytes,
         bytes_per_second,
         state: DownloadState::from_raw(state),
+        insecure: state == crate::INSECURE_DOWNLOAD,
     }));
 }
 
@@ -960,6 +964,13 @@ pub fn cancel_download(id: u32) {
     (api().download_cancel)(id);
 }
 
+/// Lets a download reported with [`Download::insecure`] finish.
+pub fn accept_insecure_download(id: u32) {
+    if let Some(accept) = api().download_accept_insecure {
+        accept(id);
+    }
+}
+
 /// A string the engine allocated, freed with its own call.
 fn take_string(value: *mut c_char) -> Option<String> {
     if value.is_null() {
@@ -1287,7 +1298,8 @@ mod tests {
             (20, 59, 13),
             (21, 60, 13),
             (22, 61, 13),
-            (91, 61, 13),
+            (23, 62, 13),
+            (91, 62, 13),
         ] {
             assert_eq!(api_size(version), calls * word);
             assert_eq!(more_events(version, std::ptr::null_mut()).size, events * word);
@@ -1306,6 +1318,7 @@ mod tests {
         assert_eq!(offset_of!(Api, page_frame_serial), 58 * word);
         assert_eq!(offset_of!(Api, page_set_occluded), 59 * word);
         assert_eq!(offset_of!(Api, page_set_frame), 60 * word);
+        assert_eq!(offset_of!(Api, download_accept_insecure), 61 * word);
         assert_eq!(offset_of!(MoreEvents, security_changed), 7 * word);
         assert_eq!(offset_of!(MoreEvents, display_media_requested), 8 * word);
         assert_eq!(offset_of!(MoreEvents, tab_share_changed), 9 * word);

@@ -36,6 +36,7 @@ void StopPages();
 NSArray* WithoutHostWindows(NSArray* elements);
 
 void CancelDownload(NSString* downloadID);
+void AcceptInsecureDownload(NSString* downloadID);
 // Sets cookies imported from another browser in a profile (nil: the default one), as CEF's cookie manager does;
 // the number accepted.
 NSInteger ImportCookies(NSArray<NSDictionary<NSString*, id>*>* cookies, NSString* profilePath, BOOL ephemeral);

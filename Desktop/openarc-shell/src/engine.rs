@@ -791,6 +791,10 @@ pub trait PageEngine {
     fn cancel_download(&self, id: u32) {
         let _ = id;
     }
+    /// Lets a download reported with [`Download::insecure`] finish; [`Self::cancel_download`] refuses it.
+    fn accept_insecure_download(&self, id: u32) {
+        let _ = id;
+    }
     /// Fills a saved sign-in only while the frame still has the exact origin supplied in `url_prefix`.
     fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
         let _ = (page, frame, url_prefix, username, password);
@@ -1276,6 +1280,10 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::cancel_download(id);
     }
 
+    fn accept_insecure_download(&self, id: u32) {
+        openarc_chrome::accept_insecure_download(id);
+    }
+
     fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
         openarc_chrome::fill_password(page, frame, url_prefix, username, password);
     }
@@ -1659,6 +1667,10 @@ impl PageEngine for EmbeddedChromeEngine {
 
     fn cancel_download(&self, id: u32) {
         openarc_chrome::embed::cancel_download(id);
+    }
+
+    fn accept_insecure_download(&self, id: u32) {
+        openarc_chrome::embed::accept_insecure_download(id);
     }
 
     fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {

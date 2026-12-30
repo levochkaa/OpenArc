@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Видео";
 "browser.library.download_kind.audio" = "Аудио";
 "browser.downloads.cancel" = "Отменить загрузку";
+"browser.downloads.confirm.title" = "Скачать %@?";
+"browser.downloads.confirm.source" = "с сайта %@";
+"browser.downloads.confirm.unencrypted" = "Этот файл передаётся по незашифрованному соединению.";
+"browser.downloads.confirm.download" = "Скачать";
 "browser.library.media_sources" = "Показывать медиа из:";
 "browser.library.media_source.documents" = "Документы";
 "browser.library.media_source.desktop" = "Рабочий стол";

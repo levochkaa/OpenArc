@@ -119,7 +119,7 @@ constexpr oa_chrome_api kApi = {
 #else
     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
 #endif
-    &embed::SetPageFrame,
+    &embed::SetPageFrame,    &embed::AcceptInsecureDownload,
 };
 
 // An experimental shell would call its v13 slots on any engine >= 13 and send its

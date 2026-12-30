@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Videó";
 "browser.library.download_kind.audio" = "Hang";
 "browser.downloads.cancel" = "Letöltés megszakítása";
+"browser.downloads.confirm.title" = "Letölti a következőt: %@?";
+"browser.downloads.confirm.source" = "innen: %@";
+"browser.downloads.confirm.unencrypted" = "Ez a fájl titkosítatlan kapcsolaton érkezik.";
+"browser.downloads.confirm.download" = "Letöltés";
 "browser.library.media_sources" = "Média megjelenítése innen:";
 "browser.library.media_source.documents" = "Dokumentumok";
 "browser.library.media_source.desktop" = "Asztal";

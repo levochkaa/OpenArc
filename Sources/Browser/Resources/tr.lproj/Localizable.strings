@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Video";
 "browser.library.download_kind.audio" = "Ses";
 "browser.downloads.cancel" = "İndirmeyi İptal Et";
+"browser.downloads.confirm.title" = "%@ indirilsin mi?";
+"browser.downloads.confirm.source" = "kaynak: %@";
+"browser.downloads.confirm.unencrypted" = "Bu dosya şifrelenmemiş bir bağlantı üzerinden geliyor.";
+"browser.downloads.confirm.download" = "İndir";
 "browser.library.media_sources" = "Medyayı şuradan göster:";
 "browser.library.media_source.documents" = "Belgeler";
 "browser.library.media_source.desktop" = "Masaüstü";

@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "வீடியோ";
 "browser.library.download_kind.audio" = "ஆடியோ";
 "browser.downloads.cancel" = "பதிவிறக்கத்தை ரத்துசெய்";
+"browser.downloads.confirm.title" = "%@ஐப் பதிவிறக்கவா?";
+"browser.downloads.confirm.source" = "%@ இலிருந்து";
+"browser.downloads.confirm.unencrypted" = "இந்தக் கோப்பு குறியாக்கம் செய்யப்படாத இணைப்பு வழியாக வருகிறது.";
+"browser.downloads.confirm.download" = "பதிவிறக்கு";
 "browser.library.media_sources" = "இதிலிருந்து மீடியாவைக் காட்டு:";
 "browser.library.media_source.documents" = "ஆவணங்கள்";
 "browser.library.media_source.desktop" = "டெஸ்க்டாப்";

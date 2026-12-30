@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Video";
 "browser.library.download_kind.audio" = "Zvuk";
 "browser.downloads.cancel" = "Zrušit stahování";
+"browser.downloads.confirm.title" = "Stáhnout %@?";
+"browser.downloads.confirm.source" = "z %@";
+"browser.downloads.confirm.unencrypted" = "Tento soubor přichází přes nešifrované připojení.";
+"browser.downloads.confirm.download" = "Stáhnout";
 "browser.library.media_sources" = "Zobrazit média z:";
 "browser.library.media_source.documents" = "Dokumenty";
 "browser.library.media_source.desktop" = "Plocha";

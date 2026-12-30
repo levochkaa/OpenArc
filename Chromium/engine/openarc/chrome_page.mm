@@ -1060,6 +1060,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   }
 
   void Cancel(uint32_t identifier) { active_.Cancel(identifier); }
+  void AcceptInsecure(uint32_t identifier) { active_.AcceptInsecure(identifier); }
 
   // content::DownloadManager::Observer:
   void OnDownloadCreated(content::DownloadManager* manager, download::DownloadItem* item) override {
@@ -1137,6 +1138,9 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
       @"currentSpeed" : @(item->CurrentSpeed()),
       @"state" : state,
     } mutableCopy];
+    if (item->GetState() == download::DownloadItem::IN_PROGRESS && item->IsInsecure()) {
+      info[@"insecure"] = @YES;
+    }
     if (profile->IsRegularProfile() && !profile->IsOffTheRecord() && !profile->GetPath().empty()) {
       info[@"profilePath"] = NS(profile->GetPath().value());
     }
@@ -1636,12 +1640,20 @@ void SetDownloadDirectoryResolver(NSString* (^resolver)(NSString*)) {
   Downloads().SetDirectoryResolver(resolver);
 }
 
-void CancelDownload(NSString* downloadID) {
+// The number in "chrome-<number>", 0 for another engine's download.
+static uint32_t DownloadNumber(NSString* downloadID) {
   NSString* prefix = @"chrome-";
-  if (![downloadID hasPrefix:prefix]) {
-    return;
-  }
-  Downloads().Cancel(static_cast<uint32_t>([downloadID substringFromIndex:prefix.length].longLongValue));
+  return [downloadID hasPrefix:prefix]
+             ? static_cast<uint32_t>([downloadID substringFromIndex:prefix.length].longLongValue)
+             : 0;
+}
+
+void CancelDownload(NSString* downloadID) {
+  Downloads().Cancel(DownloadNumber(downloadID));
+}
+
+void AcceptInsecureDownload(NSString* downloadID) {
+  Downloads().AcceptInsecure(DownloadNumber(downloadID));
 }
 
 }  // namespace openarc

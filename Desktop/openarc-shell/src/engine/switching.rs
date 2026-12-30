@@ -1164,6 +1164,11 @@ impl PageEngine for PageEngines {
         self.launch.cancel_download(id);
     }
 
+    /// Only Chrome holds a download, and it is always the launch engine.
+    fn accept_insecure_download(&self, id: u32) {
+        self.launch.accept_insecure_download(id);
+    }
+
     fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
         let (engine, page) = self.route(page);
         engine.fill_password(page, frame, url_prefix, username, password);

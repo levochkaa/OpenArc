@@ -212,6 +212,26 @@ pub async fn alert(cx: &mut AsyncWindowContext, title: &str, message: &str, butt
     alert_with_actions(cx, title, message, buttons, AlertActions::cancel_last(buttons.len()), false).await
 }
 
+/// A question over the window with `buttons`, the first of them the default, and Cancel after them: the index chosen,
+/// `None` for Cancel. On macOS a sheet on the window, which holds up nothing else.
+pub async fn ask(cx: &mut AsyncWindowContext, title: &str, message: &str, buttons: &[&str]) -> Option<usize> {
+    let labels: Vec<&str> = buttons.iter().copied().chain([ts("browser.action.cancel")]).collect();
+    let actions = AlertActions::cancel_last(labels.len());
+    #[cfg(target_os = "macos")]
+    if !drawn() {
+        let view = cx.update(|window, _| crate::platform::native_view(window)).ok().flatten()?;
+        let (sender, receiver) = async_channel::bounded(1);
+        // SAFETY: the window's view is live while the window is, and this runs on its thread outside any update.
+        unsafe {
+            openarc_native::choice_sheet(view, title, message, &labels, actions, move |index| {
+                sender.try_send(index).ok();
+            });
+        }
+        return receiver.recv().await.ok().filter(|&index| index < buttons.len());
+    }
+    Some(alert_with_actions(cx, title, message, &labels, actions, false).await).filter(|&index| index < buttons.len())
+}
+
 /// Settings must not replace GPUI's single pending prompt or start a modal loop over another sheet.
 pub fn can_prompt(window: &gpui::Window) -> bool {
     if window.has_active_prompt() {

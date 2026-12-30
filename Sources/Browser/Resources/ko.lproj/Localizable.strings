@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "동영상";
 "browser.library.download_kind.audio" = "오디오";
 "browser.downloads.cancel" = "다운로드 취소";
+"browser.downloads.confirm.title" = "%@을(를) 다운로드하시겠습니까?";
+"browser.downloads.confirm.source" = "%@에서";
+"browser.downloads.confirm.unencrypted" = "이 파일은 암호화되지 않은 연결로 전송됩니다.";
+"browser.downloads.confirm.download" = "다운로드";
 "browser.library.media_sources" = "미디어를 표시할 위치:";
 "browser.library.media_source.documents" = "문서";
 "browser.library.media_source.desktop" = "데스크탑";

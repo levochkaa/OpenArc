@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Filme";
 "browser.library.download_kind.audio" = "Áudio";
 "browser.downloads.cancel" = "Cancelar download";
+"browser.downloads.confirm.title" = "Baixar %@?";
+"browser.downloads.confirm.source" = "de %@";
+"browser.downloads.confirm.unencrypted" = "Este arquivo chega por uma conexão não criptografada.";
+"browser.downloads.confirm.download" = "Baixar";
 "browser.library.media_sources" = "Mostrar mídia de:";
 "browser.library.media_source.documents" = "Documentos";
 "browser.library.media_source.desktop" = "Área de trabalho";

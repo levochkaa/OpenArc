@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Ταινία";
 "browser.library.download_kind.audio" = "Ήχος";
 "browser.downloads.cancel" = "Ακύρωση λήψης";
+"browser.downloads.confirm.title" = "Λήψη %@;";
+"browser.downloads.confirm.source" = "από %@";
+"browser.downloads.confirm.unencrypted" = "Αυτό το αρχείο έρχεται μέσω μη κρυπτογραφημένης σύνδεσης.";
+"browser.downloads.confirm.download" = "Λήψη";
 "browser.library.media_sources" = "Εμφάνιση πολυμέσων από:";
 "browser.library.media_source.documents" = "Έγγραφα";
 "browser.library.media_source.desktop" = "Γραφείο εργασίας";

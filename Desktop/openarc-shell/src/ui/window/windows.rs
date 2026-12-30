@@ -1442,6 +1442,19 @@ pub(super) fn private_downloads(cx: &App) -> Option<gpui::Entity<super::download
     cx.try_global::<Windows>()?.entries.iter().find_map(|entry| entry.private_downloads.as_ref()?.upgrade())
 }
 
+/// Where to ask about a download of `page`: the window with the page or with the panel it is in, else the one in front
+/// of those as private as the page.
+pub(super) fn window_for_download(page: PageId, cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+    let windows = cx.try_global::<Windows>()?;
+    let panel = || windows.panel_owners.get(&page).and_then(|owner| browser_handle(owner.browser?, cx));
+    let front = || {
+        let private = crate::userscripts::is_private_page(page);
+        let alike = windows.entries.iter().filter(|entry| entry.incognito == private);
+        alike.max_by_key(|entry| entry.forward).map(|entry| entry.handle)
+    };
+    owner_of(page, windows, cx).map(|entry| entry.handle).or_else(panel).or_else(front)
+}
+
 /// Cancellation can arrive after the window and even the source page are gone. A known transfer
 /// still reaches its owner. Never create a history row for it in an unrelated window.
 fn download_can_use_front(page: PageId, state: crate::engine::DownloadState) -> bool {
@@ -1587,6 +1600,9 @@ fn route(event: PageEvent, cx: &mut App) {
         && asks_agent_opener(*opener, *page, url, *foreground, cx)
     {
         return;
+    }
+    if let PageEvent::DownloadUpdated(download) = &event {
+        super::insecure_downloads::follow(download, cx);
     }
     let Some(windows) = cx.try_global::<Windows>() else { return };
     // The engine can report a child's own popup before the per-window queue drains.

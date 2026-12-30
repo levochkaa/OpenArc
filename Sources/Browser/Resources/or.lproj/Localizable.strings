@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "ଭିଡିଓ";
 "browser.library.download_kind.audio" = "ଅଡିଓ";
 "browser.downloads.cancel" = "ଡାଉନଲୋଡ୍ ବାତିଲ୍ କରନ୍ତୁ";
+"browser.downloads.confirm.title" = "%@ ଡାଉନଲୋଡ୍ କରିବେ?";
+"browser.downloads.confirm.source" = "%@ ରୁ";
+"browser.downloads.confirm.unencrypted" = "ଏହି ଫାଇଲ୍ ଏନକ୍ରିପ୍ଟ ହୋଇନଥିବା ସଂଯୋଗ ମାଧ୍ୟମରେ ଆସୁଛି।";
+"browser.downloads.confirm.download" = "ଡାଉନଲୋଡ୍ କରନ୍ତୁ";
 "browser.library.media_sources" = "ଏଥିରୁ ମିଡିଆ ଦେଖାନ୍ତୁ:";
 "browser.library.media_source.documents" = "ଡକ୍ୟୁମେଣ୍ଟ୍";
 "browser.library.media_source.desktop" = "ଡେସ୍କଟପ୍";

@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Film";
 "browser.library.download_kind.audio" = "Audio";
 "browser.downloads.cancel" = "Anulează descărcarea";
+"browser.downloads.confirm.title" = "Descarci %@?";
+"browser.downloads.confirm.source" = "de la %@";
+"browser.downloads.confirm.unencrypted" = "Acest fișier vine printr-o conexiune necriptată.";
+"browser.downloads.confirm.download" = "Descarcă";
 "browser.library.media_sources" = "Afișează conținutul media din:";
 "browser.library.media_source.documents" = "Documente";
 "browser.library.media_source.desktop" = "Desktop";

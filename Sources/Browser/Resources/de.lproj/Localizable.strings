@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Film";
 "browser.library.download_kind.audio" = "Audio";
 "browser.downloads.cancel" = "Download abbrechen";
+"browser.downloads.confirm.title" = "%@ herunterladen?";
+"browser.downloads.confirm.source" = "von %@";
+"browser.downloads.confirm.unencrypted" = "Diese Datei kommt über eine unverschlüsselte Verbindung.";
+"browser.downloads.confirm.download" = "Herunterladen";
 "browser.library.media_sources" = "Medien anzeigen von:";
 "browser.library.media_source.documents" = "Dokumente";
 "browser.library.media_source.desktop" = "Desktop";

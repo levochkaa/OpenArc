@@ -1599,6 +1599,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   }
 
   void Cancel(uint32_t identifier) { active_.Cancel(identifier); }
+  void AcceptInsecure(uint32_t identifier) { active_.AcceptInsecure(identifier); }
 
   // content::DownloadManager::Observer:
   void OnDownloadCreated(content::DownloadManager* manager, download::DownloadItem* item) override {
@@ -1696,6 +1697,9 @@ void DownloadsWatch::Report(download::DownloadItem* item) {
       state = OA_CHROME_DOWNLOAD_INTERRUPTED;
       break;
     default:
+      if (item->IsInsecure()) {
+        state = OA_CHROME_DOWNLOAD_INSECURE;
+      }
       break;
   }
   const oa_chrome_page_id id = transfer->owner ? transfer->owner : (page ? page->id() : 0);
@@ -2428,6 +2432,10 @@ content::WebContents* PageInUse(Profile* profile) {
 
 void CancelDownload(uint32_t download) {
   Downloads().Cancel(download);
+}
+
+void AcceptInsecureDownload(uint32_t download) {
+  Downloads().AcceptInsecure(download);
 }
 
 void SetDownloadDirectory(const char* path) {

@@ -10,11 +10,21 @@ struct Item {
   unsigned manager_id = 7;
   Downloads* observer = nullptr;
   bool done = false;
+  bool insecure = false;
   int canceled = 0;
   int detached = 0;
   unsigned final_owner = 0;
 
   bool IsDone() const { return done; }
+  bool IsInsecure() const { return insecure; }
+  void ValidateInsecureDownload() {
+    assert(insecure && observer);
+    insecure = false;
+    // Chromium finishes a file that has arrived before this returns.
+    done = true;
+    auto* watch = observer;
+    assert(watch->Snapshot(this, watch) && !observer);
+  }
   void AddObserver(Downloads* watch) {
     assert(!observer);
     observer = watch;
@@ -59,6 +69,16 @@ int main() {
   assert(!second.canceled);
   downloads.Forget(&second, &downloads);
   assert(second.detached == 1);
+  // Only the file asked about is let through, and only while Chromium holds it.
+  Item plain;
+  plain.insecure = true;
+  assert(downloads.Track(&plain, 404, &downloads));
+  auto held = downloads.Snapshot(&plain, &downloads);
+  downloads.AcceptInsecure(a->identifier);
+  assert(plain.insecure && !first.done);
+  downloads.AcceptInsecure(held->identifier);
+  assert(!plain.insecure && plain.detached == 1);
+  downloads.AcceptInsecure(held->identifier);
   first.done = true;
   auto completed = downloads.Snapshot(&first, &downloads);
   assert(completed && completed->owner == 101 && first.detached == 1);

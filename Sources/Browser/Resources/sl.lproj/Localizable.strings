@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Film";
 "browser.library.download_kind.audio" = "Zvok";
 "browser.downloads.cancel" = "Prekliči prenos";
+"browser.downloads.confirm.title" = "Prenesti %@?";
+"browser.downloads.confirm.source" = "s strani %@";
+"browser.downloads.confirm.unencrypted" = "Ta datoteka prihaja prek nešifrirane povezave.";
+"browser.downloads.confirm.download" = "Prenos";
 "browser.library.media_sources" = "Prikaži medije od:";
 "browser.library.media_source.documents" = "Dokumenti";
 "browser.library.media_source.desktop" = "Namizje";

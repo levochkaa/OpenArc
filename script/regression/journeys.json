@@ -10662,6 +10662,36 @@
       "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
     },
     {
+      "id": "downloads-plain-http-asks-first",
+      "area": "downloads",
+      "title": "A file over plain http asks before it is saved, and finishes, copies its link or goes by the answer",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p1",
+      "preconditions": [
+        "The Chrome engine; a plain http server that is not this computer's own, with a zip archive"
+      ],
+      "steps": [
+        {"do": "command", "target": "openarc open <the archive's address>", "detail": "or a click on a link to it on a plain http page"},
+        {"do": "click", "target": "Cancel in the question (`browser.dialog`)", "detail": ""},
+        {"do": "command", "target": "openarc open <the archive's address>", "detail": "then Copy Link in the question"},
+        {"do": "command", "target": "openarc open <the archive's address>", "detail": "then Download in the question"}
+      ],
+      "expect": [
+        "The question reads \"Download NAME?\", \"from HOST\" and \"This file comes over an unencrypted connection.\", with Download, Copy Link and Cancel",
+        "Cancel and Copy Link leave no file; Copy Link puts the file's address on the clipboard",
+        "Download finishes the file, and the Library lists it as done; none stays under way without a question"
+      ],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/downloads-plain-http-asks-first.ui"],
+        "linux": ["script/regression/journeys/downloads-plain-http-asks-first.ui"]
+      },
+      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "partly"}
+    },
+    {
       "id": "downloads-library-looks-and-icon-motion",
       "area": "downloads",
       "title": "The Library's button, section column, search field, rows and Space cards have their designed sizes and icon animations",

@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Filmato";
 "browser.library.download_kind.audio" = "Audio";
 "browser.downloads.cancel" = "Annulla download";
+"browser.downloads.confirm.title" = "Scarica %@?";
+"browser.downloads.confirm.source" = "da %@";
+"browser.downloads.confirm.unencrypted" = "Questo file arriva tramite una connessione non crittografata.";
+"browser.downloads.confirm.download" = "Scarica";
 "browser.library.media_sources" = "Mostra contenuti multimediali da:";
 "browser.library.media_source.documents" = "Documenti";
 "browser.library.media_source.desktop" = "Scrivania";

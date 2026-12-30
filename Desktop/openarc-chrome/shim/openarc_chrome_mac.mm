@@ -716,6 +716,7 @@ static void ReportDownload(oa_page_id page, NSDictionary<NSString*, id>* info) {
   int raw = [state isEqualToString:@"completed"]     ? 1
             : [state isEqualToString:@"canceled"]    ? 2
             : [state isEqualToString:@"interrupted"] ? 3
+            : [info[@"insecure"] boolValue]          ? 4
                                                      : 0;
   g_callbacks.download_updated(g_callbacks.context, page, download_id, Text(info[@"fileName"]),
                                Text(info[@"url"]), Text(info[@"fullPath"]), [info[@"receivedBytes"] longLongValue],
@@ -1773,6 +1774,13 @@ void oa_chrome_download_cancel(uint32_t download) {
     return;
   }
   [Engine() cancelDownloadWithID:[NSString stringWithFormat:@"chrome-%u", download]];
+}
+
+/// Lets a download reported as insecure finish.
+void oa_chrome_download_accept_insecure(uint32_t download) {
+  if ([(Class)Engine() respondsToSelector:@selector(acceptInsecureDownloadWithID:)]) {
+    [Engine() acceptInsecureDownloadWithID:[NSString stringWithFormat:@"chrome-%u", download]];
+  }
 }
 
 bool oa_chrome_popup_pending(uint64_t request) {

@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "ਫ਼ਿਲਮ";
 "browser.library.download_kind.audio" = "ਆਡੀਓ";
 "browser.downloads.cancel" = "ਡਾਊਨਲੋਡ ਰੱਦ ਕਰੋ";
+"browser.downloads.confirm.title" = "%@ ਡਾਊਨਲੋਡ ਕਰਨਾ ਹੈ?";
+"browser.downloads.confirm.source" = "%@ ਤੋਂ";
+"browser.downloads.confirm.unencrypted" = "ਇਹ ਫ਼ਾਈਲ ਇਨਕ੍ਰਿਪਟ ਨਾ ਕੀਤੇ ਕਨੈਕਸ਼ਨ ਰਾਹੀਂ ਆ ਰਹੀ ਹੈ।";
+"browser.downloads.confirm.download" = "ਡਾਊਨਲੋਡ ਕਰੋ";
 "browser.library.media_sources" = "ਮੀਡੀਆ ਇੱਥੋਂ ਦਿਖਾਓ:";
 "browser.library.media_source.documents" = "ਦਸਤਾਵੇਜ਼";
 "browser.library.media_source.desktop" = "ਡੈਸਕਟਾਪ";

@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "वीडियो";
 "browser.library.download_kind.audio" = "ऑडियो";
 "browser.downloads.cancel" = "डाउनलोड रद्द करें";
+"browser.downloads.confirm.title" = "%@ डाउनलोड करें?";
+"browser.downloads.confirm.source" = "%@ से";
+"browser.downloads.confirm.unencrypted" = "यह फ़ाइल बिना एन्क्रिप्शन वाले कनेक्शन से आ रही है।";
+"browser.downloads.confirm.download" = "डाउनलोड करें";
 "browser.library.media_sources" = "यहां से मीडिया दिखाएं:";
 "browser.library.media_source.documents" = "दस्तावेज़";
 "browser.library.media_source.desktop" = "डेस्कटॉप";

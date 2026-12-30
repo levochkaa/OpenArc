@@ -396,6 +396,7 @@ mod tests {
             total_bytes: 2_000_000,
             bytes_per_second: 0,
             state: DownloadState::InProgress,
+            insecure: false,
         };
         assert_eq!(detail(&download), "500 KB of 2 MB");
     }

@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "ವೀಡಿಯೊ";
 "browser.library.download_kind.audio" = "ಆಡಿಯೋ";
 "browser.downloads.cancel" = "ಡೌನ್‌ಲೋಡ್ ರದ್ದುಮಾಡಿ";
+"browser.downloads.confirm.title" = "%@ ಡೌನ್‌ಲೋಡ್ ಮಾಡುವುದೇ?";
+"browser.downloads.confirm.source" = "%@ ನಿಂದ";
+"browser.downloads.confirm.unencrypted" = "ಈ ಫೈಲ್ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡದ ಸಂಪರ್ಕದ ಮೂಲಕ ಬರುತ್ತಿದೆ.";
+"browser.downloads.confirm.download" = "ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ";
 "browser.library.media_sources" = "ಇಲ್ಲಿಂದ ಮೀಡಿಯಾ ತೋರಿಸಿ:";
 "browser.library.media_source.documents" = "ಡಾಕ್ಯುಮೆಂಟ್‌ಗಳು";
 "browser.library.media_source.desktop" = "ಡೆಸ್ಕ್‌ಟಾಪ್";

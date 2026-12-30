@@ -59,6 +59,18 @@ class ActiveDownloads {
     }
   }
 
+  // Lets a file over plain http, which Chromium holds, be finished.
+  void AcceptInsecure(uint32_t identifier) {
+    for (const auto& [item, transfer] : items_) {
+      if (transfer.identifier == identifier) {
+        if (item->IsInsecure()) {
+          item->ValidateInsecureDownload();
+        }
+        return;
+      }
+    }
+  }
+
  private:
   uint32_t last_identifier_ = 0;
   std::map<ItemPtr, Transfer> items_;

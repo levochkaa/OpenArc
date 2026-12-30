@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Video";
 "browser.library.download_kind.audio" = "Âm thanh";
 "browser.downloads.cancel" = "Hủy tải xuống";
+"browser.downloads.confirm.title" = "Tải xuống %@?";
+"browser.downloads.confirm.source" = "từ %@";
+"browser.downloads.confirm.unencrypted" = "Tệp này được truyền qua kết nối không mã hóa.";
+"browser.downloads.confirm.download" = "Tải xuống";
 "browser.library.media_sources" = "Hiển thị phương tiện từ:";
 "browser.library.media_source.documents" = "Tài liệu";
 "browser.library.media_source.desktop" = "Màn hình nền";

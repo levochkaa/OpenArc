@@ -190,6 +190,10 @@ __attribute__((visibility("default")))
   openarc::CancelDownload(downloadID);
 }
 
++ (void)acceptInsecureDownloadWithID:(NSString*)downloadID {
+  openarc::AcceptInsecureDownload(downloadID);
+}
+
 + (void)setSchemePageProvider:(NSString* _Nullable (^)(NSString*, NSInteger*))provider {
   openarc::SetSchemePageProvider(provider);
 }

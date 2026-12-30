@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Film";
 "browser.library.download_kind.audio" = "Lyd";
 "browser.downloads.cancel" = "Annuller download";
+"browser.downloads.confirm.title" = "Vil du downloade %@?";
+"browser.downloads.confirm.source" = "fra %@";
+"browser.downloads.confirm.unencrypted" = "Denne fil kommer over en ukrypteret forbindelse.";
+"browser.downloads.confirm.download" = "Download";
 "browser.library.media_sources" = "Vis medier fra:";
 "browser.library.media_source.documents" = "Dokumenter";
 "browser.library.media_source.desktop" = "Skrivebord";

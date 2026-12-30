@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "വീഡിയോ";
 "browser.library.download_kind.audio" = "ഓഡിയോ";
 "browser.downloads.cancel" = "ഡൗൺലോഡ് റദ്ദാക്കുക";
+"browser.downloads.confirm.title" = "%@ ഡൗൺലോഡ് ചെയ്യണോ?";
+"browser.downloads.confirm.source" = "%@-ൽ നിന്ന്";
+"browser.downloads.confirm.unencrypted" = "ഈ ഫയൽ എൻക്രിപ്റ്റ് ചെയ്യാത്ത കണക്ഷനിലൂടെയാണ് വരുന്നത്.";
+"browser.downloads.confirm.download" = "ഡൗൺലോഡ് ചെയ്യുക";
 "browser.library.media_sources" = "മീഡിയ കാണിക്കേണ്ട ഇടങ്ങൾ:";
 "browser.library.media_source.documents" = "ഡോക്യുമെൻ്റുകൾ";
 "browser.library.media_source.desktop" = "ഡെസ്‌ക്‌ടോപ്പ്";

@@ -229,6 +229,7 @@ unsafe extern "C" {
     fn oa_chrome_popup_reply(request: u64, shown: bool);
     fn oa_chrome_permission_answer(prompt: u64, answer: c_int);
     fn oa_chrome_download_cancel(download: u32);
+    fn oa_chrome_download_accept_insecure(download: u32);
     fn oa_chrome_page_fill_password(
         page: PageId,
         frame: *const c_char,
@@ -438,6 +439,7 @@ extern "C" fn download_updated(
         total_bytes,
         bytes_per_second,
         state: crate::DownloadState::from_raw(state),
+        insecure: state == crate::INSECURE_DOWNLOAD,
     }));
 }
 extern "C" fn document_scripts(
@@ -1217,6 +1219,12 @@ pub fn answer_permission(prompt: u64, allowed: Option<bool>) {
 pub fn cancel_download(id: u32) {
     // SAFETY: an id the layer reported, or one it ignores.
     unsafe { oa_chrome_download_cancel(id) }
+}
+
+/// Lets a download reported with [`crate::Download::insecure`] finish.
+pub fn accept_insecure_download(id: u32) {
+    // SAFETY: an id the layer reported, or one it ignores.
+    unsafe { oa_chrome_download_accept_insecure(id) }
 }
 
 /// Fills a saved sign-in into the frame [`PageEvent::PasswordFormFound`] named, only while its address still starts

@@ -55,6 +55,7 @@ void SetPageMuted(oa_chrome_page_id page, bool muted);
 // 1 allows, 0 blocks, -1 closes the prompt without an answer.
 void AnswerPermission(uint64_t prompt, int answer);
 void CancelDownload(uint32_t download);
+void AcceptInsecureDownload(uint32_t download);
 void SetDownloadDirectory(const char* path);
 void FillPassword(oa_chrome_page_id page,
                   const char* frame,

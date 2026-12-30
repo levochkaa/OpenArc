@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Film";
 "browser.library.download_kind.audio" = "Audio";
 "browser.downloads.cancel" = "Download annuleren";
+"browser.downloads.confirm.title" = "%@ downloaden?";
+"browser.downloads.confirm.source" = "van %@";
+"browser.downloads.confirm.unencrypted" = "Dit bestand komt binnen via een onversleutelde verbinding.";
+"browser.downloads.confirm.download" = "Downloaden";
 "browser.library.media_sources" = "Media tonen van:";
 "browser.library.media_source.documents" = "Documenten";
 "browser.library.media_source.desktop" = "Bureaublad";

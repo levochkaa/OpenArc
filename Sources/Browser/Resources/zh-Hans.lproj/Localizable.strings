@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "影片";
 "browser.library.download_kind.audio" = "音频";
 "browser.downloads.cancel" = "取消下载";
+"browser.downloads.confirm.title" = "要下载 %@ 吗？";
+"browser.downloads.confirm.source" = "来自 %@";
+"browser.downloads.confirm.unencrypted" = "此文件通过未加密的连接传输。";
+"browser.downloads.confirm.download" = "下载";
 "browser.library.media_sources" = "显示以下来源的媒体：";
 "browser.library.media_source.documents" = "文档";
 "browser.library.media_source.desktop" = "桌面";

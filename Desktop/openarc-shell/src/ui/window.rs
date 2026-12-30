@@ -529,6 +529,7 @@ mod gesture_check;
 mod header;
 mod history;
 mod import;
+mod insecure_downloads;
 mod issue;
 mod library;
 mod library_icon;

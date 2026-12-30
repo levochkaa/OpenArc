@@ -1305,6 +1305,10 @@
 "browser.library.download_kind.movie" = "Elokuva";
 "browser.library.download_kind.audio" = "Ääni";
 "browser.downloads.cancel" = "Peruuta lataus";
+"browser.downloads.confirm.title" = "Ladataanko %@?";
+"browser.downloads.confirm.source" = "sivustolta %@";
+"browser.downloads.confirm.unencrypted" = "Tämä tiedosto tulee salaamattoman yhteyden kautta.";
+"browser.downloads.confirm.download" = "Lataa";
 "browser.library.media_sources" = "Näytä media lähteestä:";
 "browser.library.media_source.documents" = "Asiakirjat";
 "browser.library.media_source.desktop" = "Työpöytä";
