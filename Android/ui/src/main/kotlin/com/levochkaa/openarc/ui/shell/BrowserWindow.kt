@@ -953,7 +953,9 @@ class BrowserWindow(
                 showPage()
                 switching.open()
             }
-            ShellScreen.Spaces -> sheet(SpacesScreen(activity, this), origin = bar.sheetOrigin(bar.spaces))
+            ShellScreen.Spaces -> sheet(
+                SpacesScreen(activity, this), origin = bar.sheetOrigin(bar.spaces) ?: bar.sheetOrigin(bar.tabStack),
+            )
             ShellScreen.Archive -> sheet(ArchiveScreen(activity, this))
             ShellScreen.Downloads -> sheet(DownloadsScreen(activity, this))
             ShellScreen.Account -> sheet(AccountScreen(activity, this))

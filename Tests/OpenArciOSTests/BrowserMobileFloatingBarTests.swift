@@ -174,6 +174,20 @@ struct BrowserMobileFloatingBarTests {
         #expect(bar.edgeBlur.isHidden)
     }
 
+    @Test @MainActor func edgeBlurGoesWithTheBarAndOverTheCardStack() {
+        let bar = floatingBar(.buttons)
+        #expect(bar.edgeBlur.share == 1)
+        bar.setShowsSwitcherControls(true)
+        #expect(bar.edgeBlur.share == 0)
+        bar.setShowsSwitcherControls(true, showsMaterial: true)
+        #expect(bar.edgeBlur.share == 1)
+        bar.alpha = 0
+        #expect(bar.edgeBlur.share == 0)
+        bar.setShowsSwitcherControls(false)
+        bar.alpha = 1
+        #expect(bar.edgeBlur.share == 1)
+    }
+
     @Test @MainActor func liftedPlusStaysInACircleUntilTheFieldOpens() throws {
         let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
         panel.collapsedCapsule = CGRect(x: 326, y: 0, width: 48, height: 48)

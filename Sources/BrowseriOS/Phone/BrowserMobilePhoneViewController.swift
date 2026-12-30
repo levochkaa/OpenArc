@@ -3145,7 +3145,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             switcher.setLivePicture(live, for: currentID)
         }
         // The bar stays: its controls change over the switcher.
-        view.insertSubview(switcher, belowSubview: bar)
+        view.insertSubview(switcher, belowSubview: bar.edgeBlur)
         self.switcher = switcher
         isAnimatingSwitcher = true
         setNeedsStatusBarAppearanceUpdate()
@@ -3780,7 +3780,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         navigation.sheetPresentationController?.preferredCornerRadius = 40
         navigation.view.backgroundColor = BrowserMobileTabsViewController.phoneSheetColor
         presentedTabs = controller
-        grow(navigation, from: mode == .switcher ? bar.glass.leading : nil)
+        // The tab stack goes along with its circle, as the Spaces button's symbol does.
+        bar.seat()
+        grow(navigation, from: bar.glass.leading)
         present(navigation, animated: true)
     }
 
@@ -3793,7 +3795,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Settings over the switcher or the page menu.
     private func showSettings() {
         guard presentedViewController == nil else { return }
-        presentSettings(opening: nil, from: self, source: mode == .switcher ? bar.glass.trailing : nil)
+        presentSettings(opening: nil, from: self, source: mode == .pageMenu ? nil : bar.glass.trailing)
     }
 
     /// Opens Settings on an extension's page, over the extension's own page the link was in. Settings, or the list of

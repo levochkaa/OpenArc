@@ -97,7 +97,7 @@ interface SheetOrigin {
     /** Its color, without what shows through. */
     val color: Int
 
-    /** Draws its symbol about the middle of a square as large as a control, which goes along and fades. */
+    /** Draws its symbol about the canvas's origin; it goes along and fades. */
     fun drawGlyph(canvas: Canvas)
 
     /** 1 while the sheet has its glass, 0 when it is back in its place. */
@@ -164,7 +164,6 @@ class Sheet(
                 val scale = width / circle.width()
                 canvas.translate(width / 2f, clipHeight / 2f)
                 canvas.scale(scale, scale)
-                canvas.translate(-circle.width() / 2, -circle.height() / 2)
                 origin.drawGlyph(canvas)
             }
         }

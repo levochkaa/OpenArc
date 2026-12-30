@@ -29,9 +29,22 @@ final class BrowserMobileEdgeBlur: UIView {
         didSet { if isHidden != oldValue { restore() } }
     }
 
+    /// How much of it shows. It comes up from the bottom edge: a blur under a fading view goes out all at once.
+    var share: CGFloat = 1 {
+        didSet { if share != oldValue { place() } }
+    }
+
     var isDark = false {
         didSet {
             guard isDark != oldValue else { return }
+            let duration = UIView.inheritedAnimationDuration
+            if duration > 0 {
+                let fade = CABasicAnimation(keyPath: "colors")
+                fade.fromValue = (wash.layer.presentation() as? CAGradientLayer)?.colors
+                    ?? (wash.layer as? CAGradientLayer)?.colors
+                fade.duration = duration
+                wash.layer.add(fade, forKey: "colors")
+            }
             paint()
             restore()
         }
@@ -61,16 +74,19 @@ final class BrowserMobileEdgeBlur: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        for blur in blurs {
-            blur.frame = bounds
-            blur.mask?.frame = bounds
-        }
+        for blur in blurs { blur.frame = bounds }
         wash.frame = bounds
+        place()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         restore()
+    }
+
+    private func place() {
+        for blur in blurs { blur.mask?.frame = bounds.offsetBy(dx: 0, dy: (1 - share) * bounds.height) }
+        wash.alpha = share
     }
 
     private func paint() {

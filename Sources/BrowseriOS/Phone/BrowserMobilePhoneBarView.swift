@@ -24,7 +24,7 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     override var alpha: CGFloat {
-        didSet { edgeBlur.alpha = alpha }
+        didSet { placeEdgeBlur() }
     }
 
     /// The material over the page under the bar: it turns light over light
@@ -98,6 +98,8 @@ final class BrowserMobilePhoneBarView: UIView {
 
     var panelSource = PanelSource.address
 
+    /// Off over the card stack, whose backdrop needs none, as the docked bar's material is.
+    private var blursEdge = true
     private var collapse: CGFloat = 0
     /// A panel stands in for the piece of glass it grew out of, and covers the others.
     private var isSourceCovered = false
@@ -364,6 +366,8 @@ final class BrowserMobilePhoneBarView: UIView {
         let changes = shows != showsSwitcherControls
         if changes { unseat() }
         showsSwitcherControls = shows
+        blursEdge = showsMaterial ?? !shows
+        placeEdgeBlur()
         guard !style.isFloating else {
             if changes {
                 if style == .floating { leavePlusBehind() }
@@ -852,6 +856,10 @@ final class BrowserMobilePhoneBarView: UIView {
         for glyph in glassGlyphs { glyph.alpha = isPage ? 0 : shown }
         plusEcho.alpha = 0
         lineClip.alpha = isPage ? 1 : 0
+    }
+
+    private func placeEdgeBlur() {
+        edgeBlur.share = blursEdge ? alpha : 0
     }
 
     private func showEdgeBlur() {

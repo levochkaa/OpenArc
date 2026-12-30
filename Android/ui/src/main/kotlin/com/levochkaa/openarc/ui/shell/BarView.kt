@@ -166,7 +166,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
             if (isFloating && isCovered) applyAlphas()
         }
 
-    /** The circles Spaces and Settings are on, while their sheets are out of them. */
+    /** The circles at the sides, while the Spaces and Settings sheets are out of them. */
     private var leadingOut = 0f
     private var trailingOut = 0f
 
@@ -494,7 +494,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         address.isEnabled = hasAddress && !isCovered && collapse < 0.5f && switcherShare < 0.5f
         show(more, (if (hasAddress) middle * aside else trailing) * shown * onPage)
         if (hasAddress) show(reload, middle * shown * aside * onPage)
-        show(tabStack, leading * shown * onPage)
+        show(tabStack, leading * shown * onPage * (1 - leadingOut))
         show(spaces, leading * shown * overSwitcher * (1 - leadingOut))
         show(settings, trailing * shown * overSwitcher * (1 - trailingOut))
         show(newTab, shown * if (!hasAddress) middle else if (isOverSwitcher) middle * overSwitcher else trailing * onPage)
@@ -514,24 +514,30 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         return pieces.any { x >= it.left - reach && x <= it.right + reach && y >= it.top - reach && y <= it.bottom + reach }
     }
 
-    /** The circle a sheet grows out of; null where the bar has none. */
+    /** The circle under [button] a sheet grows out of; null while the bar does not show it. */
     fun sheetOrigin(button: View): SheetOrigin? {
-        if (!isFloating || switcherShare < 1f || collapse > 0f || isCovered || width == 0) return null
-        val isLeading = button === spaces
+        fun isShown() = isFloating && collapse == 0f && if (button === tabStack) switcherShare <= 0f else switcherShare >= 1f
+        if (!isShown() || isCovered || width == 0) return null
+        val isLeading = button !== settings
         val piece = if (isLeading) leadingGlass else trailingGlass
         return object : SheetOrigin {
-            override val isReady get() = isFloating && switcherShare >= 1f && isAttachedToWindow
+            override val isReady get() = isShown() && isAttachedToWindow
 
             override fun frame(into: RectF) {
                 val at = IntArray(2)
                 getLocationInWindow(at)
-                into.set(piece.left.toFloat(), piece.top.toFloat(), piece.right.toFloat(), piece.bottom.toFloat())
-                into.offset(at[0].toFloat(), at[1].toFloat())
+                // Held, it is larger than at rest.
+                into.set(0f, 0f, piece.width.toFloat(), piece.height.toFloat())
+                piece.matrix.mapRect(into)
+                into.offset(at[0] + piece.left.toFloat(), at[1] + piece.top.toFloat())
             }
 
             override val color: Int get() = shaded(GlassStyle.floatingLight, GlassStyle.floatingDark).solid
 
-            override fun drawGlyph(canvas: Canvas) = button.draw(canvas)
+            override fun drawGlyph(canvas: Canvas) {
+                canvas.translate(-button.width / 2f, -button.height / 2f)
+                button.draw(canvas)
+            }
 
             override fun setOut(share: Float) {
                 if (isLeading) leadingOut = share else trailingOut = share
