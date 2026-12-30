@@ -63,5 +63,7 @@ extension-post-install.patch linux win
 extension-side-panel.patch
 # Chrome's own dialogs show over the page, not over the hidden window Chrome asks for or its toolbar.
 dialogs-over-page.patch
+# The pickers of USB, Bluetooth, HID and serial devices, and the question about files a site had before, too.
+prompts-over-page.patch
 # Chromium's own messages say OpenArc. The same file as in android/patches.
 product-name.patch

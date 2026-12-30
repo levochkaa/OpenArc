@@ -353,6 +353,13 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     since `CopyFromSurface` has the page alone, and gives it the page's pointer and keys. Tab-modal dialogs
     (`page-dialogs.patch`) belong to the page's own window on Windows and Linux for the same reason. Bubbles that Chrome
     hangs on its address bar still go to the hidden window.
+  - `prompts-over-page.patch`: the pickers of USB, serial, HID and Bluetooth devices (`chooser_bubble_ui.cc`) and the
+    question whether a site may have the files of its last visit again (`FileSystemAccessRestorePermissionBubbleView`)
+    show over the page that asks. Chrome hangs them on its address bar and shows them only for its window's active tab.
+    Here that window is hidden and its active tab is often another: on Linux and Windows nobody saw them, a request from
+    an inactive tab was refused at once, or never answered for files, and on the Mac they stood over the sidebar. A picker is now
+    a tab-modal dialog (`ChooserDialogView`, which Chrome has for its apps), and the question about files a bubble at
+    the page's top.
   - `dialogs-over-shell.patch`: on Windows and Linux Chrome's own dialogs (the print dialog, file choosers) belong to
     the shell's window, not to the page's widget, a child window inside it. On X11 the dialog is transient for the
     top-level window (the window manager's client window, or the ancestor just below the root), and so is the

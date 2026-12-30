@@ -1,0 +1,218 @@
+diff --git a/chrome/browser/ui/views/file_system_access/file_system_access_restore_permission_bubble_view.cc b/chrome/browser/ui/views/file_system_access/file_system_access_restore_permission_bubble_view.cc
+index 82d05d4..4e5a05e 100644
+--- a/chrome/browser/ui/views/file_system_access/file_system_access_restore_permission_bubble_view.cc
++++ b/chrome/browser/ui/views/file_system_access/file_system_access_restore_permission_bubble_view.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/file_system_access/file_system_access_restore_permission_bubble_view.h"
+ 
++#include "build/build_config.h"
+ #include "chrome/browser/picture_in_picture/picture_in_picture_input_protector.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+@@ -16,15 +17,47 @@
+ #include "components/permissions/permission_util.h"
+ #include "components/strings/grit/components_strings.h"
+ #include "components/tabs/public/tab_interface.h"
++#include "components/web_modal/web_contents_modal_dialog_host.h"
++#include "components/web_modal/web_contents_modal_dialog_manager.h"
++#include "components/web_modal/web_contents_modal_dialog_manager_delegate.h"
+ #include "ui/base/interaction/element_identifier.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/base/mojom/dialog_button.mojom.h"
+ #include "ui/views/controls/button/md_text_button.h"
++#include "ui/views/controls/webview/openarc_hosted_page.h"
+ #include "ui/views/layout/box_layout.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/window/dialog_client_view.h"
+ 
++#if BUILDFLAG(IS_MAC)
++#include "ui/base/cocoa/appkit_utils.h"
++#endif
++
++namespace {
++
++// OpenArc: a page OpenArc shows in its own window (openarc_hosted_page.h) is a tab
++// of a Browser whose window is never shown, and seldom that window's active
++// one. Its bubble goes over the page, its top at the page's top, not on that
++// window's address bar.
++bool IsOpenArcPage(content::WebContents* web_contents) {
++  return web_contents &&
++         web_contents->GetUserData(views::OpenArcHostedPageKey()) != nullptr;
++}
++
++// The window OpenArc's page has its dialogs in, null when it has none.
++gfx::NativeView OpenArcPageDialogParent(content::WebContents* web_contents) {
++  auto* manager =
++      web_modal::WebContentsModalDialogManager::FromWebContents(web_contents);
++  auto* host = manager && manager->delegate()
++                   ? manager->delegate()->GetWebContentsModalDialogHost(
++                         web_contents)
++                   : nullptr;
++  return host ? host->GetHostView() : gfx::NativeView();
++}
++
++}  // namespace
++
+ DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(
+     FileSystemAccessRestorePermissionBubbleView,
+     kFileSystemAccessBubbleElementIdentifier);
+@@ -40,7 +73,8 @@ FileSystemAccessRestorePermissionBubbleView::
+     : LocationBarBubbleDelegateView(anchor, web_contents),
+       window_title_(window_title),
+       callback_(std::move(callback)) {
+-  if (web_contents) {
++  // OpenArc: which tab the hidden window has active says nothing of the page.
++  if (web_contents && !IsOpenArcPage(web_contents)) {
+     if (auto* tab_interface =
+             tabs::TabInterface::MaybeGetFromContents(web_contents)) {
+       tab_deactivation_subscription_ =
+@@ -138,9 +172,22 @@ FileSystemAccessRestorePermissionBubbleView::CreateAndShow(
+                                     RequestType::kRestorePermissions,
+         base::NotFatalUntil::M162);
+ 
++  const bool openarc_page = IsOpenArcPage(web_contents);
++  const gfx::NativeView openarc_parent =
++      openarc_page ? OpenArcPageDialogParent(web_contents) : gfx::NativeView();
++  if (openarc_page &&
++      (!openarc_parent ||
++       web_contents->GetVisibility() == content::Visibility::HIDDEN)) {
++    // The site gets its answer, and its next request a turn.
++    std::move(callback).Run(permissions::PermissionAction::DISMISSED);
++    return nullptr;
++  }
++
+   auto* browser =
+       GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(web_contents);
+-  if (!browser || !browser->GetWindow() || !browser->GetActiveTabInterface() ||
++  if (openarc_page) {
++    // Over the page, whichever tab the hidden window has active.
++  } else if (!browser || !browser->GetWindow() || !browser->GetActiveTabInterface() ||
+       browser->GetActiveTabInterface()->GetContents() != web_contents) {
+     return nullptr;
+   }
+@@ -155,10 +202,29 @@ FileSystemAccessRestorePermissionBubbleView::CreateAndShow(
+           profile, request.origin.GetURL()));
+   auto* bubble_view = new FileSystemAccessRestorePermissionBubbleView(
+       window_title, request.file_request_data, std::move(callback),
+-      bubble_anchor_util::GetPageInfoAnchorConfiguration(browser).anchor,
++      openarc_page
++          ? views::BubbleAnchor()
++          : bubble_anchor_util::GetPageInfoAnchorConfiguration(browser).anchor,
+       web_contents);
+-  bubble_view->UpdateAnchor(browser);
++  if (openarc_page) {
++    const gfx::Rect page = web_contents->GetContainerBounds();
++    bubble_view->set_parent_window(openarc_parent);
++    bubble_view->SetArrow(views::BubbleBorder::TOP_CENTER);
++    bubble_view->SetAnchorRect(gfx::Rect(page.x(), page.y(), page.width(), 0));
++  } else {
++    bubble_view->UpdateAnchor(browser);
++  }
+   views::BubbleDialogDelegateView::CreateBubble(bubble_view);
++  // No key leads from OpenArc's page to a bubble that doesn't have the keyboard.
++  bool openarc_takes_keyboard = openarc_page;
++#if BUILDFLAG(IS_MAC)
++  openarc_takes_keyboard = openarc_page && ui::IsActiveApplication();
++#endif
++  if (openarc_takes_keyboard) {
++    bubble_view->ShowForReason(
++        FileSystemAccessRestorePermissionBubbleView::USER_GESTURE);
++    return bubble_view;
++  }
+   bubble_view->ShowForReason(
+       FileSystemAccessRestorePermissionBubbleView::AUTOMATIC);
+   return bubble_view;
+diff --git a/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc b/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
+index d3672a7..9bbefc5 100644
+--- a/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
++++ b/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
+@@ -21,8 +21,10 @@
+ #include "chrome/browser/ui/views/device_chooser_content_view.h"
+ #include "chrome/browser/ui/views/location_bar/location_bar_bubble_delegate_view.h"
+ #include "chrome/browser/ui/views/title_origin_label.h"
++#include "components/constrained_window/constrained_window_views.h"
+ #include "components/permissions/chooser_controller.h"
+ #include "components/tabs/public/tab_interface.h"
++#include "components/web_modal/web_contents_modal_dialog_manager.h"
+ #include "content/public/browser/weak_document_ptr.h"
+ #include "extensions/buildflags/buildflags.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+@@ -32,6 +34,7 @@
+ #include "ui/views/bubble/bubble_frame_view.h"
+ #include "ui/views/controls/button/md_text_button.h"
+ #include "ui/views/controls/table/table_view_observer.h"
++#include "ui/views/controls/webview/openarc_hosted_page.h"
+ #include "ui/views/layout/fill_layout.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/views/window/dialog_delegate.h"
+@@ -348,6 +351,57 @@ base::OnceClosure ShowDeviceChooserDialogForExtension(
+       extension->id());
+   return close_closure;
+ }
++
++// OpenArc: a page OpenArc shows in its own window (openarc_hosted_page.h) is a tab
++// of a Browser whose window is never shown, and seldom that window's active
++// one. Its device picker is a dialog over the page, not a bubble on that
++// window's address bar or extensions button.
++base::OnceClosure ShowDeviceChooserDialogOverOpenArcPage(
++    content::RenderFrameHost* owner,
++    std::unique_ptr<permissions::ChooserController> controller) {
++  content::WeakDocumentPtr weak_document = owner->GetWeakDocumentPtr();
++  auto* contents = content::WebContents::FromRenderFrameHost(owner);
++  if (contents->GetVisibility() == content::Visibility::HIDDEN) {
++    return base::DoNothing();
++  }
++  // Leaving fullscreen can close the page or its document, as in
++  // DropFullscreenForChooserDialog().
++  std::optional<base::ScopedClosureRunner> fullscreen_blocker =
++      contents->ForSecurityDropFullscreen(display::kInvalidDisplayId);
++  content::RenderFrameHost* rfh = weak_document.AsRenderFrameHostIfValid();
++  if (!fullscreen_blocker.has_value() || !rfh || !rfh->IsActive()) {
++    return base::DoNothing();
++  }
++  contents = content::WebContents::FromRenderFrameHost(rfh);
++  if (!contents || contents->GetVisibility() == content::Visibility::HIDDEN) {
++    return base::DoNothing();
++  }
++  auto* manager =
++      web_modal::WebContentsModalDialogManager::FromWebContents(contents);
++  if (!manager || !manager->delegate()) {
++    return base::DoNothing();
++  }
++
++  auto* dialog = new ChooserDialogView(std::move(controller));
++  // The page stays out of fullscreen while the dialog is there.
++  dialog->RegisterWindowClosingCallback(base::BindOnce(
++      [](base::ScopedClosureRunner) {}, std::move(*fullscreen_blocker)));
++  views::Widget* widget =
++      constrained_window::CreateWebModalDialogViews(dialog, contents);
++  // As in the bubble: a long origin loses its start, never its end.
++  if (views::BubbleFrameView* frame = dialog->GetBubbleFrameView()) {
++    frame->SetTitleView(CreateTitleOriginLabel(dialog->GetWindowTitle()));
++  }
++  base::WeakPtr<views::Widget> weak_widget = widget->GetWeakPtr();
++  constrained_window::ShowModalDialog(widget->GetNativeWindow(), contents);
++  return base::BindOnce(
++      [](base::WeakPtr<views::Widget> widget) {
++        if (widget) {
++          widget->CloseWithReason(views::Widget::ClosedReason::kUnspecified);
++        }
++      },
++      std::move(weak_widget));
++}
+ #endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+ 
+ }  // namespace
+@@ -369,6 +423,10 @@ base::OnceClosure ShowDeviceChooserDialog(
+     return base::DoNothing();
+   }
+ 
++  if (contents->GetUserData(views::OpenArcHostedPageKey())) {
++    return ShowDeviceChooserDialogOverOpenArcPage(owner, std::move(controller));
++  }
++
+   auto origin = owner->GetMainFrame()->GetLastCommittedOrigin();
+   if (origin.scheme() == extensions::kExtensionScheme) {
+     const auto* extension =
