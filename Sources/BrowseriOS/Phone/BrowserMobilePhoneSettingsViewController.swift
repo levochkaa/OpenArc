@@ -177,6 +177,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private static let archivalRowID = "browser.settings.archiveInactiveTabs"
     private static let exportRowID = "browser.settings.exportData"
     private static let layoutRowID = "browser.settings.tabLayout"
+    private static let barRowID = "browser.settings.barStyle"
     private static let appLinksRowID = "browser.settings.appLinks"
 
     private static let whisperRowID = "browser.settings.whisper"
@@ -607,6 +608,26 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                                     layout.save(in: defaults)
                                     self?.refreshPicker(Self.layoutRowID)
                                     self?.updateSwitches()
+                                }
+                            },
+                        )
+                    },
+                ) {},
+                .init(
+                    title: "Address Bar",
+                    symbol: "platter.filled.bottom.iphone",
+                    color: .systemBlue,
+                    id: Self.barRowID,
+                    isEnabled: true,
+                    opensPage: false,
+                    picker: { [weak self, defaults] in
+                        let current = BrowserMobileBarStyle.current(defaults)
+                        return UIMenu(
+                            options: .singleSelection,
+                            children: BrowserMobileBarStyle.allCases.map { style in
+                                UIAction(title: style.title, state: style == current ? .on : .off) { _ in
+                                    style.save(in: defaults)
+                                    self?.refreshPicker(Self.barRowID)
                                 }
                             },
                         )

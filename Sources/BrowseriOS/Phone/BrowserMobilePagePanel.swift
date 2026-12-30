@@ -146,6 +146,8 @@ final class BrowserMobilePagePanel: UIView {
     private let noExtensionsRow = BrowserMobilePagePanelRow()
     private let manageRow = BrowserMobilePagePanelRow()
 
+    private let ownCapsule = UIView()
+
     var isExpanded: Bool { groups.contains(where: \.isExpanded) }
 
     /// The cards that open in place, top to bottom.
@@ -266,13 +268,13 @@ final class BrowserMobilePagePanel: UIView {
         if body.contentOffset.y > bodyOverflow { body.contentOffset.y = bodyOverflow }
         if let bar = sourceBar {
             let full = CGRect(x: inset, y: Self.topInset, width: width, height: Self.rowHeight)
-            let row = bar.plusCapsule
-            row.frame = addressExpanded ? full : BrowserMobilePhoneBarView.capsuleFrame(width: bounds.width)
+            let row = capsule(of: bar)
+            row.frame = addressExpanded ? full : bar.panelCapsule(width: bounds.width)
             row.layer.cornerRadius = row.bounds.height / 2
             // Clip the full row symmetrically so the host never reflows during the morph.
             addressContent.bounds = CGRect(origin: .zero, size: full.size)
             addressContent.center = CGPoint(x: row.bounds.midX, y: row.bounds.midY)
-            bar.plusGlyph.center = addressContent.center
+            if !bar.showsAddress { bar.plusGlyph.center = addressContent.center }
         }
         let side: CGFloat = 40
         let midY = Self.rowHeight / 2
@@ -333,15 +335,17 @@ final class BrowserMobilePagePanel: UIView {
     /// Move only the visible capsule. The New Tab button and its recognizers stay on the bar.
     func takeCapsule(from bar: BrowserMobilePhoneBarView) {
         sourceBar = bar
-        addSubview(bar.plusCapsule)
-        bar.plusCapsule.isUserInteractionEnabled = true
-        bar.plusCapsule.addSubview(addressContent)
+        let capsule = capsule(of: bar)
+        addSubview(capsule)
+        capsule.isUserInteractionEnabled = true
+        capsule.addSubview(addressContent)
         setAddressExpanded(false)
     }
 
     func returnCapsule() {
         addressContent.removeFromSuperview()
-        sourceBar?.restoreCapsule()
+        if ownCapsule.superview == nil { sourceBar?.restoreCapsule() }
+        ownCapsule.removeFromSuperview()
         sourceBar = nil
     }
 
@@ -354,9 +358,10 @@ final class BrowserMobilePagePanel: UIView {
         let controls = [backButton, forwardButton, copyButton, reloadButton]
         let opacity: CGFloat = expanded ? 1 : 0
         let duration = UIView.inheritedAnimationDuration
+        let hostOpacity = bar.showsAddress ? 1 : opacity
         guard duration > 0 else {
             glyph.alpha = 1 - opacity
-            addressContent.alpha = opacity
+            addressContent.alpha = hostOpacity
             controls.forEach { $0.alpha = opacity }
             body.alpha = opacity
             return
@@ -373,7 +378,7 @@ final class BrowserMobilePagePanel: UIView {
                 glyph.alpha = 1 - opacity
             }
             UIView.addKeyframe(withRelativeStartTime: expanded ? 0.30 : 0, relativeDuration: expanded ? 0.52 : 0.32) {
-                self.addressContent.alpha = opacity
+                self.addressContent.alpha = hostOpacity
             }
             UIView.addKeyframe(withRelativeStartTime: expanded ? 0.93 : 0, relativeDuration: expanded ? 0.07 : 0.06) {
                 controls.forEach { $0.alpha = opacity }
@@ -539,6 +544,16 @@ final class BrowserMobilePagePanel: UIView {
         for group in groups { group.showRows(group.isExpanded) }
         // An extension came or went under the open card.
         if contentHeight(width: bounds.width) != height { resize() }
+    }
+
+    /// The address row's capsule: the docked bar lends its New Tab one. The floating bar shows the address already,
+    /// and its New Tab stays where it is.
+    private func capsule(of bar: BrowserMobilePhoneBarView) -> UIView {
+        guard bar.showsAddress else { return bar.plusCapsule }
+        ownCapsule.backgroundColor = BrowserMobileBackdrop.buttonFill
+        ownCapsule.layer.cornerCurve = .continuous
+        ownCapsule.clipsToBounds = true
+        return ownCapsule
     }
 
     private func columnWidth(_ width: CGFloat) -> CGFloat { min(width - Self.margin * 2, Self.maxContentWidth) }

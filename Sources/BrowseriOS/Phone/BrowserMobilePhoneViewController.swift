@@ -213,6 +213,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var hiddenPictures = [String: UIImage]()
     private let favicons = BrowserMobileFavicons.shared
     private var isBackdropSampleScheduled = false
+    /// The tab whose own pixels under the floating bar have decided its look.
+    private var pixelSampledTabID: String?
     /// A tab just switched to: until its page has loaded and drawn for a
     /// moment, its last picture decides the bar, not WebKit's empty background.
     private var settlingTab: (id: String, until: CFTimeInterval)?
@@ -337,24 +339,46 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private var thumbnailWidth: CGFloat { (view.bounds.width * 0.66).rounded() }
     private var safeBottom: CGFloat { view.safeAreaInsets.bottom }
-    private var expandedBarHeight: CGFloat { BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: false)
+    private var expandedBarHeight: CGFloat {
+        bar.style.isFloating
+            ? BrowserMobileFloatingBarLayout.height(bar.style, safeBottom: safeBottom)
+            : BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: false)
     }
 
     /// What scrolling down leaves of the bar: the home indicator's strip, or nothing by the person's choice.
     private var collapsedBarHeight: CGFloat {
         BrowserMobileTabLayout.hidesBar()
             ? 0
-            : BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
+            : bar.style.isFloating
+                ? BrowserMobileFloatingBarLayout.collapsedHeight(safeBottom: safeBottom)
+                : BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
     }
 
     /// The bar keeps its full height; collapsed, it slides down until only
     /// `collapsedBarHeight` shows, so its material never resizes.
     private var barFrame: CGRect {
-        let drop = (expandedBarHeight - collapsedBarHeight) * barHidden
+        // The floating bar stays, and its glass shrinks in place.
+        let drop = bar.style.isFloating ? 0 : (expandedBarHeight - collapsedBarHeight) * barHidden
         return CGRect(
             x: 0, y: view.bounds.height - expandedBarHeight + drop + barEntryDrop,
             width: view.bounds.width, height: expandedBarHeight,
         )
+    }
+
+    /// The bar as it stands on the screen: what a panel grows out of and goes back into.
+    private var restingBarFrame: CGRect {
+        bar.style.isFloating ? bar.panelFrame.offsetBy(dx: 0, dy: expandedBarFrame.minY) : expandedBarFrame
+    }
+
+    private var restingSurfaceRadius: CGFloat {
+        bar.style.isFloating ? BrowserMobileFloatingBarLayout.side / 2 : 0
+    }
+
+    /// Where the bar begins now, with its glass shrunk or slid down.
+    private var barTop: CGFloat {
+        bar.style.isFloating
+            ? barFrame.minY + (expandedBarHeight - collapsedBarHeight) * barHidden
+            : barFrame.minY
     }
 
     /// The side insets the bar's controls keep clear of. A status corner
@@ -522,6 +546,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
         downloadToasts.onClose = { [weak self] id in self?.closeDownloadToast(id) }
         view.addSubview(downloadToasts)
         view.addSubview(bar)
+        bar.style = .current()
+        bar.addressButton.addAction(UIAction { [weak self] _ in
+            guard let self, mode == .browsing else { return }
+            openSearch(text: Self.editableAddress(workspace.selectedTab), replacesPage: true)
+        }, for: .touchUpInside)
+        bar.addressButton.menuProvider = { [weak self] in self?.addressMenu() }
+        bar.reloadButton.addAction(UIAction { [weak self] _ in self?.workspace.reloadOrStop() }, for: .touchUpInside)
+        bar.backButton.addAction(UIAction { [weak self] _ in self?.workspace.goBack() }, for: .touchUpInside)
+        bar.forwardButton.addAction(UIAction { [weak self] _ in self?.workspace.goForward() }, for: .touchUpInside)
         bar.tabStack.addAction(UIAction { [weak self] _ in self?.openSwitcher() }, for: .touchUpInside)
         // Holding the tab stack opens the Spaces sheet.
         let holdStack = UILongPressGestureRecognizer(target: self, action: #selector(stackHeld(_:)))
@@ -765,12 +798,17 @@ final class BrowserMobilePhoneViewController: UIViewController {
         sampleBackdrop()
         let ordered = workspace.switcherTabs
         updateTabStack(ordered)
+        bar.updateAddress(
+            Self.displayAddress(tab?.urlString), isInsecure: tab?.state.url?.scheme?.lowercased() == "http",
+            isLoading: tab?.state.isLoading == true, canGoBack: tab?.state.canGoBack == true,
+            canGoForward: tab?.state.canGoForward == true,
+        )
         bar.insecureBadge.isHidden = tab?.state.url?.scheme?.lowercased() != "http"
         favicons.requestIcons(for: ordered, in: workspace)
         updateEmptyState()
         displayChat(for: tab)
         updateStatusBand()
-        bar.isHidden = workspace.isFindInPageVisible && mode == .browsing
+        updateBarHidden()
         if mode == .pageMenu { updatePagePanel() }
         if mode == .search { searchPanel.candidates = searchCandidates() }
         if mode == .switcher, !isAnimatingSwitcher { refreshSwitcherEntries() }
@@ -913,7 +951,38 @@ final class BrowserMobilePhoneViewController: UIViewController {
         )
     }
 
+    /// Find on Page takes the bar's place, and a page's keyboard the floating one's: it would stand over the keys.
+    private func updateBarHidden() {
+        bar.isHidden = mode == .browsing
+            && (workspace.isFindInPageVisible || bar.style.isFloating && keyboardTop != nil)
+    }
+
+    /// What holding the address offers.
+    private func addressMenu() -> UIMenu? {
+        guard mode == .browsing else { return nil }
+        let page = UIMenu(options: .displayInline, children: [
+            UIAction(title: String(mobile: "New Tab"), image: UIImage(systemName: "plus")) { [weak self] _ in
+                self?.openSearch(text: "", replacesPage: false)
+            },
+            UIAction(
+                title: String(mobile: "Copy Link"), image: UIImage(systemName: "link"),
+                attributes: shareURL == nil ? .disabled : [],
+            ) { [weak self] _ in self?.copyLink() },
+        ])
+        let current = bar.style
+        let styles = UIMenu(
+            title: "Address Bar", image: UIImage(systemName: "platter.filled.bottom.iphone"),
+            options: .singleSelection,
+            children: BrowserMobileBarStyle.allCases.map { style in
+                UIAction(title: style.title, state: style == current ? .on : .off) { _ in style.save() }
+            },
+        )
+        return UIMenu(children: [page, styles])
+    }
+
     private func layoutBar() {
+        bar.safeBottom = safeBottom
+        bar.vanishes = BrowserMobileTabLayout.hidesBar()
         bar.frame = barFrame
         layoutDownloadToasts()
         layoutTip()
@@ -926,7 +995,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         downloadToasts.bounds = CGRect(x: 0, y: 0, width: width, height: height)
         downloadToasts.center = CGPoint(
             x: view.bounds.midX,
-            y: min(barFrame.minY, view.bounds.height - safeBottom) - 20 - height / 2,
+            y: min(barTop, view.bounds.height - safeBottom) - 20 - height / 2,
         )
     }
 
@@ -979,9 +1048,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
             if wait <= 0 { settlingTab = nil }
         }
-        if let dark = Self.isDark(tab.state) {
+        // Floating glass shows what is right under it, which on many pages is not their background: only the first
+        // look at a page takes its word, and then the pixels decide.
+        let floats = bar.style.isFloating
+        if !floats || pixelSampledTabID != tab.id, let dark = Self.isDark(tab.state) {
             setBackdropDark(dark)
-            return
+            if !floats { return }
         }
         guard !isBackdropSampleScheduled else { return }
         isBackdropSampleScheduled = true
@@ -989,12 +1061,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
             guard let self else { return }
             isBackdropSampleScheduled = false
             guard mode != .switcher, let id = workspace.selectedTabID, !contentView.isHidden,
-                  workspace.selectedTab.flatMap({ Self.isDark($0.state) }) == nil else { return }
+                  bar.style.isFloating || workspace.selectedTab.flatMap({ Self.isDark($0.state) }) == nil
+            else { return }
             let height = expandedBarHeight
-            let rect = CGRect(x: 0, y: view.bounds.height - height, width: view.bounds.width, height: height)
+            let rect = bar.style.isFloating
+                ? bar.glass.address.frame.offsetBy(dx: 0, dy: bar.frame.minY)
+                : CGRect(x: 0, y: view.bounds.height - height, width: view.bounds.width, height: height)
             workspace.snapshot(tabID: id, rect: rect, width: 32) { [weak self] image in
                 guard let self, workspace.selectedTabID == id, let image = image?.cgImage,
                       let luminance = BrowserMobileBackdrop.luminance(of: image) else { return }
+                pixelSampledTabID = id
                 setBackdropDark(BrowserMobileBackdrop.isDark(luminance: luminance))
             }
         }
@@ -1102,7 +1178,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self.bar.isDark = dark
             if self.surfaceGlass != nil { self.surface?.overrideUserInterfaceStyle = dark ? .dark : .light }
         }
-        if blendsColors {
+        // Glass turns by itself; crossfading it from a picture would flash.
+        if blendsColors || bar.style.isFloating {
             UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction], animations: apply)
         } else {
             UIView.transition(
@@ -1342,7 +1419,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // The bar rides the scrolling point for point.
         let movement = barScrolling.barMovement(forPageDelta: delta)
         if movement != 0 {
-            let travel = expandedBarHeight - collapsedBarHeight
+            let travel = max(expandedBarHeight - collapsedBarHeight, bar.style.isFloating ? 64 : 1)
             setBarHidden(barHidden + movement / max(travel, 1))
         }
         scheduleBarSnap(scrollView)
@@ -1443,6 +1520,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self.pagePanel.setAddressExpanded(true)
             BrowserMobileToast.rise(in: self.view, barTop: target.minY)
             surface.frame = target
+            self.pagePanel.frame.origin.x = 0
             surface.layer.cornerRadius = 36
         }
         rise.isUserInteractionEnabled = true
@@ -1477,7 +1555,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // The material keeps one size, anchored to the bottom, and the
         // surface only uncovers more of it: a blur that is resized while it
         // moves lags behind its frame and shows a square of the page.
-        let surface = UIView(frame: bar.frame)
+        let floats = bar.style.isFloating
+        let resting = floats ? restingBarFrame : bar.frame
+        let surface = UIView(frame: resting)
         let materialHeight = max(view.bounds.width, view.bounds.height) + 100
         let materialFrame = CGRect(
             x: 0, y: surface.bounds.height - materialHeight, width: surface.bounds.width, height: materialHeight,
@@ -1503,10 +1583,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
             surfaceGlass = glass
         }
         surface.layer.cornerCurve = .continuous
-        surface.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        // Out of a floating bar all four corners are round; the lower two end under the screen's own.
+        if !floats { surface.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner] }
+        surface.layer.cornerRadius = restingSurfaceRadius
         surface.clipsToBounds = true
-        content.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
-        content.autoresizingMask = [.flexibleWidth]
+        // Laid out over the whole width from the start, so only the surface around it grows.
+        content.frame = CGRect(x: -resting.minX, y: 0, width: view.bounds.width, height: height)
+        content.autoresizingMask = floats ? [] : [.flexibleWidth]
         surface.addSubview(content)
         // The tab stack and the page menu button ride the panel's top edge
         // and fade; they come back the same way when it closes.
@@ -1519,14 +1602,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             surface.addSubview(ghost)
             return ghost
         }
-        surfaceGhosts = bar.sideControls.compactMap(ghost(of:))
+        surfaceGhosts = floats ? [] : bar.sideControls.compactMap(ghost(of:))
         view.insertSubview(surface, aboveSubview: bar)
         self.surface = surface
-        bar.plusButton.alpha = 0
-        let sideControls = bar.sideControls
-        UIView.animate(withDuration: 0.1, delay: 0, options: [.beginFromCurrentState]) {
-            sideControls.forEach { $0.alpha = 0 }
-        }
+        bar.hideControls(duration: 0.1)
         if !followsFinger {
             let ghosts = surfaceGhosts
             UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
@@ -1569,8 +1648,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         surfacePan = nil
         let ghosts = surfaceGhosts
         matchSurfaceTintToBar()
-        searchPanel.collapsedStyle = bar.isDark ? .dark : .light
-        let distance = max(expandedBarFrame.minY - surface.frame.minY, 1)
+        matchSearchFieldToBar()
+        let resting = restingBarFrame
+        let distance = max(resting.minY - surface.frame.minY, 1)
         // Let go slowly, the panel takes longer the farther it has to go;
         // flicked, it goes quicker the faster the finger was, down to 0.24 s
         // (most of the way in about 0.15 s) for 2500 points a second.
@@ -1587,8 +1667,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // overshoots, so a hard flick is capped there.
         let springVelocity = min(max(velocity ?? 0, 0) / distance, CGFloat(2 * Double.pi / duration))
         let shrink = {
-            surface.frame = self.expandedBarFrame
-            surface.layer.cornerRadius = 0
+            surface.frame = resting
+            surface.layer.cornerRadius = self.restingSurfaceRadius
+            if self.bar.style.isFloating {
+                (isPageMenu ? self.pagePanel : self.searchPanel as UIView).frame.origin.x = -resting.minX
+            }
             self.setSurfaceTint(1)
             if isPageMenu {
                 self.pagePanel.setAddressExpanded(false)
@@ -1604,9 +1687,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         let finish = {
             if self.surface === surface {
-                self.bar.sideControls.forEach { $0.alpha = 1 }
                 if isPageMenu { self.pagePanel.returnCapsule() }
-                self.bar.plusButton.alpha = 1
+                self.bar.restoreControls()
                 surface.removeFromSuperview()
                 self.surface = nil
                 self.surfaceGhosts = []
@@ -1633,6 +1715,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 animations: shrink,
             ) { _ in finish() }
         }
+        if bar.style.isFloating {
+            // The panel gives way to the glass over the last of its way.
+            let start = (isPageMenu && velocity == nil ? 0.5 : duration) * 0.6
+            UIView.animate(withDuration: 0.14, delay: start, options: [.beginFromCurrentState]) {
+                self.bar.restoreControls()
+            }
+            UIView.animate(withDuration: 0.14, delay: start + 0.06, options: [.beginFromCurrentState]) {
+                surface.alpha = 0
+            }
+        }
         if isPageMenu || isFingerSearchClose {
             UIView.animate(withDuration: 0.12, delay: 0.03, options: [.beginFromCurrentState]) {
                 ghosts.forEach { $0.alpha = 1 }
@@ -1643,6 +1735,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
         }
         setNeedsStatusBarAppearanceUpdate()
+    }
+
+    /// The search field, closed, looks like what it grows out of: New Tab, or the floating bar's address.
+    private func matchSearchFieldToBar() {
+        searchPanel.collapsedCapsule = bar.style.isFloating ? bar.panelCapsule(width: view.bounds.width) : nil
+        searchPanel.collapsedTitle = bar.showsAddress ? Self.displayAddress(workspace.selectedTab?.urlString) : nil
+        searchPanel.collapsedStyle = bar.isDark ? .dark : .light
     }
 
     /// The page menu's address row opens search in the menu's place: the
@@ -1668,8 +1767,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // The bar under the menu is copied into the search panel's ghosts,
         // which close search the usual way.
         UIView.performWithoutAnimation {
-            bar.sideControls.forEach { $0.alpha = 1 }
-            bar.plusButton.alpha = 1
+            bar.restoreControls()
         }
         guard beginSearch(text: text, replacesPage: true), let search = surface else {
             pagePanel.returnCapsule()
@@ -1687,6 +1785,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             surfaceGhosts.forEach { $0.alpha = 0 }
             search.frame = menuFrame
             search.layer.cornerRadius = 36
+            searchPanel.frame.origin.x = 0
             searchPanel.setFieldExpanded(true)
             search.layoutIfNeeded()
         }
@@ -2068,7 +2167,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             searchOverSwitcher = false
             return false
         }
-        searchPanel.collapsedStyle = bar.isDark ? .dark : .light
+        matchSearchFieldToBar()
         searchPanel.setFieldExpanded(false)
         addSurfacePan(to: surface)
         pageContainer.layer.cornerRadius = 0
@@ -2176,7 +2275,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let local = screen.map { view.convert(frame, from: $0.coordinateSpace) } ?? view.convert(frame, from: nil)
         let top = hides || local.maxY < view.bounds.maxY - 1 ? view.bounds.height : max(0, local.minY)
         keyboardTop = top < view.bounds.height ? top : nil
-        bar.isHidden = workspace.isFindInPageVisible && mode == .browsing
+        updateBarHidden()
         guard mode == .search, surface != nil, keyboardTop != nil || searchPanel.isFieldExpanded else { return }
         // The keyboard pulled away under a finger takes search with it, so
         // the drag goes on into closing instead of leaving the panel at the bottom.
@@ -2410,7 +2509,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         bar.tabStack.front.isHidden = true
         pageDim.alpha = 1
         let target = bar.tabStack.convert(bar.tabStack.front.center, to: view)
-        let scale = BrowserMobileTabStackButton.cardSize.width / bounds.width
+        let scale = BrowserMobileTabStackButton.cardSize.width * bar.tabStack.cardScale / bounds.width
         UIView.browserSpring(springDuration: 0.25, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             mover.transform = CGAffineTransform(translationX: target.x - bounds.midX, y: 0)
             card.transform = CGAffineTransform(rotationAngle: BrowserMobileTabStackButton.frontAngle)
@@ -2488,8 +2587,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         flight.addSubview(dim)
         view.addSubview(flight)
         UIView.performWithoutAnimation {
-            bar.sideControls.forEach { $0.alpha = 1 }
-            bar.plusButton.alpha = 1
+            bar.restoreControls()
             pageContainer.transform = .identity
             pageContainer.frame = view.bounds
             pageContainer.layer.cornerRadius = 0
@@ -2627,6 +2725,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
     // MARK: Switcher
 
     @objc private func tabLayoutChanged() {
+        if bar.style != .current(), surface == nil {
+            setBarCollapsed(false, animated: false)
+            closeTip()
+            UIView.transition(with: bar, duration: 0.25, options: [.transitionCrossDissolve]) {
+                self.bar.style = .current()
+                self.layoutBar()
+                self.bar.layoutIfNeeded()
+            }
+            updateBarHidden()
+        }
         refreshStatusCorner()
         setNeedsStatusBarAppearanceUpdate()
         updateObscuredInsets()
@@ -3239,6 +3347,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let isFront = slot == 0
         // A press leaves the stack shrunk; its cards are where it shows them.
         let pressed = (bar.tabStack.layer.presentation() ?? bar.tabStack.layer).affineTransform().a
+            * bar.tabStack.cardScale
         let offset = isFront ? stack.frontOffset : stack.backOffset
         let center = bar.convert(bar.tabStack.center, to: view)
         let scale = stack.cardSize.width * pressed / max(width, 1)
@@ -4269,9 +4378,18 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let reach = max(surfaceDragStartTop - searchKeyboardTop + 13, 1)
         let travel = lift <= reach ? lift : reach + rubberBand(lift - reach, limit: 300)
         let y = surfaceDragStartTop - travel
-        surface.frame = CGRect(x: 0, y: y, width: view.bounds.width, height: view.bounds.height - y)
         let progress = min(travel / reach, 1)
-        surface.layer.cornerRadius = 36 * min(progress * 3, 1)
+        let widening = min(progress * 3, 1)
+        // Out of the floating bar the panel widens to the screen's sides as it comes up.
+        let resting = restingBarFrame
+        let full = CGRect(x: 0, y: y, width: view.bounds.width, height: view.bounds.height - y)
+        let side = resting.minX * (1 - widening)
+        surface.frame = CGRect(
+            x: side, y: y, width: full.width - (full.width - resting.width) * (1 - widening),
+            height: full.height - (view.bounds.height - resting.maxY) * (1 - widening),
+        )
+        if bar.style.isFloating { searchPanel.frame.origin.x = -side }
+        surface.layer.cornerRadius = restingSurfaceRadius + (36 - restingSurfaceRadius) * widening
         setSurfaceTint(1 - min(progress * 2, 1), interactive: true)
         // The page recedes into its card over the same way, and a little
         // further about its middle past it.
@@ -4502,6 +4620,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
         ) {
+            self.bar.slideAddress(0)
             if completes {
                 self.landSwipe(swipe)
             } else if swipe.kind == .sideways {
@@ -4657,7 +4776,12 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     private func updateSwipe(progress: CGFloat) {
         guard let swipe else { return }
         switch swipe.kind {
-        case .sideways: layoutSidewaysSwipe(swipe, progress: progress)
+        case .sideways:
+            layoutSidewaysSwipe(swipe, progress: progress)
+            if bar.showsAddress {
+                let next = swipe.toID.flatMap { id in workspace.tabs.first { $0.id == id } }
+                bar.slideAddress(progress, neighbor: Self.displayAddress(next?.urlString))
+            }
         case .up: layoutUpSwipe(swipe, progress: progress)
         }
     }
@@ -4704,7 +4828,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let content = rowCardContent
         if swipe.direction > 0 {
             let stack = bar.convert(bar.tabStack.center, to: view)
-            let scale = BrowserMobileTabStackButton.cardSize.width / bounds.width
+            let scale = BrowserMobileTabStackButton.cardSize.width * bar.tabStack.cardScale / bounds.width
             place(
                 card, content: content, center: stack, scale: scale, angle: BrowserMobileTabStackButton.frontAngle,
                 radius: BrowserMobileTabStackButton.cardRadius,
@@ -4847,7 +4971,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         place(
             swipe.outgoingCard, content: content,
             center: bar.tabStack.convert(stackCard.center, to: view),
-            scale: BrowserMobileTabStackButton.cardSize.width / max(content.width, 1),
+            scale: BrowserMobileTabStackButton.cardSize.width * bar.tabStack.cardScale / max(content.width, 1),
             angle: isBack ? BrowserMobileTabStackButton.backAngle : BrowserMobileTabStackButton.frontAngle,
             radius: BrowserMobileTabStackButton.cardRadius,
         )
@@ -4895,7 +5019,10 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     private func pulledCard(for swipe: BarSwipe, progress q: CGFloat) -> BarSwipe.PulledCard {
         let stackContent = stackCardContent
         let front = bar.tabStack.convert(bar.tabStack.front.center, to: view)
-        let stackScale = BrowserMobileTabStackButton.cardSize.width / max(stackContent.width, 1)
+        let stackScale = BrowserMobileTabStackButton.cardSize.width * bar.tabStack.cardScale / max(
+            stackContent.width,
+            1,
+        )
         let scale = stackScale + (Self.pullCardScale - stackScale) * q
         // A stack card shows the top of the page; the pulled one grows to all of it.
         let content = interpolate(stackContent, rowCardContent, min(1, q * 1.5))

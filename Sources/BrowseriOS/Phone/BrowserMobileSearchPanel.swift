@@ -8,7 +8,7 @@ import UIKit
 /// the microphone dictates into it and the eyes turn Incognito on; once
 /// there is text, a clear button takes their place.
 final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate,
-    UIGestureRecognizerDelegate
+                                      UIGestureRecognizerDelegate
 {
     // MARK: Private
 
@@ -225,12 +225,27 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         didSet { applyFieldLook() }
     }
 
+    /// Where the closed field stands when it is not the docked bar's New Tab capsule.
+    var collapsedCapsule: CGRect? {
+        didSet { if collapsedCapsule != oldValue { setNeedsLayout() } }
+    }
+
+    /// What the closed field shows in place of the plus.
+    var collapsedTitle: String? {
+        didSet {
+            titleGlyph.text = collapsedTitle
+            plusGlyph.isHidden = collapsedTitle != nil
+        }
+    }
+
     /// Moves the panel while a drag on the suggestions holds it: how far below
     /// its place, negative above; nil when the finger lets go.
     var onPanelPull: ((CGFloat?) -> Void)?
 
     /// How fast, in points a second and down positive, that finger was going.
     private(set) var suggestionsReleaseVelocity: CGFloat = 0
+
+    private let titleGlyph = UILabel()
 
     private let fieldBackground = UIView()
     private let plusGlyph = UIImageView(image: UIImage(
@@ -356,6 +371,12 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         plusGlyph.contentMode = .center
         plusGlyph.alpha = 0
         fieldBackground.addSubview(plusGlyph)
+        titleGlyph.font = BrowserMobileAddressButton.font
+        titleGlyph.textAlignment = .center
+        titleGlyph.lineBreakMode = .byTruncatingMiddle
+        titleGlyph.alpha = 0
+        titleGlyph.isAccessibilityElement = false
+        fieldBackground.addSubview(titleGlyph)
         configureAccessories()
         table.backgroundColor = .clear
         table.separatorStyle = .none
@@ -420,7 +441,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         )
         // The suggestions keep the field's margins on either side of it.
         let column = full.insetBy(dx: -Self.margin, dy: 0)
-        let capsule = BrowserMobilePhoneBarView.capsuleFrame(width: bounds.width)
+        let capsule = collapsedCapsule ?? BrowserMobilePhoneBarView.capsuleFrame(width: bounds.width)
         let frame = isFieldExpanded ? full : capsule
         fieldBackground.frame = frame
         fieldBackground.layer.cornerRadius = frame.height / 2
@@ -453,6 +474,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             x: isFieldExpanded ? 4 : (frame.width - glyphSide) / 2, y: (frame.height - glyphSide) / 2,
             width: glyphSide, height: glyphSide,
         )
+        titleGlyph.bounds = CGRect(x: 0, y: 0, width: max(capsule.width - 88, 20), height: 24)
+        titleGlyph.center = CGPoint(x: frame.width / 2, y: frame.height / 2)
         // From the field's middle down: nothing shows above the field, only
         // around the lower half of its rounded ends.
         suggestionsClip.frame = CGRect(
@@ -520,12 +543,14 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             field.alpha = expanded ? 1 : 0
             accessories.alpha = field.alpha
             plusGlyph.alpha = expanded ? 0 : 1
+            titleGlyph.alpha = plusGlyph.alpha
             return
         }
         UIView.animate(withDuration: expanded ? 0.12 : 0.2, delay: expanded ? 0 : 0.08, options: [
             .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
         ]) {
             self.plusGlyph.alpha = expanded ? 0 : 1
+            self.titleGlyph.alpha = self.plusGlyph.alpha
         }
         UIView.animate(withDuration: expanded ? 0.2 : 0.1, delay: expanded ? 0.08 : 0, options: [
             .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
@@ -933,12 +958,18 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     private func applyFieldLook() {
         let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
         plusGlyph.tintColor = BrowserMobileBackdrop.glyph.resolvedColor(with: bar)
+        titleGlyph.textColor = plusGlyph.tintColor
         if isFieldExpanded {
             fieldBackground.backgroundColor = UIColor(white: 1, alpha: isIncognito ? 0.13 : 0.1)
             fieldBackground.layer.borderColor = UIColor(white: 1, alpha: 0.12).cgColor
         } else {
-            fieldBackground.backgroundColor = BrowserMobileBackdrop.buttonFill.resolvedColor(with: bar)
-            fieldBackground.layer.borderColor = BrowserMobileBackdrop.buttonBorder.resolvedColor(with: bar).cgColor
+            // Over the floating bar's glass the closed field is the glass itself.
+            fieldBackground.backgroundColor = collapsedCapsule == nil
+                ? BrowserMobileBackdrop.buttonFill.resolvedColor(with: bar)
+                : .clear
+            fieldBackground.layer.borderColor = collapsedCapsule == nil
+                ? BrowserMobileBackdrop.buttonBorder.resolvedColor(with: bar).cgColor
+                : UIColor.clear.cgColor
         }
     }
 
