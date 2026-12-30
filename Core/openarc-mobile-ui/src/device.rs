@@ -543,15 +543,20 @@ fn start_ios(root: &Path, launch: &Launch, session: &mut Session) -> Result<(), 
     };
     session.title = title;
     let udid = session.device.clone();
-    // It fails when the simulator runs already.
-    let _ = simctl(&["boot", &udid]);
-    simctl(&["bootstatus", &udid, "-b"])?;
-    for (domain, key, value) in [
-        // The on-screen keyboard stays although the Mac has one, and does not explain itself first.
-        ("com.apple.keyboard.preferences", "AutomaticMinimizationEnabled", "NO"),
-        ("com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction", "YES"),
-    ] {
-        simctl(&["spawn", &udid, "defaults", "write", domain, key, "-bool", value])?;
+    // One this tool started before has all of it, and every start of the app would wait for it again.
+    let ready = session.file("ready");
+    if !is_booted(&list, &udid) || fs::read_to_string(&ready).ok().as_deref() != Some(&*udid) {
+        // It fails when the simulator runs already.
+        let _ = simctl(&["boot", &udid]);
+        simctl(&["bootstatus", &udid, "-b"])?;
+        for (domain, key, value) in [
+            // The on-screen keyboard stays although the Mac has one, and does not explain itself first.
+            ("com.apple.keyboard.preferences", "AutomaticMinimizationEnabled", "NO"),
+            ("com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction", "YES"),
+        ] {
+            simctl(&["spawn", &udid, "defaults", "write", domain, key, "-bool", value])?;
+        }
+        fs::write(&ready, &udid).map_err(|error| error.to_string())?;
     }
     if launch.fresh {
         // Nothing to remove the first time.
@@ -564,6 +569,12 @@ fn start_ios(root: &Path, launch: &Launch, session: &mut Session) -> Result<(), 
     simctl(&["privacy", &udid, "grant", "photos-add", IOS_APP])?;
     let _ = fs::remove_file(session.file("log"));
     session.open_ios()
+}
+
+/// Whether `simctl list -j` says the simulator runs.
+fn is_booted(list: &Value, udid: &str) -> bool {
+    let devices = list["devices"].as_object().into_iter().flat_map(|runtimes| runtimes.values());
+    devices.filter_map(Value::as_array).flatten().any(|device| device["udid"] == udid && device["state"] == "Booted")
 }
 
 enum Simulator {
@@ -784,11 +795,12 @@ mod tests {
                 {"platform": "iOS", "isAvailable": false, "version": "28.0", "identifier": "c", "supportedDeviceTypes": phone},
                 {"platform": "watchOS", "isAvailable": true, "version": "29.0", "identifier": "d"},
             ],
-            "devices": {"b": [{"name": "iPhone 17 Pro", "udid": "theirs"}, {"name": title, "udid": "ours"}]},
+            "devices": {"b": [{"name": "iPhone 17 Pro", "udid": "theirs"}, {"name": title, "udid": "ours", "state": "Booted"}]},
         });
         let (name, found) = simulator(&list, &mark, "iPhone 17 Pro", None).unwrap();
         assert_eq!(name, title);
         assert!(matches!(found, Simulator::Made(udid) if udid == "ours"));
+        assert!(is_booted(&list, "ours") && !is_booted(&list, "theirs"));
         let (_, found) = simulator(&list, &mark, "iPhone 17 Pro", Some("27.9")).unwrap();
         assert!(matches!(found, Simulator::Make { runtime } if runtime == "a"));
         assert!(simulator(&list, &mark, "iPad", None).is_err());
