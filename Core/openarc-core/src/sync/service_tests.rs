@@ -925,3 +925,54 @@ fn an_empty_profile_notifies_the_host_without_writing_empty_tables() {
         Err(crate::store::CoreStoreError::InvalidCursor)
     );
 }
+
+#[test]
+fn sign_in_asks_before_the_first_binding_and_refuses_another_account() {
+    let (store, _, service, _) = joining("binding");
+    assert_eq!(service.binding_state(session()).unwrap(), CoreSyncBindingState::Enabled);
+    assert!(!service.requires_sign_in().unwrap());
+    let other = CoreAuthSession { user_id: "somebody else".into(), ..session() };
+    assert_eq!(service.binding_state(other.clone()).unwrap(), CoreSyncBindingState::DifferentAccount);
+    // The app keeps one session; one it did not save starts nothing.
+    assert!(matches!(service.enable_sync(other.clone()), Err(CoreSyncServiceError::Unavailable)));
+    assert!(matches!(service.complete_authentication(other), Err(CoreSyncServiceError::ServerChanged)));
+    let elsewhere = CoreAuthSession { server_url: Some("https://other.example".into()), ..session() };
+    assert!(matches!(service.binding_state(elsewhere.clone()), Err(CoreSyncServiceError::ServerChanged)));
+    assert!(matches!(service.resume_sync(elsewhere), Err(CoreSyncServiceError::ServerChanged)));
+    service.resume_sync(session()).unwrap();
+    service.complete_authentication(session()).unwrap();
+    assert_eq!(store.sync_owner().unwrap().unwrap().user_id, "user");
+}
+
+#[test]
+fn a_change_of_state_drops_the_work_that_waited() {
+    let (_, _, service, _) = joining("dropped");
+    assert!(service.has_pending_work());
+    let context = service.current_context().unwrap();
+    let before = service.generation();
+    assert!(!service.set_runtime_active(true), "it already is");
+    assert_eq!(service.generation(), before);
+    assert!(service.set_runtime_active(false));
+    assert!(!service.has_pending_work());
+    assert!(!service.is_current(context.clone()));
+    assert!(service.clone().next_job(before).is_none(), "a worker of the old state gets nothing");
+
+    assert!(service.set_runtime_active(true));
+    service.request_push(service.current_context().unwrap());
+    assert!(service.set_local_persistence_blocked(true));
+    assert!(!service.set_local_persistence_blocked(true));
+    assert!(!service.has_pending_work());
+    assert!(service.set_local_persistence_blocked(false));
+
+    // Signed out, there is nobody to sync for.
+    service.account_session_did_change(None);
+    assert!(service.current_context().is_none());
+    assert!(!service.is_current(context));
+}
+
+#[test]
+fn an_expiry_waits_for_a_server_that_knows_it() {
+    let (_, _, service, _) = joining("expiry-protocol");
+    assert_eq!(service.enqueue_expiry(Vec::new()).unwrap(), None);
+    assert!(!service.has_supported_push_versions());
+}

@@ -1,0 +1,20 @@
+openarc open {site}/red.html
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.easel
+wait browser.easel.toolbar
+rclick browser.easel.object.*
+expect menuitem Paste --state disabled
+click menuitem Duplicate
+wait --settled
+press Mod+A
+press Backspace
+wait browser.easel.object.* --gone
+press Mod+Z
+wait --settled
+press Mod+A
+press Mod+C
+press Backspace
+wait browser.easel.object.* --gone
+press Mod+V
+wait --settled
+! expect browser.easel.object.* --gone

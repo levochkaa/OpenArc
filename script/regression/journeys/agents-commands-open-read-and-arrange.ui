@@ -1,0 +1,39 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+openarc tabs
+openarc navigate {site}/blue.html
+wait 'browser.sidebar.tab.* "Blue"' --state selected
+openarc back
+wait 'browser.sidebar.tab.* "Green"' --state selected
+openarc forward
+wait 'browser.sidebar.tab.* "Blue"' --state selected
+openarc reload
+openarc history red
+openarc bookmarks
+openarc notes
+openarc downloads
+openarc profiles
+openarc commands
+openarc space new Trip --color #3366e6
+wait 'browser.sidebar.select-space.* "Trip"'
+openarc spaces
+openarc space select Trip
+wait 'browser.sidebar.space-header.* "Trip"'
+openarc space set Trip --title Journey
+wait 'browser.sidebar.space-header.* "Journey"'
+openarc open {site}/orange.html
+openarc pin
+wait 'browser.sidebar.tab.* "Orange"' --above browser.sidebar.new-tab
+openarc split {site}/violet.html
+wait group "Split View: Orange, Violet"
+openarc commandbar hello
+wait browser.command.query --value hello
+openarc commandbar --close
+wait browser.command.query --gone
+! openarc command noSuchCommand
+! openarc space select Nowhere
+! openarc settings set no-such-setting on
+! openarc close no-such-tab
+openarc command newTab
+wait browser.command.query --state focused
+press Escape

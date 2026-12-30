@@ -1,0 +1,23 @@
+openarc open {site}/red.html
+click browser.sidebar.create-space
+click browser.sidebar.create-menu.note
+wait browser.note.title --state focused
+press Tab
+wait browser.note.text --state focused
+fill browser.note.text "one two three"
+press Mod+A
+press Mod+B
+press Mod+I
+wait --settled
+expect browser.note.text --value "one two three"
+press Mod+X
+wait browser.note.text --value ""
+press Mod+V
+wait browser.note.text --value "one two three"
+press ArrowDown
+press Enter
+press Backspace
+wait browser.note.text --value "one two three"
+press Mod+Z
+wait --settled
+expect browser.note.title

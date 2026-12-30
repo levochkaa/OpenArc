@@ -2104,6 +2104,29 @@
       "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
     },
     {
+      "id": "window-small-window-opens-an-address-and-closes",
+      "area": "window",
+      "title": "New Small Window asks for an address, opens it on its own and closes from the keyboard",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p1",
+      "preconditions": ["A tab shows the page Red"],
+      "steps": [
+        {"do": "command", "target": "New Small Window", "detail": "type Green's address"},
+        {"do": "key", "target": "Cmd+W (Ctrl+W)", "detail": ""},
+        {"do": "command", "target": "New Small Window", "detail": "Escape"}
+      ],
+      "expect": ["The small window names the page's host", "After each close the browser window shows Red as before"],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/window-small-window-opens-an-address-and-closes.ui"],
+        "windows": ["script/regression/journeys/window-small-window-opens-an-address-and-closes.ui"],
+        "linux": ["script/regression/journeys/window-small-window-opens-an-address-and-closes.ui"]
+      },
+      "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
+    },
+    {
       "id": "tabs-along-top-drag-and-pin",
       "area": "tabs",
       "title": "Tabs along the top move by a drag in the bar, and a pinned one is an icon before the others",
@@ -4604,6 +4627,28 @@
         "macos-gpui": ["script/regression/journeys/tabs-space-menu-manage-and-delete-asks.ui"],
         "windows": ["script/regression/journeys/tabs-space-menu-manage-and-delete-asks.ui"],
         "linux": ["script/regression/journeys/tabs-space-menu-manage-and-delete-asks.ui"]
+      },
+      "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
+    },
+    {
+      "id": "tabs-sidebar-shows-at-the-least-window-size",
+      "area": "tabs",
+      "title": "At the least window size the sidebar and the command bar still work",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p1",
+      "preconditions": ["Tabs Red and Green"],
+      "steps": [
+        {"do": "resize", "target": "The window", "detail": "400 x 300, then back"},
+        {"do": "key", "target": "Cmd+T (Ctrl+T), Escape", "detail": "at the small size"}
+      ],
+      "expect": ["New Tab is in the sidebar and the command bar takes the keyboard", "Both tabs are there afterwards"],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/tabs-sidebar-shows-at-the-least-window-size.ui"],
+        "windows": ["script/regression/journeys/tabs-sidebar-shows-at-the-least-window-size.ui"],
+        "linux": ["script/regression/journeys/tabs-sidebar-shows-at-the-least-window-size.ui"]
       },
       "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
     },
@@ -8147,6 +8192,34 @@
       "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
     },
     {
+      "id": "toolbar-developer-mode-shows-its-bar",
+      "area": "toolbar",
+      "title": "Developer Mode shows its bar on that site alone until it is turned off",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p2",
+      "preconditions": ["A tab shows the page Red"],
+      "steps": [
+        {"do": "command", "target": "Turn on Developer Mode for this site", "detail": ""},
+        {"do": "click", "target": "Add Split View in the bar", "detail": "Escape"},
+        {"do": "command", "target": "The same again", "detail": ""},
+        {"do": "relaunch", "target": "OpenArc", "detail": ""}
+      ],
+      "expect": [
+        "The bar shows on every page of the site",
+        "Its split menu opens and closes",
+        "After it was turned off the bar is gone, also after a relaunch"
+      ],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/toolbar-developer-mode-shows-its-bar.ui"],
+        "windows": ["script/regression/journeys/toolbar-developer-mode-shows-its-bar.ui"],
+        "linux": ["script/regression/journeys/toolbar-developer-mode-shows-its-bar.ui"]
+      },
+      "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
+    },
+    {
       "id": "commandbar-opens-focused-on-shortcut",
       "area": "commandbar",
       "title": "Cmd+T (Ctrl+T) pressed over a page opens the command bar with the keyboard in its field",
@@ -9397,6 +9470,25 @@
         "macos-gpui": ["script/regression/journeys/commandbar-search-menu-picks-the-engine.ui"],
         "windows": ["script/regression/journeys/commandbar-search-menu-picks-the-engine.ui"],
         "linux": ["script/regression/journeys/commandbar-search-menu-picks-the-engine.ui"]
+      },
+      "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
+    },
+    {
+      "id": "commandbar-named-actions-focus-and-move",
+      "area": "commandbar",
+      "title": "Focus on a Space by its name from the command bar",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p2",
+      "preconditions": ["A second Space, Trip"],
+      "steps": [{"do": "type", "target": "Command bar", "detail": "focus on trip, Return"}],
+      "expect": ["Trip is shown"],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/commandbar-named-actions-focus-and-move.ui"],
+        "windows": ["script/regression/journeys/commandbar-named-actions-focus-and-move.ui"],
+        "linux": ["script/regression/journeys/commandbar-named-actions-focus-and-move.ui"]
       },
       "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
     },
@@ -14923,6 +15015,37 @@
       "note": "A default shared by every platform."
     },
     {
+      "id": "agents-commands-open-read-and-arrange",
+      "area": "agents",
+      "title": "An agent's commands open, move through and arrange tabs and Spaces, and wrong ones are refused",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p1",
+      "preconditions": ["A copy with agent access"],
+      "steps": [
+        {
+          "do": "command",
+          "target": "`openarc open`, `navigate`, `back`, `forward`, `reload`, `history`, `bookmarks`, `notes`, `downloads`, `profiles`, `commands`",
+          "detail": ""
+        },
+        {
+          "do": "command",
+          "target": "`openarc space new`, `space select`, `space set`, `pin`, `split`, `commandbar`",
+          "detail": ""
+        },
+        {"do": "command", "target": "A command, Space, setting and tab that do not exist", "detail": ""}
+      ],
+      "expect": ["The sidebar shows each change", "Each of the wrong ones is refused, and the window works on"],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/agents-commands-open-read-and-arrange.ui"],
+        "windows": ["script/regression/journeys/agents-commands-open-read-and-arrange.ui"],
+        "linux": ["script/regression/journeys/agents-commands-open-read-and-arrange.ui"]
+      },
+      "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
+    },
+    {
       "id": "other-one-instance-and-clean-quit",
       "area": "other",
       "title": "A second launch keeps one OpenArc, and Quit ends the app with every helper process",
@@ -15783,6 +15906,54 @@
         "macos-gpui": ["script/regression/journeys/other-boost-code-panel-and-title.ui"],
         "windows": ["script/regression/journeys/other-boost-code-panel-and-title.ui"],
         "linux": ["script/regression/journeys/other-boost-code-panel-and-title.ui"]
+      },
+      "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
+    },
+    {
+      "id": "other-easel-objects-duplicate-delete-and-undo",
+      "area": "other",
+      "title": "Objects of an easel are duplicated, cut, pasted and deleted, and undo brings them back",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p2",
+      "preconditions": ["An easel with its title on it"],
+      "steps": [
+        {"do": "right-click", "target": "The title", "detail": "Duplicate"},
+        {"do": "key", "target": "Cmd+A, Backspace, Cmd+Z (Ctrl)", "detail": ""},
+        {"do": "key", "target": "Cmd+A, Cmd+C, Backspace, Cmd+V (Ctrl)", "detail": ""}
+      ],
+      "expect": [
+        "Paste is disabled while nothing was copied",
+        "The canvas is empty after each Backspace and has its objects after undo and paste"
+      ],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/other-easel-objects-duplicate-delete-and-undo.ui"],
+        "windows": ["script/regression/journeys/other-easel-objects-duplicate-delete-and-undo.ui"],
+        "linux": ["script/regression/journeys/other-easel-objects-duplicate-delete-and-undo.ui"]
+      },
+      "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
+    },
+    {
+      "id": "other-note-shortcuts-format-and-undo",
+      "area": "other",
+      "title": "A note's text takes the formatting and editing keys and keeps its words",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p2",
+      "preconditions": ["A new note"],
+      "steps": [
+        {"do": "key", "target": "Tab from the title", "detail": ""},
+        {"do": "key", "target": "Cmd+A, Cmd+B, Cmd+I, Cmd+X, Cmd+V, Return, Backspace, Cmd+Z (Ctrl)", "detail": ""}
+      ],
+      "expect": ["Tab leads to the text", "Formatting changes no words, and the cut text comes back whole"],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 0,
+      "automated_by": {
+        "macos-gpui": ["script/regression/journeys/other-note-shortcuts-format-and-undo.ui"],
+        "windows": ["script/regression/journeys/other-note-shortcuts-format-and-undo.ui"],
+        "linux": ["script/regression/journeys/other-note-shortcuts-format-and-undo.ui"]
       },
       "status": {"macos-gpui": "covered", "windows": "covered", "linux": "covered"}
     },

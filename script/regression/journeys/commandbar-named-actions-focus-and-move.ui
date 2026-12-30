@@ -1,0 +1,8 @@
+openarc open {site}/red.html
+openarc space new Trip
+openarc space select "Space 1"
+press Mod+T
+fill browser.command.query "focus on trip"
+wait --settled
+press Enter
+wait 'browser.sidebar.space-header.* "Trip"'

@@ -1,0 +1,17 @@
+openarc open {site}/red.html
+openarc command toggleDeveloperMode
+wait browser.developer-toolbar
+expect browser.developer-toolbar.link
+click browser.developer-toolbar.link
+click browser.developer-toolbar.rectangle.split.2x1
+wait menuitem "Add Right Split"
+press Escape
+wait menu --gone
+openarc open {site}/green.html
+wait browser.developer-toolbar
+openarc command toggleDeveloperMode
+wait browser.developer-toolbar --gone
+relaunch
+openarc open {site}/red.html
+wait --settled
+expect browser.developer-toolbar --gone

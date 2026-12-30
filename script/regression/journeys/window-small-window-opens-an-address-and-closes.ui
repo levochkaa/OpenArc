@@ -1,0 +1,14 @@
+openarc open {site}/red.html
+openarc command newLittleWindow
+wait browser.command.close
+fill browser.command.query {host}/green.html
+press Enter
+wait browser.peek.address --value openarc-check.localhost
+expect browser.peek.copy-link
+press Mod+W
+wait browser.peek.address --gone
+wait button Red --state selected
+openarc command newLittleWindow
+wait browser.command.close
+press Escape
+wait browser.command.close --gone

@@ -94,6 +94,8 @@ const REST: Duration = Duration::from_secs(2);
 
 /// Controls a walk leaves alone: they end the app or the walk itself.
 const LEFT_ALONE: &[&str] = &["browser.menu.quit"];
+/// The same for the command bar's commands.
+const COMMANDS_LEFT_ALONE: &[&str] = &["quit", "exit", "relaunch"];
 
 /// Xorshift: enough for a walk, and the same on every system.
 struct Dice(u64);
@@ -201,7 +203,11 @@ pub(super) fn walk(check: &mut Check, seed: u64, count: usize) -> Result<usize, 
         let url = format!("http://openarc-check.localhost:8000/{page}.html");
         check.request("open", json!({"url": url}))?;
     }
+    let mut commands: Vec<String> = Vec::new();
     for number in 1..=count {
+        if number % 20 == 1 {
+            commands = available_commands(check)?;
+        }
         let mut outline = check.outline()?;
         let mut controls = shown(&outline);
         if problem(&outline, &controls).is_some() {
@@ -215,7 +221,7 @@ pub(super) fn walk(check: &mut Check, seed: u64, count: usize) -> Result<usize, 
         }
         let free: Vec<&Shown> =
             controls.iter().filter(|control| !control.disabled && !LEFT_ALONE.contains(&control.id.as_str())).collect();
-        let (method, params, line) = step(&mut dice, &free);
+        let (method, params, line) = step(&mut dice, &free, &commands);
         eprintln!("{line}");
         // A refusal is an answer: what covers the control, that it went away, or that it is the person's.
         if let Err(error) = check.request(method, params)
@@ -243,8 +249,18 @@ pub(super) fn walk(check: &mut Check, seed: u64, count: usize) -> Result<usize, 
     Ok(count)
 }
 
+/// The commands the front window takes now.
+fn available_commands(check: &mut Check) -> Result<Vec<String>, String> {
+    // None without a browser window.
+    let listed = check.request("commands", json!({})).unwrap_or_default();
+    let listed = listed.as_array().cloned().unwrap_or_default();
+    let available = listed.iter().filter(|command| command["available"] == true);
+    let ids = available.filter_map(|command| command["id"].as_str());
+    Ok(ids.filter(|id| !COMMANDS_LEFT_ALONE.contains(id)).map(str::to_owned).collect())
+}
+
 /// One thing to do: the request, and the same as a line of a journey.
-fn step(dice: &mut Dice, controls: &[&Shown]) -> (&'static str, Value, String) {
+fn step(dice: &mut Dice, controls: &[&Shown], commands: &[String]) -> (&'static str, Value, String) {
     let named = |control: &Shown| {
         if control.id.is_empty() { format!("'{} \"{}\"'", control.role, control.name) } else { control.id.clone() }
     };
@@ -283,6 +299,10 @@ fn step(dice: &mut Dice, controls: &[&Shown]) -> (&'static str, Value, String) {
             let page = dice.pick(PAGES).copied().unwrap_or("red");
             let url = format!("http://openarc-check.localhost:8000/{page}.html");
             ("open", json!({"url": url}), format!("openarc open {{site}}/{page}.html"))
+        }
+        (86..92, _) if !commands.is_empty() => {
+            let command = dice.pick(commands).cloned().unwrap_or_default();
+            ("command", json!({"id": command}), format!("openarc command {command}"))
         }
         _ => {
             let key = dice.pick(KEYS).copied().unwrap_or("Escape");

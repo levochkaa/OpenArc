@@ -1,0 +1,12 @@
+openarc open {site}/red.html
+openarc open {site}/green.html
+resize 400x300
+wait --settled
+expect browser.sidebar.new-tab
+press Mod+T
+wait browser.command.query --state focused
+press Escape
+resize back
+wait --settled
+expect button Red
+expect button Green --state selected

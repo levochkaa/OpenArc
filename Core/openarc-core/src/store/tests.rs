@@ -877,3 +877,110 @@ fn clearing_today_commits_the_tabs_receipts_and_sync_deletes_together() {
         }
     }
 }
+
+fn opened(name: &str) -> std::sync::Arc<CoreSessionStore> {
+    CoreSessionStore::new(temporary(name).to_string_lossy().into_owned(), "Space 1".into()).unwrap()
+}
+
+#[test]
+fn a_note_is_saved_changed_and_deleted_with_its_pictures() {
+    let store = opened("notes");
+    let note = |id: &str, title: &str, updated_at: f64| CoreNote {
+        id: id.into(),
+        title: title.into(),
+        markdown: format!("# {title}\n👋"),
+        created_at: 1.,
+        updated_at,
+    };
+    store.save_note(note("a", "First", 1.)).unwrap();
+    store.save_note(note("b", "Other", 1.)).unwrap();
+    // A later save keeps the day the note was made.
+    store.save_note(CoreNote { created_at: 99., ..note("a", "Renamed", 2.) }).unwrap();
+    let mut notes = store.load_notes().unwrap();
+    notes.sort_by(|one, two| one.id.cmp(&two.id));
+    let shown: Vec<_> = notes.iter().map(|note| (note.title.as_str(), note.created_at, note.updated_at)).collect();
+    assert_eq!(shown, [("Renamed", 1., 2.), ("Other", 1., 1.)]);
+    assert_eq!(notes[0].markdown, "# Renamed\n👋");
+
+    let pictures = |ids: &[&str]| ids.iter().map(|id| ((*id).to_owned(), Bytes(vec![1, 2, 3]))).collect();
+    store.save_note_images(pictures(&["one", "two"]), "a".into()).unwrap();
+    store.save_note_images(pictures(&["three"]), "b".into()).unwrap();
+    store.save_note_images(pictures(&[]), "b".into()).unwrap();
+    // What the text no longer shows goes; another note's stays.
+    store.delete_note_images("a".into(), vec!["two".into()]).unwrap();
+    let kept = |id: &str| store.load_note_image(id.into()).unwrap().is_some();
+    assert_eq!([kept("one"), kept("two"), kept("three")], [false, true, true]);
+    store.delete_note("a".into()).unwrap();
+    assert_eq!(store.load_notes().unwrap().len(), 1);
+    assert_eq!([kept("two"), kept("three")], [false, true]);
+}
+
+/// Hands over `session` with one more tab each time it is asked.
+struct Import(std::sync::atomic::AtomicUsize);
+
+impl CoreSessionImport for Import {
+    fn snapshot(&self, stored: Option<CoreSessionSnapshot>) -> Result<CoreSessionSnapshot> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        assert!(stored.is_none());
+        Ok(session())
+    }
+}
+
+#[test]
+fn a_session_is_imported_once_and_what_was_closed_since_stays_closed() {
+    let store = opened("import-once");
+    let import = std::sync::Arc::new(Import(Default::default()));
+    assert!(!store.has_completed_session_import("first".into()).unwrap());
+    assert!(store.import_session_once("first".into(), import.clone()).unwrap());
+    assert!(store.has_completed_session_import("first".into()).unwrap());
+    let mut fewer = session();
+    fewer.tabs.truncate(1);
+    fewer.split_groups = None;
+    store.write_session_batch(vec![local(fewer)]).unwrap();
+    assert!(!store.import_session_once("first".into(), import.clone()).unwrap());
+    assert_eq!(store.load_snapshot().unwrap().unwrap().tabs.len(), 1);
+    assert_eq!(import.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(!store.has_completed_session_import("second".into()).unwrap());
+}
+
+#[test]
+fn archival_settings_hold_only_values_the_app_knows() {
+    let store = opened("archival");
+    let settings = store.load_automatic_tab_archival_settings().unwrap();
+    assert_eq!((settings.enabled, settings.lifetime), (false, None));
+    store.save_automatic_tab_archival(true, "7d".into()).unwrap();
+    let settings = store.load_automatic_tab_archival_settings().unwrap();
+    assert_eq!((settings.enabled, settings.lifetime.as_deref()), (true, Some("7d")));
+    // A value of a newer version, or a damaged one, is an error and no silent "never".
+    store.save_automatic_tab_archival(true, "2 years".into()).unwrap();
+    assert_eq!(store.load_automatic_tab_archival_settings().unwrap_err(), CoreStoreError::InvalidSettings);
+}
+
+#[test]
+fn a_phones_tabs_are_kept_in_order_and_replaced_whole() {
+    let store = opened("mobile-tabs");
+    let entry = |id: &str, title: Option<&str>| CoreSyncMobileTabEntry {
+        id: id.into(),
+        record: CoreSyncMobileTabRecord {
+            url_string: format!("https://{id}.example/?q=ü"),
+            title: title.map(str::to_owned),
+            created_at: 700_000_000.25,
+            last_activity_at: None,
+        },
+    };
+    assert_eq!(store.load_mobile_tabs().unwrap(), None);
+    let tabs = vec![entry("b", Some("Second")), entry("a", None)];
+    // Without an account nothing is queued for the server.
+    let queued = vec![CoreSyncMobileTabOperation::Delete { id: uuid::random() }];
+    assert!(!store.save_mobile_tabs(tabs.clone(), queued, None, None).unwrap());
+    let kept = store.load_mobile_tabs().unwrap().unwrap();
+    assert_eq!(kept.iter().map(|tab| tab.id.as_str()).collect::<Vec<_>>(), ["b", "a"]);
+    assert_eq!(kept[0].record.title.as_deref(), Some("Second"));
+    assert_eq!(kept[1].record.url_string, "https://a.example/?q=ü");
+    store.save_mobile_tabs(Vec::new(), Vec::new(), None, None).unwrap();
+    assert_eq!(store.load_mobile_tabs().unwrap(), Some(Vec::new()));
+    // An archived tab that is not there changes nothing.
+    let missing = store.save_mobile_tabs(tabs, Vec::new(), None, Some("nowhere".into()));
+    assert_eq!(missing.unwrap_err(), CoreStoreError::ArchiveEntryMissing);
+    assert_eq!(store.load_mobile_tabs().unwrap(), Some(Vec::new()));
+}
