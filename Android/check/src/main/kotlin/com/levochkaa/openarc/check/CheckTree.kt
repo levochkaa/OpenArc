@@ -60,6 +60,9 @@ internal class CheckTree(private val workspace: Workspace) {
     /** The list on its way, if one is: it takes the next finger to stop, and no row under it does. */
     private var moving: String? = null
 
+    /** Where the page's scrolling was at the last reading: WebView tells of a fling only by its steps. */
+    private var pageScroll: Pair<View, Int>? = null
+
     /** The windows, the front one first. */
     fun roots(): List<View> = WindowInspector.getGlobalWindowViews().filter { it.isShown && it.isAttachedToWindow }.asReversed()
 
@@ -93,7 +96,12 @@ internal class CheckTree(private val workspace: Workspace) {
         val screen = roots.lastOrNull()?.let(::place) ?: RectF()
         val answer = JSONObject().put("windows", windows).put("active", roots.any { it.hasWindowFocus() })
             .put("width", screen.width() / density).put("height", screen.height() / density)
-        page()?.let { answer.put("page", place(it).json(density)) }
+        page()?.let {
+            answer.put("page", place(it).json(density))
+            val scroll = it to it.scrollY
+            if (pageScroll?.first === it && pageScroll != scroll) moving = moving ?: "browser.page"
+            pageScroll = scroll
+        }
         moving?.let { answer.put("moving", it) }
         keyboard(roots)?.let { answer.put("keyboard", it.json(density)) }
         return answer
@@ -196,7 +204,7 @@ internal class CheckTree(private val workspace: Workspace) {
     private fun name(view: View, info: AccessibilityNodeInfo, acts: Boolean): String {
         info.paneTitle?.let { return it.toString() }
         info.contentDescription?.takeIf(CharSequence::isNotEmpty)?.let { return it.toString() }
-        if (view is EditText) return view.hint?.toString().orEmpty()
+        if (view is EditText) return info.hintText?.toString().orEmpty()
         if (view is TextView) return view.text.toString()
         return if (acts) texts(view).joinToString(", ") else ""
     }

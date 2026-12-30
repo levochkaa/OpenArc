@@ -34,6 +34,10 @@ script/mobile_ui.sh stop --delete
 - `coverage` fails when something takes a tap and has no name, which VoiceOver and TalkBack cannot name either.
 - `page-tap <css selector>` puts a finger on an element of the page. A page's `click()` in `eval` is no gesture, and
   Android's Back skips a page that was left without one.
+- `measure bottom browser.toast top browser.phoneBar --is 12..40` is the distance from one frame's side to another's, in
+  points; with one side it is where that side lies or how wide the control is, and `screen` is a target too.
+  `pixel 50%,1% --is #000000` is the color drawn there. Use them for gaps, columns and bands a report was about.
+- `drag <target> 0,300` stops before it lifts; `--ms 120` makes it a flick that lifts at its speed.
 - `run <file>` plays commands from a file and stops at the first that fails. A line that starts with `!` must be refused.
   `ios:`, `android:`, `phone:` and `tablet:` in front, or two of them, keep a line to where it holds. In `tap`, `touch`
   and `drag` a number with `%` is a share of the screen.
@@ -49,6 +53,12 @@ script/mobile_journeys.py --only ios-settings-opens-pushes-and-closes
 script/mobile_journeys.py ios --device "iPad Pro 11-inch (M5)" --os 26.5
 script/mobile_journeys.py android --device tablet
 ```
+
+In a file `{site}` is where the fixture pages are served, `{host}` the same without the scheme and `{port}` its port;
+`{run}` is a word of this play alone. A first line `welcome` starts the app as for someone new. Besides the pages the
+server has what only a journey needs (`Pages` in the script): `{site}/down/{run}/red.html` breaks off until someone has
+opened `{site}/up/{run}/…`, and `{site}` answers as a sync server that offers every way to sign in and takes no code.
+iOS shows the field for that server because the script starts it with `--show-sync-server`.
 
 A failure prints the step, the reason and the path of a picture of the screen. To add a journey, write its file, play it
 with `--only`, and list the file in the journey's `exercised_by`
@@ -83,5 +93,10 @@ same id in both apps.
 - iPhone Duo runs, and nothing here folds it: `agent-device fold` does.
 - In `apksim` a page does not learn of `appearance dark` (the app itself does), `leave` is refused because nothing else
   runs there, and Android's edge swipe is the system's Back.
+- `apksim` has no notifications, so `Android/check` puts a silent service in their place, and no public Downloads folder: a
+  download there ends with an error. It does not change an app's own language either.
+- A menu of iOS brings the on-screen keyboard with it here: the system lets a hardware keyboard, which the simulator has,
+  type to choose an item. A phone without one shows none.
+- `eval` and `wait --url` fail on a page whose security policy forbids `eval`; wait for `browser.page --value` there.
 - `eval` on Android does not wait for a promise.
 - The Android app on Chromium has the same interface and is not played: the tool starts the WebView build.

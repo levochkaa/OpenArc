@@ -255,6 +255,10 @@ impl Session {
             "--ez",
             "openarc.check.onboarding",
             onboarding,
+            "--ez",
+            "openarc.check.silent",
+            // apksim's notifications end the app.
+            if self.apksim().is_some() { "true" } else { "false" },
         ];
         let Some(instance) = self.apksim() else {
             let activity = format!("{ANDROID_APP}/{ANDROID_ACTIVITY}");
@@ -360,6 +364,40 @@ impl Session {
         }
         Ok(json!({"path": file}))
     }
+
+    /// The color at a point of the screen, from a picture of it: sips cuts the pixel out as a bitmap, whose bytes are
+    /// the color's.
+    fn pixel(&self, params: &Params) -> Result<Value, String> {
+        let file = self.file("pixel.png");
+        let one = self.file("pixel.bmp");
+        let mut asked = Params::new();
+        asked.insert("path".into(), file.to_string_lossy().into());
+        self.picture(&asked)?;
+        let size = run(clean("sips").args(["-g", "pixelWidth", "-g", "pixelHeight"]).arg(&file))?;
+        let mut sizes = size.split_whitespace().filter_map(|word| word.parse::<f64>().ok());
+        let mut place = |index: usize| {
+            let share = params["point"][index].as_f64()? / params["screen"][index].as_f64()?;
+            let size = sizes.next()?;
+            Some(((share * size) as i64).clamp(0, size as i64 - 1).to_string())
+        };
+        let (x, y) = place(0).zip(place(1)).ok_or("The picture has no size.")?;
+        run(clean("sips")
+            .args(["--cropOffset", &y, &x, "-c", "1", "1", "-s", "format", "bmp"])
+            .arg(&file)
+            .arg("--out")
+            .arg(&one))?;
+        let color = bitmap_color(&fs::read(&one).map_err(|error| error.to_string())?);
+        let _ = fs::remove_file(&file);
+        let _ = fs::remove_file(&one);
+        Ok(json!({"color": color.ok_or("The picture could not be read.")?}))
+    }
+}
+
+/// The first pixel of a bitmap file, which keeps blue first.
+fn bitmap_color(bytes: &[u8]) -> Option<String> {
+    let start = u32::from_le_bytes(bytes.get(10..14)?.try_into().ok()?) as usize;
+    let pixel = bytes.get(start..start + 3)?;
+    Some(format!("#{:02x}{:02x}{:02x}", pixel[2], pixel[1], pixel[0]))
 }
 
 impl App for Session {
@@ -388,6 +426,7 @@ impl App for Session {
         let to = params.get("to").and_then(Value::as_str).unwrap_or_default();
         match (method, self.apksim()) {
             ("screenshot", _) => return self.picture(params),
+            ("pixel", _) => return self.pixel(params),
             ("appearance", _) if self.platform == "ios" => drop(simctl(&["ui", &self.device, "appearance", to])?),
             ("appearance", Some(instance)) => {
                 self.android(&["ctl", instance, "night", if to == "dark" { "yes" } else { "no" }])?;
@@ -396,10 +435,30 @@ impl App for Session {
                 self.adb(&["shell", "cmd", "uimode", "night", if to == "dark" { "yes" } else { "no" }])?;
             }
             ("rotate", Some(instance)) => {
+                // A tablet lies on its side when it is not turned.
+                let is_tablet = self.start.device.as_deref() == Some("tablet");
                 let turn = match to {
-                    "portrait" => "0",
-                    "landscape" | "landscape-left" => "90",
-                    "landscape-right" => "270",
+                    "portrait" => {
+                        if is_tablet {
+                            "90"
+                        } else {
+                            "0"
+                        }
+                    }
+                    "landscape" | "landscape-left" => {
+                        if is_tablet {
+                            "0"
+                        } else {
+                            "90"
+                        }
+                    }
+                    "landscape-right" => {
+                        if is_tablet {
+                            "180"
+                        } else {
+                            "270"
+                        }
+                    }
                     _ => return Err("rotate takes portrait, landscape, landscape-left or landscape-right.".into()),
                 };
                 self.android(&["rotate", instance, turn])?;
@@ -501,6 +560,8 @@ fn start_ios(root: &Path, launch: &Launch, session: &mut Session) -> Result<(), 
         simctl(&["keychain", &udid, "reset"])?;
     }
     simctl(&["install", &udid, &app.to_string_lossy()])?;
+    // The system's question stands in a process no check reaches.
+    simctl(&["privacy", &udid, "grant", "photos-add", IOS_APP])?;
     let _ = fs::remove_file(session.file("log"));
     session.open_ios()
 }
@@ -698,6 +759,15 @@ mod tests {
         assert_eq!(launch.arguments, ["-flag", "YES"]);
         assert_eq!(Launch::parse(&words("--fresh")).unwrap_err(), "launch needs ios or android.");
         assert!(Launch::parse(&words("android --lang de")).is_err());
+    }
+
+    #[test]
+    fn a_bitmap_keeps_blue_first() {
+        let mut bytes = vec![0; 54];
+        bytes[10] = 54;
+        bytes.extend([0xff, 0x90, 0x1e, 0]);
+        assert_eq!(bitmap_color(&bytes).as_deref(), Some("#1e90ff"));
+        assert_eq!(bitmap_color(&bytes[..55]), None);
     }
 
     #[test]

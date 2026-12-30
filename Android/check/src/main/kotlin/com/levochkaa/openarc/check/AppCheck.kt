@@ -139,7 +139,9 @@ class AppCheck private constructor(
 
         /** Before the browser's window: without the welcome and the tips, unless a check asks for them. */
         fun prepare(intent: Intent, preferences: SharedPreferences) {
-            if (!intent.hasExtra(TOKEN) || intent.getBooleanExtra("openarc.check.onboarding", false)) return
+            if (!intent.hasExtra(TOKEN)) return
+            if (intent.getBooleanExtra("openarc.check.silent", false)) SilentNotifications.install()
+            if (intent.getBooleanExtra("openarc.check.onboarding", false)) return
             preferences.edit { putBoolean("browser.mobile.onboardingDone", true).putInt("BrowserMobileTips.shown", 99) }
         }
 

@@ -27,6 +27,8 @@ const SHARED: [&str; 13] = [
     "snapshot", "find", "windows", "wait", "expect", "coverage", "click", "rclick", "dblclick", "fill", "press",
     "scroll", "drag",
 ];
+/// What `measure` reads of a control's frame.
+const SIDES: [&str; 6] = ["left", "right", "top", "bottom", "width", "height"];
 const SWIPES: [&str; 6] = ["left", "right", "up", "down", "from-left-edge", "from-right-edge"];
 
 /// The words of a command, without the program's name.
@@ -89,6 +91,25 @@ pub fn parse(arguments: &[String]) -> Result<Command, String> {
             }
             insert_target(&mut params, words);
         }
+        "measure" => {
+            let parts: Vec<&[String]> =
+                words.chunk_by(|_, word| !SIDES.contains(&word.as_str())).filter(|part| part.len() > 1).collect();
+            let count = parts.iter().map(|part| part.len()).sum::<usize>();
+            if !(1..=2).contains(&parts.len()) || count != words.len() || !SIDES.contains(&words[0].as_str()) {
+                return Err(format!("measure needs a side ({}) and a control, once or twice.", SIDES.join(", ")));
+            }
+            let parts = parts.iter().map(|part| json!([part[0], target(&part[1..])]));
+            params.insert("parts".into(), parts.collect());
+            if let Some(wanted) = params.get("is").and_then(Value::as_str) {
+                range(wanted).ok_or_else(|| format!("{wanted} is no length: write 20 or 8..24."))?;
+            }
+        }
+        "pixel" => {
+            params.insert("point".into(), point(one(name, words, "a point")?)?);
+            if let Some(wanted) = params.get("is").and_then(Value::as_str) {
+                color(wanted).ok_or_else(|| format!("{wanted} is no color: write #1e90ff."))?;
+            }
+        }
         "page-tap" => drop(params.insert("selector".into(), one(name, words, "a CSS selector")?.into())),
         "rotate" => drop(params.insert("to".into(), one(name, words, "portrait or landscape")?.into())),
         "appearance" => match one(name, words, "light or dark")? {
@@ -130,10 +151,14 @@ fn shared(arguments: &[String]) -> Result<Command, String> {
     let mut kept = vec!["ui".to_owned()];
     let mut remaining = arguments.iter();
     while let Some(word) = remaining.next() {
-        if word == "--hold" && arguments[0] == "drag" {
-            extra.insert("hold".into(), milliseconds("--hold", remaining.next())?.into());
-        } else {
-            kept.push(word.clone());
+        match word.as_str() {
+            "--hold" if arguments[0] == "drag" => {
+                drop(extra.insert("hold".into(), milliseconds("--hold", remaining.next())?.into()));
+            }
+            "--ms" if arguments[0] == "drag" => {
+                drop(extra.insert("duration".into(), milliseconds("--ms", remaining.next())?.into()));
+            }
+            _ => kept.push(word.clone()),
         }
     }
     match openarc_agent_cli::command(kept) {
@@ -166,13 +191,32 @@ fn page_wait(words: &[String]) -> Result<Command, String> {
 }
 
 fn insert_target(params: &mut Params, words: &[String]) {
-    let target = match words {
-        [] => return,
+    if !words.is_empty() {
+        params.insert("target".into(), target(words).into());
+    }
+}
+
+fn target(words: &[String]) -> String {
+    match words {
         // `button "New Tab"` came as two words.
         [role, name] => format!("{role} \"{}\"", name.trim_matches('"')),
         words => words.join(" "),
-    };
-    params.insert("target".into(), target.into());
+    }
+}
+
+/// `20`, which half a point more or less still is, or `8..24`.
+pub fn range(text: &str) -> Option<(f64, f64)> {
+    match text.split_once("..") {
+        Some((from, to)) => from.parse().ok().zip(to.parse().ok()),
+        None => text.parse::<f64>().ok().map(|number| (number - 0.5, number + 0.5)),
+    }
+}
+
+/// `#1e90ff` as its three parts.
+pub fn color(text: &str) -> Option<[u8; 3]> {
+    let digits = text.strip_prefix('#').filter(|digits| digits.len() == 6 && digits.is_ascii())?;
+    let part = |index: usize| u8::from_str_radix(&digits[index..index + 2], 16).ok();
+    Some([part(0)?, part(2)?, part(4)?])
 }
 
 fn one<'a>(command: &str, words: &'a [String], what: &str) -> Result<&'a str, String> {
@@ -288,6 +332,7 @@ mod tests {
             ("click browser.newTab --no-changes", json!(["click", {"target": "browser.newTab", "changes": false}])),
             ("snapshot -i", json!(["snapshot", {"interactive": true}])),
             ("drag a.b 0,-40 --hold 600", json!(["drag", {"target": "a.b", "to": "0,-40", "hold": 0.6}])),
+            ("drag a.b 0,300 --ms 120", json!(["drag", {"target": "a.b", "to": "0,300", "duration": 0.12}])),
             ("openarc open https://a.test/", json!(["open", {"url": "https://a.test/"}])),
             ("wait a.b --gone", json!(["wait", {"target": "a.b", "gone": true}])),
             ("wait --url /two --ms 500", json!(["page-wait", {"url": "/two", "ms": 500.0}])),
@@ -313,6 +358,17 @@ mod tests {
                 json!(["reveal", {"target": "browser.settings.about", "in": "browser.settingsList"}])
             }),
             ("tap 50%,10", json!(["tap", {"fingers": [[["50%", 10.0]]]}])),
+            ("measure left row Mail left row \"In Box\" --is 20", {
+                json!(["measure", {"parts": [["left", "row \"Mail\""], ["left", "row \"In Box\""]], "is": "20"}])
+            }),
+            ("measure width browser.page", json!(["measure", {"parts": [["width", "browser.page"]]}])),
+            (
+                "measure left",
+                json!("measure needs a side (left, right, top, bottom, width, height) and a control, once or twice."),
+            ),
+            ("measure top a.b --is x", json!("x is no length: write 20 or 8..24.")),
+            ("pixel 50%,1 --is #0a0b0c", json!(["pixel", {"point": ["50%", 1.0], "is": "#0a0b0c"}])),
+            ("pixel 1,1 --is red", json!("red is no color: write #1e90ff.")),
             ("tap 10", json!("10 is no point: write 200,400 or 50%,10%.")),
             ("tap", json!("tap needs a point: 200,400.")),
             ("swipe away", json!("swipe goes left, right, up, down, from-left-edge, from-right-edge, not away.")),

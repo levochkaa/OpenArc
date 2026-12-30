@@ -24,6 +24,17 @@ impl Rect {
         Some(Self { x: number(0)?, y: number(1)?, width: number(2)?, height: number(3)? })
     }
 
+    pub fn side(&self, side: &str) -> f64 {
+        match side {
+            "left" => self.x,
+            "right" => self.x + self.width,
+            "top" => self.y,
+            "bottom" => self.y + self.height,
+            "width" => self.width,
+            _ => self.height,
+        }
+    }
+
     pub fn at(&self, x: f64, y: f64) -> Point {
         Point { x: self.x + self.width * x, y: self.y + self.height * y }
     }
@@ -36,6 +47,8 @@ pub struct Place {
     pub key: i64,
     /// Whether a tap on it does something.
     pub acts: bool,
+    /// All of it, also what is clipped away or off the screen.
+    pub frame: Rect,
     /// The part of it on the screen that no container clips away.
     pub visible: Option<Rect>,
     /// Where a finger reaches it.
@@ -109,7 +122,8 @@ impl Reading {
                 id: KEYBOARD.into(),
                 ..UiControl::default()
             });
-            reading.places[0].push(Place { visible: Some(frame), point: Some(frame.at(0.5, 0.5)), ..Place::default() });
+            let place = Place { frame, visible: Some(frame), point: Some(frame.at(0.5, 0.5)), ..Place::default() };
+            reading.places[0].push(place);
         }
         reading
     }
@@ -182,6 +196,7 @@ fn read_control(control: &Value) -> (UiControl, Place) {
     let place = Place {
         key: control["key"].as_i64().unwrap_or_default(),
         acts: control["acts"].as_bool().unwrap_or_default(),
+        frame: Rect::read(&control["frame"]).unwrap_or_default(),
         visible: Rect::read(&control["visible"]),
         point: control["point"][0].as_f64().zip(control["point"][1].as_f64()).map(|(x, y)| Point { x, y }),
         over: control["over"].as_str().map(str::to_owned),

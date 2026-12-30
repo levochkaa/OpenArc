@@ -12,7 +12,7 @@ use openarc_core::agent::{
 use serde_json::{Map, Value, json};
 
 use crate::{
-    command::{Command, Params, Step},
+    command::{self, Command, Params, Step},
     tree::{KEYBOARD, Place, Point, Reading, Rect},
 };
 
@@ -107,6 +107,8 @@ impl<'a> Checker<'a> {
             "tabs" => self.tabs(),
             "eval" => self.evaluate(params),
             "screenshot" => self.screenshot(params),
+            "measure" => self.measure(params),
+            "pixel" => self.pixel(params),
             method => self.act(method, params),
         }
     }
@@ -278,6 +280,63 @@ impl<'a> Checker<'a> {
         let answer = json!({"found": control.title(), "value": control.value, "states": control.states});
         self.note(&reading.windows);
         Ok(answer)
+    }
+
+    /// A side of a control, or how far it is from another's, once the interface stands still.
+    fn measure(&self, params: &Params) -> Result<Value, String> {
+        let start = Instant::now();
+        loop {
+            let reading = self.settled(params)?;
+            let mut sides = Vec::new();
+            for part in params["parts"].as_array().into_iter().flatten() {
+                let (side, target) = (part[0].as_str().unwrap_or_default(), part[1].as_str().unwrap_or_default());
+                let frame = if target == "screen" {
+                    reading.screen
+                } else {
+                    let (window, index) = self.located(&reading, target)?;
+                    reading.places[window][index].frame
+                };
+                sides.push(frame.side(side));
+            }
+            let length = sides[sides.len() - 1] - if sides.len() == 2 { sides[0] } else { 0. };
+            let length = (length * 10.).round() / 10.;
+            match text(params, "is").and_then(|wanted| command::range(wanted).zip(Some(wanted))) {
+                Some(((from, to), wanted)) if !(from..=to).contains(&length) => {
+                    if start.elapsed().as_secs_f64() * 1000. >= EXPECT_LIMIT_MS {
+                        return Err(format!("It is {length}, not {wanted}."));
+                    }
+                }
+                _ => return Ok(json!({"value": length})),
+            }
+        }
+    }
+
+    /// The color of the screen at a point. A picture is seldom to the level what was asked to be drawn.
+    fn pixel(&self, params: &Params) -> Result<Value, String> {
+        const NEAR: i16 = 6;
+        let start = Instant::now();
+        loop {
+            let screen = self.settled(params)?.screen;
+            let axis = |index: usize, size: f64| {
+                let part = &params["point"][index];
+                part.as_f64().or_else(|| part.as_str().and_then(|text| length(text, size))).unwrap_or_default()
+            };
+            let mut asked = Params::new();
+            asked.insert("point".into(), json!([axis(0, screen.width), axis(1, screen.height)]));
+            asked.insert("screen".into(), json!([screen.width, screen.height]));
+            let answer = self.app.device("pixel", &asked)?;
+            let color = answer["color"].as_str().unwrap_or_default().to_owned();
+            let Some(wanted) = text(params, "is") else { return Ok(json!({"value": color})) };
+            let is_near = command::color(&color).zip(command::color(wanted)).is_some_and(|(is, wanted)| {
+                is.iter().zip(wanted).all(|(is, wanted)| (i16::from(*is) - i16::from(wanted)).abs() <= NEAR)
+            });
+            if is_near {
+                return Ok(json!({"value": color}));
+            }
+            if start.elapsed().as_secs_f64() * 1000. >= EXPECT_LIMIT_MS {
+                return Err(format!("It is {color}, not {wanted}."));
+            }
+        }
     }
 
     fn page_wait(&self, params: &Params) -> Result<Value, String> {
@@ -506,7 +565,14 @@ impl<'a> Checker<'a> {
                     None => self.aim(to, params)?,
                 };
                 let hold = params.get("hold").and_then(Value::as_f64).unwrap_or_default();
-                self.app.ask("touch", json!({"fingers": still_path(from, to), "duration": 0.6, "hold": hold}))?;
+                // Given a time, it is a flick, which leaves at its speed.
+                let touch = match params.get("duration").and_then(Value::as_f64) {
+                    Some(duration) => {
+                        json!({"fingers": [[[from.x, from.y], [to.x, to.y]]], "duration": duration, "hold": hold})
+                    }
+                    None => json!({"fingers": still_path(from, to), "duration": 0.6, "hold": hold}),
+                };
+                self.app.ask("touch", touch)?;
             }
             "reveal" => self.reveal(params)?,
             "rotate" if self.app.platform() == "android" => drop(self.app.device(method, params)?),
@@ -673,6 +739,8 @@ impl<'a> Checker<'a> {
 pub fn printed(method: &str) -> String {
     match method {
         "tabs" | "eval" => method.to_owned(),
+        // Each answers with a value, as `eval` does.
+        "measure" | "pixel" => "eval".to_owned(),
         "page-wait" => "ui.wait".to_owned(),
         _ => format!("ui.{method}"),
     }
@@ -740,7 +808,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
 
     use super::*;
-    use crate::{command, tree::tests::sheet};
+    use crate::tree::tests::sheet;
 
     /// A list of forty rows, ten in sight, of which only those in sight exist.
     #[derive(Default)]
@@ -779,8 +847,8 @@ mod tests {
             }
         }
 
-        fn device(&self, _: &str, _: &Params) -> Result<Value, String> {
-            Ok(json!({}))
+        fn device(&self, method: &str, _: &Params) -> Result<Value, String> {
+            Ok(if method == "pixel" { json!({"color": "#102830"}) } else { json!({}) })
         }
     }
 
@@ -821,6 +889,22 @@ mod tests {
         assert_eq!(Checker { app: &app, shown: HashMap::new() }.here().unwrap(), ["ios", "phone"]);
         run(&app, "touch 50%,10% 25,600").unwrap();
         assert_eq!(app.asked.borrow()[0].1["fingers"], json!([[[200.0, 80.0], [25.0, 600.0]]]));
+    }
+
+    #[test]
+    fn a_length_is_a_side_or_from_one_side_to_another() {
+        let app = Fake::default();
+        assert_eq!(run(&app, "measure height row \"Row 3\" --is 50").unwrap()["value"], 50.0);
+        assert_eq!(run(&app, "measure bottom a.list top button Tip --is 80..120").unwrap()["value"], 100.0);
+        assert_eq!(run(&app, "measure right button Tip right screen").unwrap()["value"], 360.0);
+        assert_eq!(run(&app, "measure left button Tip --is 8").unwrap_err(), "It is 0, not 8.");
+    }
+
+    #[test]
+    fn a_pixel_is_near_enough_or_named() {
+        let app = Fake::default();
+        assert_eq!(run(&app, "pixel 50%,10 --is #102a30").unwrap()["value"], "#102830");
+        assert_eq!(run(&app, "pixel 50%,10 --is #103030").unwrap_err(), "It is #102830, not #103030.");
     }
 
     #[test]

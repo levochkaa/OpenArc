@@ -19,6 +19,10 @@ Reading
   wait --settled           Until nothing moves any more
   wait --url <part> | --text <text> | --js <expression>     The page, not the interface
   expect <target> …        As wait, for a second: fails when it is not so
+  measure <side> <target> [<side> <target>] [--is <n>|<n>..<m>]
+                           A frame's left, right, top, bottom, width or height, or from the first one's to the second's;
+                           screen is a target too
+  pixel <x>,<y> [--is #rrggbb]                              The color drawn there, system windows too
   coverage                 What takes a tap and has no name
   windows | tabs
   screenshot [path] [--element <target>]                    The whole screen, system windows too
@@ -31,7 +35,8 @@ Touching. Each prints what it changed: + added, ~ changed, - removed
   reveal <target> [--in <list>] [--up]
                            Scroll until it shows, also when a long list has not made it yet
   swipe left|right|up|down [<target>] | swipe from-left-edge|from-right-edge
-  drag <target> <target> | drag <target> <dx>,<dy> [--hold <ms>]
+  drag <target> <target> | drag <target> <dx>,<dy> [--hold <ms>] [--ms <ms>]
+                           It comes to a stop before the finger lifts; in --ms it flies on, as a flick
   pinch in|out [<target>]
   page-tap <css selector>  A finger on an element of the page, scrolled into view first
   tap <x>,<y> | touch <x>,<y> <x>,<y> … [+ <x>,<y> …] [--hold <ms>] [--ms <ms>] [--taps <n>]
