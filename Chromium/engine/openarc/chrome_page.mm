@@ -1273,9 +1273,21 @@ NSArray* WithoutHostWindows(NSArray* elements) {
   if (!g_host_windows.count) {
     return elements;
   }
-  return [elements filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id element, NSDictionary*) {
-                     return ![g_host_windows containsObject:element];
-                   }]];
+  NSMutableArray* shown = [NSMutableArray array];
+  for (id element in elements) {
+    if (![g_host_windows containsObject:element]) {
+      [shown addObject:element];
+      continue;
+    }
+    // A dialog of Chrome's is a sheet of its hidden window (an extension asks for a permission) and in sight all the
+    // same: it takes that window's place, or VoiceOver would not find it.
+    for (NSWindow* sheet in static_cast<NSWindow*>(element).sheets) {
+      if (sheet.visible && ![elements containsObject:sheet]) {
+        [shown addObject:sheet];
+      }
+    }
+  }
+  return shown;
 }
 
 // OpenArc's throttles: its tabs open only the chrome:// pages that work in a tab.
