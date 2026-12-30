@@ -5,7 +5,7 @@ a person takes to see it, and the result that must show. A journey is played wit
 pointer, real keys, a finger) on every platform it applies to. A fix is done when its journey passes there; a check
 that calls the handler and reads the model back does not count for a journey that needs the pointer.
 
-The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 414 journeys that cover 833
+The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 425 journeys that cover 833
 reports from April to December 2026. Its fields, the validator and the naming of check steps are in
 [`script/regression/README.md`](../script/regression/README.md). This page has the coverage, the first-priority list,
 what today's checks cannot see, and the order in which to automate.
@@ -164,20 +164,20 @@ table and the next).
 | `onboarding` | 11 | 1/9/1 | 0/9/1 | 1/7/1 |  |  |  |  |
 | `defaultbrowser` | 1 | 0/0/1 | 0/0/1 | 0/0/1 |  |  |  |  |
 | `updates` | 7 | 0/3/3 | 0/3/3 | 0/3/2 |  |  |  | 0/1/0 |
-| `sync` | 8 | 2/5/1 | 0/7/1 | 2/5/1 | 0/4/1 | 0/4/1 |  | 3/1/0 |
+| `sync` | 8 | 2/5/1 | 0/7/1 | 2/5/1 | 0/4/1 | 0/4/1 | 0/1/0 | 3/1/0 |
 | `downloads` | 9 | 2/7/0 | 4/4/1 | 4/4/1 |  |  |  |  |
 | `extensions` | 7 | 0/3/4 | 1/3/2 | 1/3/2 |  |  |  |  |
 | `media` | 7 | 2/5/0 | 2/5/0 | 2/5/0 |  |  |  |  |
-| `pages` | 22 | 9/5/8 | 6/11/5 | 10/7/5 | 0/1/1 | 0/1/1 |  |  |
-| `chat` | 12 | 0/12/0 | 1/11/0 | 1/11/0 | 0/0/1 | 0/0/1 |  |  |
+| `pages` | 22 | 9/5/8 | 6/11/5 | 10/7/5 | 0/1/1 | 0/1/1 | 0/1/0 |  |
+| `chat` | 12 | 0/12/0 | 1/11/0 | 1/11/0 | 0/1/0 | 0/1/0 | 0/1/0 |  |
 | `agents` | 4 | 2/1/1 | 1/3/0 | 2/2/0 |  |  |  |  |
 | `other` | 22 | 7/14/1 | 7/11/4 | 7/11/4 |  |  |  |  |
-| `l10n` | 3 | 0/3/0 | 0/3/0 | 0/3/0 | 0/1/0 | 0/1/0 |  |  |
+| `l10n` | 3 | 0/3/0 | 0/3/0 | 0/3/0 | 0/1/0 | 0/1/0 | 0/1/0 |  |
 | `perf` | 6 | 0/5/1 | 0/4/1 | 0/4/1 |  |  |  |  |
 | `crash` | 12 | 1/7/4 | 0/9/3 | 1/8/3 |  |  |  |  |
-| `ios` | 48 | 0/1/0 | 0/1/0 | 0/1/0 | 2/39/7 | 2/35/2 | 2/11/0 |  |
+| `ios` | 59 | 0/1/0 | 0/1/0 | 0/1/0 | 12/40/6 | 12/36/1 | 13/29/0 |  |
 | `web` | 8 |  |  |  |  |  |  | 2/3/3 |
-| **all** | 414 | 65/261/31 | 49/254/37 | 67/232/38 | 2/45/10 | 2/41/5 | 2/11/0 | 5/5/3 |
+| **all** | 425 | 65/261/31 | 49/254/37 | 67/232/38 | 12/47/8 | 12/43/3 | 13/33/0 | 5/5/3 |
 
 Read with the classes below: 37 of 340 journeys have no check on Windows, 38 of 337 on Linux and 31 of 357 on the
 Mac. Most of the others are `partly`: their file shows that the interface does the right thing with a click given
@@ -185,7 +185,7 @@ inside the app, not that a real click arrives. The files are played in memory on
 
 ## First priority: the p0 journeys
 
-91 journeys a person meets in the first five minutes. `c` covered, `p` partly, **u** uncovered; an empty cell means the
+92 journeys a person meets in the first five minutes. `c` covered, `p` partly, **u** uncovered; an empty cell means the
 journey does not apply there.
 
 | Journey | Behaviour | Needs | Mac | Windows | Linux | iOS | iPadOS | Android | web |
