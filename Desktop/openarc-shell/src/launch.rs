@@ -418,6 +418,8 @@ fn chrome_shell_argument(arg: &str) -> bool {
         // A check's stand-in for the Chrome Web Store. A page there may install extensions, so no shipped build takes it.
         || (cfg!(debug_assertions) && arg.starts_with("--apps-gallery-url="))
         || arg == "--disable-audio-output"
+        // A check's own name for its server (script/gpui_shell/checks.py).
+        || arg.starts_with("--host-resolver-rules=")
 }
 
 /// App Language (Settings ▸ General) as Chromium names it; `None` follows the system's.

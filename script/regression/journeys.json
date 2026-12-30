@@ -10684,12 +10684,16 @@
       "needs": [],
       "sources": [],
       "reported_dates": 1,
-      "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
+      "automated_by": {
+        "macos-gpui": [],
+        "windows": ["checks.py:download-plain-asks", "checks.py:download-plain-cancelled", "checks.py:download-plain-saved"],
+        "linux": ["checks.py:download-plain-asks", "checks.py:download-plain-cancelled", "checks.py:download-plain-saved"]
+      },
       "exercised_by": {
         "macos-gpui": ["script/regression/journeys/downloads-plain-http-asks-first.ui"],
         "linux": ["script/regression/journeys/downloads-plain-http-asks-first.ui"]
       },
-      "status": {"macos-gpui": "partly", "windows": "uncovered", "linux": "partly"}
+      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
       "id": "downloads-library-looks-and-icon-motion",

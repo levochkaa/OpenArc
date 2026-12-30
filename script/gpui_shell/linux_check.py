@@ -33,8 +33,8 @@ from pathlib import Path
 import json
 
 from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
-                    LANE, LANE_TAG, MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, STORE, WORK, Connection, Driver, choice,
-                    lane_report, lane_token, profile_extension_steps, run, show_slowest, wait)
+                    LANE, LANE_TAG, MAX_OPENAI_URL, PAGES, PLAIN_HOST_RULE, SIDE_PANEL_EXTENSION, STORE, WORK, Connection,
+                    Driver, choice, lane_report, lane_token, profile_extension_steps, run, show_slowest, wait)
 
 HOST = "wsl"
 REMOTE = "$HOME/openarc-desktop"
@@ -381,6 +381,7 @@ class Linux(Driver):
             f"OPENARC_MAX_OPENAI_URL={MAX_OPENAI_URL} "
             f"setsid -f sh -c {shlex.quote((HERE / 'linux_session.sh').read_text())} sh "
             f"./openarc --no-activate {engine_flag} --runtime-suffix=parity-check "
+            f"--host-resolver-rules={shlex.quote(PLAIN_HOST_RULE)} "
             # Chrome loads one unpacked extension from the command line: the side panel's when its step runs.
             f"--load-extension={self.home}/openarc-desktop/"
             f"{'parity-side-panel' if self.side_panel else 'parity-extension'} "

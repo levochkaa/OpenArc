@@ -1530,6 +1530,9 @@ def small_gaps_steps(driver: Driver, open_location) -> list[Step]:
 
 # The chat's stand-in for OpenAI (chat_stub.py), on the build host's loopback, which Windows shares.
 CHAT_STUB_PORT = 47758
+# The pages' server under a name Chrome does not take for this computer: a file from it comes over plain http.
+PLAIN_HOST = "plain.example"
+PLAIN_HOST_RULE = f"MAP {PLAIN_HOST} 127.0.0.1"
 # The HTTP sign-in endpoint (parity/pages/auth_server.py) and its test account, for the run's loopback only.
 AUTH_PORT = 47732
 AUTH_USER = "parity-user"
@@ -2728,6 +2731,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         *standard_key_steps(driver, open_location),
         document_download(driver, open_location, "download"),
         *download_open_steps(driver, open_location),
+        *plain_http_steps(driver, open_location),
         *shell_ui_steps(driver, open_location),
         # The built-in blocker: an ad picture and a tracker fail to load, and the lists' hiding style hides an ad slot.
         ("blocker", open_location(f"{site}/engine-blocked.html"),
@@ -2940,6 +2944,36 @@ def download_open_steps(driver: Driver, open_location) -> list[Step]:
         # Escape with the pointer over the viewer's bar: over the page, the engine's page keeps it, as in a tab.
         ("download-viewer-closed", lambda: (driver.hover_page(0.5, 0.04), driver.key("Escape")), viewer_closed),
         ("download-space-none", hover, no_space_preview),
+    ]
+
+
+def plain_http_steps(driver: Driver, open_location) -> list[Step]:
+    """A file over plain http, from a name that is not this computer's own to Chrome (`PLAIN_HOST_RULE`): Chrome holds
+    it, the shell asks, and the answer drops or finishes it."""
+    address = f"http://{PLAIN_HOST}:{driver.site.rsplit(':', 1)[1]}/plain.zip"
+    question = "Download plain.zip?"
+
+    def answered(state_wanted: str):
+        def check(state: dict) -> list[str]:
+            if state.get("dialog") is not None:
+                return [f"the dialog shows {state['dialog']!r}"]
+            items = [item for item in state.get("download_items") or [] if item.startswith("plain.zip ")]
+            states = [item.split(" ", 2)[1] for item in items]
+            problems = [] if state_wanted in states and "InProgress" not in states else [f"plain.zip is {items!r}"]
+            path = f"{driver.downloads_folder}{chr(92) if chr(92) in driver.downloads_folder else '/'}plain.zip"
+            if driver.downloaded(path) != (state_wanted == "Complete"):
+                problems.append(f"{path} on disk: {driver.downloaded(path)}")
+            return problems
+        return check
+
+    def answer(button: str):
+        return lambda: driver.command(f"dialog-press {button}")
+
+    return [
+        ("download-plain-asks", open_location(address), dict(dialog=question)),
+        ("download-plain-cancelled", answer("Cancel"), answered("Canceled")),
+        ("download-plain-asks-again", open_location(address), dict(dialog=question)),
+        ("download-plain-saved", answer("Download"), answered("Complete")),
     ]
 
 

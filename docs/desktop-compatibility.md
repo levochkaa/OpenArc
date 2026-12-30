@@ -1754,3 +1754,17 @@ With `prompts-over-page.patch`:
 - Web Bluetooth is off in Chrome on Linux. The checks refuse the pickers; no device was connected through one.
 - Not run: Windows and X11 before the fix, an Intel Mac, Windows on ARM, Linux on ARM, X11 for the question about files
   (the desktop portal there shows no dialogs).
+
+### The question before a file over plain http (2026-12-30)
+
+Chromium 160.0.8195.45 with embed table version 23, Debug shells.
+
+| System | How | Result |
+| --- | --- | --- |
+| macOS arm64, an isolated copy | A server on the local network, the sheet pressed through accessibility | Cancel and Copy Link left no file, Download saved it; a file from 127.0.0.1 asked nothing |
+| Ubuntu 22.04 x86_64 on WSL2, Chrome on Xvfb | `linux_check.py --area=downloads,dialogs,menus` | 56 of 56 |
+| Windows 11 x86_64, 150 % | `windows_check.py --area=downloads,dialogs,menus` | 56 of 56 |
+
+- The first Windows pictures showed Chrome's own download list over the page, at every download: the layer for Windows
+  and Linux never set `g_downloads_ui_off`. It does now.
+- Not run: Windows and Linux on ARM, whose engines were not rebuilt; an Intel Mac; native Wayland.

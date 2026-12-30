@@ -165,7 +165,7 @@ table and the next).
 | `defaultbrowser` | 1 | 0/0/1 | 0/0/1 | 0/0/1 |  |  |  |  |
 | `updates` | 7 | 0/3/3 | 0/3/3 | 0/3/2 |  |  |  | 0/1/0 |
 | `sync` | 8 | 2/5/1 | 0/6/2 | 2/5/1 | 0/4/1 | 0/4/1 |  | 3/1/0 |
-| `downloads` | 8 | 1/7/0 | 3/1/4 | 3/4/1 |  |  |  |  |
+| `downloads` | 8 | 1/7/0 | 3/2/3 | 3/4/1 |  |  |  |  |
 | `extensions` | 7 | 0/3/4 | 1/3/2 | 1/3/2 |  |  |  |  |
 | `media` | 5 | 0/5/0 | 0/3/2 | 0/5/0 |  |  |  |  |
 | `pages` | 19 | 6/5/8 | 3/11/5 | 7/7/5 | 0/1/1 | 0/1/1 |  |  |
@@ -177,9 +177,9 @@ table and the next).
 | `crash` | 12 | 1/7/4 | 0/7/5 | 1/8/3 |  |  |  |  |
 | `ios` | 48 | 0/1/0 | 0/1/0 | 0/1/0 | 2/39/7 | 2/35/2 | 2/11/0 |  |
 | `web` | 8 |  |  |  |  |  |  | 2/3/3 |
-| **all** | 372 | 24/260/31 | 8/183/107 | 26/231/38 | 2/45/10 | 2/41/5 | 2/11/0 | 5/5/3 |
+| **all** | 372 | 24/260/31 | 8/184/106 | 26/231/38 | 2/45/10 | 2/41/5 | 2/11/0 | 5/5/3 |
 
-Read with the classes below: 107 of 298 journeys have no check on Windows, 38 of 295 on Linux and 31 of 315 on the
+Read with the classes below: 106 of 298 journeys have no check on Windows, 38 of 295 on Linux and 31 of 315 on the
 Mac. Most of the others are `partly`: their file shows that the interface does the right thing with a click given
 inside the app, not that a real click arrives. The files are played in memory on the Mac and on Linux; Windows has
 them only in its scenario run, and the table does not count them there.
