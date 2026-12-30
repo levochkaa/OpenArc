@@ -56,6 +56,12 @@ interface BrowserEngine {
      */
     fun setPrivateSites(matches: (url: String) -> Boolean) {}
 
+    /**
+     * Who opens an address a site asks for without a page, from its notification above all: a window takes it, and the
+     * site hears of its page. [open]'s `isOwn` says that the address is the site's own, so its installed app may be the place.
+     */
+    fun setSiteOpener(open: (url: String, isOwn: Boolean) -> Unit) {}
+
     fun clearWebsiteData(completion: () -> Unit)
 
     /** Clears only [kinds], for all sites. */

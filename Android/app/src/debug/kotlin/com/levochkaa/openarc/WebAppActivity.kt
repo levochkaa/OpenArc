@@ -1,5 +1,6 @@
 package com.levochkaa.openarc
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,6 +15,11 @@ class WebAppActivity : ComponentActivity() {
         val session = WebAppSession.create(this, (application as OpenArcApplication).process, app, savedInstanceState)
         this.session = session
         setContentView(session.view)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        session?.onNewIntent(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

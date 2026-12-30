@@ -1,0 +1,32 @@
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ServiceTabLauncher.java b/chrome/android/java/src/org/chromium/chrome/browser/ServiceTabLauncher.java
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ServiceTabLauncher.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ServiceTabLauncher.java
+@@ -60,6 +60,16 @@
+     // Name of the extra containing the Id of a tab launch request id.
+     public static final String LAUNCH_REQUEST_ID_EXTRA =
+             "org.chromium.chrome.browser.ServiceTabLauncher.LAUNCH_REQUEST_ID";
++
++    /**
++     * OpenArc: opens what a site asks for without a page of its own, from its notification above
++     * all. {@code canLaunchInApp}: the address is the site's own, so its installed app may take it.
++     */
++    public interface Opener {
++        void open(int requestId, String url, boolean canLaunchInApp);
++    }
++
++    public static @Nullable Opener sOpener;
+ 
+     /**
+      * Launches the browser activity and launches a tab for {@code url}.
+@@ -117,6 +127,11 @@
+                 canLaunchInApp(
+                         profile.isOffTheRecord(), isRendererInitiated, initiatorOrigin, url);
+ 
++        if (sOpener != null && !profile.isOffTheRecord()) {
++            sOpener.open(requestId, url.getSpec(), canLaunchInApp);
++            return;
++        }
++
+         dispatchLaunch(
+                 requestId,
+                 profile.isOffTheRecord(),

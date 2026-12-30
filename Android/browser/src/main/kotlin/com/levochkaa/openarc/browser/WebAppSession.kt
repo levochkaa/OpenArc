@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.activity.ComponentActivity
-import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.webapp.WebApp
 import com.levochkaa.openarc.data.webapp.WebAppPages
@@ -26,14 +25,23 @@ class WebAppSession private constructor(private val activity: ComponentActivity,
     private fun start(savedInstanceState: Bundle?) {
         activity.lifecycleScope.launch {
             process.services.privacy.awaitPrivateSites()
-            pages.open(savedInstanceState?.getString(PAGE))
+            pages.open(asked ?: savedInstanceState?.getString(PAGE) ?: WebApp.page(activity.intent))
+            isOpen = true
         }
     }
 
-    private fun openInBrowser(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).setClassName(activity, BROWSER)
-        activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private var isOpen = false
+
+    /** The page a notification asked for while the window was still being made. */
+    private var asked: String? = null
+
+    /** The shortcut only brings the window to the front, and the app stays where it was. */
+    fun onNewIntent(intent: Intent) {
+        val page = WebApp.page(intent) ?: return
+        if (isOpen) pages.open(page) else asked = page
     }
+
+    private fun openInBrowser(url: String) = SiteWindows(activity).openTab(url)
 
     fun onSaveInstanceState(outState: Bundle) = outState.putString(PAGE, pages.appUrl)
 
@@ -48,7 +56,6 @@ class WebAppSession private constructor(private val activity: ComponentActivity,
 
     companion object {
         private const val PAGE = "WebAppSession.page"
-        private const val BROWSER = "com.levochkaa.openarc.MainActivity"
 
         /** The app [activity] was started for. Without one it has nothing to show, and has finished. */
         fun app(activity: ComponentActivity): WebApp? = WebApp.from(activity.intent).also { if (it == null) activity.finishAndRemoveTask() }

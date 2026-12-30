@@ -4,6 +4,8 @@ import com.levochkaa.openarc.bridge.ContentBlockingBridge
 import com.levochkaa.openarc.bridge.PageBridge
 import android.app.Activity
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.levochkaa.openarc.core.RequestFilter
 import com.levochkaa.openarc.engine.AdaptiveDarkMode
 import com.levochkaa.openarc.engine.AppLinks
@@ -18,6 +20,7 @@ import com.levochkaa.openarc.engine.page.BlockerRules
 import com.levochkaa.openarc.engine.page.PageScripts
 import com.levochkaa.openarc.engine.page.PageTexts
 import org.chromium.base.Callback
+import org.chromium.chrome.browser.ServiceTabLauncher
 import org.chromium.chrome.browser.browsing_data.BrowsingDataBridge
 import org.chromium.chrome.browser.browsing_data.BrowsingDataType
 import org.chromium.chrome.browser.browsing_data.TimePeriod
@@ -82,6 +85,23 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
         CredManHelper.sRefusalListener = Callback { contents -> pageEngines.forEach { it.onPasskeyRefused(contents) } }
         waiting?.also { waiting = null }?.forEach { it(profile) }
     }
+
+    /** What sites asked to open and no page has taken yet: Chromium's number of the request, by address. */
+    private val requests = HashMap<String, Int>()
+
+    override fun setSiteOpener(open: (url: String, isOwn: Boolean) -> Unit) {
+        ServiceTabLauncher.sOpener = ServiceTabLauncher.Opener { request, url, isOwn ->
+            requests.put(url, request)?.let(::refuse)
+            // A window that never comes must not leave the site waiting, nor name a later page of the same address.
+            Handler(Looper.getMainLooper()).postDelayed({ if (requests.remove(url, request)) refuse(request) }, REQUEST_TIME)
+            open(url, isOwn)
+        }
+    }
+
+    private fun refuse(request: Int) = ServiceTabLauncher.onWebContentsForRequestAvailable(request, null)
+
+    /** The request the page at [url] answers, once. */
+    internal fun takeRequest(url: String): Int? = requests.remove(url)
 
     internal fun whenStarted(run: (Profile) -> Unit) {
         profile?.let(run) ?: waiting?.add(run)
@@ -234,6 +254,9 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
     }
 
     private companion object {
+        /** A window that opens cold has shown its page by then. */
+        const val REQUEST_TIME = 30_000L
+
         /** Extensions keep data in the store of the websites, under their ids. */
         val EXTENSION_ID = Regex("[a-p]{32}")
 

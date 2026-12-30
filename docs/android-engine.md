@@ -147,6 +147,9 @@ Things to know when changing it:
 - The page of a certificate error names whom the certificate is for, who issued it and the server's address.
   `PageBridge.describeCertificate` takes them from the failed page and from the DNS answers Chromium still holds; it asks
   the network nothing, so a site behind a proxy is not looked up past it.
+- A service worker opens windows through Chrome's `ServiceTabLauncher`; `service-windows.patch` hands the address to
+  `BrowserEngine.setSiteOpener`. The page made for it answers the worker's request (`ChromiumEngine.takeRequest`), or
+  `clients.openWindow` would never end. One that no page takes within 30 seconds is refused.
 - To see what the engine asks the network for, put `_ --log-net-log=/data/data/com.levochkaa.openarc/files/net.json` into
   `/data/local/tmp/chrome-command-line` on an emulator and start the app again. The log holds the Safe Browsing key.
   Metrics, crash reports and field trials are for Google's own Chrome builds and send nothing here.

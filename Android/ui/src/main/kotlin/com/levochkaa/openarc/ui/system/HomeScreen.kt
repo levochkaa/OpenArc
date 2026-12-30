@@ -16,6 +16,7 @@ import androidx.core.graphics.get
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.data.webapp.WebApp
 import com.levochkaa.openarc.data.webapp.WebAppOffer
 import com.levochkaa.openarc.engine.PageEngine
 import com.levochkaa.openarc.ui.Services
@@ -28,10 +29,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Puts a page on the Home Screen. A site whose manifest asks for a window of its own opens in one
- * ([com.levochkaa.openarc.data.webapp.WebApp]); any other page opens in a tab.
+ * ([WebApp]); any other page opens in a tab.
  */
-internal class HomeScreen(private val activity: ComponentActivity, private val services: Services) {
-    fun add(engine: PageEngine, page: Tab) {
+class HomeScreen internal constructor(private val activity: ComponentActivity, private val services: Services) {
+    internal fun add(engine: PageEngine, page: Tab) {
         engine.webApp(page.pageId) { payload ->
             activity.lifecycleScope.launch {
                 val offer = WebAppOffer.from(payload, page.url, page.title)
@@ -65,6 +66,20 @@ internal class HomeScreen(private val activity: ComponentActivity, private val s
         // One that is there already follows the site's new name and icon.
         ShortcutManagerCompat.updateShortcuts(activity, listOf(shortcut))
         ShortcutManagerCompat.requestPinShortcut(activity, shortcut, null)
+    }
+
+    companion object {
+        /** The app on the Home Screen that [url] is a page of; of two, the one with the narrower scope. */
+        fun app(context: Context, url: String): WebApp? = apps(context).filter { it.contains(url) }.maxByOrNull { it.scopeUrl.length }
+
+        /** The launcher's shortcuts are the only list of them. */
+        private fun apps(context: Context): List<WebApp> = try {
+            ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+                .filter { it.id.startsWith(WebAppIcons.SHORTCUT) }.mapNotNull { WebApp.from(it.intent) }
+        } catch (_: IllegalStateException) {
+            // The phone is still locked after a restart.
+            emptyList()
+        }
     }
 }
 

@@ -69,6 +69,7 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
             favicons = favicons,
             thumbnails = thumbnails,
         )
+        engine.setSiteOpener(SiteWindows(app)::open)
         services.privacy.start()
         services.sites.start()
         services.updates.start()

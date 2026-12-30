@@ -25,5 +25,6 @@ locale-change.patch
 app-languages.patch
 fullscreen-hint-keys.patch
 passkey-refusal.patch
+service-windows.patch
 client-hints.patch
 openarc-layer.patch

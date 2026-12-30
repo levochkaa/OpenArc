@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.engine.chromium
 
 import com.levochkaa.openarc.bridge.PageBridge
+import android.content.Intent
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.ViewTreeObserver
@@ -16,6 +17,7 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import org.chromium.cc.mojom.RootScrollOffsetUpdateFrequency
+import org.chromium.chrome.browser.ServiceTabLauncher
 import org.chromium.chrome.browser.desktop_site.DesktopSiteUtils
 import org.chromium.chrome.browser.pdf.PdfPage
 import org.chromium.chrome.browser.pdf.PdfUtils
@@ -28,6 +30,7 @@ import org.chromium.chrome.browser.tab.TabStateExtractor
 import org.chromium.chrome.browser.tab.TabUserAgent
 import org.chromium.chrome.browser.tab.TabUtils
 import org.chromium.chrome.browser.tab.WebContentsState
+import org.chromium.chrome.browser.tabmodel.ChromeTabCreator
 import org.chromium.chrome.browser.tabmodel.TabCreator
 import org.chromium.chrome.browser.tabmodel.TabList
 import org.chromium.components.embedder_support.contextmenu.ContextMenuParams
@@ -128,6 +131,8 @@ internal class ChromiumPage(
         update { copy(url = url, title = if (url == this.url) title else "", isScripted = false, isLoading = true, progress = 0f, error = null) }
         val tab = tab
         if (tab != null) {
+            // Before the load, which the site waits for.
+            siteRequest(url)?.let { ServiceTabLauncher.onWebContentsForRequestAvailable(it, tab.webContents) }
             tab.loadUrl(LoadUrlParams(chromiumAddress(url)))
         } else if (owner.isStarted) {
             savedState = null
@@ -136,6 +141,9 @@ internal class ChromiumPage(
             loadsHidden = true
         }
     }
+
+    /** A private page is no answer for a site's worker, which must not learn of it. */
+    private fun siteRequest(url: String): Int? = if (isPrivate) null else owner.engine.takeRequest(url)
 
     /** Goes where the page itself leads: its address shows once it has loaded, and the site hears who sent the person. */
     fun follow(url: String) {
@@ -161,9 +169,17 @@ internal class ChromiumPage(
         savedState = null
         val made = owner.makeTab(this) { creator ->
             (if (saved != null) restore(creator, saved) else null)
-                ?: creator.createNewTab(LoadUrlParams(chromiumAddress(url)), TabLaunchType.FROM_LONGPRESS_BACKGROUND, null)
+                ?: create(creator, url)
         }
         if (made == null) update { copy(isLoading = false, error = PageError(PageError.Kind.OTHER)) }
+    }
+
+    private fun create(creator: TabCreator, url: String): Tab? {
+        val address = LoadUrlParams(chromiumAddress(url))
+        val request = siteRequest(url) ?: return creator.createNewTab(address, TabLaunchType.FROM_LONGPRESS_BACKGROUND, null)
+        // Chrome's own creator tells the site of the page when the intent names a request.
+        val intent = Intent().putExtra(ServiceTabLauncher.LAUNCH_REQUEST_ID_EXTRA, request)
+        return (creator as ChromeTabCreator).createNewTab(address, TabLaunchType.FROM_LONGPRESS_BACKGROUND, null, intent)
     }
 
     /** Whether the page came from an earlier launch and nobody has looked at it yet: it has no tab. */

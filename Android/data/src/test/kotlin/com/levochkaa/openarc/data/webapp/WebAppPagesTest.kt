@@ -54,6 +54,19 @@ class WebAppPagesTest {
     }
 
     @Test
+    fun `a notification's page shows in the app's own window`() {
+        pages.open()
+        val own = first
+        engine.openPopup("over", "https://example.org/", own)
+        pages.open("https://example.com/mail/7")
+        assertEquals(setOf(own), engine.pages.keys)
+        assertEquals("https://example.com/mail/7", engine.selected?.url)
+        pages.open("https://example.org/")
+        pages.open()
+        assertEquals("another site's address and the shortcut change nothing", 2, engine.loads.size)
+    }
+
+    @Test
     fun `leaving another site leads to the last page of the app`() {
         pages.open()
         engine.finish("https://example.com/mail/sent", "Sent")

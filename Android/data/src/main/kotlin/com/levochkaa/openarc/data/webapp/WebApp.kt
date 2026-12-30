@@ -37,10 +37,11 @@ data class WebApp(
     }
 
     /** Opens the app's window, or shows the one it has: Android tells its tasks apart by the address. */
-    fun intent(context: Context): Intent = Intent(Intent.ACTION_VIEW, Uri.fromParts(SCHEME, id, null))
+    fun intent(context: Context, page: String? = null): Intent = Intent(Intent.ACTION_VIEW, Uri.fromParts(SCHEME, id, null))
         .setClassName(context, ACTIVITY)
         .putExtra(NAME, name).putExtra(START, startUrl).putExtra(SCOPE, scopeUrl).putExtra(DISPLAY, display.name)
         .apply {
+            page?.let { putExtra(PAGE, it) }
             themeColor?.let { putExtra(THEME, it) }
             backgroundColor?.let { putExtra(BACKGROUND, it) }
         }
@@ -54,6 +55,7 @@ data class WebApp(
         private const val DISPLAY = "display"
         private const val THEME = "theme"
         private const val BACKGROUND = "background"
+        private const val PAGE = "page"
 
         fun from(intent: Intent): WebApp? {
             val app = WebApp(
@@ -67,6 +69,9 @@ data class WebApp(
             )
             return app.takeIf { TabAddress.isWeb(it.startUrl) }
         }
+
+        /** The page to show in the app's window; the shortcut has none, and the app starts at its start. */
+        fun page(intent: Intent): String? = intent.getStringExtra(PAGE)
 
         private fun Intent.color(name: String): Int? = if (hasExtra(name)) getIntExtra(name, 0) else null
     }

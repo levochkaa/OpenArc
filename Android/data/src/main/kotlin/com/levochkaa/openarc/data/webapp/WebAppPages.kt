@@ -67,15 +67,23 @@ class WebAppPages(override val engine: PageEngine, val app: WebApp) : PageReques
         engine.listener = Events()
     }
 
-    /** Opens the app, at [url] when its window comes back after Android ended the browser. */
+    /** Opens the app at [url], if that is a page of its own: its window comes back, or a notification leads there. */
     fun open(url: String? = null) {
-        if (shown.value.isNotEmpty()) return
-        url?.takeIf(app::contains)?.let { appUrl = it }
+        val own = url?.takeIf { TabAddress.isWeb(it) && app.contains(it) }
+        if (shown.value.isNotEmpty()) return own?.let(::show) ?: Unit
+        own?.let { appUrl = it }
         val page = Page(UUID.randomUUID().toString(), PageState(url = appUrl, isLoading = true))
         // Before the call: the engine may answer at once.
         shown.value = listOf(page)
         engine.createPage(page.id, appUrl)
         engine.select(page.id)
+    }
+
+    /** In the app's own page: what lay over it was about something else. */
+    private fun show(url: String) {
+        while (hasPopup) closeTop()
+        stepsBack = 0
+        load(url)
     }
 
     fun load(url: String) {

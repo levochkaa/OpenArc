@@ -91,9 +91,12 @@ page gets a shortcut that opens a tab.
 - Outside the app's scope `SiteBar` names the site. Close goes back through the page's history to the app.
 - Links open in the browser through `MainActivity` when the page or the person asks for a tab.
 - Pages see `display-mode` from `ChromiumActivity.pageDisplay`. The WebView build always says `browser`.
-- A launcher may write OpenArc over the app's card in the list of recent apps, as the Pixel's does: it takes the name of
-  the package and only the icon of the window.
-- A window a site opens from its notification (`clients.openWindow`) is a tab of the browser.
+- A launcher may write OpenArc over the app's card in the list of recent apps, as the Pixel's does: it reads the
+  activity's label in the manifest (Launcher3's `TaskIconCache`), and takes only the icon from the window. Another name
+  needs an APK for each site, which Google's developer verification would refuse on most devices.
+- Web push comes through Google Play services, also while OpenArc is not running; without them there is none. The page a
+  site opens from its notification goes to its app when that is on the Home Screen and the address is in its scope, else to
+  a tab (`SiteWindows`). The launcher's pinned shortcuts are the list of apps (`HomeScreen.app`).
 
 ## Tips
 

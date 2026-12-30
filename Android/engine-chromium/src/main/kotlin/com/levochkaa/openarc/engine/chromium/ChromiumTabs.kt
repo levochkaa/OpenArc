@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.engine.chromium
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import com.levochkaa.openarc.engine.PageDisplay
 import org.chromium.base.supplier.MonotonicObservableSupplier
@@ -132,6 +133,11 @@ internal class ChromiumTabDelegate(
      */
     override fun activateContents() {
         if (!activity.isInPictureInPictureMode) super.activateContents()
+    }
+
+    /** A site shows its page from a notification. Chrome would go through the browser's window, also for another one's page. */
+    override fun bringActivityToForeground() {
+        activity.getSystemService(ActivityManager::class.java).moveTaskToFront(activity.taskId, 0)
     }
 
     override fun getDisplayMode() = when (activity.pageDisplay) {
