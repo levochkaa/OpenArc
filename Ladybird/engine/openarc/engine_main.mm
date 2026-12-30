@@ -139,8 +139,8 @@ public:
 private:
     static void report(WebView::FileDownloader::Download const& download)
     {
-        if (download.source && download.source->report)
-            download.source->report(download);
+        if (download.owner && download.owner->report)
+            download.owner->report(download);
     }
 
     static NSMutableDictionary* download_info(WebView::FileDownloader::Download const& download)
@@ -167,21 +167,21 @@ public:
 
     // The response may arrive after the page closes. Capture its folder and a weak route before
     // the fetch. The view and the focused window have no part in choosing the destination later.
-    static RefPtr<WebView::FileDownloader::DownloadSource> download_source(WebView::ViewImplementation& view)
+    static RefPtr<WebView::FileDownloader::DownloadOwner> download_owner(WebView::ViewImplementation const* view)
     {
-        auto source = make_ref_counted<WebView::FileDownloader::DownloadSource>();
+        auto owner = make_ref_counted<WebView::FileDownloader::DownloadOwner>();
         for (OpenArcLadybirdPage* page in open_pages()) {
-            if (!page.webView || &[page.webView view] != &view)
+            if (!page.webView || &[page.webView view] != view)
                 continue;
             auto directory = download_directory(page.profilePath);
-            source->destination = [directory](ByteString const& file) {
+            owner->destination = [directory](ByteString const& file) {
                 return destination_in(directory, file);
             };
-            source->report = DownloadsObserver::reporter(page);
-            return source;
+            owner->report = DownloadsObserver::reporter(page);
+            return owner;
         }
-        source->destination = [](ByteString const&) -> ErrorOr<LexicalPath> { return Error::from_errno(ECANCELED); };
-        return source;
+        owner->destination = [](ByteString const&) -> ErrorOr<LexicalPath> { return Error::from_errno(ECANCELED); };
+        return owner;
     }
 
 private:
@@ -218,7 +218,7 @@ private:
         // session" setting is on. OpenArc brings its tabs back at launch, so their sign-ins must come back too. This is
         // the only hook between the settings being read and the database being opened.
         if (!settings().restore_previous_session())
-            settings().set_restore_previous_session(true);
+            settings().apply_changes(R"({"restorePreviousSession":true})"sv);
         return event_loop;
     }
 
@@ -251,9 +251,20 @@ private:
         return {};
     }
 
-    virtual void open_url_in_new_tab(URL::URL const& url, Web::HTML::ActivateTab activate_tab, WebView::ViewImplementation const* = nullptr) const override
+    virtual void open_url_in_new_tab(URL::URL const& url, Web::HTML::ActivateTab activate_tab, WebView::ViewImplementation const* source_view = nullptr) const override
     {
-        OpenArc::open_url_in_new_tab_from_page(OpenArc::last_focused_page(), Ladybird::string_to_ns_string(url.serialize()), activate_tab == Web::HTML::ActivateTab::No);
+        OpenArcLadybirdPage* source = OpenArc::last_focused_page();
+        for (OpenArcLadybirdPage* page in open_pages()) {
+            if (source_view && page.webView && &[page.webView view] == source_view)
+                source = page;
+        }
+        OpenArc::open_url_in_new_tab_from_page(source, Ladybird::string_to_ns_string(url.serialize()), activate_tab == Web::HTML::ActivateTab::No);
+    }
+
+    // A link the person opens in a new tab: from its menu, or with a middle click or the platform's modifier.
+    virtual void open_navigation_in_new_tab(WebView::WebContentPage::NavigationFromPage navigation, Web::HTML::ActivateTab activate_tab, WebView::ViewImplementation const* source_view = nullptr) const override
+    {
+        open_url_in_new_tab(navigation.descriptor.url, activate_tab, source_view);
     }
 
     virtual void open_urls_in_new_tabs(ReadonlySpan<URL::URL> urls) const override
@@ -282,11 +293,14 @@ private:
 
     // Downloads go to the folder chosen in Settings without asking, as on OpenArc's other engines (the Downloads
     // folder until the app names one, or when it is gone), under a name no file there has yet: a link the page follows
-    // to a download (default_path_for_downloaded_file) and a download it asks for alike. A page capture goes to a
+    // to a download (DownloadOwner, default_download_directory) and a download it asks for alike. A page capture goes to a
     // temporary file the page reads back.
-    virtual ErrorOr<LexicalPath> default_path_for_downloaded_file(ByteString const& file) const override
+    virtual ErrorOr<ByteString> default_download_directory() const override
     {
-        return destination_in(download_directory(), file);
+        auto directory = download_directory();
+        if (!FileSystem::is_directory(directory))
+            return Error::from_errno(ENOENT);
+        return directory;
     }
 
     static ErrorOr<LexicalPath> destination_in(ByteString const& directory, ByteString const& file)
@@ -328,10 +342,7 @@ private:
 
     static ByteString unused_path(ByteString const& directory, ByteString const& file)
     {
-        auto candidate = LexicalPath::join(directory, file);
-        for (u64 i = 1; FileSystem::exists(candidate.string()); ++i)
-            candidate = LexicalPath::join(directory, Web::numbered_download_filename(file, i));
-        return candidate.string();
+        return WebView::Application::the().file_downloader().free_destination(directory, file).string();
     }
 
     // The downloads list shows a finished download; no dialog.
@@ -498,7 +509,8 @@ static constexpr Array<Array<StringView, 2>, 3> s_content_blocker_lists { {
                             withIntermediateDirectories:YES
                                              attributes:nil
                                                   error:nil];
-    // Each change below applies at once: Ladybird reads its lists again and hands them to every page's process.
+    JsonObject built_in_lists;
+    JsonObject rewritten_lists;
     for (auto const& entry : s_content_blocker_lists) {
         auto kind = Ladybird::string_to_ns_string(entry[0]);
         auto identifier = entry[1];
@@ -515,33 +527,32 @@ static constexpr Array<Array<StringView, 2>, 3> s_content_blocker_lists { {
         auto list = settings.content_blocker_list(identifier);
         if (!list.has_value())
             continue;
-        bool const enabled = text != nil;
-        if (list->enabled != enabled) {
-            settings.set_content_blocker_list_enabled(identifier, enabled);
-        } else if (enabled && rewritten) {
-            // A list in use whose text changed: Ladybird reads lists again only when its settings change.
-            settings.set_content_blocker_list_enabled(identifier, false);
-            settings.set_content_blocker_list_enabled(identifier, true);
-        }
+        built_in_lists.set(identifier, text != nil);
+        // A list in use whose text changed: Ladybird reads lists again only when its settings change.
+        if (list->enabled && text != nil && rewritten)
+            rewritten_lists.set(identifier, false);
     }
-    settings.set_content_blocker_enabled(lists.count > 0);
+    JsonArray disabled_sites;
+    for (NSString* site in sites)
+        disabled_sites.must_append(Ladybird::ns_string_to_string(site));
 
-    HashTable<String> wanted;
-    for (NSString* site in sites) {
-        if (auto host = Web::canonical_content_blocking_host(Ladybird::ns_string_to_string(site)); host.has_value())
-            wanted.set(host.release_value());
+    // Ladybird takes a change to its settings as the part of their JSON that changed, applies it at once and hands the
+    // lists to every page's process. It brings the sites to the form it compares them in.
+    auto apply = [&](JsonObject blockers) {
+        JsonObject changes;
+        changes.set("contentBlockers"sv, move(blockers));
+        settings.apply_changes(changes.serialized());
+    };
+    if (!rewritten_lists.is_empty()) {
+        JsonObject blockers;
+        blockers.set("builtInLists"sv, move(rewritten_lists));
+        apply(move(blockers));
     }
-    Vector<String> current;
-    for (auto const& site : settings.content_blocker_disabled_sites())
-        current.append(site);
-    for (auto const& site : current) {
-        if (!wanted.contains(site))
-            (void)settings.set_content_blocker_enabled_for_site(site, true);
-    }
-    for (auto const& site : wanted) {
-        if (!settings.content_blocker_disabled_sites().contains(site))
-            (void)settings.set_content_blocker_enabled_for_site(site, false);
-    }
+    JsonObject blockers;
+    blockers.set("enabled"sv, lists.count > 0);
+    blockers.set("disabledSites"sv, move(disabled_sites));
+    blockers.set("builtInLists"sv, move(built_in_lists));
+    apply(move(blockers));
 }
 
 + (NSInteger)importCookies:(NSArray<NSDictionary<NSString*, id>*>*)cookies
@@ -651,14 +662,20 @@ static bool create_application(int argc, char const** argv, char const* data_pat
         return false;
     }
     s_application = application.release_value();
-    WebView::Application::the().file_downloader().source_for_view = OpenArc::Application::download_source;
+    WebView::Application::the().file_downloader().owner_for_view = OpenArc::Application::download_owner;
     s_downloads_observer = make<OpenArc::DownloadsObserver>();
     // Each site's answer to a permission request comes from OpenArc's prompt (OpenArcLadybirdPage), so Ladybird asks
     // rather than deciding by itself.
+    JsonObject permissions;
     for (auto name : Web::Permissions::PERMISSION_NAMES) {
-        if (WebView::Application::settings().permission_policy(name) != WebView::PermissionPolicy::Ask)
-            WebView::Application::settings().set_permission_policy(name, WebView::PermissionPolicy::Ask);
+        if (WebView::Application::settings().permission_policy(name) == WebView::PermissionPolicy::Ask)
+            continue;
+        JsonObject permission;
+        permission.set("policy"sv, "ask"sv);
+        permissions.set(Web::Permissions::to_string(name), move(permission));
     }
+    if (!permissions.is_empty())
+        WebView::Application::settings().apply_changes(permissions.serialized());
     // Scrollbars show or fade as the "Show scroll bars" setting changes (platform_scrollbars_always_shown()).
     static id scroller_style_observer = nil;
     if (scroller_style_observer == nil) {

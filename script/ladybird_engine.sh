@@ -111,16 +111,18 @@ build() {
       mkdir -p "$wrappers"
       printf '#!/bin/sh\nexec /usr/bin/arch -x86_64 /usr/bin/python3 "$@"\n' > "$wrappers/python3"
       for tool in cc c++ clang clang++ gcc g++; do
-        printf '#!/bin/sh\nexec /usr/bin/%s -arch x86_64 "$@"\n' "$tool" > "$wrappers/$tool"
+        # rustc names the architecture itself when it links a tool that runs during the build on this Mac.
+        printf '#!/bin/sh\ncase " $* " in *" -arch arm64 "*) exec /usr/bin/%s "$@" ;; esac\nexec /usr/bin/%s -arch x86_64 "$@"\n' \
+          "$tool" "$tool" > "$wrappers/$tool"
       done
       chmod 755 "$wrappers"/*
       export PATH="$wrappers:$PATH"
       # Let Ladybird configure the dependency triplets and toolchain, without compiling a target yet. rustc reports
-      # its host triple even under Rosetta.
+      # its host triple even under Rosetta, and Ladybird asks it again unless the cache entry is a STRING.
       nice -n 10 "${python[@]}" ./Meta/ladybird.py build --preset Release -j "$JOBS" help >/dev/null
       # This tree is a worktree and Ladybird keeps vcpkg in the clone's; without it CMake looks for vcpkg here.
       LADYBIRD_MAIN_SOURCE_DIR="$CLONE" nice -n 10 cmake -S "$SOURCE" -B "$BUILD_DIR" -DLADYBIRD_BASELINE_CPU_TARGET=ON \
-        -DRUST_TARGET_TRIPLE:INTERNAL=x86_64-apple-darwin
+        -DRUST_TARGET_TRIPLE:STRING=x86_64-apple-darwin
       # Cargo builds its build scripts and proc macros for the host. Keep those off the x86_64 cc wrapper.
       export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=/usr/bin/cc
       LADYBIRD_MAIN_SOURCE_DIR="$CLONE" nice -n 10 ninja -C "$BUILD_DIR" -j "$JOBS" openarc_ladybird

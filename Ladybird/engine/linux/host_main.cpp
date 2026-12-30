@@ -410,7 +410,12 @@ struct Page {
     Gfx::IntSize size { 800, 600 };
     // An openarc:// page keeps its address while Ladybird shows the app's HTML for it.
     Optional<String> scheme_url;
-    // One console input in flight: Ladybird reports a console input's result through one callback.
+    // The latest request for each picker, which the shell answers by number. An answer to one Ladybird has withdrawn
+    // must not go to the next.
+    u64 select_request { 0 };
+    u64 file_request { 0 };
+    u64 color_request { 0 };
+    // One console input in flight, so scripts run in the order they came.
     Vector<PendingConsole> console_queue;
     bool console_in_flight { false };
     u64 console_generation { 0 };
@@ -733,7 +738,6 @@ static void finish_console_input(u64 page_id, u64 generation, u64 request, Optio
     auto* page = page_with_id(page_id);
     if (page && page->console_in_flight && page->console_generation == generation) {
         page->console_in_flight = false;
-        page->view->on_received_js_console_result = nullptr;
         answer_console(request, move(text));
         run_next_console_input(*page);
     } else if (!page) {
@@ -750,15 +754,14 @@ static void run_next_console_input(Page& page)
     auto generation = ++page.console_generation;
     auto page_id = page.id;
     auto request = input.request;
-    // The callback may not replace itself while Ladybird calls it, so the answer goes on after this turn.
-    page.view->on_received_js_console_result = [page_id, generation, request](WebView::DebuggerValue const& result) {
-        auto text = console_result_as_json(result);
+    // The answer goes on after this turn.
+    page.view->js_console_input(input.source, [page_id, generation, request](ErrorOr<WebView::DebuggerValue> result) {
+        auto text = result.is_error() ? Optional<String> {} : console_result_as_json(result.value());
         Core::deferred_invoke([page_id, generation, request, text = move(text)]() mutable {
             finish_console_input(page_id, generation, request, move(text));
         });
-    };
-    page.view->js_console_input(input.source);
-    // A script that throws or does not parse answers nothing.
+    });
+    // A script that throws or does not parse, or a page too busy, answers nothing in time.
     auto timer = Core::Timer::create_single_shot(AK::Duration::from_seconds(2), [page_id, generation, request] {
         finish_console_input(page_id, generation, request, {});
     });
@@ -785,8 +788,16 @@ static StringView permission_kind(Web::Permissions::PermissionName name)
     }
 }
 
-static void request_dialog(Page& page, int kind, Utf16String const& message, Utf16String const& default_text)
+// A page in full screen hides the address: the person must see which site asks.
+static void leave_fullscreen_to_ask(Page& page)
 {
+    if (page.fullscreen)
+        page.view->exit_fullscreen();
+}
+
+static void request_dialog(Page& page, int kind, URL::Origin const& origin, Utf16String const& message, Utf16String const& default_text)
+{
+    leave_fullscreen_to_ask(page);
     auto id = s_next_dialog++;
     s_dialogs.set(id, { page.id, kind });
     JsonObject object = page_object(page);
@@ -794,7 +805,7 @@ static void request_dialog(Page& page, int kind, Utf16String const& message, Utf
     object.set("kind"sv, kind);
     object.set("message"sv, message.to_utf8_but_should_be_ported_to_utf16());
     object.set("default"sv, default_text.to_utf8_but_should_be_ported_to_utf16());
-    object.set("origin"sv, text_value(page.view->url().origin().serialize().to_byte_string()));
+    object.set("origin"sv, text_value(origin.serialize().to_byte_string()));
     emit("dialog"sv, move(object));
 }
 
@@ -856,6 +867,69 @@ static void drop_text(Page& page, Web::DevicePixelPoint position, String const& 
 }})({}, {}, {}, {}))~~~",
         x, y, JsonValue { text }.serialized(), JsonValue { link_text }.serialized()));
     page.view->run_javascript(script);
+}
+
+// A select element's list shows in the shell's menu, at the element, in points from the page's top left.
+static void show_select_menu(u64 id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> items)
+{
+    auto* page = page_with_id(id);
+    if (!page)
+        return;
+    // A text field's <datalist> suggestions come the same way, on each key typed. They need a list that leaves the
+    // keyboard with the field; the shell's menu would take it.
+    if (!items.is_empty() && items.first().has<Web::HTML::DataListSuggestion>()) {
+        page->view->select_dropdown_closed({});
+        return;
+    }
+    auto scale = page->view->device_pixel_ratio();
+    JsonArray list;
+    auto add_option = [&](Web::HTML::SelectItemOption const& option, bool in_group) {
+        JsonObject item;
+        item.set("id"sv, static_cast<i64>(option.id));
+        item.set("label"sv, option.label.to_utf8_but_should_be_ported_to_utf16());
+        item.set("selected"sv, option.selected);
+        item.set("disabled"sv, option.disabled);
+        item.set("indent"sv, in_group);
+        list.must_append(move(item));
+    };
+    for (auto const& item : items) {
+        item.visit(
+            [&](Web::HTML::SelectItemOption const& option) { add_option(option, false); },
+            [&](Web::HTML::SelectItemOptionGroup const& group) {
+                JsonObject header;
+                header.set("header"sv, group.label.to_utf8_but_should_be_ported_to_utf16());
+                list.must_append(move(header));
+                for (auto const& option : group.items)
+                    add_option(option, true);
+            },
+            [&](Web::HTML::SelectItemSeparator const&) {
+                JsonObject separator;
+                separator.set("separator"sv, true);
+                list.must_append(move(separator));
+            },
+            [&](Web::HTML::DataListSuggestion const&) {});
+    }
+    JsonObject object = page_object(*page);
+    object.set("x"sv, select_rect.x() / scale);
+    object.set("y"sv, (select_rect.y() + select_rect.height()) / scale);
+    object.set("request"sv, id_value(++page->select_request));
+    object.set("width"sv, round_to<int>(select_rect.width() / scale));
+    object.set("items"sv, move(list));
+    emit("select"sv, move(object));
+}
+
+// Takes down the dialogs the shell shows for the page.
+static void withdraw_dialogs(u64 id)
+{
+    for (auto& entry : s_dialogs) {
+        if (entry.value.page != id)
+            continue;
+        JsonObject object;
+        object.set("page"sv, id_value(id));
+        object.set("dialog"sv, id_value(entry.key));
+        emit("dialog_closed"sv, move(object));
+    }
+    s_dialogs.remove_all_matching([id](auto, auto const& dialog) { return dialog.page == id; });
 }
 
 static void set_up_callbacks(Page& page)
@@ -1074,6 +1148,7 @@ static void set_up_callbacks(Page& page)
             on_outcome(*decision ? Web::Permissions::PromptOutcome::AllowOnce : Web::Permissions::PromptOutcome::Cancelled);
             return;
         }
+        leave_fullscreen_to_ask(*page);
         auto prompt = LADYBIRD_PAGE_TAG | s_next_prompt++;
         s_permission_answers.set(prompt, [key, on_outcome = move(on_outcome)](Web::Permissions::PromptOutcome outcome) mutable {
             on_outcome(outcome);
@@ -1101,76 +1176,32 @@ static void set_up_callbacks(Page& page)
         return true;
     };
 
-    view.on_request_alert = [id](Utf16String const& message) {
+    view.on_request_alert = [id](URL::Origin const& origin, Utf16String const& message) {
         if (auto* page = page_with_id(id))
-            request_dialog(*page, 0, message, {});
+            request_dialog(*page, 0, origin, message, {});
     };
-    view.on_request_confirm = [id](Utf16String const& message) {
+    view.on_request_confirm = [id](URL::Origin const& origin, Utf16String const& message) {
         if (auto* page = page_with_id(id))
-            request_dialog(*page, 1, message, {});
+            request_dialog(*page, 1, origin, message, {});
     };
-    view.on_request_prompt = [id](Utf16String const& message, Utf16String const& default_text) {
+    view.on_request_prompt = [id](URL::Origin const& origin, Utf16String const& message, Utf16String const& default_text) {
         if (auto* page = page_with_id(id))
-            request_dialog(*page, 2, message, default_text);
+            request_dialog(*page, 2, origin, message, default_text);
     };
-    view.on_request_dismiss_dialog = [id] {
-        for (auto& entry : s_dialogs) {
-            if (entry.value.page != id)
-                continue;
-            JsonObject object;
-            object.set("page"sv, id_value(id));
-            object.set("dialog"sv, id_value(entry.key));
-            emit("dialog_closed"sv, move(object));
-        }
-        s_dialogs.remove_all_matching([id](auto, auto const& dialog) { return dialog.page == id; });
-    };
+    view.on_request_dismiss_dialog = [id] { withdraw_dialogs(id); };
+    // The frame that asked is gone: nothing waits for an answer any more.
+    view.on_withdraw_dialog = [id] { withdraw_dialogs(id); };
 
-    // A select element's list shows in the shell's menu, at the element, in points from the page's top left.
-    view.on_request_select_dropdown = [id](u64 request_id, Gfx::IntRect select_rect, float, Vector<Web::HTML::SelectItem> items) {
-        auto* page = page_with_id(id);
-        if (!page)
-            return;
-        // A text field's <datalist> suggestions come the same way, on each key typed. They need a list that leaves the
-        // keyboard with the field; the shell's menu would take it.
-        if (!items.is_empty() && items.first().has<Web::HTML::DataListSuggestion>()) {
-            page->view->select_dropdown_closed(request_id, {});
-            return;
-        }
-        auto scale = page->view->device_pixel_ratio();
-        JsonArray list;
-        auto add_option = [&](Web::HTML::SelectItemOption const& option, bool in_group) {
-            JsonObject item;
-            item.set("id"sv, static_cast<i64>(option.id));
-            item.set("label"sv, option.label.to_utf8_but_should_be_ported_to_utf16());
-            item.set("selected"sv, option.selected);
-            item.set("disabled"sv, option.disabled);
-            item.set("indent"sv, in_group);
-            list.must_append(move(item));
-        };
-        for (auto const& item : items) {
-            item.visit(
-                [&](Web::HTML::SelectItemOption const& option) { add_option(option, false); },
-                [&](Web::HTML::SelectItemOptionGroup const& group) {
-                    JsonObject header;
-                    header.set("header"sv, group.label.to_utf8_but_should_be_ported_to_utf16());
-                    list.must_append(move(header));
-                    for (auto const& option : group.items)
-                        add_option(option, true);
-                },
-                [&](Web::HTML::SelectItemSeparator const&) {
-                    JsonObject separator;
-                    separator.set("separator"sv, true);
-                    list.must_append(move(separator));
-                },
-                [&](Web::HTML::DataListSuggestion const&) {});
-        }
-        JsonObject object = page_object(*page);
-        object.set("x"sv, select_rect.x() / scale);
-        object.set("y"sv, (select_rect.y() + select_rect.height()) / scale);
-        object.set("request"sv, id_value(request_id));
-        object.set("width"sv, round_to<int>(select_rect.width() / scale));
-        object.set("items"sv, move(list));
-        emit("select"sv, move(object));
+    view.on_request_select_dropdown = [id](Gfx::IntRect select_rect, float, Vector<Web::HTML::SelectItem> items) {
+        show_select_menu(id, select_rect, move(items));
+    };
+    // The page changed the options while the menu is open: the new list replaces it.
+    view.on_update_select_dropdown = [id](Gfx::IntRect select_rect, float, Vector<Web::HTML::SelectItem> items) {
+        show_select_menu(id, select_rect, move(items));
+    };
+    view.on_close_select_dropdown = [id] {
+        if (auto* page = page_with_id(id))
+            ++page->select_request;
     };
     // A file input asks the shell for files.
     view.on_request_file_picker = [id](Web::HTML::FileFilter const&, Web::HTML::AllowMultipleFiles multiple) {
@@ -1179,15 +1210,22 @@ static void set_up_callbacks(Page& page)
             return;
         JsonObject object = page_object(*page);
         object.set("multiple"sv, multiple == Web::HTML::AllowMultipleFiles::Yes);
+        object.set("request"sv, id_value(++page->file_request));
         emit("file_picker"sv, move(object));
     };
+    view.on_withdraw_file_picker = [id] {
+        if (auto* page = page_with_id(id))
+            ++page->file_request;
+    };
     // A colour input asks the shell for a colour, starting from its own.
-    view.on_request_color_picker = [id](Color current) {
+    view.on_request_color_picker = [id](u64 picker_id, Color current) {
         auto* page = page_with_id(id);
         if (!page)
             return;
         JsonObject object = page_object(*page);
         object.set("color"sv, text_value(current.to_utf16_string_without_alpha().to_byte_string()));
+        page->color_request = picker_id;
+        object.set("request"sv, id_value(picker_id));
         emit("color_picker"sv, move(object));
     };
     // window.print() prints as File ▸ Print does: the shell prints the whole page as Ladybird draws it.
@@ -1204,8 +1242,8 @@ static void set_up_callbacks(Page& page)
         JsonObject object = page_object(*page);
         object.set("x"sv, static_cast<i64>(request.widget_position.x() / scale));
         object.set("y"sv, static_cast<i64>(request.widget_position.y() / scale));
-        if (request.link_navigation.has_value())
-            object.set("link_url"sv, request.link_navigation->url.serialize());
+        if (request.link_url.has_value())
+            object.set("link_url"sv, request.link_url->serialize());
         auto has_selection = request.selected_text.has_value() && !request.selected_text->is_empty();
         object.set("selection_text"sv, has_selection ? *request.selected_text : String {});
         object.set("is_editable"sv, request.is_editable);
@@ -1218,8 +1256,8 @@ static void set_up_callbacks(Page& page)
         StringView media_type = "none"sv;
         if (request.kind == WebView::ContextMenuKind::Image) {
             media_type = "image"sv;
-            if (request.navigation.has_value())
-                object.set("src_url"sv, request.navigation->url.serialize());
+            if (request.resource_url.has_value())
+                object.set("src_url"sv, request.resource_url->serialize());
             object.set("has_image_contents"sv, request.image_can_be_copied);
         } else if (request.kind == WebView::ContextMenuKind::Media && request.media.has_value()) {
             media_type = request.media->is_video ? "video"sv : "audio"sv;
@@ -1329,7 +1367,6 @@ static void close_page(Page& page)
     if (page.closed)
         return;
     page.closed = true;
-    page.view->on_received_js_console_result = nullptr;
     for (auto& input : page.console_queue)
         answer_console(input.request, {});
     page.console_queue.clear();
@@ -1753,24 +1790,24 @@ class DownloadsObserver final : public WebView::FileDownloaderObserver {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
-    static RefPtr<WebView::FileDownloader::DownloadSource> source_for_view(WebView::ViewImplementation& view)
+    static RefPtr<WebView::FileDownloader::DownloadOwner> owner_for_view(WebView::ViewImplementation const* view)
     {
-        auto source = make_ref_counted<WebView::FileDownloader::DownloadSource>();
-        auto* page = page_with_view(view);
+        auto owner = make_ref_counted<WebView::FileDownloader::DownloadOwner>();
+        auto* page = view ? page_with_view(*view) : nullptr;
         if (!page) {
-            source->destination = [](ByteString const&) -> ErrorOr<LexicalPath> { return Error::from_errno(ECANCELED); };
-            return source;
+            owner->destination = [](ByteString const&) -> ErrorOr<LexicalPath> { return Error::from_errno(ECANCELED); };
+            return owner;
         }
 
-        source->destination = [](ByteString const& file) {
+        owner->destination = [](ByteString const& file) {
             return WebView::Application::the().default_path_for_downloaded_file(file);
         };
         // A transfer can outlive the view. Never retain a page pointer or ask which page has focus later.
-        source->report = [id = page->id, is_private = page->is_private](WebView::FileDownloader::Download const& download) {
+        owner->report = [id = page->id, is_private = page->is_private](WebView::FileDownloader::Download const& download) {
             if (is_private == (download.is_private == WebView::IsPrivate::Yes))
                 send_update(download, id, is_private);
         };
-        return source;
+        return owner;
     }
 
     virtual void download_added(WebView::FileDownloader::Download const& download) override { report(download); }
@@ -1779,8 +1816,8 @@ public:
 private:
     static void report(WebView::FileDownloader::Download const& download)
     {
-        if (download.source && download.source->report)
-            download.source->report(download);
+        if (download.owner && download.owner->report)
+            download.owner->report(download);
     }
 
     static void send_update(WebView::FileDownloader::Download const& download, u64 page, bool is_private)
@@ -1869,7 +1906,7 @@ private:
     virtual Core::EventLoop& create_platform_event_loop() override
     {
         if (!settings().restore_previous_session())
-            settings().set_restore_previous_session(true);
+            settings().apply_changes(R"({"restorePreviousSession":true})"sv);
         return WebView::Application::create_platform_event_loop();
     }
 
@@ -1888,6 +1925,12 @@ private:
         object.set("url"sv, url.serialize());
         object.set("background"sv, activate_tab == Web::HTML::ActivateTab::No);
         emit("open"sv, move(object));
+    }
+
+    // A link the person opens in a new tab: from its menu, or with a middle click or the platform's modifier.
+    virtual void open_navigation_in_new_tab(WebView::WebContentPage::NavigationFromPage navigation, Web::HTML::ActivateTab activate_tab, WebView::ViewImplementation const* source_view = nullptr) const override
+    {
+        open_url_in_new_tab(navigation.descriptor.url, activate_tab, source_view);
     }
 
     virtual void open_urls_in_new_tabs(ReadonlySpan<URL::URL> urls) const override
@@ -1916,12 +1959,12 @@ private:
 
     // Downloads go to the folder chosen in Settings without asking (the Downloads folder until the shell names one,
     // or when it is gone), under a name no file there has yet. A page capture goes to a temporary file read back.
-    virtual ErrorOr<LexicalPath> default_path_for_downloaded_file(ByteString const& file) const override
+    virtual ErrorOr<ByteString> default_download_directory() const override
     {
         auto directory = download_directory();
         if (!FileSystem::is_directory(directory))
             return Error::from_errno(ENOENT);
-        return LexicalPath { unused_path(directory, Web::sanitize_suggested_download_filename(file).to_byte_string()) };
+        return directory;
     }
 
     virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& suggestion) const override
@@ -1947,10 +1990,7 @@ private:
 
     static ByteString unused_path(ByteString const& directory, ByteString const& file)
     {
-        auto candidate = LexicalPath::join(directory, file);
-        for (u64 i = 1; FileSystem::exists(candidate.string()); ++i)
-            candidate = LexicalPath::join(directory, Web::numbered_download_filename(file, i));
-        return candidate.string();
+        return WebView::Application::the().file_downloader().free_destination(directory, file).string();
     }
 
     // The shell's downloads list shows a finished download; no dialog.
@@ -2040,6 +2080,8 @@ static void set_content_blocker(JsonObject const& command)
     auto& settings = WebView::Application::settings();
     auto directory = LexicalPath::join(WebView::Application::profile().paths().data, "ContentBlocking/Lists"sv).string();
     (void)Core::Directory::create(directory, Core::Directory::CreateDirectories::Yes);
+    JsonObject built_in_lists;
+    JsonObject rewritten_lists;
     for (auto const& entry : s_content_blocker_lists) {
         auto identifier = entry[1];
         auto text = lists.get_string(entry[0]);
@@ -2062,37 +2104,36 @@ static void set_content_blocker(JsonObject const& command)
         auto list = settings.content_blocker_list(identifier);
         if (!list.has_value())
             continue;
-        bool const enabled = text.has_value();
-        if (list->enabled != enabled) {
-            settings.set_content_blocker_list_enabled(identifier, enabled);
-        } else if (enabled && rewritten) {
-            // A list in use whose text changed: Ladybird reads lists again only when its settings change.
-            settings.set_content_blocker_list_enabled(identifier, false);
-            settings.set_content_blocker_list_enabled(identifier, true);
-        }
+        built_in_lists.set(identifier, text.has_value());
+        // A list in use whose text changed: Ladybird reads lists again only when its settings change.
+        if (list->enabled && text.has_value() && rewritten)
+            rewritten_lists.set(identifier, false);
     }
-    settings.set_content_blocker_enabled(lists.size() > 0);
-
-    HashTable<String> wanted;
+    JsonArray disabled_sites;
     if (auto sites = command.get_array("sites"sv); sites.has_value()) {
         sites->for_each([&](JsonValue const& site) {
-            if (!site.is_string())
-                return;
-            if (auto host = Web::canonical_content_blocking_host(site.as_string()); host.has_value())
-                wanted.set(host.release_value());
+            if (site.is_string())
+                disabled_sites.must_append(site);
         });
     }
-    Vector<String> current;
-    for (auto const& site : settings.content_blocker_disabled_sites())
-        current.append(site);
-    for (auto const& site : current) {
-        if (!wanted.contains(site))
-            (void)settings.set_content_blocker_enabled_for_site(site, true);
+
+    // Ladybird takes a change to its settings as the part of their JSON that changed, applies it at once and hands the
+    // lists to every page's process. It brings the sites to the form it compares them in.
+    auto apply = [&](JsonObject blockers) {
+        JsonObject changes;
+        changes.set("contentBlockers"sv, move(blockers));
+        settings.apply_changes(changes.serialized());
+    };
+    if (!rewritten_lists.is_empty()) {
+        JsonObject blockers;
+        blockers.set("builtInLists"sv, move(rewritten_lists));
+        apply(move(blockers));
     }
-    for (auto const& site : wanted) {
-        if (!settings.content_blocker_disabled_sites().contains(site))
-            (void)settings.set_content_blocker_enabled_for_site(site, false);
-    }
+    JsonObject blockers;
+    blockers.set("enabled"sv, lists.size() > 0);
+    blockers.set("disabledSites"sv, move(disabled_sites));
+    blockers.set("builtInLists"sv, move(built_in_lists));
+    apply(move(blockers));
 }
 
 // MARK: - Commands from the shell
@@ -2155,13 +2196,13 @@ static void show_devtools()
         }
     }
     if (auto result = application.launch_devtools_client(); result.is_error()) {
-        auto port = WebView::Application::browser_options().devtools_port.value_or(6000);
+        auto port = application.bound_devtools_port().value_or(WebView::default_devtools_port);
         message(MUST(String::formatted("Ladybird's DevTools server listens on localhost:{} ({}). Open about:debugging in Firefox, add localhost:{} as a network location, and inspect this page there.", port, result.error(), port)));
     }
 }
 
 // What the shell's context menu chose (page_menu.rs's commands).
-static void context_command(Page& page, ByteString const& command, ByteString const& argument)
+static void context_command(Page& page, ByteString const& command)
 {
     auto& view = *page.view;
     if (command == "copy"sv) {
@@ -2179,11 +2220,9 @@ static void context_command(Page& page, ByteString const& command, ByteString co
         view.enqueue_input_event(key_event(true, 'z', 'z', 0, state, 'z', false));
         view.enqueue_input_event(key_event(false, 'z', 'z', 0, state, 'z', false));
     } else if (command == "save_link"sv || command == "save_image"sv) {
-        if (auto url = URL::Parser::basic_parse(argument); url.has_value()) {
-            Optional<String> mime_type;
-            if (command == "save_image"sv && page.context_request.has_value())
-                mime_type = page.context_request->image_mime_type;
-            view.download_url(*url, WebView::ViewImplementation::PromptForPath::No, mime_type);
+        if (page.context_request.has_value()) {
+            auto target = command == "save_link"sv ? WebView::ContextMenuNavigationTarget::Link : WebView::ContextMenuNavigationTarget::Resource;
+            view.do_context_menu_navigation_action(page.context_request->id, target, WebView::ContextMenuNavigationAction::Download);
         }
     } else if (command == "copy_image"sv) {
         if (page.context_request.has_value() && page.context_request->image_can_be_copied)
@@ -2433,8 +2472,11 @@ static void handle_command(JsonObject const& command)
         Optional<u32> chosen;
         if (auto value = command.get_double_with_precision_loss("id"sv); value.has_value())
             chosen = static_cast<u32>(*value);
-        page->view->select_dropdown_closed(get_id(command, "request"sv), chosen);
+        if (get_id(command, "request"sv) == page->select_request)
+            page->view->select_dropdown_closed(chosen);
     } else if (name == "files"sv) {
+        if (get_id(command, "request"sv) != page->file_request)
+            return;
         Vector<Web::HTML::SelectedFile> files;
         if (auto paths = command.get_array("paths"sv); paths.has_value()) {
             paths->for_each([&](JsonValue const& path) {
@@ -2447,11 +2489,12 @@ static void handle_command(JsonObject const& command)
         page->view->file_picker_closed(move(files));
     } else if (name == "color"sv) {
         auto color = Gfx::Color::from_string(get_text(command, "color"sv));
+        auto picker_id = get_id(command, "request"sv);
         if (color.has_value())
-            page->view->color_picker_update(color, Web::HTML::ColorPickerUpdateState::Update);
-        page->view->color_picker_update(color, Web::HTML::ColorPickerUpdateState::Closed);
+            page->view->color_picker_update(picker_id, color, Web::HTML::ColorPickerUpdateState::Update);
+        page->view->color_picker_update(picker_id, color, Web::HTML::ColorPickerUpdateState::Closed);
     } else if (name == "context"sv) {
-        context_command(*page, get_text(command, "command"sv), get_text(command, "argument"sv));
+        context_command(*page, get_text(command, "command"sv));
     } else if (name == "devtools"sv) {
         // Ladybird's DevTools client opens on the active view: this page.
         s_last_focused_page = page->id;
@@ -2582,13 +2625,19 @@ int main(int argc, char** argv)
         warnln("openarc-ladybird: Ladybird did not start: {}", application.error());
         return 1;
     }
-    WebView::Application::the().file_downloader().source_for_view = DownloadsObserver::source_for_view;
+    WebView::Application::the().file_downloader().owner_for_view = DownloadsObserver::owner_for_view;
     auto downloads_observer = make<DownloadsObserver>();
     // Each site's answer to a permission request comes from the shell's prompt, so Ladybird asks rather than deciding.
+    JsonObject permissions;
     for (auto name : Web::Permissions::PERMISSION_NAMES) {
-        if (WebView::Application::settings().permission_policy(name) != WebView::PermissionPolicy::Ask)
-            WebView::Application::settings().set_permission_policy(name, WebView::PermissionPolicy::Ask);
+        if (WebView::Application::settings().permission_policy(name) == WebView::PermissionPolicy::Ask)
+            continue;
+        JsonObject permission;
+        permission.set("policy"sv, "ask"sv);
+        permissions.set(Web::Permissions::to_string(name), move(permission));
     }
+    if (!permissions.is_empty())
+        WebView::Application::settings().apply_changes(permissions.serialized());
 
     Channel channel { fd };
     s_channel = &channel;

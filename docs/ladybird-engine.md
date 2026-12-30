@@ -28,7 +28,8 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
 - **The framework.** `Versions/A/OpenArc Ladybird` is OpenArc's layer linked with Ladybird's libraries;
   `Versions/A/Libraries` holds those libraries and the vcpkg ones they load (Skia, ICU, HarfBuzz, curl, FFmpeg …);
   `Versions/A/Helpers` holds Ladybird's helper processes (WebContent, RequestServer, Compositor, ImageDecoder,
-  MediaServer, AudioServer, CameraServer, VideoDecoderServer, WebRTCClient, SystemProbe and ProcessReaper, whose
+  MediaServer, AudioServer, CameraServer, ScreenCaptureServer, VideoDecoderServer, WebRTCClient, SystemProbe and
+  ProcessReaper, whose
   executables Ladybird names `ladybird-render`, `ladybird-net`, `ladybird-gpu` and so on), which find
   `Versions/A/Resources` (fonts, themes, Ladybird's own pages) beside them. Each helper runs with the hardened runtime
   and the entitlements Ladybird signs it with (`Resources/Entitlements/<executable>.entitlements`: the JIT for
@@ -137,7 +138,7 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
     callback, so the layer's event loop gives the second a duplicate of the descriptor
     (`EventLoopImplementationMacOS.mm`). Without that Firefox connected and got no answer.
 - **Ladybird's code.** The layer pins Ladybird to `Ladybird/engine/LADYBIRD_COMMIT`, the commit of its release
-  2026.52.0 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
+  2026.53.0 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
   - `openarc-subdirectory.patch` builds the layer in place of Ladybird's Qt UI: no Qt, and no Ladybird tests, which
     run that UI;
   - `window-print.patch` lets `window.print()` reach the UI: Ladybird fires `beforeprint` and `afterprint` but
@@ -145,7 +146,8 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
   - `hand-over-url.patch` gives the view `on_hand_over_url`, which sees an address outside the web before Ladybird's
     external URL policy, which drops one asked for without a recent click;
   - `content-blocking-subdomains.patch` makes a site where the content blocker stays out cover its subdomains, as
-    OpenArc's allowed sites do;
+    OpenArc's allowed sites do, for the requests of a page's process and those the browser process sends for it (its
+    frames, workers and downloads);
   - `openarc-linux.patch` takes the first one's Qt and tests out on every platform, not only macOS;
   - `openarc-windows.patch` leaves Qt out of vcpkg's ports on Windows, where Ladybird's manifest asks for it
     whatever the build (its build failed there, and the host needs none);
@@ -249,7 +251,7 @@ check the supported LibWebView schema versions in `Core/openarc-core/src/ladybir
 
 ## Not on Ladybird
 
-- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.52.0.
+- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.53.0.
 - Extensions (OpenArc does not expose Ladybird's extension manager), Peek cards and small windows (they open as tabs,
   a web sign-in's too), translation, site settings, battery saver throttling and tracing.
 - The built-in blocker's allowances for single lists on a site: Ladybird blocks there with every list unless they
@@ -258,7 +260,9 @@ check the supported LibWebView schema versions in `Core/openarc-core/src/ladybir
   WebKit tabs.
 - Passkeys on security keys and phones, and passkeys kept by iCloud Keychain or another browser: Ladybird uses only
   the passkeys it keeps itself.
-- Screen sharing: Ladybird has no `getDisplayMedia`.
+- Screen sharing on Windows and on X11: Ladybird has `getDisplayMedia` since 2026.53.0 and asks its UI for the screen
+  or window there, for which OpenArc shows no picker, so the page is refused. On the Mac it opens macOS's own picker
+  and on Wayland the desktop portal's.
 - Calls through some media servers. Ladybird ignores `sendEncodings`, so it sends one layer where a site asks for
   simulcast, and a server that waits for the layers passes no video on. Its WebRTC library accepts only SHA-256
   certificate fingerprints: a server that offers another hash (mediasoup's demo offers SHA-512) never connects.

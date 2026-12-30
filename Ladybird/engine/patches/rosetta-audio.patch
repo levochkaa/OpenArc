@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibSandbox/Sandbox.cpp b/Libraries/LibSandbox/Sandbox.cpp
-index 3391e7a86f7..6a18a39cf32 100644
+index 633e610b2892..3ad6113e156a 100644
 --- a/Libraries/LibSandbox/Sandbox.cpp
 +++ b/Libraries/LibSandbox/Sandbox.cpp
-@@ -32,10 +32,12 @@
+@@ -34,10 +34,12 @@
  #    include <AK/StringBuilder.h>
  #    include <LibCore/IOSurface.h>
  #    include <LibCore/StatsLog.h>
@@ -15,7 +15,7 @@ index 3391e7a86f7..6a18a39cf32 100644
  #    include <unistd.h>
  
  extern "C" {
-@@ -442,6 +444,23 @@ static ErrorOr<void> append_allowed_mach_services(StringBuilder& builder, Seatbe
+@@ -458,6 +460,23 @@ static ErrorOr<void> append_allowed_mach_services(StringBuilder& builder, Seatbe
  
  ErrorOr<void> apply_macos_sandbox(SeatbeltProfile const& options)
  {
@@ -40,7 +40,7 @@ index 3391e7a86f7..6a18a39cf32 100644
      TRY(profile.try_append(R"~~~(
  (version 1)
 diff --git a/Services/AudioServer/CMakeLists.txt b/Services/AudioServer/CMakeLists.txt
-index 89b3b381e40..b36c69f13ea 100644
+index 34f45ff245b0..3f22713d3757 100644
 --- a/Services/AudioServer/CMakeLists.txt
 +++ b/Services/AudioServer/CMakeLists.txt
 @@ -17,6 +17,7 @@ if (LINUX)
@@ -52,10 +52,10 @@ index 89b3b381e40..b36c69f13ea 100644
  
  add_dependencies(audioserverservice
 diff --git a/Services/AudioServer/SandboxMacOS.cpp b/Services/AudioServer/SandboxMacOS.cpp
-index 7361c392df4..cf241bd6bbe 100644
+index 60a47653ac27..05d32167dbfc 100644
 --- a/Services/AudioServer/SandboxMacOS.cpp
 +++ b/Services/AudioServer/SandboxMacOS.cpp
-@@ -10,6 +10,11 @@
+@@ -9,6 +9,11 @@
  #include <LibCore/System.h>
  #include <LibSandbox/Sandbox.h>
  
@@ -67,9 +67,9 @@ index 7361c392df4..cf241bd6bbe 100644
  namespace AudioServer {
  
  ErrorOr<void> apply_sandbox(StringView mach_server_name)
-@@ -45,6 +50,18 @@ ErrorOr<void> apply_sandbox(StringView mach_server_name)
-     if (AudioConverterNew(&source_format, &destination_format, &converter) == noErr)
-         AudioConverterDispose(converter);
+@@ -22,6 +27,18 @@ ErrorOr<void> apply_sandbox(StringView mach_server_name)
+     if (auto bundle = Sandbox::application_bundle_for_executable(executable_path); bundle.has_value())
+         TRY(Sandbox::add_seatbelt_path_if_exists(paths, *bundle, Sandbox::SeatbeltPath::Access::ReadOnly));
  
 +#if defined(__x86_64__)
 +    // AudioAnalytics can first parse a signing requirement when AudioUnitInitialize opens the output device.

@@ -692,6 +692,7 @@ struct PendingEvaluation {
             on_outcome(Web::Permissions::PromptOutcome::Cancelled);
             return;
         }
+        [self.webView leaveFullscreenToAsk];
         auto shared_outcome = make_ref_counted<RefCountedOutcome>(move(on_outcome));
         [self askForPermission:kind
                           then:^(NSNumber* _Nullable allowed) {
@@ -993,13 +994,15 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
     _accessibilityRefreshing = YES;
     _accessibilityRefreshed = [NSDate date];
     __weak OpenArcLadybirdPage* weak_self = self;
-    auto& view = [_webView view];
-    view.on_received_accessibility_tree = [weak_self](JsonObject tree) {
+    [_webView view].inspect_accessibility_tree([weak_self](ErrorOr<JsonValue> answer) {
         OpenArcLadybirdPage* self = weak_self;
         if (self == nil)
             return;
-        [self->_webView view].on_received_accessibility_tree = nullptr;
         self->_accessibilityRefreshing = NO;
+        // The page is gone, or its answer is no tree.
+        if (self->_closed || answer.is_error() || !answer.value().is_object())
+            return;
+        auto const& tree = answer.value().as_object();
         NSMutableDictionary<NSString*, OpenArcLadybirdAccessibleNode*>* previous = [NSMutableDictionary dictionary];
         for (OpenArcLadybirdAccessibleNode* element in self->_accessibilityElements)
             previous[[NSString stringWithFormat:@"%@\n%@\n%ld", element.webRole, element.name, (long)element.occurrence]] = element;
@@ -1007,8 +1010,7 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
         collect_accessible_nodes(tree, elements, [NSMutableDictionary dictionary], previous, self, self->_webView);
         self->_accessibilityElements = elements;
         NSAccessibilityPostNotification(self->_webView, NSAccessibilityLayoutChangedNotification);
-    };
-    view.inspect_accessibility_tree();
+    });
 }
 
 // Presses the `occurrence`th element with this role and accessible name, as the reader saw it: the page finds it by
@@ -1575,23 +1577,20 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
         OpenArcLadybirdPage* self = weak_self;
         if (self != nil) {
             self->_evaluationInFlight = NO;
-            [self webView].view.on_received_js_console_result = nullptr;
         }
         evaluation.completion(text, answered);
         if (self != nil)
             [self runNextConsoleInput];
     };
-    // The callback may not replace itself while Ladybird calls it, so the answer goes on after this turn.
-    // The answer goes on as JSON text: a string, a number, true or false, or the console's description of
-    // anything else ({"type": "undefined"} and the like).
-    [_webView view].on_received_js_console_result = [finish](WebView::DebuggerValue const& result) {
-        NSString* text = Ladybird::string_to_ns_string(console_result_as_json(result));
+    // The answer goes on after this turn, as JSON text: a string, a number, true or false, or the console's description
+    // of anything else ({"type": "undefined"} and the like).
+    [_webView view].js_console_input(Ladybird::ns_string_to_string(evaluation.script), [finish](ErrorOr<WebView::DebuggerValue> result) {
+        NSString* text = result.is_error() ? nil : Ladybird::string_to_ns_string(console_result_as_json(result.value()));
         dispatch_async(dispatch_get_main_queue(), ^{
-            finish(text, YES);
+            finish(text, text != nil);
         });
-    };
-    [_webView view].js_console_input(Ladybird::ns_string_to_string(evaluation.script));
-    // A script that throws or does not parse answers nothing.
+    });
+    // A script that throws or does not parse, or a page too busy, answers nothing in time.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         finish(nil, NO);
     });
@@ -1757,8 +1756,6 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
         s_last_focused_page = nil;
     [s_open_pages removeObject:self];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    auto& view = [_webView view];
-    view.on_received_js_console_result = nullptr;
     // Closing skips beforeunload: the tab controller already asked.
     if (auto close = [_webView prepareForImmediateClose])
         close();
@@ -1864,7 +1861,7 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
         }
     }
     if (auto result = application.launch_devtools_client(); result.is_error()) {
-        auto port = WebView::Application::browser_options().devtools_port.value_or(6000);
+        auto port = WebView::Application::the().bound_devtools_port().value_or(WebView::default_devtools_port);
         [self showDevToolsMessage:[NSString stringWithFormat:@"Ladybird's DevTools server listens on localhost:%u (%@). Open about:debugging in Firefox, add localhost:%u as a network location, and inspect this page there.", port, Ladybird::string_to_ns_string(MUST(String::formatted("{}", result.error()))), port]];
     }
 }

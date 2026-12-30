@@ -1,21 +1,21 @@
 diff --git a/Services/RequestServer/Rust/src/aia.rs b/Services/RequestServer/Rust/src/aia.rs
-index 4005f2d2240..8a0c673e884 100644
+index db31bfbc41c8..a863097e8f5e 100644
 --- a/Services/RequestServer/Rust/src/aia.rs
 +++ b/Services/RequestServer/Rust/src/aia.rs
-@@ -447,6 +447,8 @@ fn verify(context: &mut VerificationContext<'_>, collector: Option<&AiaCollector
+@@ -490,6 +490,8 @@ fn verify(context: &mut VerificationContext<'_>, collector: Option<&AiaCollector
      // Reverification needs the fetched intermediates before they are removed from the context.
      let (mut result, accepted_by_exception) = context.with_additional_untrusted(&untrusted, |context| {
          let result = context.verify();
 +        #[cfg(windows)]
 +        let result = crate::system_trust_windows::verify_with_root_windows_trusts(context, result);
          let accepted_by_exception =
-             collector.is_some_and(|collector| apply_certificate_exception(context, result, collector));
+             site_collector.is_some_and(|collector| apply_certificate_exception(context, result, collector));
          (result, accepted_by_exception)
 diff --git a/Services/RequestServer/Rust/src/openssl.rs b/Services/RequestServer/Rust/src/openssl.rs
-index 2fc64fe377e..529338de59b 100644
+index 3b0e54f6f732..68f46bfebef7 100644
 --- a/Services/RequestServer/Rust/src/openssl.rs
 +++ b/Services/RequestServer/Rust/src/openssl.rs
-@@ -216,7 +216,7 @@ impl CertificateRef<'_> {
+@@ -274,7 +274,7 @@ impl CertificateRef<'_> {
      }
  
      /// The certificate's DER encoding.
@@ -24,7 +24,7 @@ index 2fc64fe377e..529338de59b 100644
      pub fn to_der(self) -> Option<Vec<u8>> {
          let mut der = std::ptr::null_mut();
          // SAFETY: The certificate is alive, and is encoded into memory that OpenSSL allocates and that is freed here,
-@@ -424,7 +424,7 @@ impl VerificationContext<'_> {
+@@ -482,7 +482,7 @@ impl VerificationContext<'_> {
      }
  
      /// The certificates that the verification may build its chain with, but that it does not trust.
@@ -33,7 +33,7 @@ index 2fc64fe377e..529338de59b 100644
      pub fn untrusted(&self) -> CertificateStack<'_> {
          // SAFETY: The context is alive, and its untrusted certificates stay as they are while it is borrowed.
          unsafe { CertificateStack::from_ptr(X509_STORE_CTX_get0_untrusted(self.as_ptr())) }
-@@ -436,6 +436,45 @@ impl VerificationContext<'_> {
+@@ -494,6 +494,45 @@ impl VerificationContext<'_> {
          unsafe { X509_verify_cert(self.as_ptr()) }
      }
  
@@ -80,10 +80,10 @@ index 2fc64fe377e..529338de59b 100644
      pub fn with_additional_untrusted<R>(&mut self, additional: &[Certificate], run: impl FnOnce(&mut Self) -> R) -> R {
          /// Gives a context its own untrusted certificates back.
 diff --git a/Services/RequestServer/Rust/src/openssl_sys.rs b/Services/RequestServer/Rust/src/openssl_sys.rs
-index db203625d50..c27f24820f3 100644
+index 31cd9e521286..cabc1ebca2d9 100644
 --- a/Services/RequestServer/Rust/src/openssl_sys.rs
 +++ b/Services/RequestServer/Rust/src/openssl_sys.rs
-@@ -236,11 +236,16 @@ unsafe extern "C" {
+@@ -239,11 +239,16 @@ unsafe extern "C" {
      pub fn X509_VERIFY_PARAM_set1(to: *mut X509_VERIFY_PARAM, from: *const X509_VERIFY_PARAM) -> c_int;
  }
  
@@ -103,7 +103,7 @@ index db203625d50..c27f24820f3 100644
      pub fn X509_get0_notBefore(certificate: *const X509) -> *const ASN1_TIME;
      pub fn X509_get0_notAfter(certificate: *const X509) -> *const ASN1_TIME;
 diff --git a/Services/RequestServer/Rust/src/system_trust_windows.rs b/Services/RequestServer/Rust/src/system_trust_windows.rs
-index 348c9709c46..be4efc61bc4 100644
+index f7f2dc5f3a40..9739648fe013 100644
 --- a/Services/RequestServer/Rust/src/system_trust_windows.rs
 +++ b/Services/RequestServer/Rust/src/system_trust_windows.rs
 @@ -6,13 +6,24 @@
@@ -135,7 +135,7 @@ index 348c9709c46..be4efc61bc4 100644
  };
  use windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
  
-@@ -133,3 +144,156 @@ pub fn certificates_trusted_by_system() -> Vec<Vec<u8>> {
+@@ -135,3 +146,156 @@ pub fn certificates_trusted_by_system() -> Vec<Vec<u8>> {
      }
      certificates
  }

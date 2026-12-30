@@ -1,7 +1,8 @@
 diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+index 99d2ccf9e8ec..cb6bc325c880 100644
 --- a/Libraries/LibWebView/ViewImplementation.cpp
 +++ b/Libraries/LibWebView/ViewImplementation.cpp
-@@ -1765,7 +1765,11 @@
+@@ -2539,7 +2539,11 @@ void ViewImplementation::finish_input_event(PendingInputEvent const& pending, We
          return;
      }
  
@@ -13,4 +14,4 @@ diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/
 +    if ((event_result == Web::EventResult::Handled || event_result == Web::EventResult::Cancelled) && !drop_left_alone)
          return;
  
-     if (auto const* key_event = event.get_pointer<Web::KeyEvent>(); key_event && is_history_traversal_key_event(*key_event)) {
+     if (pending.history_delta) {

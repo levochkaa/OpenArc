@@ -985,8 +985,8 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
                 cx,
             );
         }
-        "file_picker" => choose_files(page, flag("multiple"), cx),
-        "color_picker" => choose_color(page, text("color"), cx),
+        "file_picker" => choose_files(page, message.get("request").cloned(), flag("multiple"), cx),
+        "color_picker" => choose_color(page, message.get("request").cloned(), text("color"), cx),
         "print" => print_page(page, cx),
         "message" => crate::ui::dialogs::alert_then(cx, &text("title"), &text("text"), &["OK"], |_, _| {}),
         "notification" => {
@@ -1084,20 +1084,20 @@ fn in_front_window(cx: &mut gpui::App, then: impl AsyncFnOnce(&mut gpui::AsyncWi
 
 /// A file input's files: the system's file dialog, or where it has none (no portal), a path typed into the shell's
 /// prompt.
-fn choose_files(page: PageId, multiple: bool, cx: &mut gpui::App) {
+fn choose_files(page: PageId, request: Option<Value>, multiple: bool, cx: &mut gpui::App) {
     in_front_window(cx, async move |cx| {
         let options = gpui::PathPromptOptions { files: true, directories: false, multiple, prompt: None };
         let paths = crate::ui::dialogs::paths::choose(cx, options, "Choose a File", "").await.unwrap_or_default();
         let paths: Vec<String> = paths.iter().map(|path| path.to_string_lossy().into_owned()).collect();
-        send(json!({ "c": "files", "page": page, "paths": paths }));
+        send(json!({ "c": "files", "page": page, "request": request, "paths": paths }));
     });
 }
 
 /// A colour input's colour, as `#rrggbb` in the shell's prompt, starting from the input's.
-fn choose_color(page: PageId, current: String, cx: &mut gpui::App) {
+fn choose_color(page: PageId, request: Option<Value>, current: String, cx: &mut gpui::App) {
     in_front_window(cx, async move |cx| {
         let color = crate::ui::dialogs::prompt(cx, "Choose a Colour", &current).await;
-        send(json!({ "c": "color", "page": page, "color": color.unwrap_or_default() }));
+        send(json!({ "c": "color", "page": page, "request": request, "color": color.unwrap_or_default() }));
     });
 }
 

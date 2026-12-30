@@ -4,173 +4,178 @@ client that looks its transceivers up by mid while it answers an offer (mediasou
 answering end starts the DTLS handshake, as its answer says, also when it controls ICE: with an ice-lite server both
 ends waited for the other.
 
-diff --git a/Libraries/LibWeb/WebRTC/RTCPeerConnection.cpp b/Libraries/LibWeb/WebRTC/RTCPeerConnection.cpp
-index 8b99c81ca2b3..cec98dcab0ab 100644
---- a/Libraries/LibWeb/WebRTC/RTCPeerConnection.cpp
-+++ b/Libraries/LibWeb/WebRTC/RTCPeerConnection.cpp
-@@ -4,10 +4,13 @@
-  * SPDX-License-Identifier: BSD-2-Clause
-  */
+diff --git a/Libraries/LibWeb/Bindings/Rust/src/web_rtc/peer_connection_events.rs b/Libraries/LibWeb/Bindings/Rust/src/web_rtc/peer_connection_events.rs
+index cf9e055659f2..ac2450a142a7 100644
+--- a/Libraries/LibWeb/Bindings/Rust/src/web_rtc/peer_connection_events.rs
++++ b/Libraries/LibWeb/Bindings/Rust/src/web_rtc/peer_connection_events.rs
+@@ -10,6 +10,7 @@
+ //! temporary execution context of the connection's realm.
  
-+#include <AK/AllOf.h>
-+#include <AK/AnyOf.h>
- #include <AK/Debug.h>
- #include <AK/HashMap.h>
- #include <AK/JsonArray.h>
- #include <AK/JsonObject.h>
-+#include <AK/QuickSort.h>
- #include <LibGC/Heap.h>
- #include <LibMediaCodecs/AudioBlock.h>
- #include <LibMediaCodecs/CodecID.h>
-@@ -708,6 +711,10 @@ WebIDL::ExceptionOr<GC::Ref<RTCRtpSender>> RTCPeerConnection::add_track(GC::Ref<
-             continue;
-         if (transceiver->is_stopping())
-             continue;
-+        // FIXME: The backend can't give a track to a transceiver that a remote description made, and makes another one for
-+        //        the track. Such a transceiver's sender has an id of its own; see create_transceiver_for_remote_media().
-+        if (transceiver->transceiver_id() != transceiver->sender()->sender_id())
-+            continue;
-         // FIXME: track [[CurrentDirection]] history; for now we approximate by checking the current value.
-         auto current = transceiver->current_direction();
-         if (current.has_value() && (*current == Bindings::RTCRtpTransceiverDirection::Sendrecv || *current == Bindings::RTCRtpTransceiverDirection::Sendonly))
-@@ -1355,18 +1362,8 @@ void RTCPeerConnection::on_remote_track_added(u64 receiver_id, u64 transceiver_i
-             continue;
-         transceiver = t;
+ use core::cell::RefCell;
++use std::collections::HashMap;
+ 
+ use ak::Utf16String;
+ use libipc_rust::wire::Utf8String;
+@@ -30,7 +31,7 @@ use super::rtc_peer_connection::{
+     RTCIceConnectionState, RTCIceGatheringState, RTCPeerConnection, RTCPeerConnectionState, RTCSignalingState,
+ };
+ use super::rtc_peer_connection_ice_event::{RTCPeerConnectionIceEvent, RTCPeerConnectionIceEventInit};
+-use super::rtc_rtp_transceiver::RTCRtpTransceiverDirection;
++use super::rtc_rtp_transceiver::{RTCRtpTransceiver, RTCRtpTransceiverDirection};
+ use super::rtc_session_description::{
+     RTCSdpType, RTCSessionDescription, resolve_promise_with_session_description_init,
+ };
+@@ -308,14 +309,8 @@ impl RTCPeerConnection {
+                     .is_some_and(RTCRtpTransceiverDirection::receives)
+             });
+             let transceiver = transceiver.unwrap_or_else(|| {
+-                let direction = RTCRtpTransceiverDirection::Recvonly;
+-                let transceiver = Self::create_transceiver(this, vm, kind, direction, Some(transceiver_id));
+                 let state = this.states_of_unknown_transceivers.borrow_mut().remove(&transceiver_id);
+-                if let Some(state) = state {
+-                    transceiver.apply_state(&state);
+-                }
+-                this.transceivers.borrow_mut(vm).push(transceiver);
+-                transceiver
++                Self::create_transceiver_for_remote_media(this, vm, transceiver_id, kind, state.as_ref())
+             });
+ 
+             let receiver = transceiver.receiver_value();
+@@ -324,9 +319,23 @@ impl RTCPeerConnection {
+             // Drive the spec's "process remote tracks" algorithm. The IPC only signals new tracks here, so direction is
+             // recvonly.
+             let msids: Vec<_> = message.stream_ids.iter().map(utf16_string_from_helper).collect();
+-            let changes = RemoteTrackChanges::new(vm);
+-            changes.process_remote_tracks(*this, transceiver, RTCRtpTransceiverDirection::Recvonly, &msids);
+-            changes.apply(*this);
++            // The remote description that made the transceiver has already announced the track, unless it is in another
++            // stream now.
++            let is_announced = transceiver
++                .fired_direction()
++                .is_some_and(RTCRtpTransceiverDirection::receives)
++                && {
++                    let streams = receiver.associated_remote_streams(vm);
++                    msids.iter().all(|msid| {
++                        let stream = this.find_or_create_remote_stream(vm, msid);
++                        streams.values().contains(&stream)
++                    })
++                };
++            if !is_announced {
++                let changes = RemoteTrackChanges::new(vm);
++                changes.process_remote_tracks(*this, transceiver, RTCRtpTransceiverDirection::Recvonly, &msids);
++                changes.apply(*this);
++            }
+ 
+             // The backend only tells us of a track once media has arrived for it, which is when a receiver's track
+             // stops being muted.
+@@ -334,6 +343,65 @@ impl RTCPeerConnection {
+         });
      }
--    if (!transceiver) {
--        auto synth_sender_id = WebRTCAgent::the().next_sender_id();
--        auto synth_sender_ssrc = WebRTCAgent::the().next_ssrc();
--        auto sender = RTCRtpSender::create(*this, synth_sender_id, synth_sender_ssrc);
--        auto receiver = RTCRtpReceiver::create(kind);
--        auto new_transceiver = RTCRtpTransceiver::create(*this, sender, receiver, Bindings::RTCRtpTransceiverDirection::Recvonly, kind);
--        new_transceiver->set_transceiver_id(transceiver_id);
--        if (auto state = m_states_of_unknown_transceivers.take(transceiver_id); state.has_value())
--            apply_transceiver_state(*new_transceiver, *state);
--        m_transceivers.append(new_transceiver);
--        transceiver = new_transceiver;
--    }
-+    if (!transceiver)
-+        transceiver = create_transceiver_for_remote_media(transceiver_id, kind);
  
-     auto receiver = transceiver->receiver();
-     m_remote_receivers_by_id.set(receiver_id, receiver);
-@@ -1386,6 +1383,19 @@ void RTCPeerConnection::on_remote_track_added(u64 receiver_id, u64 transceiver_i
-         }
-     }
- 
-+    // The remote description that made the transceiver has already announced the track, unless it is in another stream
-+    // now.
-+    auto fired_direction = transceiver->fired_direction();
-+    auto is_announced = fired_direction.has_value() && direction_is_receive(*fired_direction)
-+        && all_of(stream_ids, [&](String const& id) {
-+               auto stream = m_remote_streams.get(id);
-+               return stream.has_value() && any_of(receiver->associated_remote_streams(), [&](auto const& associated) { return associated.ptr() == stream->ptr(); });
-+           });
-+    if (is_announced) {
-+        receiver->track()->set_muted(false);
-+        return;
++    fn create_transceiver_for_remote_media(
++        this: &Ref<Self>,
++        vm: &Vm,
++        transceiver_id: u64,
++        kind: MediaStreamTrackKind,
++        state: Option<&TransceiverState>,
++    ) -> Ref<RTCRtpTransceiver> {
++        let direction = RTCRtpTransceiverDirection::Recvonly;
++        let transceiver = Self::create_transceiver(this, vm, kind, direction, Some(transceiver_id));
++        if let Some(state) = state {
++            transceiver.apply_state(state);
++        }
++        this.transceivers.borrow_mut(vm).push(transceiver);
++        transceiver
 +    }
 +
-     // Drive the spec's "process remote tracks" algorithm. The IPC only signals new
-     // tracks today (no removals), so direction is recvonly.
-     GC::RootVector<StreamTrackPair> add_list;
-@@ -2185,6 +2195,61 @@ void RTCPeerConnection::update_transceivers(Vector<WebRTCClient::TransceiverStat
-     }
- }
- 
-+GC::Ref<RTCRtpTransceiver> RTCPeerConnection::create_transceiver_for_remote_media(u64 transceiver_id, Bindings::MediaStreamTrackKind kind)
-+{
-+    auto sender = RTCRtpSender::create(*this, WebRTCAgent::the().next_sender_id(), WebRTCAgent::the().next_ssrc());
-+    auto receiver = RTCRtpReceiver::create(kind);
-+    auto transceiver = RTCRtpTransceiver::create(*this, sender, receiver, Bindings::RTCRtpTransceiverDirection::Recvonly, kind);
-+    transceiver->set_transceiver_id(transceiver_id);
-+    if (auto state = m_states_of_unknown_transceivers.take(transceiver_id); state.has_value())
-+        apply_transceiver_state(*transceiver, *state);
-+    m_transceivers.append(transceiver);
-+    return transceiver;
-+}
++    /// Makes the transceivers for the media that a remote description added, and announces their tracks. This is the
++    /// part of https://w3c.github.io/webrtc-pc/#set-the-session-description that a page relies on having happened by the
++    /// time setRemoteDescription() settles.
++    // FIXME: Process the media of the transceivers that were there already as well, going by what the description says.
++    fn process_media_of_new_transceivers(this: &Ref<Self>, vm: &Vm) {
++        let mut new_states: Vec<_> = {
++            let mut states = this.states_of_unknown_transceivers.borrow_mut();
++            let (new, unknown) = states.drain().partition(|(_, state)| state.remote_direction.is_some());
++            *states = unknown;
++            let new: HashMap<_, _> = new;
++            new.into_values().collect()
++        };
++        // The backend numbers the transceivers in the order the description has them in.
++        new_states.sort_by_key(|state| state.transceiver_id);
 +
-+// Makes the transceivers for the media that a remote description added, and announces their tracks. This is the part of
-+// https://w3c.github.io/webrtc-pc/#set-the-session-description that a page relies on having happened by the time
-+// setRemoteDescription() settles.
-+// FIXME: Process the media of the transceivers that were there already as well, going by what the description says.
-+void RTCPeerConnection::process_media_of_new_transceivers(Vector<WebRTCClient::TransceiverState> const& states)
-+{
-+    GC::RootVector<StreamTrackPair> add_list;
-+    GC::RootVector<StreamTrackPair> remove_list;
-+    GC::RootVector<TrackEventInit> track_event_inits;
-+    GC::RootVector<GC::Ref<MediaCapture::MediaStreamTrack>> mute_tracks;
++        let changes = RemoteTrackChanges::new(vm);
++        for state in &new_states {
++            let kind = if state.kind.as_bytes() == b"video" {
++                MediaStreamTrackKind::Video
++            } else {
++                MediaStreamTrackKind::Audio
++            };
++            let transceiver =
++                Self::create_transceiver_for_remote_media(this, vm, state.transceiver_id, kind, Some(state));
 +
-+    // The backend numbers the transceivers in the order the description has them in.
-+    auto new_states = states;
-+    new_states.remove_all_matching([&](auto const& state) {
-+        return !state.remote_direction.has_value()
-+            || any_of(m_transceivers, [&](auto const& transceiver) { return transceiver->transceiver_id() == state.transceiver_id; });
-+    });
-+    quick_sort(new_states, [](auto const& a, auto const& b) { return a.transceiver_id < b.transceiver_id; });
-+
-+    for (auto const& state : new_states) {
-+        auto kind = state.kind == "video"sv ? Bindings::MediaStreamTrackKind::Video : Bindings::MediaStreamTrackKind::Audio;
-+        auto transceiver = create_transceiver_for_remote_media(state.transceiver_id, kind);
-+
-+        // "Let direction be an RTCRtpTransceiverDirection value representing the direction from the media description,
-+        // but with the send and receive directions reversed to represent this peer's point of view."
-+        auto direction = Bindings::RTCRtpTransceiverDirection::Inactive;
-+        if (state.remote_direction == "sendrecv"sv)
-+            direction = Bindings::RTCRtpTransceiverDirection::Sendrecv;
-+        else if (state.remote_direction == "sendonly"sv)
-+            direction = Bindings::RTCRtpTransceiverDirection::Recvonly;
-+        else if (state.remote_direction == "recvonly"sv)
-+            direction = Bindings::RTCRtpTransceiverDirection::Sendonly;
-+
-+        auto stream_ids = direction_is_receive(direction) ? state.remote_stream_ids : Vector<String> {};
-+        process_remote_tracks(*this, *transceiver, direction, stream_ids, add_list, remove_list, track_event_inits, mute_tracks);
++            // "Let direction be an RTCRtpTransceiverDirection value representing the direction from the media
++            // description, but with the send and receive directions reversed to represent this peer's point of view."
++            let direction = match state.remote_direction.as_ref().map(Utf8String::as_bytes) {
++                Some(b"sendrecv") => RTCRtpTransceiverDirection::Sendrecv,
++                Some(b"sendonly") => RTCRtpTransceiverDirection::Recvonly,
++                Some(b"recvonly") => RTCRtpTransceiverDirection::Sendonly,
++                _ => RTCRtpTransceiverDirection::Inactive,
++            };
++            let msids: Vec<_> = if direction.receives() {
++                state.remote_stream_ids.iter().map(utf16_string_from_helper).collect()
++            } else {
++                Vec::new()
++            };
++            changes.process_remote_tracks(*this, transceiver, direction, &msids);
++        }
++        changes.apply(*this);
 +    }
 +
-+    for (auto& pair : add_list)
-+        pair.stream->add_a_track(pair.track);
-+    for (auto& init : track_event_inits)
-+        dispatch_event(*web_rust_rtc_track_event_create(relevant_settings_object(), init.receiver.ptr(), init.track.ptr(), init.streams.data(), init.streams.size(), init.transceiver.ptr()));
-+}
-+
- void RTCPeerConnection::apply_transceiver_state(RTCRtpTransceiver& transceiver, WebRTCClient::TransceiverState const& state)
- {
-     transceiver.set_mid(state.mid.map([](String const& mid) { return Utf16String::from_utf8(mid); }));
-@@ -2291,6 +2356,8 @@ void RTCPeerConnection::on_set_remote_description_result_received(u64 request_id
-         }
-     }
-     apply_held_signaling_state();
-+    if (!m_is_closed)
-+        process_media_of_new_transceivers(transceivers);
-     WebIDL::resolve_promise(promise_ref);
- }
- 
-diff --git a/Libraries/LibWeb/WebRTC/RTCPeerConnection.h b/Libraries/LibWeb/WebRTC/RTCPeerConnection.h
-index 1317236f2cad..dbce6d1abf20 100644
---- a/Libraries/LibWeb/WebRTC/RTCPeerConnection.h
-+++ b/Libraries/LibWeb/WebRTC/RTCPeerConnection.h
-@@ -203,6 +203,8 @@ private:
-     void settle_local_description(u64 request_id, bool ok, String const& error_message);
-     void apply_held_signaling_state();
-     void update_transceivers(Vector<WebRTCClient::TransceiverState> const&);
-+    GC::Ref<RTCRtpTransceiver> create_transceiver_for_remote_media(u64 transceiver_id, Bindings::MediaStreamTrackKind);
-+    void process_media_of_new_transceivers(Vector<WebRTCClient::TransceiverState> const&);
-     static void apply_transceiver_state(RTCRtpTransceiver&, WebRTCClient::TransceiverState const&);
-     // Where the transceivers that a remote description made stand, until their tracks make them known here.
-     HashMap<u64, WebRTCClient::TransceiverState> m_states_of_unknown_transceivers;
+     /// The remote end has stopped sending what a receiver was receiving, as a remote description said it would: the
+     /// receiver's media description is inactive now, or names another source.
+     pub(super) fn on_remote_track_ended(this: &Ref<Self>, vm: &Vm, receiver_id: u64) {
+@@ -459,6 +527,12 @@ impl RTCPeerConnection {
+                 let description = RTCSessionDescription::create(vm, r#type, sdp);
+                 self.take_on_description(description, r#type, is_local);
+                 self.apply_held_signaling_state();
++                if !is_local
++                    && !self.is_closed()
++                    && let Some(this) = agent::peer_connection(self.pc_id())
++                {
++                    Self::process_media_of_new_transceivers(&this, vm);
++                }
+                 promise.resolve(vm, Value::UNDEFINED);
+             }
+         });
+diff --git a/Libraries/LibWeb/Bindings/Rust/src/web_rtc/rtc_peer_connection.rs b/Libraries/LibWeb/Bindings/Rust/src/web_rtc/rtc_peer_connection.rs
+index c041ce055359..a7ec0fed8756 100644
+--- a/Libraries/LibWeb/Bindings/Rust/src/web_rtc/rtc_peer_connection.rs
++++ b/Libraries/LibWeb/Bindings/Rust/src/web_rtc/rtc_peer_connection.rs
+@@ -1231,8 +1231,11 @@ impl RTCPeerConnection {
+         //    - The [[Stopping]] slot of the RTCRtpTransceiver associated with the sender is false.
+         //    - The sender has never been used to send. More precisely, the [[CurrentDirection]] slot of the RTCRtpTransceiver associated with the sender has never had a value of "sendrecv" or "sendonly".
+         // FIXME: Track [[CurrentDirection]] history; for now we approximate by checking the current value.
++        // FIXME: The backend can't give a track to a transceiver that a remote description made, and makes another one
++        //        for the track. Such a transceiver has an ID that isn't its sender's; see create_transceiver().
+         let reusable_transceiver = this.find_transceiver(|transceiver| {
+             transceiver.sender_value().track_value().is_none()
++                && transceiver.transceiver_id() == transceiver.sender_value().sender_id()
+                 && transceiver.kind() == kind
+                 && !transceiver.is_stopping()
+                 && !transceiver
 diff --git a/Libraries/LibWebRTC/Rust/src/peer.rs b/Libraries/LibWebRTC/Rust/src/peer.rs
-index d90c1aa5f3b2..03015fe6cfbb 100644
+index 3b8b2ba534b9..1f54a1f76c96 100644
 --- a/Libraries/LibWebRTC/Rust/src/peer.rs
 +++ b/Libraries/LibWebRTC/Rust/src/peer.rs
-@@ -13,6 +13,7 @@ use webrtc::api::API;
- use webrtc::api::APIBuilder;
+@@ -14,6 +14,7 @@ use webrtc::api::APIBuilder;
+ use webrtc::api::interceptor_registry::{configure_rtcp_reports, configure_twcc_receiver_only};
  use webrtc::api::media_engine::MediaEngine;
  use webrtc::api::setting_engine::SettingEngine;
 +use webrtc::dtls_transport::dtls_role::DTLSRole;
  use webrtc::ice::mdns::MulticastDnsMode;
  use webrtc::ice::network_type::NetworkType;
- use webrtc::peer_connection::RTCPeerConnection;
-@@ -183,6 +184,9 @@ pub fn build_api(local_network: LocalNetwork) -> Result<API> {
+ use webrtc::interceptor::nack::generator::Generator;
+@@ -198,6 +199,9 @@ pub fn build_api(local_network: LocalNetwork) -> Result<API> {
      // doesn't pass through, so any v6 host candidate fails to bind and we end up
      // with no candidate pairs at all.
      setting_engine.set_network_types(vec![NetworkType::Udp4]);
@@ -181,10 +186,10 @@ index d90c1aa5f3b2..03015fe6cfbb 100644
      setting_engine.enable_sender_rtx(true);
      // Remote mDNS candidates are always resolved; local ones only replace the addresses when asked to. Peers that
 diff --git a/Libraries/LibWebRTC/Rust/src/service.rs b/Libraries/LibWebRTC/Rust/src/service.rs
-index b1a0c66541c6..402eaee7854c 100644
+index 22681c81a029..2ea3a25ef34e 100644
 --- a/Libraries/LibWebRTC/Rust/src/service.rs
 +++ b/Libraries/LibWebRTC/Rust/src/service.rs
-@@ -1783,15 +1783,73 @@ async fn transceiver_states(state: &Arc<State>, pc_id: u64) -> Vec<TransceiverSt
+@@ -1696,15 +1696,73 @@ async fn transceiver_states(state: &Arc<State>, pc_id: u64) -> Vec<TransceiverSt
          .filter(|(_, (owner, _))| *owner == pc_id)
          .map(|(id, (_, transceiver))| (*id, transceiver.clone()))
          .collect();
@@ -265,7 +270,7 @@ index b1a0c66541c6..402eaee7854c 100644
          })
          .collect()
  }
-@@ -2025,7 +2083,8 @@ fn wire_pc_events(state: &Arc<State>, pc_id: u64, pc: &Arc<RTCPeerConnection>) {
+@@ -1928,7 +1986,8 @@ fn wire_pc_events(state: &Arc<State>, pc_id: u64, pc: &Arc<RTCPeerConnection>) {
                  while receiver.read_rtcp().await.is_ok() {}
              });
              let kind = format!("{}", track.kind());
@@ -275,11 +280,11 @@ index b1a0c66541c6..402eaee7854c 100644
              let track_mid = transceiver.mid();
              let track_rid = track.rid().to_string();
              log::info!(
-diff --git a/Services/WebRTCClient/WebRTCClientClient.ipc b/Services/WebRTCClient/WebRTCClientClient.ipc
-index 3014fcb5bced..3f59fa06ca6c 100644
---- a/Services/WebRTCClient/WebRTCClientClient.ipc
-+++ b/Services/WebRTCClient/WebRTCClientClient.ipc
-@@ -3,6 +3,11 @@ struct WebRTCClient::TransceiverState {
+diff --git a/Services/WebRTCClient/WebRTCClientServer.ipc b/Services/WebRTCClient/WebRTCClientServer.ipc
+index 008818e8502e..b6e67d819cdc 100644
+--- a/Services/WebRTCClient/WebRTCClientServer.ipc
++++ b/Services/WebRTCClient/WebRTCClientServer.ipc
+@@ -4,6 +4,11 @@ struct WebRTCClient::TransceiverState {
      u64 transceiver_id;
      Optional<String> mid;
      Optional<String> current_direction;
@@ -290,4 +295,4 @@ index 3014fcb5bced..3f59fa06ca6c 100644
 +    Vector<String> remote_stream_ids;
  }
  
- endpoint WebRTCClientClient
+ // Codec preference in RTCRtpCapabilities format.

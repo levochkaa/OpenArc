@@ -65,7 +65,7 @@ ENGINE_GAPS = {
     "ladybird": {
         "chromium-extensions": "--load-extension loads a Chromium extension",
         "chromium-history": "Ladybird pages write no Chromium History database",
-        "display-capture": "Ladybird has no getDisplayMedia",
+        "screen-share-picker": "Ladybird opens macOS's own picker, not OpenArc's",
         "translation": "translation is Chromium's",
         "built-in-blocker": "the built-in blocker filters Chromium's requests",
         "cast": "Cast is Chromium's Media Router",
@@ -1128,7 +1128,7 @@ class SmokeTest:
             ("print-preview", self.check_print_preview, ()),
             ("cast-dialog", self.check_cast, ("cast",)),
             ("screen-share-picker", lambda: self.check_screen_share(screen_capture_before),
-             ("display-capture", "screen-share-picker")),
+             ("screen-share-picker",)),
             ("extension-popup", self.check_extension_popup, ("chromium-extensions", "extension-toolbar")),
             ("extension-side-panel", self.check_extension_side_panel, ("chromium-extensions", "extension-toolbar")),
             ("extension-dialogs", self.check_extension_dialogs, ("chromium-extensions",)),
@@ -1433,7 +1433,7 @@ class SmokeTest:
         # The helpers' executables: WebContent, ImageDecoder, RequestServer, Compositor, MediaServer, AudioServer,
         # VideoDecoderServer, WebRTCClient and CameraServer.
         sandboxed_kinds = ("ladybird-render", "ladybird-image", "ladybird-net", "ladybird-gpu", "ladybird-media",
-                           "ladybird-audio", "ladybird-video", "ladybird-webrtc", "ladybird-camera")
+                           "ladybird-audio", "ladybird-video", "ladybird-webrtc", "ladybird-camera", "ladybird-screen")
         processes, unsandboxed = [], []
         for line in run(["/bin/ps", "-axww", "-o", "pid=,command="], check=False).stdout.splitlines():
             pid, _, command = line.strip().partition(" ")
@@ -2203,13 +2203,11 @@ class SmokeTest:
             " getUserMedia: typeof navigator.mediaDevices?.getUserMedia,"
             " devices: navigator.mediaDevices"
             "   ? (await navigator.mediaDevices.enumerateDevices()).map(d => d.kind) : null}))()", tab)
-        display = self.lacks("display-capture")
-        if not values.get("mediaDevices") or values.get("getUserMedia") != "function" or (
-                not display and values.get("getDisplayMedia") != "function"):
+        if not values.get("mediaDevices") or any(
+                values.get(name) != "function" for name in ("getUserMedia", "getDisplayMedia")):
             raise CheckFailed(f"navigator.mediaDevices is incomplete: {values}", values)
-        shown = f"getDisplayMedia left out ({display})" if display else "getDisplayMedia is a function"
-        return {"evidence": f"navigator.mediaDevices present; getUserMedia is a function; {shown}; enumerateDevices "
-                            f"listed {len(values['devices'])} device(s)", **values}
+        return {"evidence": f"navigator.mediaDevices present; getUserMedia and getDisplayMedia are functions; "
+                            f"enumerateDevices listed {len(values['devices'])} device(s)", **values}
 
     def check_history_title(self) -> dict:
         """One navigation, even when a page updates its title several times."""

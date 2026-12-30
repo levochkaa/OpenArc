@@ -164,6 +164,7 @@ struct LadybirdPasskeyChoice final : public RefCounted<LadybirdPasskeyChoice> {
 @interface LadybirdWebView () <NSDraggingDestination>
 {
     OwnPtr<Ladybird::WebViewBridge> m_web_view_bridge;
+    u64 m_color_picker_id;
     Optional<WakeLock::DisplaySleepInhibitor> m_screen_display_sleep_inhibitor;
 
     Optional<HideCursor> m_hidden_cursor;
@@ -661,31 +662,15 @@ static __weak LadybirdWebView* s_color_panel_owner;
         if (self == nil)
             return;
 
-        if (self.dialog != nil) {
-            auto* dialog = self.dialog;
-            self.dialog = nil;
-            [[self window] endSheet:[dialog window] returnCode:NSModalResponseCancel];
-        }
-        if (self.file_picker != nil) {
-            auto* file_picker = self.file_picker;
-            self.file_picker = nil;
-            [[self window] endSheet:file_picker returnCode:NSModalResponseCancel];
-        }
+        [self withdrawDialog];
+        [self withdrawFilePicker];
         if (self.external_url_confirmation_dialog != nil) {
             // NB: Not cleared first; its completion handler stays in the UI process and must still run to
             //     complete the pending external URL request.
             [[self window] endSheet:[self.external_url_confirmation_dialog window] returnCode:NSModalResponseCancel];
         }
         [self.select_dropdown closeWithoutReporting];
-
-        auto* color_panel = [NSColorPanel sharedColorPanel];
-        [[NSNotificationCenter defaultCenter] removeObserver:self name:NSWindowWillCloseNotification object:color_panel];
-        if (s_color_panel_owner == self) {
-            s_color_panel_owner = nil;
-            [color_panel setTarget:nil];
-            [color_panel setAction:nil];
-            [color_panel orderOut:nil];
-        }
+        [self withdrawColorPicker];
     };
 
     m_web_view_bridge->on_loading_state_change = [weak_self](bool is_loading) {
@@ -941,11 +926,12 @@ static __weak LadybirdWebView* s_color_panel_owner;
         [self.status_label setHidden:YES];
     };
 
-    m_web_view_bridge->on_request_alert = [weak_self](auto const& message) {
+    m_web_view_bridge->on_request_alert = [weak_self](URL::Origin const&, auto const& message) {
         LadybirdWebView* self = weak_self;
         if (self == nil) {
             return;
         }
+        [self leaveFullscreenToAsk];
         auto* ns_message = Ladybird::utf16_string_to_ns_string(message);
 
         auto* dialog = [[NSAlert alloc] init];
@@ -961,11 +947,12 @@ static __weak LadybirdWebView* s_color_panel_owner;
                        }];
     };
 
-    m_web_view_bridge->on_request_confirm = [weak_self](auto const& message) {
+    m_web_view_bridge->on_request_confirm = [weak_self](URL::Origin const&, auto const& message) {
         LadybirdWebView* self = weak_self;
         if (self == nil) {
             return;
         }
+        [self leaveFullscreenToAsk];
         auto* ns_message = Ladybird::utf16_string_to_ns_string(message);
 
         auto* dialog = [[NSAlert alloc] init];
@@ -983,11 +970,12 @@ static __weak LadybirdWebView* s_color_panel_owner;
                        }];
     };
 
-    m_web_view_bridge->on_request_prompt = [weak_self](auto const& message, auto const& default_) {
+    m_web_view_bridge->on_request_prompt = [weak_self](URL::Origin const&, auto const& message, auto const& default_) {
         LadybirdWebView* self = weak_self;
         if (self == nil) {
             return;
         }
+        [self leaveFullscreenToAsk];
         auto* ns_message = Ladybird::utf16_string_to_ns_string(message);
         auto* ns_default = Ladybird::utf16_string_to_ns_string(default_);
 
@@ -1088,21 +1076,26 @@ static __weak LadybirdWebView* s_color_panel_owner;
                      returnCode:NSModalResponseCancel];
     };
 
-    m_web_view_bridge->on_request_color_picker = [weak_self](Color current_color) {
+    // The frame that asked is gone: nothing waits for an answer any more.
+    m_web_view_bridge->on_withdraw_dialog = [weak_self]() { [weak_self withdrawDialog]; };
+    m_web_view_bridge->on_withdraw_file_picker = [weak_self]() { [weak_self withdrawFilePicker]; };
+    m_web_view_bridge->on_withdraw_color_picker = [weak_self]() { [weak_self withdrawColorPicker]; };
+
+    m_web_view_bridge->on_request_color_picker = [weak_self](u64 picker_id, Color current_color) {
         LadybirdWebView* self = weak_self;
         if (self == nil) {
             return;
         }
         auto* panel = [NSColorPanel sharedColorPanel];
+        // The one panel moves on from another tab's picker, which ends with the colour it has: Ladybird gives that tab no
+        // new picker while it waits for the answer.
+        [s_color_panel_owner finishColorPicker];
         [panel setColor:Ladybird::gfx_color_to_ns_color(current_color)];
         [panel setShowsAlpha:NO];
 
         NSNotificationCenter* notification_center = [NSNotificationCenter defaultCenter];
-        LadybirdWebView* previous_owner = s_color_panel_owner;
-        if (previous_owner != nil)
-            [notification_center removeObserver:previous_owner name:NSWindowWillCloseNotification object:panel];
-
         s_color_panel_owner = self;
+        self->m_color_picker_id = picker_id;
         [panel setTarget:self];
         [panel setAction:@selector(colorPickerUpdate:)];
 
@@ -1209,7 +1202,7 @@ static __weak LadybirdWebView* s_color_panel_owner;
         [NSMenu popUpContextMenu:menu withEvent:event forView:self];
     };
 
-    m_web_view_bridge->on_request_select_dropdown = [weak_self](u64 request_id, Gfx::IntRect select_rect, float item_font_size, Vector<Web::HTML::SelectItem> items) {
+    m_web_view_bridge->on_request_select_dropdown = [weak_self](Gfx::IntRect select_rect, float item_font_size, Vector<Web::HTML::SelectItem> items) {
         LadybirdWebView* self = weak_self;
         if (self == nil) {
             return;
@@ -1217,24 +1210,15 @@ static __weak LadybirdWebView* s_color_panel_owner;
         // A text field's <datalist> suggestions come the same way, on each key typed. They need a list that leaves the
         // keyboard with the field; a menu would take it.
         if (!items.is_empty() && items.first().has<Web::HTML::DataListSuggestion>()) {
-            m_web_view_bridge->select_dropdown_closed(request_id, {});
+            m_web_view_bridge->select_dropdown_closed({});
             return;
         }
-        // A page can refresh or replace the options while AppKit is still tracking the previous menu.
-        [self.select_dropdown closeWithoutReporting];
-        SelectDropdown* dropdown = [[SelectDropdown alloc] init];
-        self.select_dropdown = dropdown;
-        dropdown.menu.font = [NSFont menuFontOfSize:item_font_size];
-        [dropdown setOnClosed:[weak_self, request_id](Optional<u32> const& selected_item_id) {
-            LadybirdWebView* self = weak_self;
-            if (self)
-                m_web_view_bridge->select_dropdown_closed(request_id, selected_item_id);
-        }];
-        // The menu opens below the element: its corner is in the view's points, its size in device pixels.
-        auto scale = m_web_view_bridge->inverse_device_pixel_ratio();
-        auto position = select_rect.location().translated(0, round_to<int>(select_rect.height() * scale));
-        auto* event = Ladybird::create_context_menu_mouse_event(self, position);
-        [dropdown openWithEvent:event forView:self minimumWidth:round_to<int>(select_rect.width() * scale) items:items];
+        [self showSelectDropdown:items in:select_rect fontSize:item_font_size];
+    };
+
+    // The page changed the options while the menu is open.
+    m_web_view_bridge->on_update_select_dropdown = [weak_self](Gfx::IntRect select_rect, float item_font_size, Vector<Web::HTML::SelectItem> items) {
+        [weak_self showSelectDropdown:items in:select_rect fontSize:item_font_size];
     };
 
     // Passkeys: the user chooses the account or where to keep a new passkey. Security keys and phones are not offered:
@@ -1390,22 +1374,85 @@ static __weak LadybirdWebView* s_color_panel_owner;
     self.current_key_down_event = nil;
 }
 
-- (void)colorPickerUpdate:(NSColorPanel*)colorPanel
+- (void)showSelectDropdown:(Vector<Web::HTML::SelectItem> const&)items in:(Gfx::IntRect)selectRect fontSize:(float)fontSize
 {
-    m_web_view_bridge->color_picker_update(Ladybird::ns_color_to_gfx_color(colorPanel.color), Web::HTML::ColorPickerUpdateState::Update);
+    // AppKit may still be tracking the menu this one replaces.
+    [self.select_dropdown closeWithoutReporting];
+    SelectDropdown* dropdown = [[SelectDropdown alloc] init];
+    self.select_dropdown = dropdown;
+    dropdown.menu.font = [NSFont menuFontOfSize:fontSize];
+    __weak LadybirdWebView* weak_self = self;
+    __weak SelectDropdown* weak_dropdown = dropdown;
+    [dropdown setOnClosed:[weak_self, weak_dropdown](Optional<u32> const& selected_item_id) {
+        LadybirdWebView* self = weak_self;
+        if (self != nil && self.select_dropdown == weak_dropdown)
+            self->m_web_view_bridge->select_dropdown_closed(selected_item_id);
+    }];
+    // The menu opens below the element: its corner is in the view's points, its size in device pixels.
+    auto scale = m_web_view_bridge->inverse_device_pixel_ratio();
+    auto position = selectRect.location().translated(0, round_to<int>(selectRect.height() * scale));
+    auto* event = Ladybird::create_context_menu_mouse_event(self, position);
+    [dropdown openWithEvent:event forView:self minimumWidth:round_to<int>(selectRect.width() * scale) items:items];
 }
 
-- (void)colorPickerClosed:(NSNotification*)notification
+// A page in full screen hides the address: the person must see which site asks.
+- (void)leaveFullscreenToAsk
+{
+    if (m_web_view_bridge->is_fullscreen() == Web::ViewportIsFullscreen::Yes)
+        m_web_view_bridge->exit_fullscreen();
+}
+
+// Each takes down what the view shows for the page, with no answer.
+- (void)withdrawDialog
+{
+    auto* dialog = self.dialog;
+    if (dialog == nil)
+        return;
+    self.dialog = nil;
+    [[self window] endSheet:[dialog window] returnCode:NSModalResponseCancel];
+}
+
+- (void)withdrawFilePicker
+{
+    auto* file_picker = self.file_picker;
+    if (file_picker == nil)
+        return;
+    self.file_picker = nil;
+    [[self window] endSheet:file_picker returnCode:NSModalResponseCancel];
+}
+
+- (void)withdrawColorPicker
 {
     if (s_color_panel_owner != self)
         return;
+    [self releaseColorPanel];
+    [[NSColorPanel sharedColorPanel] orderOut:nil];
+}
 
+- (void)releaseColorPanel
+{
     auto* color_panel = [NSColorPanel sharedColorPanel];
     s_color_panel_owner = nil;
     [[NSNotificationCenter defaultCenter] removeObserver:self name:NSWindowWillCloseNotification object:color_panel];
     [color_panel setTarget:nil];
     [color_panel setAction:nil];
-    m_web_view_bridge->color_picker_update(Ladybird::ns_color_to_gfx_color(color_panel.color), Web::HTML::ColorPickerUpdateState::Closed);
+}
+
+- (void)finishColorPicker
+{
+    [self releaseColorPanel];
+    m_web_view_bridge->color_picker_update(m_color_picker_id, Ladybird::ns_color_to_gfx_color([NSColorPanel sharedColorPanel].color), Web::HTML::ColorPickerUpdateState::Closed);
+}
+
+- (void)colorPickerUpdate:(NSColorPanel*)colorPanel
+{
+    m_web_view_bridge->color_picker_update(m_color_picker_id, Ladybird::ns_color_to_gfx_color(colorPanel.color), Web::HTML::ColorPickerUpdateState::Update);
+}
+
+- (void)colorPickerClosed:(NSNotification*)notification
+{
+    if (s_color_panel_owner == self)
+        [self finishColorPicker];
 }
 
 #pragma mark - Context menus
@@ -1491,24 +1538,18 @@ static void copy_text_to_pasteboard(NSString* text)
         }
     };
 
-    auto add_open_in_new_tab = [&](NSString* title, URL::URL const& url, Optional<Web::HTML::PreparedNavigationDescriptor> const& navigation) {
-        auto target_url = url;
-        auto target_navigation = navigation;
-        add_item(title, YES, ^(Ladybird::WebViewBridge& view) {
-            if (target_navigation.has_value())
-                view.open_navigation_in_new_tab(*target_navigation, Web::HTML::ActivateTab::No);
-            else
-                view.open_url_in_new_tab(target_url, Web::HTML::ActivateTab::No);
-        });
+    auto add_navigation_item = [&](NSString* title, WebView::ContextMenuNavigationTarget target, WebView::ContextMenuNavigationAction action) {
+        // A copy for the block, as in add_item.
+        auto menu_id = request.id;
+        add_item(title, YES, ^(Ladybird::WebViewBridge& view) { view.do_context_menu_navigation_action(menu_id, target, action); });
     };
 
-    auto add_link = [&](Web::HTML::PreparedNavigationDescriptor const& navigation) {
-        auto url = navigation.url;
-        add_open_in_new_tab(@"Open Link in New Tab", url, navigation);
+    auto add_link = [&](URL::URL const& url) {
+        add_navigation_item(@"Open Link in New Tab", WebView::ContextMenuNavigationTarget::Link, WebView::ContextMenuNavigationAction::OpenInNewTab);
         add_separator();
         auto* url_string = Ladybird::string_to_ns_string(url.serialize());
         add_item(@"Copy Link", YES, ^(Ladybird::WebViewBridge&) { copy_text_to_pasteboard(url_string); });
-        add_item(@"Download Linked File", YES, ^(Ladybird::WebViewBridge& view) { view.download_url(url, WebView::ViewImplementation::PromptForPath::No); });
+        add_navigation_item(@"Download Linked File", WebView::ContextMenuNavigationTarget::Link, WebView::ContextMenuNavigationAction::Download);
     };
 
     auto add_inspect_element = [&]() {
@@ -1540,26 +1581,23 @@ static void copy_text_to_pasteboard(NSString* text)
             add_text_editing(true);
             add_separator();
         }
-        if (request.link_navigation.has_value())
-            add_link(*request.link_navigation);
+        if (request.link_url.has_value())
+            add_link(*request.link_url);
         add_inspect_element();
         break;
     case WebView::ContextMenuKind::Image: {
-        if (request.link_navigation.has_value()) {
-            add_link(*request.link_navigation);
+        if (request.link_url.has_value()) {
+            add_link(*request.link_url);
             add_separator();
         }
-        if (request.navigation.has_value()) {
-            auto navigation = *request.navigation;
-            auto url = navigation.url;
-            add_open_in_new_tab(@"Open Image in New Tab", url, navigation);
+        if (request.resource_url.has_value()) {
+            add_navigation_item(@"Open Image in New Tab", WebView::ContextMenuNavigationTarget::Resource, WebView::ContextMenuNavigationAction::OpenInNewTab);
             add_separator();
             // The page copies the image's pixels to the clipboard when asked.
             add_item(@"Copy Image", request.image_can_be_copied, ^(Ladybird::WebViewBridge& view) { view.copy_context_menu_image(); });
-            auto* url_string = Ladybird::string_to_ns_string(url.serialize());
+            auto* url_string = Ladybird::string_to_ns_string(request.resource_url->serialize());
             add_item(@"Copy Image Address", YES, ^(Ladybird::WebViewBridge&) { copy_text_to_pasteboard(url_string); });
-            auto mime_type = request.image_mime_type;
-            add_item(@"Save Image As…", YES, ^(Ladybird::WebViewBridge& view) { view.download_url(url, WebView::ViewImplementation::PromptForPath::Yes, mime_type); });
+            add_navigation_item(@"Save Image As…", WebView::ContextMenuNavigationTarget::Resource, WebView::ContextMenuNavigationAction::SaveAs);
         }
         add_inspect_element();
         break;

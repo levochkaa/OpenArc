@@ -12,7 +12,7 @@ By default, it runs the checks on the Chrome engine ([chrome-engine.md](chrome-e
 `--engine ladybird` starts the copy with `--openarc-engine=ladybird` ([ladybird-engine.md](ladybird-engine.md)) for a
 build that carries `OpenArc Ladybird.framework`. chromium-engine then checks that pages run in WebContent helpers
 from that framework, that no Chromium renderer runs and that the main process loaded no framework but Ladybird's;
-sandbox checks that Ladybird's page, image, request, media, audio, video, WebRTC and drawing helpers run in the macOS sandbox.
+sandbox checks that Ladybird's page, image, request, media, audio, video, WebRTC, screen capture and drawing helpers run in the macOS sandbox.
 engine-version expects Ladybird's user agent, and webkit-engine expects WebKit for the site routed there and Ladybird
 for the other.
 
@@ -66,7 +66,7 @@ windows, so it needs no engine of its own. The agent CLI drives WebKit and Ladyb
 `ENGINE_GAPS` in `smoke_test.py` lists, per engine, the features it lacks, each with the reason. A check names
 the features it needs (`self.check(name, function, needs=(...))`), and skips on an engine that lacks one; a part of
 a check asks `self.lacks(feature)` and leaves that part out, saying so in the evidence (the History database on
-WebKit and Ladybird, `getDisplayMedia` on Ladybird). A new check needs no entry: it runs everywhere unless it tests
+WebKit and Ladybird). A new check needs no entry: it runs everywhere unless it tests
 something an engine lacks, and then that feature goes into `ENGINE_GAPS` for that engine. Checks of how an engine
 is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what each engine should be.
 
@@ -74,7 +74,7 @@ is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what e
 | --- | --- |
 | chrome | nothing |
 | webkit | Chromium extensions, Chromium's History database, OpenArc's screen share picker, site notifications (WKWebView answers `denied` without a private call), translation, the built-in blocker, Cast |
-| ladybird | Chromium extensions, Chromium's History database, WebAuthn, `getDisplayMedia`, translation, the built-in blocker, Cast |
+| ladybird | Chromium extensions, Chromium's History database, WebAuthn, OpenArc's screen share picker, translation, the built-in blocker, Cast |
 
 `userscripts`, `theme` and `plugins` check the config folder's features ([plugins.md](plugins.md)) in the copy's own
 config folder, `~/.config/openarc-<suffix>`, which the run deletes. `userscripts` also installs a TypeScript fixture

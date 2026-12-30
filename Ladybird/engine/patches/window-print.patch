@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibWeb/DOM/Document.cpp b/Libraries/LibWeb/DOM/Document.cpp
-index 95aaaec34a5c..da545627b947 100644
+index 159c53f862c7..d0c079394844 100644
 --- a/Libraries/LibWeb/DOM/Document.cpp
 +++ b/Libraries/LibWeb/DOM/Document.cpp
-@@ -5265,11 +5265,13 @@ void Document::run_the_printing_steps()
+@@ -2879,11 +2879,13 @@ void Document::run_the_printing_steps()
      //    any child navigable in it.
      fire_print_event(HTML::EventNames::beforeprint);
  
@@ -21,25 +21,37 @@ index 95aaaec34a5c..da545627b947 100644
  
      // 5. The user agent must fire an event named afterprint at the relevant global object of document, as well as any
      //    child navigables in it.
+diff --git a/Libraries/LibWeb/Page/Page.h b/Libraries/LibWeb/Page/Page.h
+index 948e60fe6f9c..c06089200b8e 100644
+--- a/Libraries/LibWeb/Page/Page.h
++++ b/Libraries/LibWeb/Page/Page.h
+@@ -845,6 +845,7 @@ public:
+     virtual void page_did_leave_tooltip_area() { }
+     virtual void page_did_change_favicon(HTML::CrossProcessId, Optional<URL::URL> const&, Optional<Gfx::Bitmap const&>, HTML::FaviconChangeCause) { }
+     virtual void page_did_change_media_session_state(Optional<MediaSession::MediaSessionState> const&) { }
++    virtual void page_did_request_print() { }
+     virtual void page_did_request_alert(HTML::CrossProcessId, Utf16String const&, GC::Ref<GC::Function<void()>> callback) { callback->function()(); }
+     virtual void page_did_request_before_unload(HTML::CrossProcessId, String const&, GC::Ref<GC::Function<void(bool)>> callback) { callback->function()(true); }
+     virtual void page_did_request_confirm(HTML::CrossProcessId, Utf16String const&, GC::Ref<GC::Function<void(bool)>> callback) { callback->function()(false); }
 diff --git a/Libraries/LibWebView/ViewImplementation.h b/Libraries/LibWebView/ViewImplementation.h
-index 817e8c890dd8..f6d5894400ce 100644
+index de0529baeadd..72ba4cf27262 100644
 --- a/Libraries/LibWebView/ViewImplementation.h
 +++ b/Libraries/LibWebView/ViewImplementation.h
-@@ -784,6 +784,8 @@ public:
+@@ -842,6 +842,8 @@ public:
+     Function<void(ByteString const&)> on_enter_tooltip_area;
      Function<void()> on_leave_tooltip_area;
      Function<void(ContentBlockingSnapshot const&)> on_content_blocking_change;
-     Function<void(Utf16String const& message)> on_request_alert;
 +    // window.print() asks for the page to be printed.
 +    Function<void()> on_request_print;
-     Function<void(String const& source, Function<void(bool)> on_complete)> on_request_before_unload;
-     Function<void(Utf16String const& message)> on_request_confirm;
-     Function<void(Utf16String const& message, Utf16String const& default_)> on_request_prompt;
+     Function<void(URL::Origin const& origin, Utf16String const& message)> on_request_alert;
+     // The page whose dialog or picker is open is gone, so nothing waits for an answer.
+     Function<void()> on_withdraw_dialog;
 diff --git a/Libraries/LibWebView/WebContentPage.cpp b/Libraries/LibWebView/WebContentPage.cpp
-index fa25e7f07c16..37a32500d977 100644
+index b0d8922e2787..69a4baec27fa 100644
 --- a/Libraries/LibWebView/WebContentPage.cpp
 +++ b/Libraries/LibWebView/WebContentPage.cpp
-@@ -5217,6 +5217,12 @@ void WebContentPage::did_get_debugger_source_positions(u64 request_id, Vector<De
-     }
+@@ -4725,6 +4725,12 @@ URL::Origin WebContentPage::dialog_origin(Web::HTML::CrossProcessId document_id)
+     return URL::Origin::create_opaque();
  }
  
 +void WebContentPage::did_request_print()
@@ -48,14 +60,26 @@ index fa25e7f07c16..37a32500d977 100644
 +        view().on_request_print();
 +}
 +
- void WebContentPage::did_request_alert(Utf16String message)
+ void WebContentPage::did_request_alert(Web::HTML::CrossProcessId document_id, Utf16String message, IPC::Reply<> reply)
  {
-     did_open_dialog(Web::PendingDialog::Alert, message);
+     if (!view().on_request_alert || traversable().has_open_dialog())
+diff --git a/Libraries/LibWebView/WebContentPage.h b/Libraries/LibWebView/WebContentPage.h
+index 45eec8b6599d..f3e9dfb2052c 100644
+--- a/Libraries/LibWebView/WebContentPage.h
++++ b/Libraries/LibWebView/WebContentPage.h
+@@ -491,6 +491,7 @@ private:
+     virtual void did_request_image_context_menu(Web::HTML::CrossProcessId local_root_id, Web::HTML::CrossProcessId navigable_id, Gfx::IntPoint content_position, Web::HTML::PreparedNavigationDescriptor navigation, String link_text, unsigned, bool image_can_be_copied, Optional<Web::HTML::PreparedNavigationDescriptor> link_navigation, Optional<ByteString> link_download_filename, Optional<String> image_mime_type, Web::HTML::ResourceRequestSettings request_settings, String extension_options) override;
+     virtual void did_request_media_context_menu(Web::HTML::CrossProcessId local_root_id, Web::HTML::CrossProcessId navigable_id, Gfx::IntPoint content_position, ByteString, unsigned, Web::MediaContextMenu menu, Optional<Web::HTML::PreparedNavigationDescriptor> navigation, Web::HTML::ResourceRequestSettings request_settings, String extension_options) override;
+     virtual void did_get_highlighted_source(String html) override;
++    virtual void did_request_print() override;
+     virtual void did_request_alert(Web::HTML::CrossProcessId document_id, Utf16String message, IPC::Reply<>) override;
+     virtual void did_request_before_unload(Web::HTML::CrossProcessId check_id, String source, IPC::Reply<bool>) override;
+     virtual void did_request_confirm(Web::HTML::CrossProcessId document_id, Utf16String message, IPC::Reply<bool>) override;
 diff --git a/Services/WebContent/PageClient.cpp b/Services/WebContent/PageClient.cpp
-index 38f5982f862e..3a442eb8a297 100644
+index 25ae8b22c8c9..ddd26a5dcdb1 100644
 --- a/Services/WebContent/PageClient.cpp
 +++ b/Services/WebContent/PageClient.cpp
-@@ -1777,6 +1777,11 @@ void PageClient::page_did_stop_geolocation_position_watch(u64 request_id)
+@@ -1916,6 +1916,11 @@ void PageClient::page_did_stop_geolocation_position_watch(u64 request_id)
      client().async_did_stop_geolocation_position_watch(m_id, request_id);
  }
  
@@ -64,54 +88,30 @@ index 38f5982f862e..3a442eb8a297 100644
 +    client().async_did_request_print(m_id);
 +}
 +
- void PageClient::page_did_request_alert(Utf16String const& message)
+ void PageClient::page_did_request_alert(Web::HTML::CrossProcessId document_id, Utf16String const& message, GC::Ref<GC::Function<void()>> callback)
  {
-     client().async_did_request_alert(m_id, message);
-diff --git a/Libraries/LibWeb/Page/Page.h b/Libraries/LibWeb/Page/Page.h
-index c0f46020ef24..e61ff9fb3e56 100644
---- a/Libraries/LibWeb/Page/Page.h
-+++ b/Libraries/LibWeb/Page/Page.h
-@@ -1074,6 +1074,7 @@ public:
-     virtual void page_did_change_favicon(HTML::CrossProcessId, Optional<URL::URL> const&, Optional<Gfx::Bitmap const&>, HTML::FaviconChangeCause) { }
-     virtual void page_did_change_media_session_state(Optional<MediaSession::MediaSessionState> const&) { }
-     virtual void page_did_request_alert(Utf16String const&) { }
-+    virtual void page_did_request_print() { }
-     virtual void page_did_request_before_unload(HTML::CrossProcessId, String const&) { }
-     virtual void page_did_request_confirm(Utf16String const&) { }
-     virtual void page_did_request_prompt(Utf16String const&, Utf16String const&) { }
-diff --git a/Libraries/LibWebView/WebContentPage.h b/Libraries/LibWebView/WebContentPage.h
-index f65d84444e6c..46bfbeade7a9 100644
---- a/Libraries/LibWebView/WebContentPage.h
-+++ b/Libraries/LibWebView/WebContentPage.h
-@@ -511,6 +511,7 @@ private:
-     virtual void did_get_debugger_object_properties(u64 request_id, Optional<String> error, DebuggerObjectProperties properties) override;
-     virtual void did_get_debugger_source_positions(u64 request_id, Vector<DebuggerSourcePosition> positions) override;
-     virtual void did_request_alert(Utf16String message) override;
-+    virtual void did_request_print() override;
-     virtual void did_request_before_unload(Web::HTML::CrossProcessId check_id, String source) override;
-     virtual void did_request_confirm(Utf16String message) override;
-     virtual void did_request_prompt(Utf16String message, Utf16String default_) override;
+     client().async_did_request_alert(m_id, document_id, message, m_requests.track([callback = GC::Root { callback }](IPC::ReplyOr<void>) {
 diff --git a/Services/WebContent/PageClient.h b/Services/WebContent/PageClient.h
-index 0f9e75f3f38a..e8af29a13101 100644
+index 9b311e475ed6..322de6d7a5b8 100644
 --- a/Services/WebContent/PageClient.h
 +++ b/Services/WebContent/PageClient.h
-@@ -289,6 +289,7 @@ private:
+@@ -283,6 +283,7 @@ private:
+     virtual void page_did_request_hyperlink_download(Web::HTML::SerializedEnvironmentSettingsObject const&, URL::URL const&, Optional<ByteString> const& proposed_filename, Web::ReferrerPolicy::ReferrerPolicy) override;
      virtual void page_did_change_accessibility_focus(Web::UniqueNodeID) override;
  
-     virtual void page_did_request_alert(Utf16String const&) override;
 +    virtual void page_did_request_print() override;
-     virtual void page_did_request_before_unload(Web::HTML::CrossProcessId check_id, String const&) override;
-     virtual void page_did_request_confirm(Utf16String const&) override;
-     virtual void page_did_request_prompt(Utf16String const&, Utf16String const&) override;
+     virtual void page_did_request_alert(Web::HTML::CrossProcessId, Utf16String const&, GC::Ref<GC::Function<void()>>) override;
+     virtual void page_did_request_before_unload(Web::HTML::CrossProcessId check_id, String const&, GC::Ref<GC::Function<void(bool)>>) override;
+     virtual void page_did_request_confirm(Web::HTML::CrossProcessId, Utf16String const&, GC::Ref<GC::Function<void(bool)>>) override;
 diff --git a/Services/WebContent/WebContentClient.ipc b/Services/WebContent/WebContentClient.ipc
-index ffa890141b24..84c619b1419b 100644
+index 982a032405e5..ec8ddacd1f63 100644
 --- a/Services/WebContent/WebContentClient.ipc
 +++ b/Services/WebContent/WebContentClient.ipc
-@@ -146,6 +146,7 @@ endpoint WebContentClient routed by Web::PageId page_id
-     did_request_image_context_menu(Web::PageId page_id, Web::HTML::CrossProcessId local_root_id, Web::HTML::CrossProcessId navigable_id, Gfx::IntPoint content_position, Web::HTML::PreparedNavigationDescriptor navigation, ByteString target, unsigned modifiers, bool image_can_be_copied, Optional<Web::HTML::PreparedNavigationDescriptor> link_navigation, Optional<String> image_mime_type) =|
-     did_request_media_context_menu(Web::PageId page_id, Web::HTML::CrossProcessId local_root_id, Web::HTML::CrossProcessId navigable_id, Gfx::IntPoint content_position, ByteString target, unsigned modifiers, Web::MediaContextMenu menu, Optional<Web::HTML::PreparedNavigationDescriptor> navigation) =|
-     did_request_alert(Web::PageId page_id, Utf16String message) =|
+@@ -141,6 +141,7 @@ endpoint WebContentClient routed by Web::PageId page_id
+     did_request_link_context_menu(Web::PageId page_id, Web::HTML::CrossProcessId local_root_id, Web::HTML::CrossProcessId navigable_id, Gfx::IntPoint content_position, Web::HTML::PreparedNavigationDescriptor navigation, String link_text, unsigned modifiers, Utf16String selected_text, Optional<u64> text_fragment_generation_id, Optional<ByteString> download_filename, String extension_options) =|
+     did_request_image_context_menu(Web::PageId page_id, Web::HTML::CrossProcessId local_root_id, Web::HTML::CrossProcessId navigable_id, Gfx::IntPoint content_position, Web::HTML::PreparedNavigationDescriptor navigation, String link_text, unsigned modifiers, bool image_can_be_copied, Optional<Web::HTML::PreparedNavigationDescriptor> link_navigation, Optional<ByteString> link_download_filename, Optional<String> image_mime_type, Web::HTML::ResourceRequestSettings request_settings, String extension_options) =|
+     did_request_media_context_menu(Web::PageId page_id, Web::HTML::CrossProcessId local_root_id, Web::HTML::CrossProcessId navigable_id, Gfx::IntPoint content_position, ByteString target, unsigned modifiers, Web::MediaContextMenu menu, Optional<Web::HTML::PreparedNavigationDescriptor> navigation, Web::HTML::ResourceRequestSettings request_settings, String extension_options) =|
 +    did_request_print(Web::PageId page_id) =|
-     did_request_before_unload(Web::PageId page_id, Web::HTML::CrossProcessId check_id, String source) =|
-     did_request_confirm(Web::PageId page_id, Utf16String message) =|
-     did_request_prompt(Web::PageId page_id, Utf16String message, Utf16String default_) =|
+     did_request_alert(Web::PageId page_id, Web::HTML::CrossProcessId document_id, Utf16String message) => async ()
+     did_request_before_unload(Web::PageId page_id, Web::HTML::CrossProcessId check_id, String source) => async (bool accepted)
+     did_request_confirm(Web::PageId page_id, Web::HTML::CrossProcessId document_id, Utf16String message) => async (bool accepted)

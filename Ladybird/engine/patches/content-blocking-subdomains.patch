@@ -1,22 +1,67 @@
+diff --git a/Libraries/LibWeb/Page/Page.cpp b/Libraries/LibWeb/Page/Page.cpp
+index 7c84f6ba838b..052c6890e531 100644
 --- a/Libraries/LibWeb/Page/Page.cpp
 +++ b/Libraries/LibWeb/Page/Page.cpp
-@@ -2413,7 +2413,18 @@
+@@ -2052,7 +2052,7 @@ bool Page::content_blocking_enabled_for_url(Optional<URL::URL> const& url) const
          return true;
  
      auto host = content_blocking_site(*url);
 -    return !host.has_value() || !m_content_blocking_disabled_sites.contains(*host);
-+    if (!host.has_value())
-+        return true;
-+    // A site where the blocker stays out covers its subdomains.
-+    auto domain = host->bytes_as_string_view();
-+    while (true) {
-+        if (m_content_blocking_disabled_sites.contains(MUST(String::from_utf8(domain))))
-+            return false;
-+        auto dot = domain.find('.');
-+        if (!dot.has_value())
-+            return true;
-+        domain = domain.substring_view(*dot + 1);
-+    }
++    return !host.has_value() || !is_covered_by_a_site_without_content_blocking(*host, m_content_blocking_disabled_sites);
  }
  
  void Page::set_content_blocking_policy(bool enabled, ReadonlySpan<String> disabled_sites)
+diff --git a/Libraries/LibWebCommon/Loader/ContentBlocking.cpp b/Libraries/LibWebCommon/Loader/ContentBlocking.cpp
+index d97ff90e57ba..29f93c047bd1 100644
+--- a/Libraries/LibWebCommon/Loader/ContentBlocking.cpp
++++ b/Libraries/LibWebCommon/Loader/ContentBlocking.cpp
+@@ -22,4 +22,16 @@ Optional<String> content_blocking_site(URL::URL const& url)
+     return host.to_ascii_lowercase_string();
+ }
+ 
++bool is_covered_by_a_site_without_content_blocking(StringView site, HashTable<String> const& sites)
++{
++    while (true) {
++        if (sites.contains(MUST(String::from_utf8(site))))
++            return true;
++        auto dot = site.find('.');
++        if (!dot.has_value())
++            return false;
++        site = site.substring_view(*dot + 1);
++    }
++}
++
+ }
+diff --git a/Libraries/LibWebCommon/Loader/ContentBlocking.h b/Libraries/LibWebCommon/Loader/ContentBlocking.h
+index afc6bcfdb483..4fb7376c92f4 100644
+--- a/Libraries/LibWebCommon/Loader/ContentBlocking.h
++++ b/Libraries/LibWebCommon/Loader/ContentBlocking.h
+@@ -6,6 +6,7 @@
+ 
+ #pragma once
+ 
++#include <AK/HashTable.h>
+ #include <AK/Optional.h>
+ #include <AK/String.h>
+ #include <LibURL/URL.h>
+@@ -15,4 +16,7 @@ namespace Web {
+ 
+ WEBCOMMON_API Optional<String> content_blocking_site(URL::URL const&);
+ 
++// A site where the blocker stays out covers its subdomains.
++WEBCOMMON_API bool is_covered_by_a_site_without_content_blocking(StringView site, HashTable<String> const& sites);
++
+ }
+diff --git a/Libraries/LibWebView/FetchController.cpp b/Libraries/LibWebView/FetchController.cpp
+index 9bf9bbe72d5d..b89bc817389e 100644
+--- a/Libraries/LibWebView/FetchController.cpp
++++ b/Libraries/LibWebView/FetchController.cpp
+@@ -194,7 +194,7 @@ bool NetworkLoader::content_blocking_enabled_for_url(Optional<URL::URL> const& t
+     if (!top_level_creation_url.has_value())
+         return true;
+     auto site = Web::content_blocking_site(*top_level_creation_url);
+-    return !site.has_value() || !m_sites_without_content_blocking.contains(*site);
++    return !site.has_value() || !Web::is_covered_by_a_site_without_content_blocking(*site, m_sites_without_content_blocking);
+ }
+ 
+ RefPtr<Web::Fetch::Engine::NetworkTransportHandle> NetworkLoader::load(Web::Fetch::Engine::NetworkLoadRequest& request, OnHeadersReceived on_headers_received, OnDataReceived on_data_received, OnCachedBodyAvailable on_cached_body_available, OnComplete on_complete, Requests::RequestClient::TransferLease transfer_lease)

@@ -21,6 +21,8 @@ ENV PATH=/opt/cargo/bin:$PATH HOME=/tmp CC=gcc-14 CXX=g++-14
 # GNU make 4.4 for the fifo jobserver Ladybird's dependency build hands vcpkg's make ports (Ubuntu 22.04 has 4.3).
 RUN cd /tmp && curl -sSfLO https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz && tar xf make-4.4.1.tar.gz && cd make-4.4.1 \
  && ./configure --prefix=/usr/local >/dev/null && make -j8 >/dev/null && make install >/dev/null && cd / && rm -rf /tmp/make-4.4.1*
+# Ladybird checks the first gmake on PATH too, which would be Ubuntu's 4.3.
+RUN ln -sf make /usr/local/bin/gmake
 
 # Jammy's libdrm 2.4.113 encodes the vendor in the top byte with fourcc_mod_code
 # but lacks the inverse helper used by LibGfx. Prefer the system helper when present.

@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
-index a05fb13f7ffc..1903ca5335f0 100644
+index d70fa323ed45..99d2ccf9e8ec 100644
 --- a/Libraries/LibWebView/ViewImplementation.cpp
 +++ b/Libraries/LibWebView/ViewImplementation.cpp
-@@ -1842,6 +1842,9 @@ void ViewImplementation::complete_external_url_request()
+@@ -2307,6 +2307,9 @@ void ViewImplementation::complete_external_url_request()
  
  void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator_origin, bool has_transient_activation)
  {
@@ -13,12 +13,12 @@ index a05fb13f7ffc..1903ca5335f0 100644
          return;
  
 diff --git a/Libraries/LibWebView/ViewImplementation.h b/Libraries/LibWebView/ViewImplementation.h
-index f6d5894400ce..b10ac93c86f9 100644
+index 72ba4cf27262..30305f79d6e6 100644
 --- a/Libraries/LibWebView/ViewImplementation.h
 +++ b/Libraries/LibWebView/ViewImplementation.h
-@@ -795,6 +795,8 @@ public:
-     Function<void(bool is_covered)> on_page_cover_change;
+@@ -860,6 +860,8 @@ public:
      Function<void()> on_before_browser_initiated_navigation;
+     Function<void(Web::InputEvent const&)> on_history_traversal_from_input;
      Function<void(URL::URL const&, URL::Origin const&, ExternalURLHandler const&, Function<void(bool)>)> on_request_external_url_confirmation;
 +    // An address outside the web the browser takes itself instead of any app (true), whatever asked for it.
 +    Function<bool(URL::URL const&)> on_hand_over_url;

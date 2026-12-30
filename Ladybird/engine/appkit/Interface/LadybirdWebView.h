@@ -64,6 +64,7 @@
 - (void)handleEnteredFullScreen;
 - (void)handleExitedFullScreen;
 - (void)handleExitFullScreen;
+- (void)leaveFullscreenToAsk;
 - (void)handleVisibility:(BOOL)is_visible;
 
 - (void)findInPage:(NSString*)query
