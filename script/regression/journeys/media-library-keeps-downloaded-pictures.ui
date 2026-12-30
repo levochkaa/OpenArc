@@ -1,3 +1,4 @@
+in-memory
 openarc open {site}/download-picture.html
 openarc open {site}/download-video.html
 wait --settled

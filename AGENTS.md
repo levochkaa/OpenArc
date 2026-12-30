@@ -1,7 +1,7 @@
 ## Code Preferences
 
 - Target `Swift 6` using the Xcode 27.2 Swift 6.4 toolchain for Swift code and project settings unless a dependency or platform constraint in this repo explicitly requires otherwise.
-- Write the desktop UI (macOS, Windows, Linux) in the GPUI shell, `Desktop/openarc-shell`, in Rust: it is the Mac app's only interface (`docs/gpui-shell.md`). Run `script/gpui_shell.sh test` after changing it. Write iOS/iPadOS UI in `UIKit`, using Swift.
+- Write the desktop UI (macOS, Windows, Linux) in the GPUI shell, `Desktop/openarc-shell`, in Rust: it is the Mac app's only interface (`docs/gpui-shell.md`). Run `script/quick_tests.py --changed` after changing it (`docs/quick-tests.md`). Write iOS/iPadOS UI in `UIKit`, using Swift.
 - The Mac app has no AppKit interface; `docs/appkit-ui.md` says what AppKit and Swift code stays in it and why. Use `AppKit` and Swift only for a native view or system service the shell hosts or calls on the Mac (`Desktop/openarc-native`, `Sources/Browser/GPUIShell`), and reuse `BrowserChromeColors`, `BrowserChromeLayout` and the shared controls in `NativeUI` there.
 - A user-visible feature, setting or fix made on iOS or Android goes to the other one in the same task, where the system allows it, also when the request or issue names one platform. When it cannot, say why in the report.
 - For branded surfaces (the first-run welcome, the About window, the website), read `DESIGN.md` for direction, then the `antislop` skills as the filter, and finish with the antislop Delivery Gate.
@@ -16,6 +16,7 @@
 - While working, run only the checks of what the change touches: the unit tests of the changed module and the named scenario steps of the changed surface. The full scenario runs once, just before the task is finished, not after every edit.
 - The Mac on the Chrome engine comes first: a task is finished when it works there. Windows and Linux checks follow when the change can affect them, and do not hold back a task that is about the Mac. The WebKit engine is checked when its own code changes.
 - Ladybird scenario runs belong to a Ladybird update (`engine-update` skill) or a change in `Ladybird/`; no other task runs them.
+- `script/quick_tests.py --changed` runs the unit tests and the in-memory journeys of what changed on the Mac, Linux and Windows at once, in about a minute, without a screen. Run it before each commit that touches code; add a journey or a unit test with every fix.
 - Keep a separate Codex action named `Build` that runs `./build.sh build`.
 - Keep a separate Codex action named `Test` that runs `./build.sh test`.
 - For desktop compatibility checks, keep each build's reports and update the [scenario matrix](docs/desktop-compatibility.md). Separate native, emulated and build-only results. Record skips and their reasons.

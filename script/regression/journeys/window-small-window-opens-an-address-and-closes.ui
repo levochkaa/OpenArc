@@ -1,3 +1,4 @@
+in-memory
 openarc open {site}/red.html
 openarc command newLittleWindow
 wait browser.command.close

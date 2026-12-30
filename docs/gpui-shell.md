@@ -463,6 +463,7 @@ include trace files or the panic log.
 ./build.sh build                                  # the app with the shell's library in Contents/Frameworks
 script/gpui_shell.sh test                         # the shell's Rust tests
 script/ui_journeys.py --windowless                # the real window in memory, no app built: after every edit
+script/quick_tests.py mac linux windows           # both, on the three systems at once (docs/quick-tests.md)
 script/gpui_shell.sh run .build/xcode/Build/Products/Debug/OpenArc.app
 ```
 
