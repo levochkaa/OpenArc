@@ -128,6 +128,13 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
     converts the result to screen coordinates. Text uses its parent's bounds. To check hit testing, open a page with
     a header link and a separate action. Verify the accessibility frame for each link against its visible bounds.
     Press the action through accessibility and check that only its destination opens.
+  - **Dialogs and full screen.** A page in full screen hides the address, so it leaves full screen before it shows a
+    dialog or asks for a permission, as in Ladybird's own interface. The Mac's window follows once the dialog's sheet
+    is gone. A dialog or a file or colour picker goes away with the page that asked.
+  - **New tabs.** A link opened with a middle click, the platform's modifier or the page's menu becomes an OpenArc tab
+    (`open_navigation_in_new_tab`).
+  - **Ladybird's settings** change as JSON (`Settings::apply_changes`): the blocker's lists and sites, permissions that
+    always ask, and "restore previous session".
   - **Links to `openarc://`** on a page (the passwords page's Open Settings) open in the page's tab, as the app's own
     navigations do, rather than going to macOS, which would hand them to the default OpenArc.
   - **Print.** Ladybird has no printing of its own; File › Print and a page's `window.print()` print the whole page
