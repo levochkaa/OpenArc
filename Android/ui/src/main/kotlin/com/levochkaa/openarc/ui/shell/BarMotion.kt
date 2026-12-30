@@ -33,9 +33,6 @@ internal class BarMotion(private val window: BrowserWindow) {
     private val slide = SpringValue(0f, ::place)
     private var expanding: Animator? = null
 
-    /** The finger, or the fling it left behind, moves the page: scripts that scroll leave the bar alone. */
-    private var isCarried = false
-    private var lastScroll = 0L
     private var atTop = true
     private val snap = Runnable(::snapBack)
     private val engine get() = window.workspace.engine
@@ -62,13 +59,11 @@ internal class BarMotion(private val window: BrowserWindow) {
     }
 
     fun scrolled(scroll: PageScroll) {
-        val now = SystemClock.uptimeMillis()
-        isCarried = scroll.isTouching || window.stage.isTouched || isCarried && now - lastScroll < 200
-        lastScroll = now
+        scrolling.carry(scroll.isTouching || window.stage.isTouched, SystemClock.uptimeMillis())
         atTop = scroll.atTop
         if (engine.movesBar) return
         val movement = scrolling.move(scroll.offset)
-        if (window.mode != BrowserWindow.Mode.BROWSING || !isCarried) return
+        if (window.mode != BrowserWindow.Mode.BROWSING || !scrolling.isCarried) return
         if (scroll.atTop || !window.collapsesBar) return expand()
         if (movement != 0f) {
             stop()
@@ -88,7 +83,6 @@ internal class BarMotion(private val window: BrowserWindow) {
     /** Another page shows: its scrolling starts over with the whole bar. */
     fun reset() {
         scrolling.reset(0)
-        isCarried = false
         atTop = true
         show()
     }
@@ -127,6 +121,7 @@ internal class BarMotion(private val window: BrowserWindow) {
     fun expand() {
         if (hidden == 0f || expanding != null) return
         if (engine.movesBar && window.showsWebPage) return engine.showBar(isAnimated = true)
+        scrolling.letGo()
         stop()
         val from = hidden
         expanding = animate(0.12f, Curves.linear, onEnd = {

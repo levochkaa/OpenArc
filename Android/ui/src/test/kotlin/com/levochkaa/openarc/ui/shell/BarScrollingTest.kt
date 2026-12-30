@@ -22,6 +22,27 @@ class BarScrollingTest {
     }
 
     @Test
+    fun `a finger and its fling carry the bar, a script does not`() {
+        scrolling.carry(isTouching = false, now = 0)
+        assertEquals(false, scrolling.isCarried)
+        scrolling.carry(isTouching = true, now = 1000)
+        scrolling.carry(isTouching = false, now = 1016)
+        assertEquals(true, scrolling.isCarried)
+        scrolling.carry(isTouching = false, now = 1300)
+        assertEquals("the fling ended before", false, scrolling.isCarried)
+    }
+
+    @Test
+    fun `a tap that brings the bar back wins over the fling under it`() {
+        scrolling.carry(isTouching = true, now = 1000)
+        scrolling.letGo()
+        scrolling.carry(isTouching = false, now = 1016)
+        assertEquals(false, scrolling.isCarried)
+        scrolling.carry(isTouching = true, now = 1032)
+        assertEquals(true, scrolling.isCarried)
+    }
+
+    @Test
     fun `a new page does not move it`() {
         scrolling.move(500)
         scrolling.reset(0)
