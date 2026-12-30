@@ -25,11 +25,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.FoldingFeature
+import com.levochkaa.openarc.data.Settings
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.Workspace
 import com.levochkaa.openarc.data.WorkspaceState
 import com.levochkaa.openarc.data.system.PasswordHintRules
 import com.levochkaa.openarc.data.workspace.AppLink
+import com.levochkaa.openarc.engine.PageEngine
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PageInsets
 import com.levochkaa.openarc.engine.PageScroll
@@ -693,12 +695,7 @@ class BrowserWindow(
 
     internal fun panelMoved() = downloads.place()
 
-    /** A tablet's window asks for desktop sites, an unfolded phone's if the person wants them. */
-    private fun chooseSites() {
-        val size = activity.resources.configuration
-        val isLarge = size.screenWidthDp >= 600 && size.screenHeightDp >= 480
-        workspace.engine.setDesktopSitesByDefault(isLarge && (!isFoldable || services.settings.desktopUnfolded.value))
-    }
+    private fun chooseSites() = workspace.engine.chooseSites(activity, services.settings)
 
     private fun sizeChanged() {
         chooseSites()
@@ -1196,6 +1193,13 @@ class BrowserWindow(
         private const val CHAT = 0xFF1C1C1E.toInt()
         private const val OPENED_KEY = "BrowserWindow.opened"
     }
+}
+
+/** A tablet's window asks for desktop sites, an unfolded phone's if the person wants them. */
+internal fun PageEngine.chooseSites(activity: ComponentActivity, settings: Settings) {
+    val size = activity.resources.configuration
+    val isLarge = size.screenWidthDp >= 600 && size.screenHeightDp >= 480
+    setDesktopSitesByDefault(isLarge && (!activity.isFoldable || settings.desktopUnfolded.value))
 }
 
 /** The page's shape while search is up: a card a little inside the window, without the status bar's strip at its top. */

@@ -2,16 +2,19 @@ package com.levochkaa.openarc.ui.shell
 
 import android.view.Gravity
 import android.view.View
+import androidx.activity.ComponentActivity
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
+import com.levochkaa.openarc.data.Settings
 import com.levochkaa.openarc.data.downloads.Download
 import com.levochkaa.openarc.data.downloads.DownloadApps
 import com.levochkaa.openarc.data.downloads.DownloadQuestions
 import com.levochkaa.openarc.data.downloads.Downloads
 import com.levochkaa.openarc.data.updates.UpdateInstall
 import com.levochkaa.openarc.ui.kit.breakable
+import com.levochkaa.openarc.ui.Messages
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.ShellScreen
 import com.levochkaa.openarc.ui.kit.Alert
@@ -37,6 +40,55 @@ internal fun Downloads.askIn(lifecycle: Lifecycle, questions: DownloadQuestions)
             else -> {}
         }
     })
+}
+
+/** Whether a file may be written: its name, where it comes from, and the other app that could fetch it. */
+internal class DownloadQuestion(
+    private val activity: ComponentActivity,
+    private val settings: Settings,
+    private val messages: Messages,
+    /** The person said yes: `start` lets the transfer go on. */
+    private val onAccept: (download: Download, start: () -> Unit) -> Unit = { _, start -> start() },
+) : DownloadQuestions {
+    override fun ask(download: Download, answer: (Boolean) -> Unit) {
+        val apps = DownloadApps(activity)
+        val app = apps.chosen(settings.downloadApp.value)
+        val intent = app?.let { apps.intent(download, it) }
+        Alert(
+            activity,
+            title = activity.getString(R.string.oa_downloads_confirm_title, breakable(download.fileName)),
+            message = listOfNotNull(
+                download.host?.let { activity.getString(R.string.oa_downloads_confirm_source, it) },
+                activity.getString(R.string.oa_this_file_comes_over_an_unencrypted_connection).takeIf { download.isUnencrypted },
+            ).joinToString("\n").ifEmpty { null },
+            actions = listOfNotNull(
+                // The other app fetches the file itself: the transfer here is dropped.
+                intent?.let {
+                    AlertAction(activity.getString(R.string.oa_download_with_arg, app.name), AlertAction.Role.PREFERRED) {
+                        if (apps.open(intent)) answer(false) else accept(download, answer)
+                    }
+                },
+                if (intent == null) {
+                    AlertAction(activity.getString(R.string.oa_downloads_confirm_download), AlertAction.Role.PREFERRED) { accept(download, answer) }
+                } else {
+                    AlertAction(activity.getString(R.string.oa_download_with_arg, "OpenArc")) { accept(download, answer) }
+                },
+                // Instead of the file: the transfer is dropped.
+                download.linkUrl?.let { url ->
+                    AlertAction(activity.getString(R.string.oa_copy_link)) {
+                        answer(false)
+                        Clipboard.copyLink(activity, url, messages)
+                    }
+                },
+                AlertAction(activity.getString(R.string.oa_cancel), AlertAction.Role.CANCEL) { answer(false) },
+            ),
+        ).show()
+    }
+
+    private fun accept(download: Download, answer: (Boolean) -> Unit) {
+        onAccept(download) { answer(true) }
+        Notifications.askForDownloads(activity)
+    }
 }
 
 /**
@@ -70,49 +122,13 @@ internal class WindowDownloads(private val window: BrowserWindow) {
                 update()
             }
         }
-        downloads.askIn(activity.lifecycle, ::ask)
+        downloads.askIn(activity.lifecycle, DownloadQuestion(activity, window.services.settings, window, ::accept))
     }
 
-    private fun ask(download: Download, answer: (Boolean) -> Unit) {
-        val apps = DownloadApps(activity)
-        val app = apps.chosen(window.services.settings.downloadApp.value)
-        val intent = app?.let { apps.intent(download, it) }
-        Alert(
-            activity,
-            title = activity.getString(R.string.oa_downloads_confirm_title, breakable(download.fileName)),
-            message = listOfNotNull(
-                download.host?.let { activity.getString(R.string.oa_downloads_confirm_source, it) },
-                activity.getString(R.string.oa_this_file_comes_over_an_unencrypted_connection).takeIf { download.isUnencrypted },
-            ).joinToString("\n").ifEmpty { null },
-            actions = listOfNotNull(
-                // The other app fetches the file itself: the transfer here is dropped.
-                intent?.let {
-                    AlertAction(activity.getString(R.string.oa_download_with_arg, app.name), AlertAction.Role.PREFERRED) {
-                        if (apps.open(intent)) answer(false) else accept(download, answer)
-                    }
-                },
-                if (intent == null) {
-                    AlertAction(activity.getString(R.string.oa_downloads_confirm_download), AlertAction.Role.PREFERRED) { accept(download, answer) }
-                } else {
-                    AlertAction(activity.getString(R.string.oa_download_with_arg, "OpenArc")) { accept(download, answer) }
-                },
-                // Instead of the file: the transfer is dropped.
-                download.linkUrl?.let { url ->
-                    AlertAction(activity.getString(R.string.oa_copy_link)) {
-                        answer(false)
-                        Clipboard.copyLink(activity, url, window)
-                    }
-                },
-                AlertAction(activity.getString(R.string.oa_cancel), AlertAction.Role.CANCEL) { answer(false) },
-            ),
-        ).show()
-    }
-
-    private fun accept(download: Download, answer: (Boolean) -> Unit) {
+    private fun accept(download: Download, start: () -> Unit) {
         ids = listOf(download.id) + ids
-        answer(true)
+        start()
         update()
-        Notifications.askForDownloads(activity)
     }
 
     private fun update() {

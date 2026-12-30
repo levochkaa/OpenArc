@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.ui.shell
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Intent
@@ -77,23 +78,7 @@ internal class PageMenus(private val window: BrowserWindow) {
         })
     }
 
-    /** The system's sheet, for web addresses and for files, which go as they are. */
-    fun share(url: String, title: String?) {
-        val intent = Intent(Intent.ACTION_SEND)
-        when {
-            isWeb(url) -> intent.setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
-            OpenedFiles.isFile(url) -> {
-                val uri = url.toUri()
-                intent.setType(activity.contentResolver.getType(uri)).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                // The chooser and the app it starts get the right to read it from here.
-                intent.clipData = ClipData.newRawUri(null, uri)
-            }
-            else -> return
-        }
-        title?.let { intent.putExtra(Intent.EXTRA_SUBJECT, it).putExtra(Intent.EXTRA_TITLE, it) }
-        val own = arrayOf(ComponentName(activity, activity.javaClass))
-        activity.startActivity(Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, own))
-    }
+    fun share(url: String, title: String?) = share(activity, url, title)
 
     companion object {
         private val addressStart = Regex("^https?://(www\\.)?", RegexOption.IGNORE_CASE)
@@ -101,5 +86,23 @@ internal class PageMenus(private val window: BrowserWindow) {
         internal fun menuTitle(url: String) = url.replaceFirst(addressStart, "")
 
         fun isWeb(url: String) = url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+
+        /** The system's sheet, for web addresses and for files, which go as they are. */
+        fun share(activity: Activity, url: String, title: String?) {
+            val intent = Intent(Intent.ACTION_SEND)
+            when {
+                isWeb(url) -> intent.setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+                OpenedFiles.isFile(url) -> {
+                    val uri = url.toUri()
+                    intent.setType(activity.contentResolver.getType(uri)).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    // The chooser and the app it starts get the right to read it from here.
+                    intent.clipData = ClipData.newRawUri(null, uri)
+                }
+                else -> return
+            }
+            title?.let { intent.putExtra(Intent.EXTRA_SUBJECT, it).putExtra(Intent.EXTRA_TITLE, it) }
+            val own = arrayOf(ComponentName(activity, activity.javaClass))
+            activity.startActivity(Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, own))
+        }
     }
 }

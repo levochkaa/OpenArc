@@ -379,6 +379,12 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
         pages[id]?.setPrefersDesktop(prefersDesktop)
     }
 
+    override fun webApp(id: String, completion: (String?) -> Unit) {
+        val page = pages[id]
+        if (page == null || page.state.isLoading || page.state.error != null) return completion(null)
+        tools.webApp(id, completion)
+    }
+
     override fun iconUrls(id: String, completion: (List<String>) -> Unit) {
         val page = pages[id]
         if (page?.webView == null || page.state.isLoading || page.state.error != null) return completion(emptyList())

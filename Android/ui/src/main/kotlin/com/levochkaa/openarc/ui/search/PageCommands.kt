@@ -1,18 +1,9 @@
 package com.levochkaa.openarc.ui.search
 
 import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import android.text.format.Formatter
 import android.view.View
-import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.PinTarget
@@ -30,13 +21,11 @@ import com.levochkaa.openarc.ui.ToastAction
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.MenuItem
-import com.levochkaa.openarc.ui.kit.SymbolWeight
-import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.activity
-import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.spaces.path
 import com.levochkaa.openarc.ui.system.Clipboard
+import com.levochkaa.openarc.ui.system.HomeScreen
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
@@ -182,39 +171,11 @@ internal class PageCommands private constructor(private val context: Context, pr
         engine.print(page.pageId)
     }
 
-    /** Asks the launcher for an icon that opens the page here. */
+    /** Asks the launcher for an icon that opens the site as an app of its own, or else the page here. */
     fun addToHome() {
         val page = page ?: return
-        val title = page.title.ifBlank { displayAddress(page.url) }
-        val intent = Intent(Intent.ACTION_VIEW, page.url.toUri()).setPackage(context.packageName)
-        val shortcut = ShortcutInfoCompat.Builder(context, "page:${page.url}")
-            .setShortLabel(title)
-            .setIcon(IconCompat.createWithAdaptiveBitmap(homeIcon(page.url)))
-            .setIntent(intent)
-            .build()
         shell.showPage()
-        ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
-    }
-
-    /** The site's icon in the middle of the launcher's 108 dp square, whose outer sixth the launcher cuts. */
-    private fun homeIcon(url: String): Bitmap {
-        val side = context.dp(108)
-        val bitmap = createBitmap(side, side)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.WHITE)
-        val icon = shell.services.favicons.icon(url)
-        val from = side * 0.31f
-        val to = side - from
-        if (icon != null) {
-            canvas.drawBitmap(icon, null, RectF(from, from, to, to), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-        } else {
-            Symbols.drawable(context, "globe", 44f, SymbolWeight.REGULAR).mutate().apply {
-                setTint(0xFF3C3C43.toInt())
-                setBounds(from.toInt(), from.toInt(), to.toInt(), to.toInt())
-                draw(canvas)
-            }
-        }
-        return bitmap
+        HomeScreen(context.activity, shell.services).add(engine, page)
     }
 
     /** Translates the page in place, or puts its own text back. */

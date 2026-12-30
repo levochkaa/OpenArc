@@ -52,6 +52,7 @@ Chromium's own build makes the APK, since Chrome's resources, native libraries a
 expect one. It takes a browser window's place among Chrome's (`ActivityType.TABBED`), builds none of Chrome's toolbar, tab
 switcher or menu, and puts the app's view into the window. Chrome starts activities by class name from notifications and
 dialogs; the manifest leads `ChromeTabbedActivity` and `ChromeLauncherActivity` to `MainActivity`.
+An installed web app's window, `WebAppActivity`, is a second activity of the same kind.
 
 `onCreate`, `onDestroy`, `onNewIntent` and `onConfigurationChanged` are final in Chrome's activities; `BrowserSession` gets
 the same moments through `createBrowserView`, `onWindowDestroyed` and the other hooks.

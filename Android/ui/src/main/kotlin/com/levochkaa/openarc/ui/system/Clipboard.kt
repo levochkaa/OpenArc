@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import com.levochkaa.openarc.ui.Messages
 import com.levochkaa.openarc.ui.R
-import com.levochkaa.openarc.ui.Shell
 
 /** Copies for the person and says so where the system does not. */
 object Clipboard {
@@ -18,9 +18,9 @@ object Clipboard {
     private val isAnnounced: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && Build.MANUFACTURER.lowercase() in announcing
 
-    fun copyLink(context: Context, url: String, shell: Shell, title: String? = null) {
+    fun copyLink(context: Context, url: String, messages: Messages, title: String? = null) {
         copy(context, url, title)
-        if (!isAnnounced) shell.toast(context.getString(R.string.oa_copied_url), "link")
+        if (!isAnnounced) messages.toast(context.getString(R.string.oa_copied_url), "link")
     }
 
     fun copy(context: Context, text: String, label: String? = null) =

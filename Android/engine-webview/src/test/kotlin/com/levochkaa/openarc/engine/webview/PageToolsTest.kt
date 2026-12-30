@@ -73,6 +73,32 @@ class PageToolsTest {
     }
 
     @Test
+    fun theAppComesAsAMessage() {
+        val asked = mutableListOf<String>()
+        val answers = ArrayDeque<(String?) -> Unit>()
+        val tools = PageTools(scripts, { _, script, onResult -> asked += script; answers += onResult }, { _, _ -> })
+        var app: String? = "nothing yet"
+        tools.webApp("a") { app = it }
+        assertTrue("manifestURL" in asked.last())
+        // A promise has no value for the engine.
+        answers.removeFirst()("{}")
+        assertEquals("nothing yet", app)
+        tools.onMessage("a", """{"webApp":"{}","request":7}""")
+        assertEquals("another request's", "nothing yet", app)
+        tools.onMessage("a", """{"webApp":"{\"manifest\":null}","request":1}""")
+        assertEquals("""{"manifest":null}""", app)
+
+        tools.webApp("a") { app = it }
+        tools.onDocument("a", isSameAddress = false)
+        assertNull("the page has gone", app)
+        app = "nothing yet"
+        answers.clear()
+        tools.webApp("a") { app = it }
+        answers.last()(null)
+        assertNull("no script runs there", app)
+    }
+
+    @Test
     fun textComesWithItsLanguage() {
         var text: Any? = null
         tools.pageText("a") { text = it }

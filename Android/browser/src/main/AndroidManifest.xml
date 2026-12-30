@@ -114,6 +114,15 @@
                 <data android:scheme="openarc-auth" android:host="callback" />
             </intent-filter>
         </activity>
+        <!-- An app the person put on the Home Screen: WebApp. Its shortcut opens it in the browser's own name, so no other
+             app has to. Each one is a task, told apart by the address in its intent. -->
+        <activity
+            android:name="com.levochkaa.openarc.WebAppActivity"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:taskAffinity="com.levochkaa.openarc.webapp"
+            android:windowSoftInputMode="adjustNothing" />
         <!-- The icons to choose from in Settings (ui's AppIcons). Exactly one is enabled at a time. -->
         <activity-alias
             android:name="com.levochkaa.openarc.AppIconOriginal"

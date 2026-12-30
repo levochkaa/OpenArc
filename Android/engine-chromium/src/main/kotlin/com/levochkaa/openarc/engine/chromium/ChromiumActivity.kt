@@ -12,6 +12,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.annotation.RequiresApi
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.children
+import com.levochkaa.openarc.engine.PageDisplay
 import org.chromium.base.supplier.OneshotSupplier
 import org.chromium.chrome.browser.IntentHandler
 import org.chromium.chrome.browser.LaunchIntentDispatcher
@@ -54,6 +55,9 @@ abstract class ChromiumActivity : ChromeActivity() {
 
     /** The browser's view for the whole window; it places `pages.view`. */
     protected abstract fun createBrowserView(savedInstanceState: Bundle?): View
+
+    /** How the window shows its pages, for the sites that ask. */
+    open val pageDisplay: PageDisplay get() = PageDisplay.BROWSER
 
     /** True when the window has to open in another task; it has finished then. */
     protected open fun movesToOwnTask() = false

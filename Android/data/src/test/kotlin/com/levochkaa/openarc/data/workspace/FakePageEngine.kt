@@ -49,6 +49,13 @@ class FakePageEngine : PageEngine by unused {
         loads.add(url)
     }
 
+    /** The pages gone back from. The test says where that led. */
+    val backs = mutableListOf<String>()
+
+    override fun goBack(id: String) {
+        backs.add(page(id).url)
+    }
+
     override fun close(id: String) {
         checkNotNull(pages.remove(id)) { "no such page" }
         if (selectedId == id) selectedId = null

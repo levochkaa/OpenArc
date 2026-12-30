@@ -10,7 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import com.levochkaa.openarc.data.Workspace
+import com.levochkaa.openarc.data.PageRequests
 import com.levochkaa.openarc.engine.PageAuthentication
 import com.levochkaa.openarc.engine.PageAuthenticationResponse
 import com.levochkaa.openarc.engine.PageDialog
@@ -26,8 +26,8 @@ import com.levochkaa.openarc.ui.kit.window
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** What pages ask the person: dialogs, credentials and permissions. The workspace sends them one at a time. */
-internal class Prompts(private val activity: ComponentActivity, private val workspace: Workspace) {
+/** What pages ask the person: dialogs, credentials and permissions. They come one at a time. */
+internal class Prompts(private val activity: ComponentActivity, private val requests: PageRequests) {
     private val windowView: WindowView get() = (activity as Context).window
 
     /** What waits for Android's own answer about [Manifest.permission]s. */
@@ -39,17 +39,17 @@ internal class Prompts(private val activity: ComponentActivity, private val work
         }
 
     init {
-        follow(workspace.dialog, PageDialog::id, ::dialog)
-        follow(workspace.authentication, PageAuthentication::id, ::authentication)
-        follow(workspace.permission, PagePermissionRequest::id, ::permission)
+        follow(requests.dialog, PageDialog::id, ::dialog)
+        follow(requests.authentication, PageAuthentication::id, ::authentication)
+        follow(requests.permission, PagePermissionRequest::id, ::permission)
     }
 
     /** Shows each request and takes its alert away when the page left and nobody waits for the answer. */
-    private fun <T : Any> follow(requests: StateFlow<T?>, id: (T) -> String, show: (T) -> Alert?) {
+    private fun <T : Any> follow(asked: StateFlow<T?>, id: (T) -> String, show: (T) -> Alert?) {
         var shownId: String? = null
         var alert: Alert? = null
         activity.lifecycleScope.launch {
-            requests.collect { request ->
+            asked.collect { request ->
                 val newId = request?.let(id)
                 if (newId == shownId) return@collect
                 alert?.dismiss()
@@ -67,7 +67,7 @@ internal class Prompts(private val activity: ComponentActivity, private val work
 
     private fun dialog(dialog: PageDialog): Alert? {
         val kind = dialog.kind
-        val answer = { response: PageDialogResponse -> workspace.answer(dialog.id, response) }
+        val answer = { response: PageDialogResponse -> requests.answer(dialog.id, response) }
         if (cannotAsk) {
             answer(PageDialogResponse.Cancel)
             return null
@@ -93,7 +93,7 @@ internal class Prompts(private val activity: ComponentActivity, private val work
 
     private fun authentication(request: PageAuthentication): Alert? {
         if (cannotAsk) {
-            workspace.answer(request.id, PageAuthenticationResponse.Cancel)
+            requests.answer(request.id, PageAuthenticationResponse.Cancel)
             return null
         }
         val message = buildList {
@@ -111,10 +111,10 @@ internal class Prompts(private val activity: ComponentActivity, private val work
             ),
             actions = listOf(
                 AlertAction(text(R.string.oa_cancel), AlertAction.Role.CANCEL) {
-                    workspace.answer(request.id, PageAuthenticationResponse.Cancel)
+                    requests.answer(request.id, PageAuthenticationResponse.Cancel)
                 },
                 AlertAction(text(R.string.oa_sign_in), AlertAction.Role.PREFERRED) { (name, password) ->
-                    workspace.answer(request.id, PageAuthenticationResponse.Credentials(name, password))
+                    requests.answer(request.id, PageAuthenticationResponse.Credentials(name, password))
                 },
             ),
         ).show()
@@ -124,22 +124,22 @@ internal class Prompts(private val activity: ComponentActivity, private val work
         val wishes = request.permissions.mapNotNull { permission -> TEXTS[permission]?.let { "• " + text(it) } }
         // Sensors and protected media are nothing a person can judge; browsers allow both.
         if (wishes.isEmpty()) {
-            workspace.answerPermission(request.id, request.permissions, remember = false)
+            requests.answerPermission(request.id, request.permissions, remember = false)
             return null
         }
-        val isPrivate = workspace.engine.isPrivate(request.pageId)
+        val isPrivate = requests.engine.isPrivate(request.pageId)
         return Alert(
             activity,
             title = text(R.string.oa_allow_arg_to, request.origin.removePrefix("https://")),
             message = wishes.joinToString("\n"),
             actions = listOf(
                 AlertAction(text(R.string.oa_browser_agent_consent_deny), AlertAction.Role.CANCEL) {
-                    workspace.answerPermission(request.id, emptySet(), remember = !isPrivate)
+                    requests.answerPermission(request.id, emptySet(), remember = !isPrivate)
                 },
                 AlertAction(text(R.string.oa_allow), AlertAction.Role.PREFERRED) { allow(request, remember = !isPrivate) },
             ),
             // Sent away without an answer, the site may ask again.
-            onBack = { workspace.answerPermission(request.id, emptySet(), remember = false) },
+            onBack = { requests.answerPermission(request.id, emptySet(), remember = false) },
         ).show()
     }
 
@@ -151,7 +151,7 @@ internal class Prompts(private val activity: ComponentActivity, private val work
                 val names = systemPermissions(permission)
                 names.isEmpty() || names.any(::isGranted)
             }
-            workspace.answerPermission(request.id, granted, remember && granted.size == request.permissions.size)
+            requests.answerPermission(request.id, granted, remember && granted.size == request.permissions.size)
         }
         if (needed.isEmpty()) return answer()
         onSystemAnswer = answer

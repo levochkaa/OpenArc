@@ -75,6 +75,26 @@ It has no table of file types, so a finished download or the Downloads page with
 screen takes `--es fold book|table` (`--ei foldAfter MS` folds it later) and `--es cutout top|left|right`. `--ei nodes MS`
 logs what TalkBack reads, `--ez frames true` the frame times.
 
+## Web apps
+
+Page menu ▸ Display Options ▸ Add to Home Screen asks the page for its web app manifest (`PageEngine.webApp`, the core's
+script and rules in `web_apps`). A site that wants a window of its own there, over HTTPS, becomes a `WebApp`; every other
+page gets a shortcut that opens a tab.
+
+- The shortcut's intent holds the whole app: name, start address, scope, display mode, colors. There is no list of apps.
+  Only the icon is a file of its own (`WebAppIcons`), for the opening screen and the list of recent apps, and goes after
+  the shortcut has.
+- `WebAppActivity` is not exported: a pinned shortcut starts it in the browser's name, and no other app can open a window
+  without an address bar. Android tells the apps' tasks apart by the address in the intent.
+- The window runs in the browser's process and profile, so sign-ins, blocking and extensions are the browser's. Its pages
+  (`WebAppPages`) are no tabs: they are in no list, archive or sync.
+- Outside the app's scope `SiteBar` names the site. Close goes back through the page's history to the app.
+- Links open in the browser through `MainActivity` when the page or the person asks for a tab.
+- Pages see `display-mode` from `ChromiumActivity.pageDisplay`. The WebView build always says `browser`.
+- A launcher may write OpenArc over the app's card in the list of recent apps, as the Pixel's does: it takes the name of
+  the package and only the icon of the window.
+- A window a site opens from its notification (`clients.openWindow`) is a tab of the browser.
+
 ## Tips
 
 Settings ▸ Support OpenArc sells one-time tips through Google Play. `PlayTipJar` asks for the products

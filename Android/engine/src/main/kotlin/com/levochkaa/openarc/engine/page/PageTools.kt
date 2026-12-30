@@ -5,6 +5,7 @@ import com.levochkaa.openarc.engine.PageText
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import uniffi.openarc_core.coreWebAppManifestScript
 
 /** Runs a script in the page's main document and answers with its value as JSON; null when the page is gone. */
 fun interface PageEvaluator {
@@ -20,11 +21,12 @@ class PageTools(
     private val evaluator: PageEvaluator,
     private val onChange: (pageId: String, change: PageState.() -> PageState) -> Unit,
 ) {
-    private class IconRequest(val pageId: String, val completion: (List<List<String>>) -> Unit)
+    /** Waits for a message; null when none will come. */
+    private class Request(val pageId: String, val completion: (JSONObject?) -> Unit)
 
     /** Counts a page's documents, so an answer from the last one is dropped. */
     private val documents = HashMap<String, Int>()
-    private val iconRequests = HashMap<Int, IconRequest>()
+    private val requests = HashMap<Int, Request>()
     private var lastRequest = 0
 
     /**
@@ -33,7 +35,7 @@ class PageTools(
      */
     fun onDocument(pageId: String, isSameAddress: Boolean) {
         documents[pageId] = (documents[pageId] ?: 0) + 1
-        dropIconRequests(pageId)
+        dropRequests(pageId)
         onChange(pageId) {
             copy(
                 topColor = topColor.takeIf { isSameAddress },
@@ -51,7 +53,7 @@ class PageTools(
 
     fun onClosed(pageId: String) {
         documents.remove(pageId)
-        dropIconRequests(pageId)
+        dropRequests(pageId)
     }
 
     /** A message the scripts posted on [PageScripts.CHANNEL]. The page can write there too, so anything may come. */
@@ -73,11 +75,7 @@ class PageTools(
         }
         if (body.has("leavesPinch")) onChange(pageId) { copy(leavesPinch = body.optBoolean("leavesPinch")) }
         if (body.has("playing")) onChange(pageId) { copy(isPlayingAudio = body.optBoolean("playing")) }
-        body.optJSONArray("icons")?.let { rows ->
-            iconRequests.remove(body.optInt("request"))?.completion?.invoke(
-                List(rows.length()) { row -> rows.optJSONArray(row)?.strings().orEmpty() }.filter { it.size == 4 },
-            )
-        }
+        if (body.has("request")) requests.remove(body.optInt("request"))?.completion?.invoke(body)
     }
 
     /** [normalPageTitle] is the button that brings the page back, [host] the site named under the title. */
@@ -125,11 +123,25 @@ class PageTools(
 
     /** The declared icons as [href, rel, sizes, type] rows, which the core ranks (`coreFaviconRankedUrls`). */
     fun icons(pageId: String, completion: (List<List<String>>) -> Unit) {
+        request(pageId, PageScripts::icons) { body ->
+            val rows = body?.optJSONArray("icons") ?: JSONArray()
+            completion(List(rows.length()) { row -> rows.optJSONArray(row)?.strings().orEmpty() }.filter { it.size == 4 })
+        }
+    }
+
+    /** What the core reads an app out of (`coreWebAppInstallMetadata`). The page's manifest may take some seconds. */
+    fun webApp(pageId: String, completion: (String?) -> Unit) {
+        val script = coreWebAppManifestScript()
+        request(pageId, { PageScripts.webApp(it, script) }) { body -> completion(body?.optString("webApp")?.ifEmpty { null }) }
+    }
+
+    /** Runs a script that answers later, with a message that carries the request's number. */
+    private fun request(pageId: String, script: (Int) -> String, completion: (JSONObject?) -> Unit) {
         val request = ++lastRequest
-        iconRequests[request] = IconRequest(pageId, completion)
-        call(pageId, PageScripts.icons(request), onDropped = {}) { result ->
-            // The rows come as a message; without the tools there is no channel to send them on.
-            if (result == null) iconRequests.remove(request)?.completion?.invoke(emptyList())
+        requests[request] = Request(pageId, completion)
+        call(pageId, script(request), onDropped = {}) { result ->
+            // Without the tools there is no channel to send the message on.
+            if (result == null) requests.remove(request)?.completion?.invoke(null)
         }
     }
 
@@ -153,10 +165,10 @@ class PageTools(
         }
     }
 
-    private fun dropIconRequests(pageId: String) {
-        val dropped = iconRequests.filterValues { it.pageId == pageId }
-        iconRequests.keys -= dropped.keys
-        dropped.values.forEach { it.completion(emptyList()) }
+    private fun dropRequests(pageId: String) {
+        val dropped = requests.filterValues { it.pageId == pageId }
+        requests.keys -= dropped.keys
+        dropped.values.forEach { it.completion(null) }
     }
 
     private fun color(value: Any?): Int? {

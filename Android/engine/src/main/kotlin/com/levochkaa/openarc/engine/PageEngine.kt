@@ -119,6 +119,12 @@ interface PageEngine {
     /** The icons the loaded page declares, best first. */
     fun iconUrls(id: String, completion: (List<String>) -> Unit)
 
+    /**
+     * What the loaded page says of itself as an app, its web app manifest included, for the core
+     * (`coreWebAppInstallMetadata`). Null without a page that answers.
+     */
+    fun webApp(id: String, completion: (String?) -> Unit)
+
     /** Room the bars cover now; it moves while the bottom bar slides. */
     fun setInsets(insets: PageInsets)
 
@@ -189,6 +195,9 @@ interface PageEngine {
     /** The page behind a link of the selected page, live, for the link's menu. Null where the engine has no such thing. */
     fun previewLink(url: String): LinkPreview? = null
 }
+
+/** What a site's `display-mode` media feature says of the window its page is in. */
+enum class PageDisplay { BROWSER, STANDALONE, FULLSCREEN }
 
 /** A page that only shows: touches do not reach it. Whoever asked for it closes it, also after [keep]. */
 interface LinkPreview {

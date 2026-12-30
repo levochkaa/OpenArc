@@ -666,6 +666,12 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         tools.icons(id) { rows -> completion(coreFaviconRankedUrls(rows, page.state.url)) }
     }
 
+    override fun webApp(id: String, completion: (String?) -> Unit) {
+        val page = pages[id]
+        if (page?.tab == null || page.state.isLoading || page.state.error != null) return completion(null)
+        tools.webApp(id, completion)
+    }
+
     override fun setReading(id: String, isReading: Boolean) {
         val state = pages[id]?.state ?: return
         if (state.isReading == isReading) return

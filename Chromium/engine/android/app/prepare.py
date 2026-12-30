@@ -171,12 +171,15 @@ def app_manifest(text):
     application.set(attribute("usesCleartextTraffic"), "true")
     application.attrib.pop(attribute("manageSpaceActivity"), None)
     application.set(f"{{{TOOLS}}}replace", "android:name,android:label,android:icon,android:theme,android:allowBackup")
-    activity = ElementTree.SubElement(application, "activity")
-    activity.set(attribute("name"), PACKAGE + ".MainActivity")
-    activity.set(attribute("exported"), "true")
-    # Chromium turns acceleration on itself, once it knows the device.
-    activity.set(attribute("hardwareAccelerated"), "false")
-    activity.set(attribute("supportsPictureInPicture"), "true")
+    for name, exported in (("MainActivity", "true"), ("WebAppActivity", "false")):
+        activity = ElementTree.SubElement(application, "activity")
+        activity.set(attribute("name"), f"{PACKAGE}.{name}")
+        activity.set(attribute("exported"), exported)
+        # Chromium turns acceleration on itself, once it knows the device.
+        activity.set(attribute("hardwareAccelerated"), "false")
+        activity.set(attribute("supportsPictureInPicture"), "true")
+    # The last one: an installed app's window opens with the app's icon, not the browser's.
+    activity.set(attribute("theme"), "@style/Theme.OpenArc.Browser.WebApp")
     # Who updates the app. script/android_bundle.py turns it into `play`, the same length on purpose.
     store = ElementTree.SubElement(application, "meta-data")
     store.set(attribute("name"), PACKAGE + ".store")

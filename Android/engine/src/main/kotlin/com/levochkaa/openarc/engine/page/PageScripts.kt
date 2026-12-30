@@ -217,6 +217,17 @@ class PageScripts(
   $CHANNEL.postMessage(JSON.stringify({ icons: rows, request: $request }));
 })()"""
 
+        /** Reports what [script], which promises a text, finds of the page as an app. */
+        internal fun webApp(request: Int, script: String) = """(async function () {
+  let webApp = null;
+  try {
+    webApp = await (
+$script
+);
+  } catch (error) {}
+  $CHANNEL.postMessage(JSON.stringify({ webApp: webApp || '', request: $request }));
+})()"""
+
         /** The article's text, or all the page shows. The page itself is left alone. */
         internal fun readableText(limit: Int) = """(function () {
   let text = "";

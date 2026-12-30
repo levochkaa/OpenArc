@@ -154,21 +154,29 @@ class ArchiveException(message: String, val canRetry: Boolean) : Exception(messa
 /** [cursor] reads the next page; null after the last. */
 data class ArchivePage(val entries: List<ArchiveEntry>, val cursor: String?)
 
+/** What the pages of a window ask the person, one at a time. */
+interface PageRequests {
+    val engine: PageEngine
+
+    val dialog: StateFlow<PageDialog?>
+    val authentication: StateFlow<PageAuthentication?>
+    val permission: StateFlow<PagePermissionRequest?>
+
+    fun answer(dialogId: String, response: PageDialogResponse)
+
+    fun answer(authenticationId: String, response: PageAuthenticationResponse)
+
+    fun answerPermission(requestId: String, granted: Set<PagePermission>, remember: Boolean)
+}
+
 /**
  * One window's tabs, and the profile every window shares behind them. It is the iOS app's `BrowserMobileWorkspace` with
  * the parts of `BrowserMobileProfileDocument` a window needs. Main thread only; [state] changes before a call returns.
  */
-interface Workspace {
+interface Workspace : PageRequests {
     val state: StateFlow<WorkspaceState>
 
-    val engine: PageEngine
-
     val extensions: EngineExtensions?
-
-    /** Requests waiting for the person, one at a time. */
-    val dialog: StateFlow<PageDialog?>
-    val authentication: StateFlow<PageAuthentication?>
-    val permission: StateFlow<PagePermissionRequest?>
 
     var listener: Listener?
 
@@ -260,12 +268,6 @@ interface Workspace {
     var onLeaving: (Tab) -> Unit
 
     fun snapshot(tabId: String, area: Rect?, width: Int, completion: (Bitmap?) -> Unit)
-
-    fun answer(dialogId: String, response: PageDialogResponse)
-
-    fun answer(authenticationId: String, response: PageAuthenticationResponse)
-
-    fun answerPermission(requestId: String, granted: Set<PagePermission>, remember: Boolean)
 
     // Spaces
     fun selectSpace(id: String)

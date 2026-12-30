@@ -120,6 +120,16 @@ class Favicons(
         return null
     }
 
+    /** The picture at [url], [side] to twice [side] pixels large unless it is smaller. Nothing here keeps it. */
+    suspend fun picture(url: String, side: Int): Bitmap? = withContext(io) {
+        val data = download(url) ?: return@withContext null
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(data, 0, data.size, options)
+        options.inJustDecodeBounds = false
+        options.inSampleSize = Integer.highestOneBit(max(1, max(options.outWidth, options.outHeight) / side))
+        BitmapFactory.decodeByteArray(data, 0, data.size, options)
+    }
+
     /** Tries [urls] in order and keeps the first picture that decodes. */
     private fun load(host: String, urls: List<String>, fromPage: Boolean) {
         val round = round

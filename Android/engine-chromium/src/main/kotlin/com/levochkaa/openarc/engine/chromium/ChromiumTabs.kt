@@ -2,8 +2,10 @@ package com.levochkaa.openarc.engine.chromium
 
 import android.app.Activity
 import android.content.Context
+import com.levochkaa.openarc.engine.PageDisplay
 import org.chromium.base.supplier.MonotonicObservableSupplier
 import org.chromium.base.supplier.OneshotSupplier
+import org.chromium.blink.mojom.DisplayMode
 import org.chromium.chrome.browser.app.tab_activity_glue.ActivityTabWebContentsDelegateAndroid
 import org.chromium.chrome.browser.app.tabmodel.AsyncTabParamsManagerSingleton
 import org.chromium.chrome.browser.app.tabmodel.TabModelOrchestrator
@@ -130,6 +132,12 @@ internal class ChromiumTabDelegate(
      */
     override fun activateContents() {
         if (!activity.isInPictureInPictureMode) super.activateContents()
+    }
+
+    override fun getDisplayMode() = when (activity.pageDisplay) {
+        PageDisplay.BROWSER -> super.getDisplayMode()
+        PageDisplay.STANDALONE -> DisplayMode.STANDALONE
+        PageDisplay.FULLSCREEN -> DisplayMode.FULLSCREEN
     }
 
     override fun getBottomControlsHeight() = if (isPreview()) 0 else super.getBottomControlsHeight()

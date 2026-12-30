@@ -14,6 +14,7 @@ import com.levochkaa.openarc.ui.settings.AppLanguage
 import com.levochkaa.openarc.ui.shell.BrowserWindow
 import com.levochkaa.openarc.ui.system.Review
 import com.levochkaa.openarc.ui.system.Shortcuts
+import com.levochkaa.openarc.ui.system.WebAppIcons
 import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -45,6 +46,7 @@ class BrowserSession private constructor(
         // Once the window has nothing better to do.
         Looper.myQueue().addIdleHandler {
             Shortcuts.publish(activity)
+            process.scope.launch { WebAppIcons(activity.applicationContext).clean() }
             false
         }
     }

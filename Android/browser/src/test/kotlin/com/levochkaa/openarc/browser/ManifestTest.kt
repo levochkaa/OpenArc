@@ -1,8 +1,10 @@
 package com.levochkaa.openarc.browser
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutManager
 import android.net.Uri
@@ -10,10 +12,14 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
 import com.levochkaa.openarc.data.workspace.AppLink
+import com.levochkaa.openarc.data.webapp.WebApp
+import com.levochkaa.openarc.engine.PageDisplay
 import com.levochkaa.openarc.ui.settings.AppIcons
 import com.levochkaa.openarc.ui.system.SearchWidget
 import com.levochkaa.openarc.ui.system.Shortcuts
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -100,6 +106,17 @@ class ManifestTest {
             assertEquals("com.levochkaa.openarc.MainActivity", intent.component?.className)
             assertEquals(Intent.ACTION_MAIN, intent.action)
         }
+    }
+
+    @Test
+    fun `an app on the home screen has a window no other app can open`() {
+        val app = WebApp("app-0123456789abcdef", "Mail", "https://a.com/", "https://a.com/", PageDisplay.STANDALONE)
+        val window = checkNotNull(packages.resolveActivity(app.intent(context), 0)).activityInfo
+        assertEquals(WebApp.ACTIVITY, window.name)
+        assertFalse(window.exported)
+        assertEquals(ActivityInfo.DOCUMENT_LAUNCH_INTO_EXISTING, window.documentLaunchMode)
+        val browser = packages.getActivityInfo(ComponentName(context, "com.levochkaa.openarc.MainActivity"), 0)
+        assertNotEquals("its task is not the browser's", browser.taskAffinity, window.taskAffinity)
     }
 
     @Test

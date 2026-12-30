@@ -415,6 +415,8 @@ class FakePageEngine(private val context: Context) : PageEngine {
         completion(bitmap)
     }
 
+    override fun webApp(id: String, completion: (String?) -> Unit) = completion(null)
+
     override fun iconUrls(id: String, completion: (List<String>) -> Unit) = completion(emptyList())
 
     override fun setInsets(insets: PageInsets) = view.setPadding(insets.left, 0, insets.right, 0)

@@ -4,8 +4,14 @@ import android.graphics.Rect
 import android.view.View
 import com.levochkaa.openarc.data.Workspace
 
+/** Where a short message shows. */
+interface Messages {
+    /** Above the bar; [action] is its button, such as Undo. */
+    fun toast(text: String, symbol: String? = null, action: ToastAction? = null)
+}
+
 /** What a screen asks of the window it is in. `ui.shell` implements it, the gallery fakes it. */
-interface Shell {
+interface Shell : Messages {
     val services: Services
 
     val workspace: Workspace
@@ -19,9 +25,6 @@ interface Shell {
     fun showPage()
 
     fun show(screen: ShellScreen)
-
-    /** A short message above the bar; [action] is its button, such as Undo. */
-    fun toast(text: String, symbol: String? = null, action: ToastAction? = null)
 
     /** The system's share sheet; [anchor] is where a large window points it. */
     fun share(url: String, title: String?, anchor: View? = null)
