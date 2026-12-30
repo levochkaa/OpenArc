@@ -416,6 +416,31 @@ func moreStaysSeparateFromTheSpaceStrip(size: CGSize) throws {
     #expect(bar.buttons.allSatisfy { $0.caption.alpha == 0 })
 }
 
+/// Without Liquid Glass the lifted mark is a plate that leaves the bar on all sides, clipped by nothing.
+@MainActor @Test func plainSpaceMarkLeavesTheBar() throws {
+    let defaults = UserDefaults.standard
+    let before = defaults.object(forKey: BrowserMobileGlass.key)
+    defaults.set(false, forKey: BrowserMobileGlass.key)
+    defer { defaults.set(before, forKey: BrowserMobileGlass.key) }
+    let bar = BrowserMobileSpaceBar(frame: CGRect(x: 0, y: 0, width: 400, height: 62))
+    bar.update((0..<4).map { BrowserSpaceSessionSnapshot(
+        id: String($0), title: "Page \($0)", systemImageName: "globe",
+    ) }, selectedID: "3")
+    bar.layoutIfNeeded()
+    #expect(!bar.usesSystemLens)
+    let first = try #require(bar.buttons.first)
+    bar.trackTouch(.began, at: first.convert(CGPoint(x: first.bounds.midX, y: first.bounds.midY), to: bar))
+    bar.layoutIfNeeded()
+    #expect(bar.plainMark.convert(bar.plainMark.bounds, to: bar).minY < 0)
+    #expect(first.tintColor == .systemBlue)
+    var parent = bar.plainMark.superview
+    while let view = parent, view !== bar {
+        #expect(!view.clipsToBounds)
+        parent = view.superview
+    }
+    bar.trackTouch(.cancelled, at: .zero)
+}
+
 @MainActor @Test func mobileSpaceLensTracksAndCancels() {
     let bar = BrowserMobileSpaceBar(frame: CGRect(x: 0, y: 0, width: 80, height: 422))
     let spaces = (0..<8)

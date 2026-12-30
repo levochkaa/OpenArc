@@ -73,6 +73,8 @@ import UIKit
 
     private(set) var buttons = [SpaceButton]()
     let more = UIButton(configuration: .plain())
+    /// Marks the chosen Space where there is no lens.
+    let plainMark = UIView()
     var onSelect: ((String) -> Void)?
 
     private var colored = [SpaceButton]()
@@ -90,9 +92,11 @@ import UIKit
     private let moreGlass = UIVisualEffectView()
     private let glass = UIVisualEffectView(effect: barEffect())
 
+    /// The icons and the mark of the chosen Space. The plain blur has to be clipped to its shape and the lifted mark
+    /// goes past it, so there they lie over the blur and not in it.
+    private lazy var strip: UIView = isLiquid ? glass.contentView : UIView()
     private let normal = UIView()
     private let selected = UIView()
-    private let fallback = UIView()
     private var lens: BrowserMobileSpaceLens?
     private var spaces = [BrowserSpaceSessionSnapshot]()
     private var selectedID: String?
@@ -112,7 +116,7 @@ import UIKit
         group.contentView.addSubview(glass)
         glass.clipsToBounds = !isLiquid
         if #available(iOS 26,*) { glass.cornerConfiguration = .capsule() }
-        let strip = glass.contentView
+        if !isLiquid { group.contentView.addSubview(strip) }
         strip.addSubview(selected)
         selected.isUserInteractionEnabled = false
         selected.accessibilityElementsHidden = true
@@ -123,17 +127,24 @@ import UIKit
         }
         if lens == nil {
             selected.isHidden = true
-            fallback.backgroundColor = UIColor.white.withAlphaComponent(0.16)
-            if #available(iOS 26,*) { fallback.cornerConfiguration = .capsule() }
-            strip.insertSubview(fallback, belowSubview: normal)
+            plainMark.layer.borderColor = UIColor.white.withAlphaComponent(0.4).cgColor
+            strip.insertSubview(plainMark, belowSubview: normal)
         }
         let press = UILongPressGestureRecognizer(target: self, action: #selector(track(_:)))
         press.minimumPressDuration = 0
         press.allowableMovement = .greatestFiniteMagnitude
-        glass.addGestureRecognizer(press)
+        (isLiquid ? glass : strip).addGestureRecognizer(press)
         group.contentView.addSubview(moreGlass)
         moreGlass.clipsToBounds = !isLiquid
         if #available(iOS 26,*) { moreGlass.cornerConfiguration = .capsule() }
+        if !isLiquid {
+            // The blur alone has the sheet's own color.
+            for pane in [glass, moreGlass] {
+                pane.contentView.backgroundColor = UIColor.white.withAlphaComponent(0.07)
+                pane.layer.borderWidth = 1 / 3
+                pane.layer.borderColor = UIColor(white: 0.5, alpha: 0.4).cgColor
+            }
+        }
         moreGlass.contentView.addSubview(more)
         more.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         more.frame = moreGlass.bounds
@@ -178,7 +189,10 @@ import UIKit
         )
         if #unavailable(iOS 26) { glass.layer.cornerRadius = min(glass.bounds.width, glass.bounds.height) / 2
             moreGlass.layer.cornerRadius = moreGlass.bounds.height / 2
-            fallback.layer.cornerRadius = moreGlass.bounds.height / 2
+        }
+        if !isLiquid {
+            strip.frame = glass.frame
+            strip.isHidden = glass.isHidden
         }
         normal.frame = glass.bounds
         selected.frame = glass.bounds
@@ -186,9 +200,11 @@ import UIKit
         let step = expanded ? (length - 24) / CGFloat(max(1, model.count)) : model.pitch * scale
         let inset = (length - CGFloat(model.count) * step) / 2
         let active = spaces.prefix(model.count).firstIndex { $0.id == selectedID }
+        let marked = position.map { Int($0.rounded()) } ?? active
         for (i, button) in buttons.enumerated() {
             button.accessibilityTraits = i == active ? [.selected, .button] : [.button]
-            if lens == nil { button.tintColor = i == active ? .systemBlue : .label }
+            // Without the lens over a blue copy, the Space under the finger is the blue one.
+            if lens == nil { button.tintColor = i == marked ? .systemBlue : .label }
             let offset = inset + CGFloat(i) * step
             let rect = vertical
                 ? CGRect(x: 0, y: offset, width: width, height: step)
@@ -196,11 +212,17 @@ import UIKit
             button.place(in: rect, expanded: !vertical || expanded, pressed: pressed)
             colored[i].place(in: rect, expanded: !vertical || expanded, pressed: pressed)
         }
-        let marker = lens?.view ?? fallback
+        let marker = lens?.view ?? plainMark
         let focus = position ?? active.map { CGFloat($0) }
         marker.alpha = focus == nil ? 0 : 1
         lens?.setLifted(lifted && focus != nil)
-        defer { lens?.syncMask(in: normal.bounds) }
+        defer {
+            lens?.syncMask(in: normal.bounds)
+            // Lifted, the plate is a clear bubble with a bright edge.
+            plainMark.layer.cornerRadius = min(plainMark.bounds.width, plainMark.bounds.height) / 2
+            plainMark.layer.borderWidth = lifted ? 1 : 0
+            plainMark.backgroundColor = UIColor.white.withAlphaComponent(lifted ? 0.1 : 0.16)
+        }
         guard let focus else { return }
         let center = inset + (focus + 0.5) * step
         if vertical {
@@ -213,7 +235,8 @@ import UIKit
             }
             marker.center = CGPoint(x: width / 2, y: center)
         } else {
-            let growth: CGFloat = lifted ? 12 : 0
+            // The system's lens grows by itself too.
+            let growth: CGFloat = lifted ? (lens == nil ? 24 : 12) : 0
             let overhang = min(16, max(0, 2 * inset - 8))
             marker.bounds.size = CGSize(width: step + overhang + growth, height: Self.horizontalHeight - 8 + growth)
             marker.center = CGPoint(x: center, y: Self.horizontalHeight / 2)
