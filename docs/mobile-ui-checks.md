@@ -48,7 +48,8 @@ script/mobile_ui.sh stop --delete
 ([regression-journeys.md](regression-journeys.md)) on both systems.
 
 ```sh
-script/mobile_journeys.py                            # both apps, two of each at once, in about a minute and a half
+script/mobile_journeys.py                            # both apps, two of each at once: 47 journeys in about six minutes
+script/mobile_journeys.py --lanes 3                  # three of each, in under five; the Mac is busy meanwhile
 script/mobile_journeys.py --only ios-settings-opens-pushes-and-closes
 script/mobile_journeys.py ios --device "iPad Pro 11-inch (M5)" --os 26.5
 script/mobile_journeys.py android --device tablet
