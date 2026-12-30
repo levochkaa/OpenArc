@@ -17869,7 +17869,8 @@
         "Downloads and App Settings are one card with a hairline between them; the gaps between the groups are equal (16 pt)",
         "Copy Link closes the menu and a blue Copied URL tile (`browser.toast`) is visible above the bar within 0.3 s, stays about 2.8 s and leaves downward",
         "The pasteboard holds the page's URL",
-        "The share sheet's first frames start at the Share tile's frame, and at the chevron's frame after the hold; on iPad its popover is anchored to that control"
+        "The share sheet's first frames start at the Share tile's frame, and at the chevron's frame after the hold; on iPad its popover is anchored to that control",
+        "Closed, the share sheet leads back to the page menu, which stays open"
       ],
       "needs": ["screenshot", "geometry", "device"],
       "sources": ["ios-013", "ios-015", "ios-060", "ios-105"],

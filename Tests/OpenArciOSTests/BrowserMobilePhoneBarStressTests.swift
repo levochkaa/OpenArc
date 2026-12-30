@@ -38,6 +38,21 @@ extension BrowserMobileUITests {
             }
         }
 
+        @Test func closedShareSheetLeavesThePageMenuOpen() async throws {
+            try await withShell(style: .floating) { shell in
+                try #require(shell.tap("browser.pageMenu"))
+                try await shell.pause(700)
+                try #require(shell.tap("browser.share"))
+                try await shell.pause(900)
+                let sheet = try #require(shell.root.presentedViewController as? UIActivityViewController)
+                sheet.completionWithItemsHandler?(nil, false, nil, nil)
+                sheet.dismiss(animated: false)
+                try await shell.pause(800)
+                #expect(shell.root.presentedViewController == nil)
+                #expect(shell.root.mode == .pageMenu)
+            }
+        }
+
         @Test(arguments: [1, 2, 3] as [UInt64])
         func barStandsWhereItShouldAfterAnyOrderOfThings(seed: UInt64) async throws {
             var random = SeededGenerator(state: seed)

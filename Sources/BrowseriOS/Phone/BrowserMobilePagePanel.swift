@@ -434,7 +434,7 @@ final class BrowserMobilePagePanel: UIView {
     /// The row turns into the search field at `frame`: call it inside the animation that moves the field. The name
     /// goes to `nameMidX`, its place in the whole address.
     func turnIntoField(at frame: CGRect, nameMidX: CGFloat?, nameScale: CGFloat) {
-        guard let bar = sourceBar else { return }
+        guard sourceBar != nil else { return }
         fieldFrame = frame
         setNeedsLayout()
         layoutIfNeeded()

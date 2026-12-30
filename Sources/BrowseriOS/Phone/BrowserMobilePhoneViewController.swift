@@ -2080,10 +2080,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
             title: String(mobile: "Share"), symbol: "square.and.arrow.up",
             identifier: "browser.share", isEnabled: isWebPage || isFile,
         ) { [weak self] in
-            // The sheet grows out of the tile over the menu, which closes
-            // with it once the sheet is done.
+            // The sheet grows out of the tile and folds back into it: the menu stays under it.
             guard let self else { return }
-            sharePage(from: pagePanel.tile(identifier: "browser.share")) { [weak self] in self?.closePanel() }
+            sharePage(from: pagePanel.tile(identifier: "browser.share"))
         })
         let zoom = workspace.pageZoom
         let components = (tab?.urlString).flatMap { URLComponents(string: $0) }
@@ -4279,12 +4278,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// The sheet grows out of `source`, the control that opened it: on an
     /// iPhone the sheet morphs from it, on an iPad its popover points at it.
-    private func sharePage(from source: UIView?, tab id: String? = nil, completion: (() -> Void)? = nil) {
+    private func sharePage(from source: UIView?, tab id: String? = nil) {
         let tab = id.map { id in workspace.tabs.first { $0.id == id } } ?? workspace.selectedTab
-        guard let tab, let items = sharedItems(of: tab), presentedViewController == nil else {
-            completion?()
-            return
-        }
+        guard let tab, let items = sharedItems(of: tab), presentedViewController == nil else { return }
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
         let source = source ?? bar.moreButton
         if #available(iOS 18,*) { controller.preferredTransition = .zoom { _ in source } }
@@ -4303,7 +4299,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     bar.setArrowCircle(false)
                 }
             }
-            completion?()
         }
         present(controller, animated: true)
     }
@@ -4462,7 +4457,9 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         guard let pan = gesture as? UIPanGestureRecognizer else { return true }
         let velocity = pan.velocity(in: view)
         if pan === surfacePan {
-            guard mode == .search || mode == .pageMenu, abs(velocity.y) > abs(velocity.x) else { return false }
+            // The drag that puts a sheet away beside it is not the panel's.
+            guard presentedViewController == nil, mode == .search || mode == .pageMenu,
+                  abs(velocity.y) > abs(velocity.x) else { return false }
             // Where the finger came down: a flick is already some way off by now.
             func start(in panel: UIView) -> CGPoint {
                 let point = pan.location(in: panel)
