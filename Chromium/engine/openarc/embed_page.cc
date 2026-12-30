@@ -2343,6 +2343,7 @@ void SetProfile(Profile* profile) {
   g_page_is_fullscreen = &PageIsFullscreen;
   g_target_url = &TargetURL;
   g_is_page = &IsPage;
+  g_downloads_ui_off = true;
   g_extension_panel = [](content::WebContents* contents, const GURL& url, bool open, bool contextual) {
     auto* page = PageFor(contents);
     const auto& events = MoreEvents();
