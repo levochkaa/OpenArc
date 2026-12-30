@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewStructure
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -370,9 +371,17 @@ class AlertField(
     val isSecret: Boolean = false,
     /** The site this signs in to: the phone offers what it saved for it, and the field is emptied with the alert. */
     val signInHost: String? = null,
+    /** The view's [checkId]. */
+    val id: String? = null,
 )
 
-private class AlertInput(context: Context, val signInHost: String?) : EditText(context) {
+private class AlertInput(context: Context, val signInHost: String?, private val title: CharSequence?) : EditText(context) {
+    /** A field without a hint is called by the question, or a screen reader says no more than "edit box". */
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (hint.isNullOrEmpty()) info.hintText = title
+    }
+
     override fun onProvideAutofillStructure(structure: ViewStructure, flags: Int) {
         super.onProvideAutofillStructure(structure, flags)
         signInHost?.let(structure::setWebDomain)
@@ -419,7 +428,8 @@ private class AlertOverlay(
         blockTouches()
     }
     private val inputs = fields.map { field ->
-        AlertInput(context, field.signInHost).apply {
+        AlertInput(context, field.signInHost, title).apply {
+            checkId = field.id
             hint = field.hint
             setText(field.text)
             setSingleLine()

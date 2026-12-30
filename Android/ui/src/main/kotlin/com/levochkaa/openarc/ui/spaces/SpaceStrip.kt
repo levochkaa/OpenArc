@@ -34,6 +34,7 @@ import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.edgeLight
 import com.levochkaa.openarc.ui.kit.font
@@ -75,6 +76,7 @@ internal class SpaceStrip(context: Context, backdrop: GlassBackdrop) : FrameLayo
         this.backdrop = backdrop
         setCorners(dp(24f))
         addView(moreIcon, frame())
+        checkId = "browser.spaces.more"
         contentDescription = context.getString(R.string.oa_spaces)
         asButton()
         setOnClickListener { showMore() }
@@ -309,6 +311,7 @@ internal class SpaceStrip(context: Context, backdrop: GlassBackdrop) : FrameLayo
                 marginEnd = dp(4)
             })
             if (!isBlue) {
+                checkId = "browser.space.${space.id}"
                 contentDescription = space.title
                 asButton()
                 // A finger goes to the strip; this is for TalkBack and the keyboard.

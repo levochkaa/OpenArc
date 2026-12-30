@@ -227,6 +227,7 @@ internal class DownloadToasts(context: Context, private val open: (Download) -> 
             asButton()
         }
         val view = context.row {
+            checkId = "browser.downloads.toast"
             minimumHeight = dp(51)
             setPaddingRelative(dp(14), 0, dp(2), 0)
             addView(mark, linear(dp(24), dp(24)))

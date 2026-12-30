@@ -31,6 +31,7 @@ import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.alongRow
 import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.linear
@@ -77,6 +78,7 @@ internal class SpacePage(context: Context, val spaceId: String, private val favi
 
     private val adapter = Adapter()
     val list = RecyclerView(context).apply {
+        checkId = "browser.tabs"
         layoutManager = LinearLayoutManager(context)
         adapter = this@SpacePage.adapter
         clipToPadding = false
@@ -285,6 +287,7 @@ internal class SpaceRow(context: Context) : LinearLayout(context) {
 
     fun bind(row: SidebarRow, favicon: BitmapDrawable?, isFailed: Boolean) {
         this.row = row
+        checkId = (if (row is SidebarRow.Folder) "browser.folder." else "browser.tab.") + row.id
         val ownIcon = (row as? SidebarRow.Folder)?.icon
         folder.isVisible = row is SidebarRow.Folder && ownIcon == null
         image.isVisible = !folder.isVisible

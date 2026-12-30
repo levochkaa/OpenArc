@@ -17,6 +17,7 @@ import com.levochkaa.openarc.data.SidebarRow
 import com.levochkaa.openarc.data.Space
 import com.levochkaa.openarc.data.WorkspaceState
 import com.levochkaa.openarc.ui.kit.centered
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.ShellScreen
@@ -214,6 +215,7 @@ private class SpaceHeader(context: Context, onClick: (View) -> Unit) : FrameLayo
     private val names = mutableMapOf<String, TextView>()
 
     init {
+        checkId = "browser.spaces"
         clipChildren = false
         asButton()
         setOnClickListener(onClick)

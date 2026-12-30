@@ -114,7 +114,7 @@ internal class SpaceMenus(private val context: Context, private val workspace: W
 
     private fun ask(title: Int, value: String = "", allowsEmpty: Boolean = false, onSave: (String) -> Unit) {
         Alert(
-            context, text(title), fields = listOf(AlertField("", value)),
+            context, text(title), fields = listOf(AlertField("", value, id = "browser.prompt.name")),
             actions = listOf(
                 AlertAction(text(R.string.oa_cancel), AlertAction.Role.CANCEL),
                 AlertAction(text(R.string.oa_save), AlertAction.Role.PREFERRED) { texts ->

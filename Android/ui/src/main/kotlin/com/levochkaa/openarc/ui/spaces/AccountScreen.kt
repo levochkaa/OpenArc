@@ -24,6 +24,7 @@ import com.levochkaa.openarc.data.AccountProvider
 import com.levochkaa.openarc.data.AccountState
 import com.levochkaa.openarc.data.SyncState
 import com.levochkaa.openarc.ui.kit.centered
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Alert
@@ -164,6 +165,7 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
             }
         }
         server.setText(account.state.value.serverUrl)
+        nameForChecks()
         return NestedScrollView(context).apply {
             clipToPadding = false
             isFillViewport = true
@@ -180,6 +182,17 @@ class AccountScreen(context: Context, private val shell: Shell) : Screen(context
                     .collect { if (it) account.loadProviders() }
             }
         }
+    }
+
+    private fun nameForChecks() {
+        val views = mapOf(
+            "title" to heading, "status" to status, "error" to error, "cancelSignIn" to cancelSignIn, "loadProviders" to showOptions,
+            "continue.email" to withEmail, "email" to email, "sendCode" to sendCode, "codeSent" to codeSent, "code" to code,
+            "signInWithCode" to signInWithCode, "sendAgain" to sendAgain, "differentEmail" to otherEmail, "enable" to enable,
+            "pause" to pause, "resume" to resume, "retry" to retry, "signInAgain" to signInAgain, "signOut" to signOut,
+            "delete" to delete, "server" to server, "saveServer" to saveServer,
+        ) + services.mapKeys { (provider, _) -> "continue.${provider.name.lowercase()}" }
+        for ((name, view) in views) view.checkId = "account.$name"
     }
 
     /** A request ends with its screen. A sign-in page open in a tab goes on: closing the screen is how one gets there. */

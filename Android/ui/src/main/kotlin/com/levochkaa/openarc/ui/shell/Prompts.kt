@@ -86,7 +86,9 @@ internal class Prompts(private val activity: ComponentActivity, private val requ
             // The engine names the site; the page has no say in the title.
             title = if (kind == PageDialog.Kind.BeforeUnload) text(R.string.oa_browser_page_dialog_leave_title) else dialog.origin,
             message = dialog.message.ifEmpty { null },
-            fields = if (kind is PageDialog.Kind.Prompt) listOf(AlertField(text(R.string.oa_response), kind.defaultText)) else emptyList(),
+            fields = if (kind is PageDialog.Kind.Prompt) {
+                listOf(AlertField(text(R.string.oa_response), kind.defaultText, id = "browser.javascriptDialog.response"))
+            } else emptyList(),
             actions = if (kind == PageDialog.Kind.Alert) listOf(accept) else listOf(cancel, accept),
         ).show()
     }
@@ -106,8 +108,8 @@ internal class Prompts(private val activity: ComponentActivity, private val requ
             title = text(R.string.oa_authentication_required),
             message = message.joinToString("\n"),
             fields = listOf(
-                AlertField(text(R.string.oa_username), signInHost = request.origin),
-                AlertField(text(R.string.oa_password), isSecret = true, signInHost = request.origin),
+                AlertField(text(R.string.oa_username), signInHost = request.origin, id = "browser.httpAuthentication.username"),
+                AlertField(text(R.string.oa_password), isSecret = true, signInHost = request.origin, id = "browser.httpAuthentication.password"),
             ),
             actions = listOf(
                 AlertAction(text(R.string.oa_cancel), AlertAction.Role.CANCEL) {

@@ -16,11 +16,13 @@ import androidx.core.view.isVisible
 import com.levochkaa.openarc.engine.PageError
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.centered
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.Palette
 import com.levochkaa.openarc.ui.kit.PressFeedback
 import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.column
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.font
@@ -56,6 +58,7 @@ class LoadErrorView(context: Context) : ScrollView(context) {
     private var url: String? = null
 
     init {
+        checkId = "browser.loadError"
         isFillViewport = true
         isVerticalScrollBarEnabled = false
         addView(words, frame())
