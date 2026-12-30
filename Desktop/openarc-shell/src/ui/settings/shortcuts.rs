@@ -490,7 +490,7 @@ fn row(
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 cx.stop_propagation();
                 if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
-                    with_view(window, cx, |view| view.recording = None);
+                    end_recording(window, cx);
                     return;
                 }
                 let Some(shortcut) = captured(event) else { return };
@@ -525,13 +525,14 @@ fn row(
         true,
         colors,
         move |window, cx| {
+            if recording {
+                return end_recording(window, cx);
+            }
             with_view(window, cx, |view| {
-                view.recording = if recording { None } else { Some(recorded.clone()) };
+                view.recording = Some(recorded.clone());
                 view.shortcut_message = None;
             });
-            if !recording {
-                window.focus(&capture_focus, cx);
-            }
+            window.focus(&capture_focus, cx);
         },
     )
     .w(px(RECORD_WIDTH));
@@ -621,7 +622,7 @@ fn merge_imported(imported: Vec<CoreCommandShortcut>, overrides: &mut Vec<CoreCo
 }
 
 /// Gives the row at `index` the shortcut, unless another row or the system has it.
-fn apply(index: usize, shortcut: CoreShortcut, window: &Window, cx: &mut App) {
+fn apply(index: usize, shortcut: CoreShortcut, window: &mut Window, cx: &mut App) {
     let Some(CoreCommandShortcut { command, shortcut: default }) = defaults().into_iter().nth(index) else { return };
     let current = overrides();
     let table = table(current.clone());
@@ -642,10 +643,20 @@ fn apply(index: usize, shortcut: CoreShortcut, window: &Window, cx: &mut App) {
         overrides.push(CoreCommandShortcut { command, shortcut });
     }
     save_overrides(overrides, cx);
+    end_recording(window, cx);
+}
+
+/// The field that took the keys goes, and the window takes them back: without it ⌘W and the arrows would do nothing
+/// until the next click.
+fn end_recording(window: &mut Window, cx: &mut App) {
     with_view(window, cx, |view| {
         view.recording = None;
         view.shortcut_message = None;
     });
+    if let Some(Some(view)) = window.root::<SettingsWindow>() {
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    }
 }
 
 #[cfg(test)]
