@@ -1788,7 +1788,7 @@ Chromium 160.0.8195.45 with embed table version 23, Debug shells.
 
 ### Ladybird 2026.53.0, OpenArc 0.6.14 (66) · 30 December 2026
 
-These checks cover [v0.6.14-66](https://github.com/levochkaa/OpenArc/releases/tag/v0.6.14-66), a Beta.
+These checks cover [v0.6.14-66](https://github.com/levochkaa/OpenArc/releases/tag/v0.6.14-66), first a Beta, stable the same night.
 
 | System | Mode | Result |
 | --- | --- | --- |
