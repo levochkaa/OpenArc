@@ -606,29 +606,33 @@ pub(crate) trait BoostsHost: Sized + 'static {
         // The page takes the keyboard and the pointer.
         self.boosts_engine().set_focus(page, true);
         let browser = cx.entity().downgrade();
-        let mut async_cx = window.to_async(cx);
+        let async_cx = window.to_async(cx);
         self.boosts_engine().evaluate(
             page,
             &boosts::zap_scripts().start,
             Box::new(move |answer| {
                 let started = matches!(answer.as_deref(), Some("started" | "active"));
+                // An engine without the page answers at once, in the middle of this update.
                 async_cx
-                    .update(|window, cx| {
-                        browser
-                            .update(cx, |this, cx| {
-                                if this.boosts_state().zap.as_ref().is_none_or(|zap| zap.id != id) {
-                                    return;
-                                }
-                                if started {
-                                    this.schedule_zap_poll(id, window, cx);
-                                } else {
-                                    this.boosts_state().zap = None;
-                                    this.sync_boost_editor(window, cx);
-                                }
-                            })
-                            .ok();
+                    .spawn(async move |cx| {
+                        cx.update(|window, cx| {
+                            browser
+                                .update(cx, |this, cx| {
+                                    if this.boosts_state().zap.as_ref().is_none_or(|zap| zap.id != id) {
+                                        return;
+                                    }
+                                    if started {
+                                        this.schedule_zap_poll(id, window, cx);
+                                    } else {
+                                        this.boosts_state().zap = None;
+                                        this.sync_boost_editor(window, cx);
+                                    }
+                                })
+                                .ok();
+                        })
+                        .ok();
                     })
-                    .ok();
+                    .detach();
             }),
         );
         self.sync_boost_editor(window, cx);
@@ -646,7 +650,11 @@ pub(crate) trait BoostsHost: Sized + 'static {
                 &boosts::zap_scripts().stop,
                 Box::new(move |answer| {
                     let picked = boosts::zap_poll(answer).map(|poll| poll.picked).unwrap_or_default();
-                    async_cx.update(|cx| browser.update(cx, |this, cx| this.record_zapped(picked, &target, cx))).ok();
+                    async_cx
+                        .spawn(async move |cx| {
+                            browser.update(cx, |this, cx| this.record_zapped(picked, &target, cx)).ok();
+                        })
+                        .detach();
                 }),
             );
         }
@@ -684,16 +692,19 @@ pub(crate) trait BoostsHost: Sized + 'static {
             return;
         };
         let browser = cx.entity().downgrade();
-        let mut async_cx = window.to_async(cx);
+        let async_cx = window.to_async(cx);
         self.boosts_engine().evaluate(
             page,
             &boosts::zap_scripts().poll,
             Box::new(move |answer| {
                 async_cx
-                    .update(|window, cx| {
-                        browser.update(cx, |this, cx| this.handle_zap_poll(answer, id, window, cx)).ok();
+                    .spawn(async move |cx| {
+                        cx.update(|window, cx| {
+                            browser.update(cx, |this, cx| this.handle_zap_poll(answer, id, window, cx)).ok();
+                        })
+                        .ok();
                     })
-                    .ok();
+                    .detach();
             }),
         );
     }
