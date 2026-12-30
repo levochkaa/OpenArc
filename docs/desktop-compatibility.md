@@ -200,6 +200,22 @@ The build is `6414a18fd` with the fix, Debug.
 
 Not checked: a high contrast theme, the energy saver, Windows on ARM, and a system that keeps the type but draws nothing.
 
+## Release 0.6.13 (65), 2026-12-30
+
+Release commit `8ed769e80`, Chromium 160.0.8195.45. The Mac's checks ran on the Release build, the scenarios on Debug
+builds of the same commit.
+
+| System | Mode | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64, Chrome engine | `smoke_test.sh` | 34 passed, `theme` and `plugins` only when run again with a fresh identity, as in 0.6.12. `notification-after-site-permission` timed out, then gave the same warning as in 0.6.12 |
+| macOS 26.7.1 arm64, WebKit | `smoke_test.sh --engine webkit` | 25 passed, 1 warning (`passkeys`: the copy is signed without the group they need) |
+| Windows 11 x86_64 | `windows_check.py`, four lanes | Every step, 8 of them only when played again in one copy. Four chat steps failed on a damaged copy of pi left by an earlier check and passed with a fresh one. `toolbar-back-and-forward-buttons-navigate` pressed Back before the button was on; the journey now waits for it |
+| Ubuntu 22.04 on WSL2, X11 (Xvfb) | `linux_check.py`, four lanes | Every step, 3 of them only when played again |
+| Ubuntu 22.04 on WSL2, Wayland | `linux_wayland_extensions_check.py` | Passed |
+
+Not run: Ladybird's steps, the `person-j-` journeys, the Intel build on an Intel Mac, Windows on ARM. The installers and
+packages themselves were not installed; the Mac apps' signatures were checked with Gatekeeper and `stapler`.
+
 ## Release 0.6.12 (63), 2026-12-29
 
 Release commit `85a9ee910`, Chromium 160.0.8195.45. The Mac's checks ran on the Release build, the scenarios on Debug
