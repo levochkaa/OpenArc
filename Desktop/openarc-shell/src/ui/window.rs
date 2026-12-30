@@ -4274,19 +4274,16 @@ impl BrowserWindow {
                 // Leaving the pop-up, as by clicking elsewhere, dismisses it. A pop-up that never became active
                 // (an app in the background cannot take the front) stays until it is used or dismissed.
                 root.update(cx, |_, cx| {
-                    let was_active = std::cell::Cell::new(false);
-                    cx.observe_window_activation(popup, move |bar: &mut CommandBar, popup, cx| {
-                        if popup.is_window_active() {
-                            was_active.set(true);
-                        } else if was_active.get() {
-                            #[cfg(windows)]
-                            if openarc_native::is_active_popup(crate::platform::native_window(popup) as usize) {
-                                return;
-                            }
-                            bar.leave(cx);
-                        }
-                    })
-                    .detach();
+                    let bar = cx.weak_entity();
+                    let shown = bar.clone();
+                    crate::ui::transient::close_when_left(
+                        popup,
+                        cx,
+                        move |_| shown.upgrade().is_some(),
+                        move |cx| {
+                            bar.update(cx, |bar, cx| bar.leave(cx)).ok();
+                        },
+                    );
                 });
                 root
             })

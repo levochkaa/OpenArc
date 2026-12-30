@@ -131,6 +131,11 @@ pub(super) fn close_when_left<V: 'static>(
         if !was_active.get() {
             return;
         }
+        // The message about it may be stale by the time it is read.
+        #[cfg(windows)]
+        if openarc_native::is_active_popup(crate::platform::native_window(popup) as usize) {
+            return;
+        }
         if !menu_shown() {
             // Not while this view is updating: closing the popover may look at it.
             let watch = watch.clone();

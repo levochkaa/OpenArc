@@ -331,15 +331,16 @@ pub fn launch(cx: &mut App) {
         });
         // A click elsewhere closes it, once it has been the active window.
         bar.update(cx, |_, cx| {
-            let was_active = std::cell::Cell::new(false);
-            cx.observe_window_activation(popup, move |_, popup, cx| {
-                if popup.is_window_active() {
-                    was_active.set(true);
-                } else if was_active.get() {
-                    cx.emit(CommandBarEvent::Dismissed);
-                }
-            })
-            .detach();
+            let bar = cx.weak_entity();
+            let shown = bar.clone();
+            super::transient::close_when_left(
+                popup,
+                cx,
+                move |_| shown.upgrade().is_some(),
+                move |cx| {
+                    bar.update(cx, |_, cx| cx.emit(CommandBarEvent::Dismissed)).ok();
+                },
+            );
         });
         bar
     });

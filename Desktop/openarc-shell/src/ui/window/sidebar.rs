@@ -4216,15 +4216,15 @@ impl BrowserWindow {
             // A click elsewhere dismisses it, as a transient popover goes.
             let browser_for_focus = browser.clone();
             picker.update(cx, |_, cx| {
-                let was_active = std::cell::Cell::new(false);
-                cx.observe_window_activation(popup, move |_, popup, cx| {
-                    if popup.is_window_active() {
-                        was_active.set(true);
-                    } else if was_active.get() {
+                let shown = browser_for_focus.clone();
+                crate::ui::transient::close_when_left(
+                    popup,
+                    cx,
+                    move |cx| shown.update(cx, |this, _| this.icon_picker.is_some()).unwrap_or(false),
+                    move |cx| {
                         browser_for_focus.update(cx, |this, cx| this.close_icon_picker(cx)).ok();
-                    }
-                })
-                .detach();
+                    },
+                );
             });
             picker
         });
@@ -4322,15 +4322,15 @@ impl BrowserWindow {
             // A click elsewhere dismisses it, as a transient popover goes.
             let for_focus = browser.clone();
             editor.update(cx, |_, cx| {
-                let was_active = std::cell::Cell::new(false);
-                cx.observe_window_activation(popup, move |_, popup, cx| {
-                    if popup.is_window_active() {
-                        was_active.set(true);
-                    } else if was_active.get() {
+                let shown = for_focus.clone();
+                crate::ui::transient::close_when_left(
+                    popup,
+                    cx,
+                    move |cx| shown.update(cx, |this, _| this.theme_editor.is_some()).unwrap_or(false),
+                    move |cx| {
                         for_focus.update(cx, |this, cx| this.close_theme_editor(cx)).ok();
-                    }
-                })
-                .detach();
+                    },
+                );
             });
             editor
         });
