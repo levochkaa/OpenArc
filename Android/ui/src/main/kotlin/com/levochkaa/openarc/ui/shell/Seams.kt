@@ -16,6 +16,9 @@ interface BarPanel {
     /** New Tab's capsule as it stands in the bar, in [view]'s pixels with the panel closed; set before each opening. */
     fun setCapsule(frame: RectF, isBarDark: Boolean)
 
+    /** The bar moved under the open panel, as on a turned or unfolded screen: the capsule closes to its new place. */
+    fun moveCapsule(frame: RectF) {}
+
     /**
      * What the panel grows out of, set before [setCapsule]. On the floating bar the capsule [isBare]: it is the glass
      * itself. [title] is the address it shows in place of the plus.

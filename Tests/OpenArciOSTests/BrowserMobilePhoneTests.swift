@@ -232,15 +232,16 @@ import WebKit
 }
 
 @Test func mobileBackdropMeasuresLuminanceOfPicturesAndColors() throws {
-    func image(white: CGFloat) throws -> CGImage {
+    func image(white: CGFloat, height: CGFloat = 4) throws -> CGImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let rendered = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4), format: format).image { context in
             UIColor(white: white, alpha: 1).setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: height))
         }
         return try #require(rendered.cgImage)
     }
+    #expect(try BrowserMobileBackdrop.luminance(of: image(white: 1, height: 2)) == nil)
     let black = try #require(BrowserMobileBackdrop.luminance(of: image(white: 0)))
     let white = try #require(BrowserMobileBackdrop.luminance(of: image(white: 1)))
     #expect(black < 0.01)

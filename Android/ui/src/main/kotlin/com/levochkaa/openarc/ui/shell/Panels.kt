@@ -153,6 +153,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
             surface.contentHeight = height
         }
         surface.stand()
+        // The bar's buttons on the panel's edge moved too.
+        surface.shade()
     }
 
     // Opening
@@ -162,10 +164,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     private fun raise(panel: BarPanel, isSearch: Boolean): PanelSurface {
         window.motion.show()
-        bar.capsule(capsule)
-        capsuleFrame.set(capsule)
-        // Out of the floating bar the panel begins as the piece of glass itself, and not as the whole bar.
-        if (bar.isFloating) capsuleFrame.offset(0f, -capsuleFrame.top)
+        findCapsule()
         panel.setSource(bar.isFloating, bar.address.title.takeIf { bar.panelShowsAddress })
         panel.setCapsule(capsuleFrame, bar.looksDark)
         val surface = PanelSurface(window.activity, panel, bar, view.content, isSearch) { moved(it, isSearch) }
@@ -194,11 +193,20 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         return surface
     }
 
+    /** Where the panel's capsule closes to, from the panel's top. */
+    private fun findCapsule() {
+        bar.capsule(capsule)
+        capsuleFrame.set(capsule)
+        // Out of the floating bar the panel begins as the piece of glass itself, and not as the whole bar.
+        if (bar.isFloating) capsuleFrame.offset(0f, -capsuleFrame.top)
+    }
+
     /** Tells the panel where the bar is that it comes from and goes back to. */
     private fun stand(surface: PanelSurface) {
         surface.barTop = window.barTop
+        findCapsule()
+        surface.panel.moveCapsule(capsuleFrame)
         if (!bar.isFloating) return
-        bar.capsule(capsule)
         surface.source = RectF(capsule).apply { offset(0f, window.barTop) }.also { surface.barTop = it.top }
     }
 
@@ -495,8 +503,6 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         if (!bar.isFloating) return
         stand(surface)
         surface.panel.setSource(true, bar.address.title)
-        capsuleFrame.set(capsule)
-        capsuleFrame.offset(0f, -capsuleFrame.top)
         surface.panel.setCapsule(capsuleFrame, bar.looksDark)
     }
 

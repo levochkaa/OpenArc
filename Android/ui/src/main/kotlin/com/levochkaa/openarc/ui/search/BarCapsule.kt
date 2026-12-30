@@ -100,6 +100,12 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
         place()
     }
 
+    fun moveCapsule(frame: RectF) {
+        if (capsule == frame) return
+        capsule.set(frame)
+        place()
+    }
+
     fun setLift(seat: Float, glass: Float) {
         this.seat = seat
         this.glass = glass

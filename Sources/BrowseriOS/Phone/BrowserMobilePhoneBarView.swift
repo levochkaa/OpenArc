@@ -98,6 +98,8 @@ final class BrowserMobilePhoneBarView: UIView {
     /// The controls stand inside the glass, which moves and lights up under a finger with all it holds. They get in as
     /// a finger comes down on the bar at rest, and out before a panel, the switcher or scrolling takes them apart.
     private var isSeated = false
+    /// A sheet is out of the page menu's arrow and goes back into it.
+    private var isArrowLent = false
     /// Clips the load line to the address's capsule.
     private let lineClip = UIView()
     /// The plus that stays behind and fades as New Tab changes places without travelling.
@@ -371,7 +373,8 @@ final class BrowserMobilePhoneBarView: UIView {
             layoutFloating()
             return
         }
-        for view in [tabStack, plusButton, moreButton] as [UIView] {
+        // Spaces and Settings are in the side controls' places on the home screen.
+        for view in [plusButton] + (showsSwitcherControls ? [] : [tabStack, moreButton]) as [UIView] {
             view.alpha = 1 - progress
             view.isUserInteractionEnabled = progress < 0.5
         }
@@ -505,9 +508,9 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     /// A sheet that grows out of the page menu's arrow grows out of the arrow's own circle, as on the docked bar. In
-    /// the
-    /// glass it would take the whole address along.
+    /// glass it would take the whole address along, so no finger seats it there until the sheet is gone.
     func setArrowCircle(_ shows: Bool) {
+        isArrowLent = shows
         guard style.isFloating else { return }
         if shows { unseat() }
         moreButton.backgroundColor = shows ? BrowserMobileBackdrop.buttonFill : .clear
@@ -515,7 +518,7 @@ final class BrowserMobilePhoneBarView: UIView {
 
     /// The controls get into the glass, each where it stands.
     func seat() {
-        guard style.isFloating, !isSeated, collapse == 0, rideOffset == .zero,
+        guard style.isFloating, !isSeated, !isArrowLent, collapse == 0, rideOffset == .zero,
               !isSourceCovered, !areSidesCovered, !isGlassLent else { return }
         // Not while the glass is on its way.
         let stands = pieces.allSatisfy { piece in
@@ -627,6 +630,8 @@ final class BrowserMobilePhoneBarView: UIView {
             lineClip.addSubview(loadingLine)
         } else {
             addSubview(loadingLine)
+            // The circle had it in its middle, which is not the capsule's.
+            if plusCapsule.superview === plusButton { restoreCapsule() }
             setShowsSwitcherControls(showsSwitcherControls)
             setCollapseProgress(collapse)
         }

@@ -275,6 +275,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         watch = context.activity.lifecycleScope.launch { merge(*changes.toTypedArray()).collect { update() } }
     }
 
+    override fun moveCapsule(frame: RectF) = capsule.moveCapsule(frame)
+
     /** Hands its address row to the search field; the buttons in it and the rows still show, to fade. */
     internal fun giveRow(): RowOrigin {
         val row = RectF(capsule.frame).apply { offset(capsule.left.toFloat(), capsule.top.toFloat()) }

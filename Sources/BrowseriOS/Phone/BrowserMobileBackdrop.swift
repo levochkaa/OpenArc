@@ -26,7 +26,8 @@ enum BrowserMobileBackdrop {
 
     private static let sampleSide = 8
 
-    /// Average relative luminance of an image's pixels, nil for an empty one.
+    /// Average relative luminance of an image's pixels, nil for one with nothing drawn in a part of it, as a page's
+    /// picture has right after the screen turns.
     static func luminance(of image: CGImage) -> CGFloat? {
         guard let samples = luminanceSamples(image) else { return nil }
         return samples.reduce(0, +) / CGFloat(samples.count)
@@ -70,7 +71,7 @@ enum BrowserMobileBackdrop {
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(
                 data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
             ) else { return false }
             context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
             return true
@@ -79,6 +80,7 @@ enum BrowserMobileBackdrop {
         var samples = [CGFloat]()
         samples.reserveCapacity(side * side)
         for index in stride(from: 0, to: pixels.count, by: 4) {
+            guard pixels[index + 3] > 127 else { return nil }
             samples.append(luminance(
                 red: CGFloat(pixels[index]) / 255, green: CGFloat(pixels[index + 1]) / 255,
                 blue: CGFloat(pixels[index + 2]) / 255,
