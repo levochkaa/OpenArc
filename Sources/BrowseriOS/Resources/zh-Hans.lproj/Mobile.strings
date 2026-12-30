@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "按住 %@ 可查看所有空间";
 "Sign In with Email" = "使用电子邮件登录";
 "Tab Layout" = "标签页布局";
+"Address Bar" = "地址栏";
+"Docked" = "固定";
+"Floating" = "悬浮";
 "Tab Cards" = "卡片";
 "Grid" = "网格";
 

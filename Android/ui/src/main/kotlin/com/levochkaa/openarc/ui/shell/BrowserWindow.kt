@@ -51,6 +51,7 @@ import com.levochkaa.openarc.ui.extensions.WindowExtensions
 import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.Screen
 import com.levochkaa.openarc.ui.kit.Sheet
+import com.levochkaa.openarc.ui.kit.SheetOrigin
 import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.WindowEdges
 import com.levochkaa.openarc.ui.kit.WindowView
@@ -65,6 +66,7 @@ import com.levochkaa.openarc.ui.onboarding.Onboarding
 import com.levochkaa.openarc.ui.search.FindBar
 import com.levochkaa.openarc.ui.settings.AppIconScreen
 import com.levochkaa.openarc.ui.search.MenuCard
+import com.levochkaa.openarc.ui.search.PageCommands
 import com.levochkaa.openarc.ui.settings.SettingsScreen
 import com.levochkaa.openarc.ui.spaces.AccountScreen
 import com.levochkaa.openarc.ui.spaces.ArchiveScreen
@@ -258,6 +260,9 @@ class BrowserWindow(
         bar.newTab.setOnClickListener { newTab() }
         bar.tabStack.setOnClickListener { switching.open() }
         bar.more.setOnClickListener { panels.openMenu() }
+        bar.address.setOnClickListener { if (mode == Mode.BROWSING) panels.editAddress() }
+        bar.reload.setOnClickListener { workspace.reloadOrStop() }
+        bar.onHold(bar.address) { menus.showAddress(bar.address) }
         bar.spaces.setOnClickListener { show(ShellScreen.Spaces) }
         bar.settings.setOnClickListener { show(ShellScreen.Settings) }
         bar.onHold(bar.newTab) { if (mode == Mode.BROWSING) startVoice() }
@@ -355,6 +360,7 @@ class BrowserWindow(
         }
         scope.launch(Dispatchers.Main) { services.sites.bars.collect { chooseBar() } }
         scope.launch(Dispatchers.Main) { services.settings.hidesBottomBar.flow.collect { edgesChanged(view.edges) } }
+        scope.launch(Dispatchers.Main) { services.settings.barStyle.flow.collect { chooseBarStyle() } }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
@@ -411,7 +417,9 @@ class BrowserWindow(
         }
         val error = tab?.page?.error
         bar.loadingLine.update(tab?.pageId, tab?.page?.isLoading == true, tab?.page?.progress ?: 0f)
-        bar.more.showsInsecure = error == null && tab?.url?.startsWith("http://", ignoreCase = true) == true
+        val isInsecure = error == null && tab?.url?.startsWith("http://", ignoreCase = true) == true
+        bar.more.showsInsecure = isInsecure
+        bar.setAddress(tab?.url?.let(PageCommands::displayAddress).orEmpty(), isInsecure, tab?.page?.isLoading == true)
         services.favicons.request(state, workspace.engine)
         updateStack()
         updateStage(state, tab)
@@ -657,7 +665,9 @@ class BrowserWindow(
         val bottom = edges.bars.bottom / density
         val gestures = edges.gestures.bottom / density
         bar.isLow = view.height > 0 && view.height / density < BarView.LOW_WINDOW
-        val height = (BarView.height(bottom, gestures, isCollapsed = false, bar.isLow) * density).roundToInt()
+        val floats = bar.isFloating
+        val open = if (floats) FloatingBarLayout.height(bottom, gestures) else BarView.height(bottom, gestures, isCollapsed = false, bar.isLow)
+        val height = (open * density).roundToInt()
         if (height != barHeight) {
             barHeight = height
             bar.layoutParams = frame(height = height, gravity = Gravity.BOTTOM)
@@ -666,7 +676,10 @@ class BrowserWindow(
         bar.sideInsets = edges.bars.left to edges.bars.right
         val page = pageInsets(edges)
         val hides = services.settings.hidesBottomBar.value
-        val collapsed = (BarView.height(bottom, gestures, isCollapsed = true, hides = hides) * density).roundToInt()
+        val vanishes = hides && !BarView.hasButtons(bottom)
+        val strip = if (floats && !vanishes) FloatingBarLayout.collapsedHeight(bottom) else BarView.height(bottom, gestures, isCollapsed = true, hides = hides)
+        val collapsed = (strip * density).roundToInt()
+        bar.setRoom(bottom, (height - collapsed) / density, vanishes)
         workspace.engine.setInsetRange(page.copy(bottom = collapsed), page.copy(bottom = height))
         motion.setHeights(height, collapsed)
         find.translationY = -edges.keyboard.toFloat()
@@ -679,6 +692,16 @@ class BrowserWindow(
         raiseToast()
         look.updateIcons()
         planNews()
+    }
+
+    private fun chooseBarStyle() {
+        val style = BarStyle.of(services.settings.barStyle.value)
+        if (style == bar.style) return
+        panels.closeInstantly()
+        motion.show()
+        bar.style = style
+        edgesChanged(view.edges)
+        look.update()
     }
 
     private fun pageInsets(edges: WindowEdges): PageInsets = when {
@@ -930,11 +953,11 @@ class BrowserWindow(
                 showPage()
                 switching.open()
             }
-            ShellScreen.Spaces -> sheet(SpacesScreen(activity, this))
+            ShellScreen.Spaces -> sheet(SpacesScreen(activity, this), origin = bar.sheetOrigin(bar.spaces))
             ShellScreen.Archive -> sheet(ArchiveScreen(activity, this))
             ShellScreen.Downloads -> sheet(DownloadsScreen(activity, this))
             ShellScreen.Account -> sheet(AccountScreen(activity, this))
-            ShellScreen.Settings -> sheet(SettingsScreen(activity, this))
+            ShellScreen.Settings -> sheet(SettingsScreen(activity, this), origin = bar.sheetOrigin(bar.settings))
             ShellScreen.Blocking -> panels.close { panels.openMenu(MenuCard.BLOCKING) }
             ShellScreen.Permissions -> panels.close { panels.openMenu(MenuCard.PERMISSIONS) }
             ShellScreen.ExtensionActions -> panels.close { panels.openMenu(MenuCard.EXTENSIONS) }
@@ -957,10 +980,10 @@ class BrowserWindow(
     }
 
     /** [over]: the screens on [screen] from the start, the last one shown. */
-    private fun sheet(screen: Screen, vararg over: Screen) {
+    private fun sheet(screen: Screen, vararg over: Screen, origin: SheetOrigin? = null) {
         // The page menu is still there when Settings over it close.
         if (panels.isUp && mode != Mode.PAGE_MENU) panels.close()
-        Sheet.show(activity, screen, over = over.asList())
+        Sheet.show(activity, screen, over = over.asList(), origin = origin)
     }
 
     private fun showAppIcons() {

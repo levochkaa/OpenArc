@@ -32,6 +32,13 @@ The bar rides the page's scrolling point for point: scrolling down slides it dow
 
 With Fully Hide Bottom Bar on Scroll (Settings, off by default) the strip leaves the screen too, and only scrolling up or the page's end brings the bar back. The page then reaches the bottom edge and gets the home indicator's height as its own safe area: `env(safe-area-inset-bottom)` with `viewport-fit=cover`. The strip stays while VoiceOver or Switch Control runs, since it is their button to bring the bar back.
 
+Settings ▸ Address Bar chooses between the docked bar described above, the default, and a floating one (`BrowserMobileBarStyle`, `BrowserMobileFloatingBarLayout`; on Android `BarStyle` and `FloatingBarLayout` in `ui/shell/FloatingBar.kt`). The floating bar is three pieces of glass over the page, 48 points tall and 8 apart, in a row at most 560 wide with 28 points at its sides: a circle with the tab stack, a capsule with the page menu's arrow, the site's name and Reload, and a circle with New Tab. A page without encryption has a crossed lock before its name, and the load line runs inside the capsule along its bottom. Between the pieces a touch goes to the page. The pixels under the capsule, not the page's background, turn it light or dark.
+
+- Panels grow out of the piece that opens them. The arrow and the name open the page menu and the address out of the capsule; New Tab opens search out of its circle. Lifted with a finger, the plus stays in its circle and the name in its capsule, and they widen into the field only once the finger lets go. On the way back the panel's color and the page's dimming are gone before the glass lands, so the small piece shows neither.
+- Over the switcher the row holds Spaces, New Tab in the middle and Settings. New Tab fades between its two places and does not travel. The Spaces and Settings sheets grow out of their circles, icon included, and fold back into them.
+- Scrolling down draws the row together into a pill with the site's name, 32 points tall; a tap on it or scrolling up opens the row again. With Fully Hide Bottom Bar on Scroll the pill leaves too.
+- A swipe along the bar switches tabs as in the docked bar, and the neighbor's name slides in with its page. Holding the name offers New Tab and Copy Link.
+
 With Full Width on iPhone Duo a page takes the whole screen, beside the camera too. `BrowserPageWebView` turns the system's inset adjustment off there, since WebKit lays a page out clear of whatever the system adjusts for, and makes room for the keyboard itself.
 
 Over the tab switcher the same bar stays: the tab stack and the page menu crossfade into Spaces and Settings, New Tab stays put, and the material fades out so the switcher shows through (critically damped, 0.2 s).

@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Утримуйте %@, щоб побачити всі простори";
 "Sign In with Email" = "Увійти через пошту";
 "Tab Layout" = "Вигляд вкладок";
+"Address Bar" = "Адресний рядок";
+"Docked" = "Закріплений";
+"Floating" = "Плаваючий";
 "Tab Cards" = "Картки";
 "Grid" = "Сітка";
 

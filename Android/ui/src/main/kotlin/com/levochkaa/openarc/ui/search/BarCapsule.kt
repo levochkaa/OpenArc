@@ -6,13 +6,18 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
+import android.text.TextPaint
+import android.text.TextUtils
 import android.widget.FrameLayout
 import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.lerp
+import com.levochkaa.openarc.ui.shell.AddressView
 import com.levochkaa.openarc.ui.shell.mix
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -39,12 +44,27 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
             invalidate()
         }
 
+    /** On the floating bar the closed capsule is the glass itself, with nothing of its own. */
+    var isBare = false
+
+    /** The address in place of the plus. */
+    var title: String? = null
+
+    /** What the bare capsule has in its place in the panel, before it widens. */
+    var seatFill = 0
+
+    /** The plus's and the title's color on the panel; null keeps the bar's. */
+    var glyphOnPanel: Int? = null
+    private var seat = 0f
+    private var glass = 0f
+
     /** Where the capsule and its contents stand now, in this view. */
     val frame = RectF()
     private val capsule = RectF()
     private var share = 1f
     private var plusAlpha = 0f
     private val plus = Symbols.drawable(context, "plus", 20f, SymbolWeight.SEMIBOLD).mutate()
+    private val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.DEFAULT, 500, false) }
     private val path = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -64,6 +84,11 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
         place()
     }
 
+    fun setLift(seat: Float, glass: Float) {
+        this.seat = seat
+        this.glass = glass
+    }
+
     fun setShare(share: Float, plusAlpha: Float) {
         this.share = share
         this.plusAlpha = plusAlpha
@@ -79,33 +104,37 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
         if (share >= 1f || capsule.isEmpty) {
             frame.set(0f, 0f, width.toFloat(), height.toFloat())
         } else {
-            frame.set(
-                lerp(capsule.left - left, 0f, share), lerp(capsule.top - top, 0f, share),
-                lerp(capsule.right - left, width.toFloat(), share), lerp(capsule.bottom - top, height.toFloat(), share),
-            )
+            frame.set(capsule.left - left, capsule.top - top, capsule.right - left, capsule.bottom - top)
+            if (seat > 0) {
+                val side = height.toFloat()
+                val half = min(frame.width(), width.toFloat()) / 2
+                if (isAtEnd) move(width - side, 0f, width.toFloat(), side, seat)
+                else move(width / 2f - half, 0f, width / 2f + half, side, seat)
+            }
+            move(0f, 0f, width.toFloat(), height.toFloat(), share)
         }
         invalidate()
     }
 
+    private fun move(left: Float, top: Float, right: Float, bottom: Float, share: Float) =
+        frame.set(lerp(frame.left, left, share), lerp(frame.top, top, share), lerp(frame.right, right, share), lerp(frame.bottom, bottom, share))
+
+    /** New Tab's circle at the floating bar's end: the field widens away from it. */
+    private val isAtEnd: Boolean get() = isBare && title == null && capsule.centerX() - left > width / 2f + 1
+
     override fun dispatchDraw(canvas: Canvas) {
         val radius = frame.height() / 2
         val color = share.coerceIn(0f, 1f)
-        paint.color = mix(if (isBarDark) 0x1FFFFFFF else 0x1A000000, fill, color)
-        line.color = mix(if (isBarDark) 0x14FFFFFF else 0x1F000000, border, color)
+        val closedFill = if (isBare) faded(seatFill, seat) else if (isBarDark) 0x1FFFFFFF else 0x1A000000
+        val closedBorder = if (isBare) faded(border, seat) else if (isBarDark) 0x14FFFFFF else 0x1F000000
+        paint.color = mix(closedFill, fill, color)
+        line.color = mix(closedBorder, border, color)
         canvas.drawRoundRect(frame, radius, radius, paint)
         val inset = line.strokeWidth / 2
         canvas.drawRoundRect(
             frame.left + inset, frame.top + inset, frame.right - inset, frame.bottom - inset, radius - inset, radius - inset, line,
         )
-        if (plusAlpha > 0) {
-            val half = plus.intrinsicWidth / 2
-            val x = frame.centerX().roundToInt()
-            val y = frame.centerY().roundToInt()
-            plus.setBounds(x - half, y - half, x + half, y + half)
-            plus.setTint(if (isBarDark) -1 else 0xFF363636.toInt())
-            plus.alpha = (plusAlpha * 255).roundToInt()
-            plus.draw(canvas)
-        }
+        if (plusAlpha > 0) drawGlyph(canvas)
         path.rewind()
         path.addRoundRect(frame, radius, radius, Path.Direction.CW)
         val before = canvas.save()
@@ -113,4 +142,29 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
         super.dispatchDraw(canvas)
         canvas.restoreToCount(before)
     }
+
+    private fun drawGlyph(canvas: Canvas) {
+        val barColor = if (isBarDark) -1 else 0xFF363636.toInt()
+        // Quickly, while the glass is still light enough for the one and dark enough for the other.
+        val tint = glyphOnPanel?.takeIf { isBare }?.let { mix(barColor, it, ((glass - 0.3f) / 0.15f).coerceIn(0f, 1f)) } ?: barColor
+        val title = title
+        if (title != null) {
+            AddressView.fit(name, title, context, capsule.width() - dp(AddressView.SIDE_ROOM) * 2)
+            name.color = tint
+            name.alpha = (plusAlpha * 255).roundToInt()
+            val shown = TextUtils.ellipsize(title, name, capsule.width() - dp(AddressView.SIDE_ROOM) * 2, TextUtils.TruncateAt.START)
+            val x = frame.centerX() - name.measureText(shown, 0, shown.length) / 2
+            canvas.drawText(shown, 0, shown.length, x, frame.centerY() - (name.ascent() + name.descent()) / 2, name)
+            return
+        }
+        val half = plus.intrinsicWidth / 2
+        val x = (if (isAtEnd) frame.right - min(frame.height(), frame.width()) / 2 else frame.centerX()).roundToInt()
+        val y = frame.centerY().roundToInt()
+        plus.setBounds(x - half, y - half, x + half, y + half)
+        plus.setTint(tint)
+        plus.alpha = (plusAlpha * 255).roundToInt()
+        plus.draw(canvas)
+    }
+
+    private fun faded(color: Int, share: Float) = mix(color and 0xFFFFFF, color, share.coerceIn(0f, 1f))
 }

@@ -3,7 +3,13 @@ package com.levochkaa.openarc.ui.shell
 import android.graphics.Bitmap
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.ui.kit.Curves
+import com.levochkaa.openarc.ui.kit.Motion
+import com.levochkaa.openarc.ui.kit.Spring
+import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.animate
+import com.levochkaa.openarc.ui.search.PageCommands
+import kotlin.math.abs
+import kotlin.math.sign
 
 /**
  * What a finger on the bar and the system's Back do between tabs: along the bar to the neighbour, up from the tab stack
@@ -65,7 +71,9 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
     }
 
     override fun move(x: Float, y: Float, dx: Float, dy: Float) {
-        if (isLifting) window.panels.lift(dy) else swipe?.move(x, y, dx, dy)
+        if (isLifting) return window.panels.lift(dy)
+        swipe?.move(x, y, dx, dy)
+        if (kind == TabSwipe.Kind.SIDEWAYS && swipe != null) slideName(dx)
     }
 
     override fun end(dx: Float, dy: Float, velocityX: Float, velocityY: Float, isCancelled: Boolean) {
@@ -78,6 +86,25 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
     }
 
     // Between tabs
+
+    private var nameMotion: SpringValue? = null
+
+    /** The floating bar's name goes along with its page, and the other tab's comes in after it. */
+    private fun slideName(dx: Float) {
+        nameMotion?.stop()
+        val width = window.view.width.toFloat().coerceAtLeast(1f)
+        val next = toId?.let { id -> workspace.state.value.tabs.firstOrNull { it.id == id } }
+        val share = dx / width
+        if (next != null) window.bar.slideAddress(share, PageCommands.displayAddress(next.url))
+        else window.bar.slideAddress(Motion.rubberBand(abs(share), 0.12f) * sign(share), "")
+    }
+
+    private fun settleName() {
+        val from = window.bar.address.slide
+        if (from == 0f) return
+        nameMotion?.stop()
+        nameMotion = SpringValue(from) { window.bar.slideAddress(it) }.also { it.animateTo(0f, Spring(0.3f), threshold = 0.001f) }
+    }
 
     private fun beginSwipe(kind: TabSwipe.Kind, direction: Int): Boolean {
         if (swipe != null) return false
@@ -122,6 +149,7 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         window.render()
         if (kind == TabSwipe.Kind.UP || swipe.direction < 0) stack.hide(front = !isBack && !isHidden, back = isBack)
         swipe.land(isBack, isHidden) { finish(landed) }
+        settleName()
         window.look.match(landed, usesPicture = true)
         window.look.updateIcons()
     }
@@ -160,6 +188,7 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
     private fun cancel() {
         val swipe = swipe ?: return
         swipe.cancel { finish(null) }
+        settleName()
         window.look.updateIcons()
     }
 
@@ -181,6 +210,8 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         uncover(isAnimated = false)
         val swipe = swipe ?: return
         swipe.abandon()
+        nameMotion?.stop()
+        window.bar.slideAddress(0f)
         finish(null)
     }
 

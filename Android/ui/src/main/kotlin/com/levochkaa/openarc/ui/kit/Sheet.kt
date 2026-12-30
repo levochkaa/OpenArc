@@ -2,7 +2,10 @@ package com.levochkaa.openarc.ui.kit
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.text.TextUtils
 import android.util.TypedValue
@@ -11,6 +14,7 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -82,6 +86,24 @@ class BarAction(
     val onClick: (View) -> Unit,
 )
 
+/** The glass circle a [Sheet] grows out of and folds back into. */
+interface SheetOrigin {
+    /** False once it stands there no more: the sheet then leaves by the bottom edge. */
+    val isReady: Boolean
+
+    /** Its place in the window, in pixels. */
+    fun frame(into: RectF)
+
+    /** Its color, without what shows through. */
+    val color: Int
+
+    /** Draws its symbol about the middle of a square as large as a control, which goes along and fades. */
+    fun drawGlyph(canvas: Canvas)
+
+    /** 1 while the sheet has its glass, 0 when it is back in its place. */
+    fun setOut(share: Float)
+}
+
 /**
  * A sheet over the window: from the bottom edge on a narrow window, a card in the middle of a wide one. A finger pulls
  * it down from its bar or from a list at its top. Screens push onto it with the system's Back between them.
@@ -94,6 +116,7 @@ class Sheet(
     private val detent: (() -> Float)? = null,
     /** Runs once the sheet is gone, however it closed. */
     private val onDismiss: (() -> Unit)? = null,
+    private val origin: SheetOrigin? = null,
 ) : FrameLayout(context), NestedScrollingParent3, WindowView.Overlay {
     private val window = context.window
     private val screens = mutableListOf<Screen>()
@@ -125,6 +148,28 @@ class Sheet(
     /** How far the card is below its place, in pixels. */
     private val offset = SpringValue { place(it) }
 
+    /** From the [origin]'s circle, 0, to the whole sheet, 1. */
+    private val growth = SpringValue(1f) { place(offset.value) }
+    private val circle = RectF()
+    private var clipHeight = 0
+    private var clipRadius = 0f
+
+    /** The circle's color and symbol over the sheet, as large as the sheet is by then. */
+    private val veil = origin?.let { origin ->
+        object : View(context) {
+            override fun onDraw(canvas: Canvas) {
+                canvas.drawColor(origin.color)
+                if (circle.isEmpty) return
+                // The symbol keeps its share of the circle as the circle grows.
+                val scale = width / circle.width()
+                canvas.translate(width / 2f, clipHeight / 2f)
+                canvas.scale(scale, scale)
+                canvas.translate(-circle.width() / 2, -circle.height() / 2)
+                origin.drawGlyph(canvas)
+            }
+        }
+    }
+
     override val view: View get() = this
 
     /** A card does not reach the buttons at the bottom. */
@@ -139,6 +184,11 @@ class Sheet(
         card.addView(footer, frame(height = 0, gravity = Gravity.BOTTOM))
         card.addView(bar, frame(height = WRAP, gravity = Gravity.TOP))
         card.addView(grabber, frame(dp(36), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(5) })
+        veil?.let {
+            it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            it.isVisible = false
+            card.addView(it, frame())
+        }
         dim.setOnClickListener { requestClose() }
         dim.contentDescription = null
         dim.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -163,8 +213,15 @@ class Sheet(
             if (isClosing) return@post
             card.visibility = VISIBLE
             isShown = true
-            offset.snapTo(closedOffset)
-            offset.animateTo(restOffset, OPEN)
+            if (origin != null && origin.isReady && Motion.isOn) {
+                origin.frame(circle)
+                offset.snapTo(restOffset)
+                growth.snapTo(0f)
+                growth.animateTo(1f, OPEN, threshold = 0.0005f)
+            } else {
+                offset.snapTo(closedOffset)
+                offset.animateTo(restOffset, OPEN)
+            }
             topScreen.onShow()
         }
     }
@@ -217,7 +274,7 @@ class Sheet(
         val x = if (isCard) room.centerX() - card.measuredWidth / 2 else (width - card.measuredWidth) / 2
         val y = if (isCard) room.centerY() - card.measuredHeight / 2 else height - card.measuredHeight
         card.layout(x, y, x + card.measuredWidth, y + card.measuredHeight)
-        card.roundCorners(dp(if (isCard) 28f else 24f), hasBottom = isCard)
+        if (growth.value < 1f) clipToGrowth() else card.roundCorners(dp(if (isCard) 28f else 24f), hasBottom = isCard)
         grabber.isVisible = !isCard
         if (!isShown || isClosing || isDragging) return
         if (!offset.isRunning) offset.snapTo(restOffset)
@@ -229,7 +286,55 @@ class Sheet(
         card.translationY = offset
         footer.translationY = -offset
         if (closedOffset > 0) dim.alpha = 0.32f * (1 - (offset / closedOffset).coerceIn(0f, 1f))
+        if (origin != null) placeGrowth(origin, offset, growth.value)
         if (isClosing && this.offset.isRunning && offset >= closedOffset) leave()
+    }
+
+    private fun placeGrowth(origin: SheetOrigin, offset: Float, share: Float) {
+        val veil = veil ?: return
+        if (share >= 1f || card.width == 0) {
+            if (!veil.isVisible) return
+            veil.isVisible = false
+            card.scaleX = 1f
+            card.scaleY = 1f
+            card.translationX = 0f
+            card.alpha = 1f
+            card.roundCorners(dp(if (isCard) 28f else 24f), hasBottom = isCard)
+            origin.setOut(1f)
+            return
+        }
+        val width = lerp(circle.width(), card.width.toFloat(), share)
+        val height = lerp(circle.height(), card.height.toFloat(), share)
+        val x = lerp(circle.centerX(), card.left + card.width / 2f, share)
+        val y = lerp(circle.centerY(), card.top + offset + card.height / 2f, share)
+        val scale = width / card.width
+        card.pivotX = 0f
+        card.pivotY = 0f
+        card.scaleX = scale
+        card.scaleY = scale
+        card.translationX = x - width / 2 - card.left
+        card.translationY = y - height / 2 - card.top
+        clipHeight = (height / scale).roundToInt()
+        clipRadius = lerp(min(width, height) / 2, dp(if (isCard) 28f else 24f), share.coerceIn(0f, 1f)) / scale
+        clipToGrowth()
+        // At first and at last the glass itself shows; the sheet's color and symbol come over it and go.
+        card.alpha = (share / 0.08f).coerceIn(0f, 1f)
+        origin.setOut(card.alpha)
+        veil.isVisible = true
+        veil.alpha = 1 - ((share - 0.08f) / 0.3f).coerceIn(0f, 1f)
+        veil.invalidate()
+        dim.alpha *= share.coerceIn(0f, 1f)
+    }
+
+    private fun clipToGrowth() {
+        card.clipToOutline = true
+        card.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                // The lower corners go under the window's edge as the sheet gets there.
+                val below = if (isCard) 0f else clipRadius * growth.value.coerceIn(0f, 1f)
+                outline.setRoundRect(0, 0, view.width, clipHeight + below.roundToInt(), clipRadius)
+            }
+        }
     }
 
     // Screens
@@ -363,8 +468,15 @@ class Sheet(
         window.hideKeyboard()
         topScreen.onHide()
         afterClose = onEnd
-        // A spring slows down before its end: headed for the edge itself, the sheet's last strip would creep out of sight.
-        offset.animateTo(closedOffset + dp(PAST_EDGE), CLOSE, velocity, onEnd = ::leave)
+        if (origin != null && origin.isReady && Motion.isOn) {
+            origin.frame(circle)
+            offset.snapTo(offset.value)
+            growth.animateTo(0f, CLOSE, 0f, threshold = 0.001f, onEnd = ::leave)
+        } else {
+            // A spring slows down before its end: headed for the edge itself, the sheet's last strip would creep out of sight.
+            origin?.setOut(0f)
+            offset.animateTo(closedOffset + dp(PAST_EDGE), CLOSE, velocity, onEnd = ::leave)
+        }
     }
 
     private var afterClose: (() -> Unit)? = null
@@ -372,6 +484,7 @@ class Sheet(
     /** Nothing of the sheet is in the window any more. */
     private fun leave() {
         offset.stop()
+        origin?.setOut(0f)
         window.remove(this)
         afterClose.also { afterClose = null }?.invoke()
         onDismiss?.invoke()
@@ -527,8 +640,9 @@ class Sheet(
 
         /** With [top] the sheet comes up on it, and Back leads to [root]. */
         fun show(
-            context: Context, root: Screen, detent: (() -> Float)? = null, over: List<Screen> = emptyList(), onDismiss: (() -> Unit)? = null,
-        ): Sheet = Sheet(context, root, detent, onDismiss).also { sheet ->
+            context: Context, root: Screen, detent: (() -> Float)? = null, over: List<Screen> = emptyList(), origin: SheetOrigin? = null,
+            onDismiss: (() -> Unit)? = null,
+        ): Sheet = Sheet(context, root, detent, onDismiss, origin).also { sheet ->
             over.forEach(sheet::startOn)
             sheet.show()
         }

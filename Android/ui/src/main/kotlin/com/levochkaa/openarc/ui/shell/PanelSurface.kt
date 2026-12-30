@@ -6,6 +6,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -23,11 +26,13 @@ import com.levochkaa.openarc.ui.kit.Spring
 import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.edgeLight
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.lerp
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Where a panel is on its way between the bar and its place. All of it moves together. */
 class PanelState(
@@ -45,6 +50,8 @@ class PanelState(
     @JvmField var card: Float = 0f,
     /** Pixels the panel is held above its place. */
     @JvmField var lift: Float = 0f,
+    /** Out of the floating bar: 0 as wide as the piece of glass it grows from, 1 the whole panel. */
+    @JvmField var spread: Float = 1f,
 ) {
     fun set(other: PanelState) = blend(other, other, 0f)
 
@@ -56,6 +63,7 @@ class PanelState(
         controls = lerp(from.controls, to.controls, by)
         card = lerp(from.card, to.card, by)
         lift = lerp(from.lift, to.lift, by)
+        spread = lerp(from.spread, to.spread, by)
     }
 }
 
@@ -96,18 +104,29 @@ class PanelSurface(
 
     /** Where it closes to. */
     var barTop = 0f
+
+    /** The floating bar's glass it grows out of, in the window; null out of the docked bar, which it is as wide as. */
+    var source: RectF? = null
+        set(value) {
+            field = value
+            glass.style = mixed(state.glass)
+            radius = -1f
+        }
     private val from = PanelState()
     private val to = PanelState()
-    private val progress = SpringValue(1f) {
-        state.blend(from, to, it)
-        apply()
-    }
+    private val progress = SpringValue(1f, ::step)
     private var timed: Animator? = null
     private val glass = GlassView(context).apply { this.backdrop = backdrop }
     private val controls = object : View(context) {
         override fun onDraw(canvas: Canvas) = bar.drawSideControls(canvas)
     }
     private var radius = -1f
+    private val shape = Rect()
+    private val rim = RectF()
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = max(1f, dp(0.7f))
+    }
 
     /** What the panel's glass looks like now. */
     internal val style: GlassStyle get() = glass.style
@@ -125,7 +144,8 @@ class PanelSurface(
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
                 // The bottom corners hang below the window.
-                outline.setRoundRect(0, 0, view.width, view.height + dp(40), max(radius, 0f))
+                if (source == null) outline.setRoundRect(0, 0, view.width, view.height + dp(40), max(radius, 0f))
+                else outline.setRoundRect(shape, max(radius, 0f))
             }
         }
         glass.style = mixed(0f)
@@ -145,17 +165,59 @@ class PanelSurface(
         apply()
     }
 
+    private fun step(share: Float) {
+        state.blend(from, to, share)
+        if (isLeaving && source != null) {
+            // The small glass hides neither the page's edges nor a dark panel's color: both are back before it lands.
+            val left = (1 - share).coerceIn(0f, 1f)
+            state.card = from.card * left * left
+            state.glass = from.glass * left * left
+        }
+        apply()
+    }
+
     private fun apply() {
         translationY = state.top
+        panel.setLift(state.spread.coerceIn(0f, 1f), state.glass.coerceIn(0f, 1f))
         panel.setShare(state.share)
-        val radius = dp(RADIUS) * state.rounding.coerceIn(0f, 1f)
-        if (radius != this.radius) {
-            this.radius = radius
-            invalidateOutline()
-        }
+        source?.let(::shapeFrom) ?: round(dp(RADIUS) * state.rounding.coerceIn(0f, 1f))
         look()
         controls.alpha = state.controls.coerceIn(0f, 1f)
         onMove(state)
+    }
+
+    private fun round(radius: Float) {
+        if (radius == this.radius) return
+        this.radius = radius
+        invalidateOutline()
+    }
+
+    /** It widens from the glass it grows out of; laid out over the whole window, it only uncovers more of itself. */
+    private fun shapeFrom(source: RectF) {
+        val spread = state.spread
+        shape.set(
+            lerp(source.left, 0f, spread).roundToInt(), 0, lerp(source.right, width.toFloat(), spread).roundToInt(),
+            (lerp(source.bottom, height + dp(40f), spread) - state.top).roundToInt().coerceAtLeast(1),
+        )
+        radius = lerp(source.height() / 2, dp(RADIUS), spread.coerceIn(0f, 1f))
+        invalidateOutline()
+        // At the very end the bar's own glass, with its bent rim, takes over.
+        glass.paneAlpha = if (isLeaving) (spread / LANDING).coerceIn(0f, 1f) else 1f
+        bar.landing = 1 - glass.paneAlpha
+        panel.capsuleMiddle?.let { controls.translationY = it - source.height() / 2 }
+        invalidate()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        val alpha = 1 - state.spread.coerceIn(0f, 1f)
+        if (source == null || alpha <= 0f) return
+        val inset = rimPaint.strokeWidth / 2
+        rim.set(shape)
+        rim.inset(inset, inset)
+        rimPaint.shader = edgeLight(rim.height(), bar.rimColor)
+        rimPaint.alpha = (255 * alpha * glass.paneAlpha).roundToInt()
+        canvas.drawRoundRect(rim, radius - inset, radius - inset, rimPaint)
     }
 
     /** The bar turned light or dark under the panel, as when a page that just showed reports its color. */
@@ -178,7 +240,7 @@ class PanelSurface(
         mixedShare = share
         val panel = if (isSearch) GlassStyle.panel else bar.shaded(GlassStyle.menuLight, GlassStyle.menuDark)
         // One blur the whole way: changing it makes the glass's effect again.
-        mixedStyle = panel.toward(bar.shaded(GlassStyle.barLight, GlassStyle.barDark), 1 - share)
+        mixedStyle = panel.toward(bar.glassStyle, 1 - share)
         return mixedStyle
     }
 
@@ -196,6 +258,7 @@ class PanelSurface(
         controls = 0f
         if (isSearch) card = 1f
         lift = 0f
+        spread = 1f
     }
 
     fun open(spring: Spring = Spring(0.3f), onEnd: () -> Unit = {}) = go(spring, 0f, onEnd, opened)
@@ -214,6 +277,7 @@ class PanelSurface(
         controls = 1f
         card = 0f
         lift = 0f
+        spread = 0f
     }
 
     fun close(spring: Spring, velocity: Float, onEnd: () -> Unit) {
@@ -241,10 +305,7 @@ class PanelSurface(
             apply()
             return onEnd()
         }
-        timed = animate(seconds, curve, onEnd = onEnd) {
-            state.blend(from, to, it)
-            apply()
-        }
+        timed = animate(seconds, curve, onEnd = onEnd, onChange = ::step)
     }
 
     private fun start(change: PanelState.() -> Unit) {
@@ -419,6 +480,9 @@ class PanelSurface(
 
     companion object {
         const val RADIUS = 36f
+
+        /** The last of [PanelState.spread], over which the panel gives way to the bar's glass. */
+        private const val LANDING = 0.08f
     }
 }
 

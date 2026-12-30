@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "اضغط مطولًا على %@ لرؤية كل المساحات";
 "Sign In with Email" = "تسجيل الدخول بالبريد الإلكتروني";
 "Tab Layout" = "تخطيط علامات التبويب";
+"Address Bar" = "شريط العنوان";
+"Docked" = "مثبّت";
+"Floating" = "عائم";
 "Tab Cards" = "البطاقات";
 "Grid" = "شبكة";
 

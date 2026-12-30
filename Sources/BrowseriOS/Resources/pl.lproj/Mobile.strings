@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Przytrzymaj %@, aby zobaczyć wszystkie przestrzenie";
 "Sign In with Email" = "Zaloguj się przez e-mail";
 "Tab Layout" = "Układ kart";
+"Address Bar" = "Pasek adresu";
+"Docked" = "Zadokowany";
+"Floating" = "Pływający";
 "Tab Cards" = "Stos";
 "Grid" = "Siatka";
 

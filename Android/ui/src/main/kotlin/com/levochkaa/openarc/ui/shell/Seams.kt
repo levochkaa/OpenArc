@@ -16,6 +16,21 @@ interface BarPanel {
     /** New Tab's capsule as it stands in the bar, in [view]'s pixels with the panel closed; set before each opening. */
     fun setCapsule(frame: RectF, isBarDark: Boolean)
 
+    /**
+     * What the panel grows out of, set before [setCapsule]. On the floating bar the capsule [isBare]: it is the glass
+     * itself. [title] is the address it shows in place of the plus.
+     */
+    fun setSource(isBare: Boolean, title: String?) {}
+
+    /**
+     * How far the capsule has come off the floating bar's glass to its place in the panel, [seat] 0 to 1, and how much of
+     * the panel's own [glass] shows. Runs before [setShare].
+     */
+    fun setLift(seat: Float, glass: Float) {}
+
+    /** The capsule's middle from [view]'s top as it stands now; null where nothing goes along with it. */
+    val capsuleMiddle: Float? get() = null
+
     /** The bar turned light or dark under the panel. */
     fun setBarDark(isDark: Boolean)
 

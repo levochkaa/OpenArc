@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Az összes tér megtekintéséhez tartsa lenyomva: %@";
 "Sign In with Email" = "Bejelentkezés e-maillel";
 "Tab Layout" = "Lapok elrendezése";
+"Address Bar" = "Címsor";
+"Docked" = "Rögzített";
+"Floating" = "Lebegő";
 "Tab Cards" = "Kártyák";
 "Grid" = "Rács";
 

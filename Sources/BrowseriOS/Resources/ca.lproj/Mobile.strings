@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Mantén premut %@ per veure tots els espais";
 "Sign In with Email" = "Inicia la sessió amb el correu";
 "Tab Layout" = "Disposició de les pestanyes";
+"Address Bar" = "Barra d’adreces";
+"Docked" = "Ancorada";
+"Floating" = "Flotant";
 "Tab Cards" = "Targetes";
 "Grid" = "Quadrícula";
 

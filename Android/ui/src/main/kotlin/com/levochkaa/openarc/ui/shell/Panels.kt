@@ -141,7 +141,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         sizeChanged = SystemClock.uptimeMillis()
         val surface = surface ?: return
         if (isClosing) return finish()
-        surface.barTop = window.barTop
+        stand(surface)
         if (window.mode == BrowserWindow.Mode.SEARCH) {
             surface.restTop = searchTop.toFloat()
             surface.contentHeight = keyboardTop - searchTop
@@ -162,9 +162,12 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         window.motion.show()
         bar.capsule(capsule)
         capsuleFrame.set(capsule)
+        // Out of the floating bar the panel begins as the piece of glass itself, and not as the whole bar.
+        if (bar.isFloating) capsuleFrame.offset(0f, -capsuleFrame.top)
+        panel.setSource(bar.isFloating, bar.address.title.takeIf { bar.panelShowsAddress })
         panel.setCapsule(capsuleFrame, bar.looksDark)
         val surface = PanelSurface(window.activity, panel, bar, view.content, isSearch) { moved(it, isSearch) }
-        surface.barTop = window.barTop
+        stand(surface)
         surface.host = object : PanelSurface.Host {
             override fun released(closes: Boolean, velocity: Float) {
                 if (closes) return close(velocity)
@@ -187,6 +190,14 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         view.hasPanel = true
         showCatcher()
         return surface
+    }
+
+    /** Tells the panel where the bar is that it comes from and goes back to. */
+    private fun stand(surface: PanelSurface) {
+        surface.barTop = window.barTop
+        if (!bar.isFloating) return
+        bar.capsule(capsule)
+        surface.source = RectF(capsule).apply { offset(0f, window.barTop) }.also { surface.barTop = it.top }
     }
 
     private fun showCatcher() {
@@ -219,6 +230,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         window.closeFind()
         this.overSwitcher = overSwitcher
         this.replacesPage = replacesPage
+        if (!isLifted) bar.panelSource = if (replacesPage) PanelSource.ADDRESS else PanelSource.NEW_TAB
         keepsPage = false
         isKeyboardGone = false
         window.mode = BrowserWindow.Mode.SEARCH
@@ -230,6 +242,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         surface.place {
             top = surface.barTop
             controls = 1f
+            spread = 0f
         }
         window.look.updateIcons()
         return surface
@@ -253,6 +266,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     fun openMenu(card: MenuCard? = null) {
         if (window.mode != BrowserWindow.Mode.BROWSING || window.isHome || !canRaise()) return
         menu.opens = card
+        bar.panelSource = PanelSource.ADDRESS
         window.closeFind()
         window.mode = BrowserWindow.Mode.PAGE_MENU
         val surface = raise(menu, isSearch = false)
@@ -262,6 +276,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         surface.place {
             top = surface.barTop
             controls = 1f
+            spread = 0f
         }
         surface.open(0.42f, Curves.cubic(0.3f, 1f, 0.3f, 1f))
         dimPage(0.2f)
@@ -314,6 +329,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
             rounding = 1f
             glass = 1f
             controls = 0f
+            spread = 1f
         }
         surface.alpha = 0f
         animate(0.1f, Curves.easeOut) { surface.alpha = it }
@@ -332,8 +348,11 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     /** A finger on the bar begins to lift search out of it. */
     fun beginLift(): Boolean {
-        val surface = beginSearch("", replacesPage = false, isPrivate = false) ?: return false
+        // The bar has told by then which piece of it the finger lifts.
         isLifted = true
+        val surface = beginSearch("", replacesPage = false, isPrivate = false)
+        isLifted = surface != null
+        if (surface == null) return false
         liftTop = surface.state.top
         return true
     }
@@ -351,6 +370,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
             rounding = min(progress * 3, 1f)
             glass = min(progress * 2, 1f)
             controls = 1 - min(travel / view.dp(60f), 1f)
+            spread = rounding
             card = progress
             lift = max(travel - reach, 0f)
         }
@@ -370,6 +390,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     private fun moved(state: PanelState, isSearch: Boolean) {
         if (isSearch && !keepsPage && !overSwitcher) window.placeCard(state.card, state.lift)
+        bar.sides = state.controls
         window.panelMoved()
     }
 
@@ -396,7 +417,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         }
         if (!isSearch || keepsPage) dimPage(0f)
         window.catcher.visibility = View.GONE
-        surface.barTop = window.barTop
+        stand(surface)
         val density = view.resources.displayMetrics.density
         val seconds = when {
             velocity == null -> 0.3f

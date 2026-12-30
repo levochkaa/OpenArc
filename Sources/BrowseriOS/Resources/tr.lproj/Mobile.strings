@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Tüm Alanları görmek için %@ simgesini basılı tutun";
 "Sign In with Email" = "E-posta ile Oturum Aç";
 "Tab Layout" = "Sekme Düzeni";
+"Address Bar" = "Adres Çubuğu";
+"Docked" = "Sabit";
+"Floating" = "Yüzen";
 "Tab Cards" = "Kartlar";
 "Grid" = "Izgara";
 

@@ -46,6 +46,7 @@ import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.search.SiteSearchScreen
 import com.levochkaa.openarc.ui.spaces.ArchiveScreen
 import com.levochkaa.openarc.ui.spaces.DownloadsScreen
+import com.levochkaa.openarc.ui.shell.BarStyle
 import com.levochkaa.openarc.ui.shell.BarView
 import com.levochkaa.openarc.ui.shell.DownloadToasts
 import com.levochkaa.openarc.ui.system.DefaultBrowser
@@ -181,6 +182,15 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             menuRow(
                 "tabLayout", context.getString(R.string.oa_tab_layout), "square.grid.2x2.fill", palette.teal, layouts, settings.tabLayout.value,
             ) { settings.tabLayout.value = it },
+        )
+        val bars = listOf(
+            BarStyle.DOCKED.id to context.getString(R.string.oa_docked), BarStyle.FLOATING.id to context.getString(R.string.oa_floating),
+        )
+        add(
+            menuRow(
+                "barStyle", context.getString(R.string.oa_address_bar), "rectangle.bottomthird.inset.filled", palette.blue, bars,
+                BarStyle.of(settings.barStyle.value).id,
+            ) { settings.barStyle.value = it },
         )
         switch("recent", R.string.oa_move_recent_tabs_to_end, "arrow.right.to.line", palette.orange, settings.movesRecent) {
             settings.moveRecentToEnd.value = it

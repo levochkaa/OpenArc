@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "सभी स्पेस देखने के लिए %@ को दबाए रखें";
 "Sign In with Email" = "ईमेल से साइन इन करें";
 "Tab Layout" = "टैब लेआउट";
+"Address Bar" = "ऐड्रेस बार";
+"Docked" = "नीचे जुड़ा";
+"Floating" = "तैरता हुआ";
 "Tab Cards" = "कार्ड";
 "Grid" = "ग्रिड";
 

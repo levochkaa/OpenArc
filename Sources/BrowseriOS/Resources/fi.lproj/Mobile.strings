@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Näet kaikki tilat pitämällä %@ painettuna";
 "Sign In with Email" = "Kirjaudu sisään sähköpostilla";
 "Tab Layout" = "Välilehtien asettelu";
+"Address Bar" = "Osoitepalkki";
+"Docked" = "Kiinnitetty";
+"Floating" = "Kelluva";
 "Tab Cards" = "Kortit";
 "Grid" = "Ruudukko";
 

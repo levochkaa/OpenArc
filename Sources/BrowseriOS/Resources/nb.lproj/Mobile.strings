@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Hold inne %@ for å se alle Spaces";
 "Sign In with Email" = "Logg på med e-post";
 "Tab Layout" = "Fanevisning";
+"Address Bar" = "Adresselinje";
+"Docked" = "Festet";
+"Floating" = "Flytende";
 "Tab Cards" = "Kort";
 "Grid" = "Rutenett";
 

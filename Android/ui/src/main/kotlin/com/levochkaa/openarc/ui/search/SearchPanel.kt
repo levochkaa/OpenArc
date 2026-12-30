@@ -121,6 +121,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     private var slot = 0
     private var slotQuery: String? = null
     private var share = 1f
+    private var seat = 1f
     private var mood = 0f
     private var watch: Job? = null
     private var icons: Job? = null
@@ -218,6 +219,18 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
 
     override fun setCapsule(frame: RectF, isBarDark: Boolean) = capsule.setCapsule(frame, isBarDark)
 
+    override val capsuleMiddle: Float get() = capsule.top + capsule.frame.centerY()
+
+    override fun setSource(isBare: Boolean, title: String?) {
+        capsule.isBare = isBare
+        capsule.title = title
+    }
+
+    override fun setLift(seat: Float, glass: Float) {
+        this.seat = seat
+        capsule.setLift(seat, glass)
+    }
+
     override fun setBarDark(isDark: Boolean) {
         capsule.isBarDark = isDark
     }
@@ -289,6 +302,8 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
         this.mood = mood
         capsule.fill = mix(0x1AFFFFFF, 0x21FFFFFF, mood)
         capsule.border = 0x1FFFFFFF
+        capsule.seatFill = 0x2EFFFFFF
+        capsule.glyphOnPanel = -1
         clip.isVisible = mood < 1f
         note.isVisible = mood > 0f
         applyAlphas()
@@ -296,7 +311,8 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
 
     private fun applyAlphas() {
         // The list leaves with the panel, below the screen's edge; only what would be left of it there fades.
-        val open = (share / 0.125f).coerceIn(0f, 1f)
+        // A panel out of the floating bar starts narrower than its rows, which wait until they fit.
+        val open = (if (capsule.isBare) seat * 2 - 1 else share / 0.125f).coerceIn(0f, 1f)
         shade.alpha = mood
         clip.alpha = open * (1 - mood)
         note.alpha = open * mood

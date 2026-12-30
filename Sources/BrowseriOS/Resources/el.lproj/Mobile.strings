@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Κρατήστε πατημένο το %@ για να δείτε όλους τους χώρους";
 "Sign In with Email" = "Σύνδεση με email";
 "Tab Layout" = "Διάταξη καρτελών";
+"Address Bar" = "Γραμμή διευθύνσεων";
+"Docked" = "Αγκυρωμένη";
+"Floating" = "Αιωρούμενη";
 "Tab Cards" = "Κάρτες";
 "Grid" = "Πλέγμα";
 

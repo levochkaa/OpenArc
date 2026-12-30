@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Podržaním %@ zobrazíte všetky priestory";
 "Sign In with Email" = "Prihlásiť sa e-mailom";
 "Tab Layout" = "Rozloženie kariet";
+"Address Bar" = "Panel s adresou";
+"Docked" = "Ukotvený";
+"Floating" = "Plávajúci";
 "Tab Cards" = "Kartičky";
 "Grid" = "Mriežka";
 

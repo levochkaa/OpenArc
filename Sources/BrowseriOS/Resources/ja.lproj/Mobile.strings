@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "%@を長押しするとすべてのスペースが表示されます";
 "Sign In with Email" = "メールでサインイン";
 "Tab Layout" = "タブの表示";
+"Address Bar" = "アドレスバー";
+"Docked" = "固定";
+"Floating" = "フローティング";
 "Tab Cards" = "カード";
 "Grid" = "グリッド";
 

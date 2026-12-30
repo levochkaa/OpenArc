@@ -614,7 +614,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     },
                 ) {},
                 .init(
-                    title: "Address Bar",
+                    title: String(mobile: "Address Bar"),
                     symbol: "platter.filled.bottom.iphone",
                     color: .systemBlue,
                     id: Self.barRowID,

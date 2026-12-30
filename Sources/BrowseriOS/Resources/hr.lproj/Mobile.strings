@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Držite %@ da biste vidjeli sve prostore";
 "Sign In with Email" = "Prijava putem e-pošte";
 "Tab Layout" = "Raspored kartica";
+"Address Bar" = "Adresna traka";
+"Docked" = "Usidrena";
+"Floating" = "Plutajuća";
 "Tab Cards" = "Snop";
 "Grid" = "Mreža";
 

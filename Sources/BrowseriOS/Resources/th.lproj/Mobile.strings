@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "กด %@ ค้างไว้เพื่อดูพื้นที่ทั้งหมด";
 "Sign In with Email" = "ลงชื่อเข้าใช้ด้วยอีเมล";
 "Tab Layout" = "เลย์เอาต์แท็บ";
+"Address Bar" = "แถบที่อยู่";
+"Docked" = "ตรึงไว้";
+"Floating" = "ลอย";
 "Tab Cards" = "การ์ด";
 "Grid" = "ตาราง";
 

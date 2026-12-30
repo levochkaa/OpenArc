@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Håll ned %@ för att se alla utrymmen";
 "Sign In with Email" = "Logga in med e-post";
 "Tab Layout" = "Fliklayout";
+"Address Bar" = "Adressfält";
+"Docked" = "Dockat";
+"Floating" = "Flytande";
 "Tab Cards" = "Kort";
 "Grid" = "Rutnät";
 

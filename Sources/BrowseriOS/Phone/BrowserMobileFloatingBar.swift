@@ -18,8 +18,8 @@ enum BrowserMobileBarStyle: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .docked: "Docked"
-        case .floating: "Floating"
+        case .docked: String(mobile: "Docked")
+        case .floating: String(mobile: "Floating")
         }
     }
 

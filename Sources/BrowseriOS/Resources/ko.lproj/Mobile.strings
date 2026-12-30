@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "%@을(를) 길게 누르면 모든 공간이 표시됩니다";
 "Sign In with Email" = "이메일로 로그인";
 "Tab Layout" = "탭 레이아웃";
+"Address Bar" = "주소 막대";
+"Docked" = "고정";
+"Floating" = "플로팅";
 "Tab Cards" = "카드";
 "Grid" = "격자";
 

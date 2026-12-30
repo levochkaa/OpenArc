@@ -32,6 +32,13 @@ class TabStackView(context: Context) : View(context) {
     private val cardHeight = dp(CARD_HEIGHT)
     private val radius = dp(CARD_RADIUS)
     private val rect = RectF(-cardWidth / 2, -cardHeight / 2, cardWidth / 2, cardHeight / 2)
+
+    /** Smaller cards in the floating bar. */
+    var cardScale = 1f
+        set(value) {
+            field = value
+            invalidate()
+        }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val image = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -107,11 +114,15 @@ class TabStackView(context: Context) : View(context) {
     /** The front (0) or back (1) card in this view's own space. */
     fun pose(slot: Int): StackPose {
         val card = cards[slot]
-        return StackPose(width / 2f + dp(card.x), height / 2f + dp(card.y), cardWidth, cardHeight, card.angle, radius)
+        return StackPose(
+            width / 2f + dp(card.x) * cardScale, height / 2f + dp(card.y) * cardScale, cardWidth * cardScale, cardHeight * cardScale,
+            card.angle, radius * cardScale,
+        )
     }
 
     override fun onDraw(canvas: Canvas) {
         val (front, back) = cards
+        canvas.scale(cardScale, cardScale, width / 2f, height / 2f)
         edge.color = if (darkness > 0.5f) 0x24FFFFFF else 0x24000000
         if (!back.isHidden) {
             canvas.save()

@@ -388,6 +388,9 @@
 "Hold the %@ to see every Space" = "Halten Sie %@ gedrückt, um alle Spaces zu sehen";
 "Sign In with Email" = "Mit E-Mail anmelden";
 "Tab Layout" = "Tabansicht";
+"Address Bar" = "Adressleiste";
+"Docked" = "Angedockt";
+"Floating" = "Schwebend";
 "Tab Cards" = "Karten";
 "Grid" = "Raster";
 
