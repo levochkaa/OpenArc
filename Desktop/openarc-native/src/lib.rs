@@ -282,6 +282,7 @@ mod ffi {
         pub fn oa_native_haptic_alignment();
         pub fn oa_native_haptic_level_change();
         pub fn oa_native_full_screen_shortcut();
+        pub fn oa_native_leave_full_screen(view: *mut std::ffi::c_void);
         pub fn oa_native_prompt(
             title: *const std::ffi::c_char,
             value: *const std::ffi::c_char,
@@ -2264,6 +2265,16 @@ pub fn haptic_alignment() {
     unsafe {
         ffi::oa_native_haptic_alignment()
     }
+}
+
+/// Takes the view's window out of full screen, once a sheet on it is gone.
+///
+/// # Safety
+/// `view` is a live view, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn leave_full_screen(view: *mut std::ffi::c_void) {
+    // SAFETY: as the caller promises.
+    unsafe { ffi::oa_native_leave_full_screen(view) }
 }
 
 /// macOS: the trackpad's level-change tap, as a swipe past the last Space gives once a new one is ready; nothing

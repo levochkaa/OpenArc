@@ -1448,6 +1448,17 @@ pub fn can_stay_on_top(window: &Window) -> bool {
     return !native_window(window).is_null() && openarc_native::commands::supports_stay_on_top();
 }
 
+/// Takes a window out of full screen.
+pub fn leave_full_screen(window: &mut Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = native_view(window) {
+        // SAFETY: the window owns this view on the main thread.
+        unsafe { openarc_native::leave_full_screen(view) };
+        return;
+    }
+    window.toggle_fullscreen();
+}
+
 pub fn toggle_stay_on_top(window: &Window) {
     #[cfg(target_os = "macos")]
     if let Some(view) = native_view(window) {

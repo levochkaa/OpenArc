@@ -114,7 +114,7 @@ impl BrowserWindow {
         self.page_fullscreen.shown = None;
         self.drop_full_screen_note();
         if std::mem::take(&mut self.page_fullscreen.entered_window_fullscreen) && window.is_fullscreen() {
-            window.toggle_fullscreen();
+            crate::platform::leave_full_screen(window);
         }
     }
 }

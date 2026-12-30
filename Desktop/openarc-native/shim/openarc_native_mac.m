@@ -1642,6 +1642,37 @@ void oa_native_haptic_level_change(void) {
                                                    performanceTime:NSHapticFeedbackPerformanceTimeNow];
 }
 
+/// Takes the window out of full screen. AppKit ignores that while a sheet is up, such as the dialog a page left full
+/// screen for, so the window then goes once its sheet is gone.
+static void OALeaveFullScreen(NSWindow* window) {
+  if (!(window.styleMask & NSWindowStyleMaskFullScreen)) {
+    return;
+  }
+  if (!window.attachedSheet) {
+    [window toggleFullScreen:nil];
+    return;
+  }
+  __weak NSWindow* waiting = window;
+  __block id observer = [NSNotificationCenter.defaultCenter
+      addObserverForName:NSWindowDidEndSheetNotification
+                  object:window
+                   queue:nil
+              usingBlock:^(__unused NSNotification* note) {
+                [NSNotificationCenter.defaultCenter removeObserver:observer];
+                observer = nil;
+                OAPerformOnMainRunLoop(^{
+                  OALeaveFullScreen(waiting);
+                });
+              }];
+}
+
+void oa_native_leave_full_screen(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  OAPerformOnMainRunLoop(^{
+    OALeaveFullScreen(window);
+  });
+}
+
 static void oa_native_apply_full_screen_shortcut(NSMenu *menu) {
   for (NSMenuItem *item in menu.itemArray) {
     if (item.action == @selector(toggleFullScreen:)) {
