@@ -73,6 +73,9 @@ class AccountStore(
 
     /** Null until [start], and when the profile did not open or the address is wrong. */
     private var server: Server? = null
+
+    /** On the way to the server chosen last. */
+    private var connecting: Job? = null
     private var session: AuthSession? = null
     private var binding: CoreSyncBindingState? = null
     private var isActive = false
@@ -125,7 +128,7 @@ class AccountStore(
             return false
         }
         if (session != null || state.value.isSigningIn) return false
-        scope.launch {
+        connecting = scope.launch {
             started.await()
             if (::profile.isInitialized) lock.withLock { connect(address) }
         }
@@ -188,6 +191,8 @@ class AccountStore(
 
     override suspend fun loadProviders() {
         started.await()
+        // The list is the new server's, and an answer of the one before is dropped.
+        connecting?.join()
         val client = server?.client ?: return
         try {
             val names = client.providers()

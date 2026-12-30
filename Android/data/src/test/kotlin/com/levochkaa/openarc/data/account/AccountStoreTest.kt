@@ -385,6 +385,20 @@ class AccountStoreTest {
         waitUntil { account.state.value.serverUrl == "https://sync.example.com" }
     }
 
+    @Test(timeout = TIMEOUT)
+    fun `another server is asked for its ways to sign in at once`() {
+        val address = account.state.value.serverUrl
+        assertTrue(account.setServer("http://127.0.0.1:1"))
+        wait { account.loadProviders() }
+        assertNotNull(account.state.value.error)
+        assertNull(account.state.value.providers)
+
+        assertTrue(account.setServer(address))
+        wait { account.loadProviders() }
+        assertNull(account.state.value.error)
+        assertEquals(4, account.state.value.providers?.size)
+    }
+
     private fun waitFor(millis: Long) {
         val end = System.nanoTime() + millis * 1_000_000
         waitUntil { System.nanoTime() > end }
