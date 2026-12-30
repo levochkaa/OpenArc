@@ -2,6 +2,15 @@
 
 import UIKit
 
+// MARK: - BrowserMobileAddressRow
+
+/// The page menu's address row: its capsule in the panel, and the name it shows with the name's middle.
+struct BrowserMobileAddressRow {
+    let frame: CGRect
+    let name: String
+    let nameMidX: CGFloat
+}
+
 // MARK: - BrowserMobilePagePanel
 
 /// The page menu that grows out of the bar: address row with navigation,
@@ -99,6 +108,8 @@ final class BrowserMobilePagePanel: UIView {
 
     private weak var sourceBar: BrowserMobilePhoneBarView?
     private var addressExpanded = false
+    /// Where the row goes as it turns into the search field.
+    private var fieldFrame: CGRect?
     private let addressContent = UIView()
     /// Everything under the address row.
     private let body = BrowserMobilePagePanelScrollView()
@@ -152,6 +163,14 @@ final class BrowserMobilePagePanel: UIView {
 
     /// The page's name, which closes with the address row.
     var collapsedGlyph: UIView { addressContent }
+
+    /// The address row as it stands, for the search field that takes its place.
+    var addressRow: BrowserMobileAddressRow? {
+        guard let bar = sourceBar else { return nil }
+        let row = capsule(of: bar)
+        let name = hostClip.convert(hostClip.bounds, to: self)
+        return .init(frame: row.frame, name: hostLabel.text ?? "", nameMidX: name.midX)
+    }
 
     /// The cards that open in place, top to bottom.
     private var groups: [BrowserMobilePagePanelGroup] {
@@ -272,7 +291,7 @@ final class BrowserMobilePagePanel: UIView {
         if let bar = sourceBar {
             let full = CGRect(x: inset, y: Self.topInset, width: width, height: Self.rowHeight)
             let row = capsule(of: bar)
-            row.frame = addressExpanded ? full : bar.panelCapsule(width: bounds.width)
+            row.frame = fieldFrame ?? (addressExpanded ? full : bar.panelCapsule(width: bounds.width))
             row.layer.cornerRadius = row.bounds.height / 2
             // Clip the full row symmetrically so the host never reflows during the morph.
             addressContent.bounds = CGRect(origin: .zero, size: full.size)
@@ -346,6 +365,13 @@ final class BrowserMobilePagePanel: UIView {
     }
 
     func returnCapsule() {
+        if fieldFrame != nil, let bar = sourceBar {
+            fieldFrame = nil
+            hostClip.transform = .identity
+            capsule(of: bar).alpha = 1
+            overrideUserInterfaceStyle = .unspecified
+            isUserInteractionEnabled = true
+        }
         addressContent.removeFromSuperview()
         if ownCapsule.superview == nil { sourceBar?.restoreCapsule() }
         ownCapsule.removeFromSuperview()
@@ -359,6 +385,7 @@ final class BrowserMobilePagePanel: UIView {
         ownCapsule.backgroundColor = expanded ? BrowserMobileBackdrop.buttonFill : .clear
         setNeedsLayout()
         layoutIfNeeded()
+        insecureLabel.alpha = 1
         let glyph = bar.plusGlyph
         let controls = [backButton, forwardButton, copyButton, reloadButton]
         let opacity: CGFloat = expanded ? 1 : 0
@@ -401,6 +428,33 @@ final class BrowserMobilePagePanel: UIView {
             .beginFromCurrentState, .allowUserInteraction, .overrideInheritedDuration, .overrideInheritedCurve,
         ]) {
             self.body.alpha = opacity
+        }
+    }
+
+    /// The row turns into the search field at `frame`: call it inside the animation that moves the field. The name
+    /// goes to `nameMidX`, its place in the whole address.
+    func turnIntoField(at frame: CGRect, nameMidX: CGFloat?, nameScale: CGFloat) {
+        guard let bar = sourceBar else { return }
+        fieldFrame = frame
+        setNeedsLayout()
+        layoutIfNeeded()
+        let resting = hostClip.convert(CGPoint(x: hostClip.bounds.midX, y: 0), to: self).x
+        hostClip.transform = CGAffineTransform(translationX: (nameMidX ?? resting) - resting, y: 0)
+            .scaledBy(x: nameScale, y: nameScale)
+    }
+
+    /// The rows are gone before search's come, and the name gives way to the same name in the field.
+    func fadeIntoField() {
+        guard let bar = sourceBar else { return }
+        let row = capsule(of: bar)
+        UIView.animate(withDuration: 0.1, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            self.body.alpha = 0
+            for view in [self.backButton, self.forwardButton, self.copyButton, self.reloadButton, self.insecureLabel] {
+                view.alpha = 0
+            }
+        }
+        UIView.animate(withDuration: 0.12, delay: 0.06, options: [.beginFromCurrentState, .curveEaseInOut]) {
+            row.alpha = 0
         }
     }
 
@@ -619,6 +673,8 @@ final class BrowserMobilePagePanel: UIView {
     /// its end, its start fading out over 16 points. Another address keeps
     /// its start and fades at its end.
     private func layoutAddressText() {
+        // On its way into the field the name keeps its layout and only moves.
+        guard fieldFrame == nil else { return }
         addressText.frame = hostButton.frame
         let width = addressText.bounds.width
         let height = addressText.bounds.height

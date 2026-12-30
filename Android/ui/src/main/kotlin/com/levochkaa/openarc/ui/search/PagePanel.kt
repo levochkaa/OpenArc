@@ -262,6 +262,8 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     override fun setCapsule(frame: RectF, isBarDark: Boolean) {
         ink = Ink(isBarDark)
         applyInk()
+        capsule.isGone = false
+        address.setNameShown(true)
         capsule.setCapsule(frame, isBarDark)
         opened = commands.tab?.let { Triple(it.id, it.url, controls.blocked(it.url)) }
         resetCards()
@@ -271,6 +273,15 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         // Settings over the menu change what its cards show.
         val changes = listOfNotNull(shell.workspace.state, controls.changes, extensions?.installed, extensions?.actionsRevision)
         watch = context.activity.lifecycleScope.launch { merge(*changes.toTypedArray()).collect { update() } }
+    }
+
+    /** Hands its address row to the search field; the buttons in it and the rows still show, to fade. */
+    internal fun giveRow(): RowOrigin {
+        val row = RectF(capsule.frame).apply { offset(capsule.left.toFloat(), capsule.top.toFloat()) }
+        val origin = RowOrigin(row, address.name, row.left + address.nameMiddle, capsule.fill, capsule.border, ink.glyph)
+        capsule.isGone = true
+        address.setNameShown(false)
+        return origin
     }
 
     override fun setBarDark(isDark: Boolean) {
@@ -888,6 +899,13 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             button.imageAlpha = if (isOn) 255 else 90
         }
 
+        val name: String get() = host.name
+        val nameMiddle: Float get() = host.left + host.nameMiddle()
+
+        fun setNameShown(shows: Boolean) {
+            host.visibility = if (shows) VISIBLE else INVISIBLE
+        }
+
         fun setControlsAlpha(alpha: Float) = controls.forEach { it.alpha = alpha }
 
         fun applyInk() {
@@ -906,6 +924,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         private val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         private val fadeMatrix = Matrix()
         private var text = ""
+        val name: String get() = text
         private var keepsEnd = false
         private var isInsecure = false
 
@@ -931,6 +950,14 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             site.color = ink.glyph
             note.color = ink.secondary
             invalidate()
+        }
+
+        /** Where the middle of the site is, after what says that it is not secure. */
+        fun nameMiddle(): Float {
+            val prefix = if (isInsecure) note.measureText("\u200E" + context.getString(R.string.oa_not_secure) + " - ") else 0f
+            val room = width - prefix
+            val site = site.measureText(text)
+            return if (site <= room) prefix + room / 2 else if (keepsEnd) width - site / 2 else prefix + site / 2
         }
 
         /** [scale] is that of the system's font size. */

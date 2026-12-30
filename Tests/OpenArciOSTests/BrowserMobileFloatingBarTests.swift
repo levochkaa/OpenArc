@@ -85,6 +85,32 @@ struct BrowserMobileFloatingBarTests {
         animator.stopAnimation(true)
     }
 
+    /// Under a finger the controls are in the glass, which moves with all it holds; a panel gets them out of it.
+    @Test @MainActor func controlsGetIntoTheGlassWithoutMoving() {
+        let bar = floatingBar()
+        let controls: [UIView] = [bar.tabStack, bar.addressButton, bar.moreButton, bar.reloadButton, bar.plusButton]
+        let places = controls.map(bar.middle(of:))
+        bar.seat()
+        #expect(controls.map(bar.middle(of:)) == places)
+        #expect(bar.plusButton.isDescendant(of: bar.glass.trailing))
+        #expect(bar.addressButton.isDescendant(of: bar.glass.address))
+        #expect(bar.tabStack.isDescendant(of: bar.glass.leading))
+        bar.hideControls(duration: 0)
+        bar.restoreControls()
+        #expect(controls.map(bar.middle(of:)) == places)
+        #expect(!bar.plusButton.isDescendant(of: bar.glass))
+    }
+
+    @Test(arguments: [false, true]) @MainActor func plusLeavesWithItsGlassAsScrollingHidesTheBar(vanishes: Bool) {
+        let bar = floatingBar()
+        bar.vanishes = vanishes
+        for share in [0.2, 0.6, 1] {
+            bar.setCollapseProgress(share)
+            #expect(abs(bar.plusButton.center.y - bar.glass.trailing.center.y) < 0.01)
+            #expect(abs(bar.plusButton.center.x - bar.glass.trailing.center.x) < 0.01)
+        }
+    }
+
     @Test @MainActor func liftedPlusStaysInACircleUntilTheFieldOpens() throws {
         let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
         panel.collapsedCapsule = CGRect(x: 326, y: 0, width: 48, height: 48)
@@ -112,6 +138,15 @@ struct BrowserMobileFloatingBarTests {
         panel.setLift(seat: 1, glass: 1)
         let capsule = try #require(panel.field.superview)
         #expect(capsule.frame == CGRect(x: 84, y: 17, width: 234, height: 46))
+    }
+
+    @MainActor private func floatingBar() -> BrowserMobilePhoneBarView {
+        let bar = BrowserMobilePhoneBarView(frame: CGRect(
+            x: 0, y: 0, width: 402, height: Layout.height(safeBottom: 34),
+        ))
+        bar.safeBottom = 34
+        bar.style = .floating
+        return bar
     }
 
     private func layout(width: CGFloat, showsSwitcher: Bool = false) -> BrowserMobileFloatingBarLayout {

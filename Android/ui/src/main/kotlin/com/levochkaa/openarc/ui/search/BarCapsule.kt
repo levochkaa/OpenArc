@@ -20,6 +20,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** The page menu's address row, for the search field that takes its place: its [frame] and the middle of its [name], in the panel. */
+internal class RowOrigin(val frame: RectF, val name: String, val nameMiddle: Float, val fill: Int, val border: Int, val ink: Int)
+
 /**
  * The bar's New Tab capsule widening into a panel's first row. It is laid out as the row, and only draws itself smaller
  * on the way, so what it holds does not reflow.
@@ -57,6 +60,19 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
     var glyphOnPanel: Int? = null
     private var seat = 0f
     private var glass = 0f
+
+    /** The page menu's row it starts as, in place of the bar's capsule. */
+    var origin: RowOrigin? = null
+
+    /** How far the title stands from the middle of the finished capsule: its place in the whole address. */
+    var titleShift = 0f
+
+    /** Another panel draws the capsule now; what is on it still shows. */
+    var isGone = false
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     /** Where the capsule and its contents stand now, in this view. */
     val frame = RectF()
@@ -101,8 +117,12 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
     }
 
     private fun place() {
-        if (share >= 1f || capsule.isEmpty) {
+        val row = origin?.frame
+        if (share >= 1f || capsule.isEmpty && row == null) {
             frame.set(0f, 0f, width.toFloat(), height.toFloat())
+        } else if (row != null) {
+            frame.set(row.left - left, row.top - top, row.right - left, row.bottom - top)
+            move(0f, 0f, width.toFloat(), height.toFloat(), share)
         } else {
             frame.set(capsule.left - left, capsule.top - top, capsule.right - left, capsule.bottom - top)
             if (seat > 0) {
@@ -125,15 +145,17 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
     override fun dispatchDraw(canvas: Canvas) {
         val radius = frame.height() / 2
         val color = share.coerceIn(0f, 1f)
-        val closedFill = if (isBare) faded(seatFill, seat) else if (isBarDark) 0x1FFFFFFF else 0x1A000000
-        val closedBorder = if (isBare) faded(border, seat) else if (isBarDark) 0x14FFFFFF else 0x1F000000
+        val closedFill = origin?.fill ?: if (isBare) faded(seatFill, seat) else if (isBarDark) 0x1FFFFFFF else 0x1A000000
+        val closedBorder = origin?.border ?: if (isBare) faded(border, seat) else if (isBarDark) 0x14FFFFFF else 0x1F000000
         paint.color = mix(closedFill, fill, color)
         line.color = mix(closedBorder, border, color)
-        canvas.drawRoundRect(frame, radius, radius, paint)
         val inset = line.strokeWidth / 2
-        canvas.drawRoundRect(
-            frame.left + inset, frame.top + inset, frame.right - inset, frame.bottom - inset, radius - inset, radius - inset, line,
-        )
+        if (!isGone) {
+            canvas.drawRoundRect(frame, radius, radius, paint)
+            canvas.drawRoundRect(
+                frame.left + inset, frame.top + inset, frame.right - inset, frame.bottom - inset, radius - inset, radius - inset, line,
+            )
+        }
         if (plusAlpha > 0) drawGlyph(canvas)
         path.rewind()
         path.addRoundRect(frame, radius, radius, Path.Direction.CW)
@@ -147,13 +169,16 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
         val barColor = if (isBarDark) -1 else 0xFF363636.toInt()
         // Quickly, while the glass is still light enough for the one and dark enough for the other.
         val tint = glyphOnPanel?.takeIf { isBare }?.let { mix(barColor, it, ((glass - 0.3f) / 0.15f).coerceIn(0f, 1f)) } ?: barColor
-        val title = title
+        val origin = origin
+        val title = if (origin != null) origin.name else title
         if (title != null) {
-            AddressView.fit(name, title, context, capsule.width() - dp(AddressView.SIDE_ROOM) * 2)
-            name.color = tint
+            val room = (origin?.frame ?: capsule).width() - dp(AddressView.SIDE_ROOM) * 2
+            AddressView.fit(name, title, context, room)
+            name.color = if (origin != null) mix(origin.ink, -1, share.coerceIn(0f, 1f)) else tint
             name.alpha = (plusAlpha * 255).roundToInt()
-            val shown = TextUtils.ellipsize(title, name, capsule.width() - dp(AddressView.SIDE_ROOM) * 2, TextUtils.TruncateAt.START)
-            val x = frame.centerX() - name.measureText(shown, 0, shown.length) / 2
+            val shown = TextUtils.ellipsize(title, name, room, TextUtils.TruncateAt.START)
+            val shift = if (origin != null) lerp(origin.nameMiddle - origin.frame.centerX(), titleShift, share) else 0f
+            val x = frame.centerX() + shift - name.measureText(shown, 0, shown.length) / 2
             canvas.drawText(shown, 0, shown.length, x, frame.centerY() - (name.ascent() + name.descent()) / 2, name)
             return
         }

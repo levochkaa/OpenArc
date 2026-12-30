@@ -101,9 +101,11 @@ final class BrowserMobileFloatingGlass: UIView {
     final class Piece: UIVisualEffectView {
         init() {
             super.init(effect: nil)
-            isUserInteractionEnabled = false
             if #available(iOS 26, *) {
-                effect = UIGlassEffect(style: .regular)
+                // It swells and lights up under a finger with all it holds.
+                let glass = UIGlassEffect(style: .regular)
+                glass.isInteractive = true
+                effect = glass
                 cornerConfiguration = .capsule()
             } else {
                 effect = UIBlurEffect(style: .systemThinMaterial)
@@ -139,8 +141,6 @@ final class BrowserMobileFloatingGlass: UIView {
             self.container = UIVisualEffectView(effect: nil)
         }
         super.init(frame: frame)
-        isUserInteractionEnabled = false
-        container.isUserInteractionEnabled = false
         addSubview(container)
         for piece in [leading, trailing, address] { container.contentView.addSubview(piece) }
     }
@@ -152,8 +152,9 @@ final class BrowserMobileFloatingGlass: UIView {
         container.frame = bounds
     }
 
-    /// The glass swells under a finger.
+    /// The glass swells under a finger with what it holds, where the system's own does not.
     func press(_ piece: Piece, _ pressed: Bool) {
+        if #available(iOS 26, *) { return }
         UIView.browserSpring(
             springDuration: pressed ? 0.2 : 0.4, bounce: pressed ? 0 : 0.35, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
@@ -233,6 +234,8 @@ final class BrowserMobileAddressButton: UIControl {
     }
 
     var menuProvider: (() -> UIMenu?)?
+    /// What lifts off the page as the menu opens: the whole capsule.
+    var menuPreview: (() -> UIView?)?
 
     /// The width in the open bar.
     var openWidth: CGFloat = 0 {
@@ -257,7 +260,8 @@ final class BrowserMobileAddressButton: UIControl {
         accessibilityTraits = .button
         accessibilityIdentifier = "browser.address"
         accessibilityLabel = String(mobile: "Address")
-        isContextMenuInteractionEnabled = true
+        // An interaction of its own: a control's would open a plain menu, with nothing lifted and the page as it is.
+        addInteraction(UIContextMenuInteraction(delegate: self))
         content.isUserInteractionEnabled = false
         clipsToBounds = true
         layer.cornerCurve = .continuous
@@ -316,11 +320,14 @@ final class BrowserMobileAddressButton: UIControl {
         _: UIContextMenuInteraction, configuration _: UIContextMenuConfiguration,
         highlightPreviewForItemWithIdentifier _: any NSCopying,
     ) -> UITargetedPreview? {
-        // The glass stays in the bar; only the name lifts.
-        let parameters = UIPreviewParameters()
-        parameters.backgroundColor = .clear
-        parameters.shadowPath = UIBezierPath()
-        return UITargetedPreview(view: self, parameters: parameters)
+        capsulePreview()
+    }
+
+    override func contextMenuInteraction(
+        _: UIContextMenuInteraction, configuration _: UIContextMenuConfiguration,
+        dismissalPreviewForItemWithIdentifier _: any NSCopying,
+    ) -> UITargetedPreview? {
+        capsulePreview()
     }
 
     func setSlide(_ share: CGFloat, neighbor: String? = nil) {
@@ -328,5 +335,13 @@ final class BrowserMobileAddressButton: UIControl {
         if let neighbor { neighborLabel.text = neighbor }
         setNeedsLayout()
         layoutIfNeeded()
+    }
+
+    private func capsulePreview() -> UITargetedPreview? {
+        guard let capsule = menuPreview?(), capsule.window != nil else { return nil }
+        let parameters = UIPreviewParameters()
+        parameters.backgroundColor = .clear
+        parameters.visiblePath = UIBezierPath(roundedRect: capsule.bounds, cornerRadius: capsule.bounds.height / 2)
+        return UITargetedPreview(view: capsule, parameters: parameters)
     }
 }

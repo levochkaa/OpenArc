@@ -251,6 +251,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// the panel, with the field's own margins and look.
     private var lift: CGFloat = 0
 
+    /// The page menu's address row, which the field starts as, and how far its text is from its place then.
+    private var origin: CGRect?
+    private var originShift: CGFloat = 0
+
     private let titleGlyph = UILabel()
 
     private let fieldBackground = UIView()
@@ -451,7 +455,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         // The suggestions keep the field's margins on either side of it.
         let column = full.insetBy(dx: -Self.margin, dy: 0)
         let capsule = collapsedCapsule ?? BrowserMobilePhoneBarView.capsuleFrame(width: bounds.width)
-        let frame = isFieldExpanded ? full : liftedCapsule(capsule, field: full)
+        let frame = origin ?? (isFieldExpanded ? full : liftedCapsule(capsule, field: full))
         fieldBackground.frame = frame
         fieldBackground.layer.cornerRadius = frame.height / 2
         // The text and the icons at its end keep the full width, so they do
@@ -480,7 +484,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let chip = min(max(0, fieldEnd * 0.46), scope.intrinsicContentSize.width + 20)
         scope.frame = CGRect(x: 10, y: (frame.height - 30) / 2, width: chip, height: 30)
         let start: CGFloat = selectedSite == nil ? 24 : chip + 18
-        field.frame = CGRect(x: start, y: 0, width: max(fieldEnd - start, 0), height: frame.height)
+        field.frame = CGRect(x: start + originShift, y: 0, width: max(fieldEnd - start, 0), height: frame.height)
         let glyphSide = BrowserMobilePhoneBarView.controlHeight
         var glyphX = isFieldExpanded ? 4 : (frame.width - glyphSide) / 2
         if let collapsedCapsule, collapsedCapsule.midX > full.midX + 1 {
@@ -584,6 +588,63 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         }
     }
 
+    /// Stands the field in the page menu's address row, with nothing of its own showing yet; `settle()` turns
+    /// it into the field.
+    func start(as row: BrowserMobileAddressRow) {
+        origin = row.frame
+        setFieldExpanded(true)
+        for view in [field, accessories, suggestionsClip] { view.alpha = 0 }
+        fieldBackground.backgroundColor = .clear
+        fieldBackground.layer.borderColor = UIColor.clear.cgColor
+    }
+
+    /// Puts the name inside the field's address over the row's own, once the field has the keyboard and shows the
+    /// part of a long address it will. Returns where the field stands and where the name does in it; nil when the name
+    /// is not in sight there.
+    func align(with row: BrowserMobileAddressRow) -> (field: CGRect, nameMidX: CGFloat?, nameScale: CGFloat) {
+        let width = min(bounds.width - Self.margin * 2, Self.maxFieldWidth)
+        let full = CGRect(
+            x: ((bounds.width - width) / 2).rounded(), y: Self.fieldTop, width: width, height: Self.fieldHeight,
+        )
+        let scale = (field.font?.pointSize ?? 17) / BrowserMobileAddressButton.font.pointSize
+        guard !row.name.isEmpty, let found = field.text?.range(of: row.name), let text = field.text,
+              let from = field.position(
+                  from: field.beginningOfDocument, offset: text.utf16.distance(
+                      from: text.startIndex,
+                      to: found.lowerBound,
+                  ),
+              ),
+              let to = field.position(from: from, offset: row.name.utf16.count)
+        else { return (full, nil, scale) }
+        let middle = (field.caretRect(for: from).midX + field.caretRect(for: to).midX) / 2
+        guard field.bounds.contains(CGPoint(x: middle, y: field.bounds.midY)) else { return (full, nil, scale) }
+        let place = field.frame.minX - originShift + middle
+        originShift = row.nameMidX - row.frame.minX - place
+        setNeedsLayout()
+        layoutIfNeeded()
+        return (full, full.minX + place, scale)
+    }
+
+    /// Out of the row and into the field: call it inside an animation.
+    func settle() {
+        origin = nil
+        originShift = 0
+        setNeedsLayout()
+        layoutIfNeeded()
+        applyFieldLook()
+    }
+
+    /// What the menu had no place for comes in as its rows leave.
+    func fadeInAfterMenu() {
+        UIView.animate(withDuration: 0.12, delay: 0.04, options: [.beginFromCurrentState, .curveEaseInOut]) {
+            self.field.alpha = 1
+        }
+        UIView.animate(withDuration: 0.18, delay: 0.1, options: [.beginFromCurrentState, .curveEaseOut]) {
+            self.accessories.alpha = 1
+            self.suggestionsClip.alpha = 1
+        }
+    }
+
     /// A finger lifts the panel out of a floating bar: its rows show as it gets as wide as they are, and what it grew
     /// out of turns white as the glass turns into the panel's own. The plus or the name stays in its capsule, which
     /// widens into the field once the finger lets go.
@@ -627,14 +688,15 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         dictation.stop()
     }
 
-    func focus() {
+    func focus(selectsAfter delay: TimeInterval? = nil) {
         field.becomeFirstResponder()
         guard let text = field.text, !text.isEmpty else { return }
         // The selection's handles show whatever the field's opacity, so out of a floating bar they wait for the field.
-        DispatchQueue.main.asyncAfter(deadline: .now() + (collapsedCapsule == nil ? 0 : 0.2)) { [weak self] in
-            guard let self, field.isFirstResponder, field.text == text else { return }
-            field.selectAll(nil)
-        }
+        DispatchQueue.main
+            .asyncAfter(deadline: .now() + (delay ?? (collapsedCapsule == nil ? 0 : 0.2))) { [weak self] in
+                guard let self, field.isFirstResponder, field.text == text else { return }
+                field.selectAll(nil)
+            }
     }
 
     func textFieldShouldClear(_: UITextField) -> Bool {

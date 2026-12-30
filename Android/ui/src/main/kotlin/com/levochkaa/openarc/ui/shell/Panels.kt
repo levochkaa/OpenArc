@@ -55,6 +55,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     init {
         bar.onShade = { surface?.shade() }
+        // Search on its way into the bar turns into the address it opened, and not the one before.
+        bar.onAddress = { if (isClosing && bar.panelShowsAddress) surface?.panel?.setSource(true, bar.address.title) }
     }
 
     val isOpen: Boolean get() = surface != null
@@ -307,10 +309,11 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         }
     }
 
-    /** The menu fades where it is, and search comes up out of it instead of out of the bar. */
+    /** The menu's panel becomes the search panel and its address row the field; its rows fade over them. */
     private fun turnMenuIntoSearch(text: String): Boolean {
         val menuSurface = surface ?: return false
         val from = menuSurface.state.top
+        val look = menuSurface.style
         menuSurface.place {}
         surface = null
         window.mode = BrowserWindow.Mode.BROWSING
@@ -323,22 +326,26 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         }
         keepsPage = true
         window.look.updateIcons()
+        surface.cameFrom = look
+        search.startAs(menu.giveRow())
+        menuSurface.isGhost = true
         surface.place {
             top = from
-            share = 1f
+            share = 0f
             rounding = 1f
             glass = 1f
             controls = 0f
             spread = 1f
         }
-        surface.alpha = 0f
-        animate(0.1f, Curves.easeOut) { surface.alpha = it }
-        animate(0.15f, Curves.easeOut, onEnd = {
+        animate(0.1f, Curves.easeOut, onEnd = {
             menuSurface.removeAllViews()
             window.chrome.removeView(menuSurface)
             menu.onClosed()
         }) { menuSurface.alpha = 1 - it }
-        finishOpening(Spring(0.3f))
+        // Slower than out of the bar, for the eye to follow the row into the field.
+        finishOpening(Spring(0.4f))
+        menuSurface.restTop = surface.restTop
+        menuSurface.open(Spring(0.4f))
         return true
     }
 
@@ -407,6 +414,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         val isSearch = window.mode == BrowserWindow.Mode.SEARCH
         window.mode = if (isSearch && overSwitcher) BrowserWindow.Mode.SWITCHER else BrowserWindow.Mode.BROWSING
         if (isSearch) {
+            search.endTurn()
+            surface.cameFrom = null
             keepText()
             // The field keeps the keyboard until it is down: without one the system would take it back at once.
             if (pull.isActive) pull.release(hides = true) {
@@ -477,7 +486,18 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     private fun closeForPage() {
         val overSwitcher = overSwitcher && window.mode == BrowserWindow.Mode.SEARCH
         close()
-        if (overSwitcher) window.switching.closeInstantly()
+        if (!overSwitcher) return
+        // The page and its bar stand under search at once, so the panel goes into the address of the page it opened and
+        // not into the switcher's New Tab, which is gone by then.
+        bar.panelSource = PanelSource.ADDRESS
+        window.switching.closeInstantly()
+        val surface = surface ?: return
+        if (!bar.isFloating) return
+        stand(surface)
+        surface.panel.setSource(true, bar.address.title)
+        capsuleFrame.set(capsule)
+        capsuleFrame.offset(0f, -capsuleFrame.top)
+        surface.panel.setCapsule(capsuleFrame, bar.looksDark)
     }
 
     override fun submit(text: String, isPrivate: Boolean) {

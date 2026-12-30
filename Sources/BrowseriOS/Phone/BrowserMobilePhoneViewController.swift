@@ -805,6 +805,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             Self.displayAddress(tab?.urlString), isInsecure: tab?.state.url?.scheme?.lowercased() == "http",
             isLoading: tab?.state.isLoading == true,
         )
+        // Search on its way into the bar turns into the address it opened, and not the one before.
+        if surface != nil, mode == .browsing, bar.panelShowsAddress, searchPanel.collapsedTitle != nil {
+            searchPanel.collapsedTitle = Self.displayAddress(tab?.urlString)
+        }
         bar.insecureBadge.isHidden = tab?.state.url?.scheme?.lowercased() != "http"
         favicons.requestIcons(for: ordered, in: workspace)
         updateEmptyState()
@@ -1660,6 +1664,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             return
         }
         let closingMode = mode
+        if closingMode == .search { dropTurnedMenu() }
         mode = closingMode == .search && searchOverSwitcher ? .switcher : .browsing
         searchOverSwitcher = false
         searchKeepsPage = false
@@ -1855,11 +1860,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     /// The page menu's address row opens search in the menu's place: the
-    /// menu fades out where it is, and the search panel comes up out of it
-    /// instead of out of the bar.
+    /// menu's panel becomes the search panel and its address row the field,
+    /// where the page's name finds its place in the whole address.
     private func turnPageMenuIntoSearch() {
         guard mode == .pageMenu, let menu = surface else { return }
         let text = Self.editableAddress(workspace.selectedTab)
+        let row = pagePanel.addressRow
         let menuFrame = menu.layer.presentation()?.frame ?? menu.frame
         menu.layer.removeAllAnimations()
         menu.frame = menuFrame
@@ -1891,26 +1897,33 @@ final class BrowserMobilePhoneViewController: UIViewController {
             dismissCatcher?.removeFromSuperview()
             dismissCatcher = catcher
         }
+        // One glass all the way: search's stands in for the menu's, looking as it did, and the menu's rows go over it.
         UIView.performWithoutAnimation {
-            surfaceGhosts.forEach { $0.alpha = 0 }
+            for ghost in surfaceGhosts {
+                ghost.layer.removeAllAnimations()
+                ghost.alpha = 0
+            }
             search.frame = menuFrame
             round(search, 36)
             searchPanel.frame.origin.x = 0
-            searchPanel.setFieldExpanded(true)
+            if panelGlass(of: search) == nil { surfaceTint?.showsMaterial = true }
+            if let row { searchPanel.start(as: row) }
+            pagePanel.overrideUserInterfaceStyle = menu.overrideUserInterfaceStyle
+            pagePanel.isUserInteractionEnabled = false
+            pagePanel.autoresizingMask = []
+            search.insertSubview(pagePanel, belowSubview: searchPanel)
+            menu.removeFromSuperview()
             search.layoutIfNeeded()
         }
-        view.insertSubview(menu, belowSubview: search)
-        search.alpha = 0
-        UIView.animate(withDuration: 0.1, delay: 0, options: [.curveEaseOut]) {
-            search.alpha = 1
-        }
-        UIView.animate(withDuration: 0.15, delay: 0, options: [.curveEaseOut]) {
-            menu.alpha = 0
-        } completion: { [pagePanel] _ in
-            pagePanel.returnCapsule()
-            menu.removeFromSuperview()
-        }
-        finishOpeningSearch()
+        finishOpeningSearch(from: row)
+    }
+
+    /// The menu that turned into search is gone from under it, and its row is the bar's again.
+    private func dropTurnedMenu() {
+        guard mode != .pageMenu, pagePanel.superview === searchPanel.superview,
+              pagePanel.superview != nil else { return }
+        pagePanel.returnCapsule()
+        pagePanel.removeFromSuperview()
     }
 
     // MARK: Page menu
@@ -2294,21 +2307,41 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Raises the search panel above the keyboard: the capsule widens into the
     /// field and the page shrinks into a card.
-    private func finishOpeningSearch() {
+    /// `row`: the page menu's address row it turns out of, with the rest of the menu.
+    private func finishOpeningSearch(from row: BrowserMobileAddressRow? = nil) {
         guard mode == .search, let surface else { return }
-        searchPanel.focus()
+        searchPanel.focus(selectsAfter: row == nil ? nil : 0.3)
+        var place: (field: CGRect, nameMidX: CGFloat?, nameScale: CGFloat)?
+        UIView.performWithoutAnimation { place = row.map(searchPanel.align(with:)) }
         let bottom = searchKeyboardTop
         let card = searchCardFrame()
-        UIView.browserSpring(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
-            .allowUserInteraction, .beginFromCurrentState,
-        ]) {
+        // Slower out of the menu, for the eye to follow the row into the field.
+        UIView.browserSpring(
+            springDuration: place == nil ? 0.3 : 0.4,
+            bounce: 0,
+            initialSpringVelocity: 0,
+            delay: 0,
+            options: [
+                .allowUserInteraction, .beginFromCurrentState,
+            ],
+        ) {
             self.layoutSearchPanel(keyboardTop: bottom)
             self.round(surface, 36)
             self.setSurfaceTint(0)
-            self.searchPanel.setFieldExpanded(true)
+            if let place {
+                self.searchPanel.settle()
+                self.pagePanel.turnIntoField(at: place.field, nameMidX: place.nameMidX, nameScale: place.nameScale)
+            } else {
+                self.searchPanel.setFieldExpanded(true)
+            }
             self.surfaceGhosts.forEach { $0.alpha = 0 }
         } completion: { [weak self] _ in
+            self?.dropTurnedMenu()
             self?.squareLowerCorners(of: surface)
+        }
+        if place != nil {
+            pagePanel.fadeIntoField()
+            searchPanel.fadeInAfterMenu()
         }
         UIView.browserSpring(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
@@ -2811,9 +2844,17 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     private func closeSearchForPage() {
-        let overSwitcher = searchOverSwitcher
+        if searchOverSwitcher { leaveSwitcherUnderSearch() }
         closePanel()
-        if overSwitcher { closeSwitcherInstantly() }
+    }
+
+    /// The page and its bar stand under search at once, so the panel goes into the address of the page it opened and
+    /// not into the switcher's New Tab, which is gone by then.
+    private func leaveSwitcherUnderSearch() {
+        searchOverSwitcher = false
+        bar.panelSource = .address
+        closeSwitcherInstantly()
+        mode = .search
     }
 
     /// What was typed for a new tab comes back selected the next time search
@@ -3476,7 +3517,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let pressed = (bar.tabStack.layer.presentation() ?? bar.tabStack.layer).affineTransform().a
             * bar.tabStack.cardScale
         let offset = isFront ? stack.frontOffset : stack.backOffset
-        let center = bar.convert(bar.tabStack.center, to: view)
+        let center = bar.convert(bar.middle(of: bar.tabStack), to: view)
         let scale = stack.cardSize.width * pressed / max(width, 1)
         return (
             CGPoint(x: center.x + offset.x * pressed, y: center.y + offset.y * pressed),
@@ -3854,6 +3895,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         tip.frame = view.bounds
         view.insertSubview(tip.glow, belowSubview: bar)
         // Over the material's wash, under the first control.
+        bar.unseat()
         bar.background.contentView.insertSubview(tip.barGlow, belowSubview: bar.tabStack)
         view.insertSubview(tip, aboveSubview: bar)
         tipView = tip
@@ -3872,14 +3914,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         tipView.frame = view.bounds
         tipView.barFrame = bar.frame
-        tipView.controlsMiddle = bar.convert(CGPoint(x: 0, y: bar.plusButton.center.y), to: view).y
+        tipView.controlsMiddle = bar.convert(CGPoint(x: 0, y: bar.frame(of: bar.plusButton).midY), to: view).y
         tipView.targetFrame =
             switch tipTarget {
-            case .plus: bar.convert(bar.plusButton.frame, to: view)
-            case .more: bar.convert(bar.moreButton.frame, to: view)
+            case .plus: bar.convert(bar.frame(of: bar.plusButton), to: view)
+            case .more: bar.convert(bar.frame(of: bar.moreButton), to: view)
             case .tabStack:
                 // A circle around the stack's cards.
-                CGRect(origin: bar.convert(bar.tabStack.center, to: view), size: .zero)
+                CGRect(origin: bar.convert(bar.middle(of: bar.tabStack), to: view), size: .zero)
                     .insetBy(dx: -Self.tipStackRingRadius, dy: -Self.tipStackRingRadius)
             case .leftEdge, nil: nil
             }
@@ -4188,11 +4230,17 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let source = source ?? bar.moreButton
         if traitCollection.horizontalSizeClass == .compact {
             if #available(iOS 18,*) { controller.preferredTransition = .zoom { _ in source } }
+            if source === bar.moreButton { bar.setArrowCircle(true) }
         } else if #available(iOS 16,*) { controller.popoverPresentationController?.sourceItem = source }
         else { controller.popoverPresentationController?.sourceView = source
             controller.popoverPresentationController?.sourceRect = source.bounds
         }
-        controller.completionWithItemsHandler = { _, _, _, _ in completion?() }
+        controller.completionWithItemsHandler = { [bar] _, _, _, _ in
+            // Once the sheet is back in it.
+            UIView
+                .animate(withDuration: 0.2, delay: 0.3, options: [.allowUserInteraction]) { bar.setArrowCircle(false) }
+            completion?()
+        }
         present(controller, animated: true)
     }
 }
@@ -4459,7 +4507,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             if mode == .browsing, abs(velocity.x) > abs(velocity.y) {
                 rowSnapHaptic.prepare()
                 beginTabSwipe(.sideways, toPrevious: velocity.x > 0)
-            } else if mode == .browsing, bar.tabStack.frame.insetBy(dx: -8, dy: -8).contains(gesture.location(in: bar)),
+            } else if mode == .browsing,
+                      bar.frame(of: bar.tabStack).insetBy(dx: -8, dy: -8).contains(gesture.location(in: bar)),
                       !bar.isCollapsed
             {
                 beginTabSwipe(.up, toPrevious: true)
@@ -4504,7 +4553,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     /// The piece of the floating bar a swipe up lifts. By then the finger is already over the bar, so only the side
     /// it is at tells.
     private func swipeSource(_ gesture: UIPanGestureRecognizer) -> BrowserMobilePhoneBarView.PanelSource {
-        let plus = bar.plusButton.frame
+        let plus = bar.frame(of: bar.plusButton)
         return (plus.minX...plus.maxX).contains(gesture.location(in: bar).x) ? .newTab : .address
     }
 
@@ -4975,7 +5024,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let card = swipe.incomingCard
         let content = rowCardContent
         if swipe.direction > 0 {
-            let stack = bar.convert(bar.tabStack.center, to: view)
+            let stack = bar.convert(bar.middle(of: bar.tabStack), to: view)
             let scale = BrowserMobileTabStackButton.cardSize.width * bar.tabStack.cardScale / bounds.width
             place(
                 card, content: content, center: stack, scale: scale, angle: BrowserMobileTabStackButton.frontAngle,

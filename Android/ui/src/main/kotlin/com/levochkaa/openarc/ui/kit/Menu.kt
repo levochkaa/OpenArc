@@ -1,6 +1,8 @@
 package com.levochkaa.openarc.ui.kit
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.text.InputType
@@ -46,16 +48,20 @@ class MenuItem(
     }
 }
 
+/** How dark the page gets around what a menu is about, of 255. */
+private const val SHADE = 56
+
 /** What a menu is about, live above it or beside it. A tap closes the menu and calls [onClick]; [onGone] ends the view. */
 class MenuPreview(val view: View, val label: CharSequence, val onClick: () -> Unit, val onGone: () -> Unit)
 
 /** A glass menu growing out of the control it belongs to, inside the window. What [show] returns closes it. */
 object Menus {
-    fun show(anchor: View, items: List<MenuItem>, onDismiss: () -> Unit = {}): () -> Unit {
+    /** With [lifts] the page darkens around the [anchor], a capsule, which stays bright. */
+    fun show(anchor: View, items: List<MenuItem>, lifts: Boolean = false, onDismiss: () -> Unit = {}): () -> Unit {
         val at = IntArray(2)
         anchor.getLocationInWindow(at)
         val area = RectF(at[0].toFloat(), at[1].toFloat(), at[0] + anchor.width * anchor.scaleX, at[1] + anchor.height * anchor.scaleY)
-        return show(anchor.context, area, items, onDismiss = onDismiss)
+        return show(anchor.context, area, items, lifts = lifts, onDismiss = onDismiss)
     }
 
     /**
@@ -69,10 +75,11 @@ object Menus {
         isBeside: Boolean = false,
         onAreaClick: (() -> Unit)? = null,
         preview: MenuPreview? = null,
+        lifts: Boolean = false,
         onDismiss: () -> Unit = {},
     ): () -> Unit {
         if (items.isEmpty()) return {}
-        val menu = MenuOverlay(context, area, items, isBeside, onAreaClick, preview, onDismiss)
+        val menu = MenuOverlay(context, area, items, isBeside, onAreaClick, preview, lifts, onDismiss)
         context.window.show(menu)
         return menu::close
     }
@@ -85,6 +92,7 @@ private class MenuOverlay(
     private val isBeside: Boolean,
     onAreaClick: (() -> Unit)?,
     private val preview: MenuPreview?,
+    private val lifts: Boolean,
     private val onDismiss: () -> Unit,
 ) : FrameLayout(context), WindowView.Overlay {
     private val window = context.window
@@ -97,7 +105,15 @@ private class MenuOverlay(
         blockTouches()
     }
     private val card = preview?.let { CardView(context, it) }
-    private val around = View(context).apply {
+    private val around: View = object : View(context) {
+        private val hole = Path().apply { addRoundRect(area, area.height() / 2, area.height() / 2, Path.Direction.CW) }
+
+        override fun onDraw(canvas: Canvas) {
+            if (!lifts) return
+            canvas.clipOutPath(hole)
+            canvas.drawColor((SHADE * growth.value.coerceIn(0f, 1f)).toInt() shl 24)
+        }
+    }.apply {
         contentDescription = context.getString(R.string.oa_close)
         setOnClickListener { close() }
     }
@@ -120,6 +136,7 @@ private class MenuOverlay(
         pane.scaleX = lerp(0.3f, 1f, it)
         pane.scaleY = lerp(0.3f, 1f, it)
         pane.alpha = (it * 2).coerceIn(0f, 1f)
+        if (lifts) around.invalidate()
         card?.run {
             scaleX = lerp(0.6f, 1f, it)
             scaleY = lerp(0.6f, 1f, it)

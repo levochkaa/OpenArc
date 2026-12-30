@@ -54,7 +54,8 @@ internal class PageMenus(private val window: BrowserWindow) {
             add(MenuItem(text(R.string.oa_new_tab), "plus") { window.panels.openSearch("", replacesPage = false) })
             if (isWeb(tab.url)) add(MenuItem(text(R.string.oa_copy_link), "link") { Clipboard.copyLink(activity, tab.url, window) })
         }
-        Menus.show(anchor, items)
+        window.bar.holdsAddress = true
+        Menus.show(anchor, items, lifts = true) { window.bar.holdsAddress = false }
     }
 
     private fun MutableList<MenuItem>.addLink(url: String, isPrivate: Boolean, preview: LinkPreview?) {

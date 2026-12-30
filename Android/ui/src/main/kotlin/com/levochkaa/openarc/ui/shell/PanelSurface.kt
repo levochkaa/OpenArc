@@ -120,6 +120,16 @@ class PanelSurface(
     private val controls = object : View(context) {
         override fun onDraw(canvas: Canvas) = bar.drawSideControls(canvas)
     }
+
+    /** The glass of the panel it turned out of; its own comes in as it opens. */
+    internal var cameFrom: GlassStyle? = null
+
+    /** Its glass belongs to the panel that took its place, and its contents fade over that one. */
+    var isGhost = false
+        set(value) {
+            field = value
+            if (value) glass.paneAlpha = 0f
+        }
     private var radius = -1f
     private val shape = Rect()
     private val rim = RectF()
@@ -202,6 +212,7 @@ class PanelSurface(
         radius = lerp(source.height() / 2, dp(RADIUS), spread.coerceIn(0f, 1f))
         invalidateOutline()
         // At the very end the bar's own glass, with its bent rim, takes over.
+        if (isGhost) return
         glass.paneAlpha = if (isLeaving) (spread / LANDING).coerceIn(0f, 1f) else 1f
         bar.landing = 1 - glass.paneAlpha
         panel.capsuleMiddle?.let { controls.translationY = it - source.height() / 2 }
@@ -230,6 +241,11 @@ class PanelSurface(
 
     /** The glass turns into the bar's on the way down, and clears where the bar has none. */
     private fun look() {
+        cameFrom?.let {
+            // Its own blur the whole way, as in [mixed].
+            glass.style = GlassStyle.panel.toward(it, 1 - state.share.coerceIn(0f, 1f))
+            return
+        }
         val barShare = 1 - state.glass.coerceIn(0f, 1f)
         glass.style = mixed(1 - barShare * bar.materialAlpha)
         glass.clarity = barShare * (1 - bar.materialAlpha)
@@ -386,6 +402,7 @@ class PanelSurface(
     private var fingerY = 0f
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (isGhost) return false
         fingerY = event.y + translationY
         if (isLeaving) {
             if (event.actionMasked != MotionEvent.ACTION_DOWN || fingerY < barTop) return true

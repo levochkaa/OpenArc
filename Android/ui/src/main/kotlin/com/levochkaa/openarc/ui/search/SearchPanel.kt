@@ -231,6 +231,24 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
         capsule.setLift(seat, glass)
     }
 
+    /** The field starts as the page menu's address row, until [endTurn]. */
+    internal fun startAs(row: RowOrigin) {
+        capsule.origin = row
+    }
+
+    /** From here the field goes into the bar like any other. */
+    fun endTurn() {
+        capsule.origin = null
+    }
+
+    /** How far the name in the field's address is from the field's start; null when a long address does not show it. */
+    private fun nameMiddle(name: String): Float? {
+        val layout = field.layout ?: return null
+        val at = field.text?.indexOf(name)?.takeIf { it >= 0 && name.isNotEmpty() } ?: return null
+        val middle = (layout.getPrimaryHorizontal(at) + layout.getPrimaryHorizontal(at + name.length)) / 2 - field.scrollX
+        return (field.left + field.totalPaddingLeft + middle).takeIf { middle > 0 && middle < field.width }
+    }
+
     override fun setBarDark(isDark: Boolean) {
         capsule.isBarDark = isDark
     }
@@ -241,7 +259,16 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
         capsule.setShare(share, plusAlpha = (1 - share / 0.3f).coerceIn(0f, 1f))
         content.translationX = capsule.frame.left
         content.translationY = capsule.frame.centerY() - capsule.height / 2f
-        content.alpha = ((share - 0.25f) / 0.45f).coerceIn(0f, 1f)
+        val row = capsule.origin
+        if (row == null) {
+            content.alpha = ((share - 0.25f) / 0.45f).coerceIn(0f, 1f)
+        } else {
+            // The row's name goes to its place in the whole address, which comes in around it.
+            val middle = nameMiddle(row.name)
+            capsule.titleShift = if (middle == null) 0f else middle - capsule.width / 2f
+            if (middle != null) content.translationX += (row.nameMiddle - row.frame.left - middle) * (1 - share)
+            content.alpha = ((share - 0.05f) / 0.3f).coerceIn(0f, 1f)
+        }
         applyAlphas()
     }
 
@@ -312,7 +339,8 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     private fun applyAlphas() {
         // The list leaves with the panel, below the screen's edge; only what would be left of it there fades.
         // A panel out of the floating bar starts narrower than its rows, which wait until they fit.
-        val open = (if (capsule.isBare) seat * 2 - 1 else share / 0.125f).coerceIn(0f, 1f)
+        // Out of the page menu they wait for its rows to go.
+        val open = (if (capsule.origin != null) (share - 0.45f) / 0.4f else if (capsule.isBare) seat * 2 - 1 else share / 0.125f).coerceIn(0f, 1f)
         shade.alpha = mood
         clip.alpha = open * (1 - mood)
         note.alpha = open * mood

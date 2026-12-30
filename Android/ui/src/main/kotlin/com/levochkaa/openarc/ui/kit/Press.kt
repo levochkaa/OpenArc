@@ -8,7 +8,11 @@ import android.view.View
  * How a control answers a finger: a light tap as it comes down, and the control shrinks to [scale] on a spring of
  * [down] seconds and is back in 0.1. Works with `isClickable` and long clicks.
  */
-class PressFeedback(private val view: View, private val scale: Float, private val down: Float = 0.1f) : View.OnTouchListener {
+class PressFeedback(
+    private val view: View, private val scale: Float, private val down: Float = 0.1f,
+    /** Takes the press, 0 to 1, in place of the view's shrinking; null where the view shrinks. */
+    private val swell: () -> SpringValue? = { null },
+) : View.OnTouchListener {
     private val size = SpringValue(1f) {
         view.scaleX = it
         view.scaleY = it
@@ -23,7 +27,9 @@ class PressFeedback(private val view: View, private val scale: Float, private va
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 Haptics.light(view)
-                size.animateTo(scale, Spring(down), threshold = 0.001f)
+                val swell = swell()
+                if (swell != null) swell.animateTo(1f, Spring(0.2f), threshold = 0.001f)
+                else size.animateTo(scale, Spring(down), threshold = 0.001f)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> release()
             MotionEvent.ACTION_MOVE ->
@@ -33,6 +39,7 @@ class PressFeedback(private val view: View, private val scale: Float, private va
     }
 
     fun release() {
+        swell()?.let { if (it.target != 0f) it.animateTo(0f, Spring(0.4f, 0.35f), threshold = 0.001f) }
         if (size.target != 1f) size.animateTo(1f, Spring(0.1f), threshold = 0.001f)
     }
 }

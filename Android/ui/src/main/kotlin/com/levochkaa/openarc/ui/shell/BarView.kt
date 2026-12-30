@@ -20,6 +20,8 @@ import com.levochkaa.openarc.ui.kit.GlassView
 import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.PressFeedback
 import com.levochkaa.openarc.ui.kit.SheetOrigin
+import com.levochkaa.openarc.ui.kit.Spring
+import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.animate
@@ -67,6 +69,14 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     private val trailingGlass = GlassView(context)
     private val addressGlass = GlassView(context)
     private val pieces = listOf(leadingGlass, trailingGlass, addressGlass)
+    private val swells = pieces.associateWith { piece -> SpringValue(0f) { grow(piece, it) } }
+
+    /** The address stays swollen while its menu is open. */
+    var holdsAddress = false
+        set(value) {
+            field = value
+            if (!value) swells.getValue(addressGlass).animateTo(0f, Spring(0.4f, 0.35f), threshold = 0.001f)
+        }
     private val material = GlassView(context).apply { this.backdrop = backdrop }
     private val hairline = View(context)
     private val pageControls = listOf(tabStack, more)
@@ -148,6 +158,9 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     /** Runs with every step of the way from light to dark and back. */
     var onShade: () -> Unit = {}
+
+    /** Runs when the address turns into another one. */
+    var onAddress: () -> Unit = {}
     private var darkening: android.animation.Animator? = null
 
     /** Room the side controls keep clear of. */
@@ -182,8 +195,8 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         for (piece in pieces) piece.backdrop = backdrop
         address.checkId = "browser.address"
         reload.checkId = "browser.bar.reload"
-        PressFeedback(address, 0.97f)
-        PressFeedback(reload, 0.88f)
+        PressFeedback(address, 0.97f) { swell(address) }
+        PressFeedback(reload, 0.88f) { swell(reload) }
         tabStack.asButton()
         checkId = "browser.phoneBar"
         tabStack.checkId = "browser.showTabs"
@@ -191,9 +204,9 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         more.checkId = "browser.pageMenu"
         spaces.checkId = "browser.spaces"
         settings.checkId = "browser.settings"
-        PressFeedback(tabStack, 0.85f, 0.3f)
-        PressFeedback(newTab, 0.95f)
-        for (button in listOf(more, spaces, settings)) PressFeedback(button, 0.92f)
+        PressFeedback(tabStack, 0.85f, 0.3f) { swell(tabStack) }
+        PressFeedback(newTab, 0.95f) { swell(newTab) }
+        for (button in listOf(more, spaces, settings)) PressFeedback(button, 0.92f) { swell(button) }
         setOnClickListener { if (collapse >= 1f) onExpand() }
         isClickable = false
         applyStyle()
@@ -223,8 +236,10 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     }
 
     fun setAddress(title: String, isInsecure: Boolean, isLoading: Boolean) {
+        val changes = title != address.title
         address.isInsecure = isInsecure
         address.title = title
+        if (changes) onAddress()
         ViewCompat.setStateDescription(address, title)
         reload.symbol = if (isLoading) "xmark" else "arrow.clockwise"
         reload.contentDescription = context.getString(if (isLoading) R.string.oa_stop_loading else R.string.oa_reload)
@@ -338,6 +353,33 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
             val fold = hinge?.last?.let { it / density }?.takeIf { width / 2 - FloatingBarLayout.MAX_WIDTH / 2 < it && it < width - 200 }
             return FloatingBarLayout(width, height / density, max(sideInsets.first / density, fold ?: 0f), sideInsets.second / density)
         }
+
+    /** On the floating bar a press swells the glass with all that stands on it. */
+    private fun swell(control: View): SpringValue? {
+        if (!isFloating) return null
+        val piece = piece(control)
+        return swells.getValue(piece).takeUnless { piece === addressGlass && holdsAddress }
+    }
+
+    private fun piece(control: View): GlassView = when (control) {
+        tabStack, spaces -> leadingGlass
+        settings -> trailingGlass
+        newTab -> if (isOverSwitcher) addressGlass else trailingGlass
+        else -> addressGlass
+    }
+
+    /** The same few points on every piece, however wide it is. */
+    private fun grow(piece: GlassView, share: Float) {
+        if (piece.width == 0) return
+        val scale = 1 + share * dp(SWELL) / piece.width
+        for (view in listOf(piece, address, tabStack, more, reload, spaces, settings, newTab)) {
+            if (view !== piece && piece(view) !== piece) continue
+            view.pivotX = piece.left + piece.width / 2f - view.left
+            view.pivotY = piece.top + piece.height / 2f - view.top
+            view.scaleX = scale
+            view.scaleY = scale
+        }
+    }
 
     private fun placeFloating() {
         if (!isFloating || width == 0) return
@@ -608,6 +650,9 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         /** A taller strip at the bottom holds the system's buttons, which the controls must not reach into. */
         private const val BUTTONS = 34f
         const val PLUS_WIDTH = 76f
+
+        /** How much wider a piece of glass gets under a finger. */
+        private const val SWELL = 8f
         const val ROUND_SIDE = 34f
         private const val TARGET = 48
 
