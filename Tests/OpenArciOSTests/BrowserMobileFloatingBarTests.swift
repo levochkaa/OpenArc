@@ -66,17 +66,18 @@ struct BrowserMobileFloatingBarTests {
         #expect(covered.alpha == 1)
     }
 
-    @Test @MainActor func liftedPlusStandsInACircleThatWidensIntoTheField() throws {
+    @Test @MainActor func liftedPlusStaysInACircleUntilTheFieldOpens() throws {
         let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
         panel.collapsedCapsule = CGRect(x: 326, y: 0, width: 48, height: 48)
         panel.setFieldExpanded(false)
         let capsule = try #require(panel.field.superview)
         #expect(capsule.frame == CGRect(x: 326, y: 0, width: 48, height: 48))
-        panel.setLift(seat: 1, width: 0, glass: 1)
+        panel.setLift(seat: 1, glass: 1)
         #expect(capsule.frame == CGRect(x: 340, y: 17, width: 46, height: 46))
         #expect(panel.collapsedGlyph.center == CGPoint(x: 23, y: 23))
         #expect(panel.collapsedGlyph.alpha == 1)
-        panel.setLift(seat: 1, width: 1, glass: 1)
+        #expect(panel.field.alpha == 0)
+        panel.setFieldExpanded(true)
         #expect(capsule.frame == CGRect(x: 16, y: 17, width: 370, height: 46))
         #expect(panel.collapsedGlyph.alpha == 0)
         #expect(panel.field.alpha == 1)
@@ -89,7 +90,7 @@ struct BrowserMobileFloatingBarTests {
         panel.collapsedCapsule = CGRect(x: 84, y: 0, width: 234, height: 48)
         panel.collapsedTitle = "example.com"
         panel.setFieldExpanded(false)
-        panel.setLift(seat: 1, width: 0, glass: 1)
+        panel.setLift(seat: 1, glass: 1)
         let capsule = try #require(panel.field.superview)
         #expect(capsule.frame == CGRect(x: 84, y: 17, width: 234, height: 46))
     }

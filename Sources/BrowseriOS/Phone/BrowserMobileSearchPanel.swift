@@ -247,9 +247,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// How fast, in points a second and down positive, that finger was going.
     private(set) var suggestionsReleaseVelocity: CGFloat = 0
 
-    /// How far a finger has lifted the closed field out of a floating bar: `seat` takes it from the bar's glass to its
-    /// place in the panel, with the field's own margins and look, and `width` from there to the whole field.
-    private var lift = (seat: CGFloat.zero, width: CGFloat.zero)
+    /// How far a finger has lifted the closed field out of a floating bar: 0 on the bar's glass, 1 in its place in
+    /// the panel, with the field's own margins and look.
+    private var lift: CGFloat = 0
 
     private let titleGlyph = UILabel()
 
@@ -547,7 +547,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// call it inside an animation to morph between them.
     func setFieldExpanded(_ expanded: Bool) {
         isFieldExpanded = expanded
-        lift = (0, 0)
+        lift = 0
         fieldBackground.clipsToBounds = true
         setNeedsLayout()
         layoutIfNeeded()
@@ -586,9 +586,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     /// A finger lifts the panel out of a floating bar: its rows show as it gets as wide as they are, and what it grew
     /// out of turns white as the glass turns into the panel's own. The plus or the name stays in its capsule, which
-    /// widens into the field over the rest of the way.
-    func setLift(seat: CGFloat, width: CGFloat, glass: CGFloat) {
-        lift = (seat, width)
+    /// widens into the field once the finger lets go.
+    func setLift(seat: CGFloat, glass: CGFloat) {
+        lift = seat
         setNeedsLayout()
         layoutIfNeeded()
         suggestionsClip.alpha = max(seat * 2 - 1, 0)
@@ -598,11 +598,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let color = BrowserMobileBackdrop.glyph.resolvedColor(with: bar).mixed(with: .white, by: turn)
         plusGlyph.tintColor = color
         titleGlyph.textColor = color
-        plusGlyph.alpha = 1 - min(width * 3, 1)
-        titleGlyph.alpha = plusGlyph.alpha
-        field.alpha = min(max(width * 3 - 1, 0), 1)
-        accessories.alpha = field.alpha
-        fieldBackground.backgroundColor = UIColor(white: 1, alpha: (0.18 - 0.08 * width) * seat)
+        fieldBackground.backgroundColor = UIColor(white: 1, alpha: 0.18 * seat)
         fieldBackground.layer.borderColor = UIColor(white: 1, alpha: 0.12 * seat).cgColor
     }
 
@@ -781,15 +777,14 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     }
 
     private func liftedCapsule(_ capsule: CGRect, field: CGRect) -> CGRect {
-        guard lift.seat > 0 else { return capsule }
-        typealias Layout = BrowserMobileFloatingBarLayout
+        guard lift > 0 else { return capsule }
         // The plus in a circle at the field's end, the name in a capsule over its middle.
         let isPlus = capsule.midX > field.midX + 1
         let width = isPlus ? field.height : min(capsule.width, field.width)
         let seat = CGRect(
             x: isPlus ? field.maxX - width : field.midX - width / 2, y: field.minY, width: width, height: field.height,
         )
-        return Layout.mix(Layout.mix(capsule, seat, lift.seat), field, lift.width)
+        return BrowserMobileFloatingBarLayout.mix(capsule, seat, lift)
     }
 
     private func configureAccessories() {

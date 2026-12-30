@@ -4509,11 +4509,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         )
         if bar.style.isFloating {
             searchPanel.frame.origin.x = -side
-            // The field opens over the second half of the way.
-            let opening = min(max((progress - 0.4) / 0.6, 0), 1)
-            searchPanel.setLift(
-                seat: widening, width: opening * opening * (3 - 2 * opening), glass: min(progress * 2, 1),
-            )
+            searchPanel.setLift(seat: widening, glass: min(progress * 2, 1))
         }
         round(surface, restingSurfaceRadius + (36 - restingSurfaceRadius) * widening)
         setSurfaceTint(1 - min(progress * 2, 1), interactive: true)

@@ -100,6 +100,10 @@ final class BrowserMobilePhoneBarView: UIView {
         systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold),
     ))
 
+    /// Spaces and Settings in the floating bar: inside the glass, so they go along as a sheet grows out of it. The
+    /// buttons over it are bare.
+    private lazy var glassGlyphs = [spacesButton, settingsButton].map { UIImageView(image: $0.image(for: .normal)) }
+
     /// The floating bar shows the page's address, which the panels grow out of.
     var showsAddress: Bool { style.isFloating && !showsSwitcherControls }
 
@@ -463,6 +467,15 @@ final class BrowserMobilePhoneBarView: UIView {
         plusEcho.alpha = 0
         plusEcho.tintColor = .label
         background.contentView.addSubview(plusEcho)
+        for (glyph, piece) in zip(glassGlyphs, [glass.leading, glass.trailing]) {
+            glyph.tintColor = .label
+            glyph.alpha = 0
+            glyph.center = CGPoint(x: piece.contentView.bounds.midX, y: piece.contentView.bounds.midY)
+            glyph.autoresizingMask = [
+                .flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin,
+            ]
+            piece.contentView.addSubview(glyph)
+        }
         for view in [addressButton, reloadButton] as [UIView] {
             view.isHidden = true
             background.contentView.addSubview(view)
@@ -496,6 +509,9 @@ final class BrowserMobilePhoneBarView: UIView {
         insecureBadge.alpha = floats ? 0 : 1
         addressButton.isHidden = !floats
         reloadButton.isHidden = !floats
+        for (button, glyph) in zip([spacesButton, settingsButton], glassGlyphs) {
+            button.setImage(floats ? nil : glyph.image, for: .normal)
+        }
         if floats {
             glass.address.contentView.addSubview(loadingLine)
             glass.address.contentView.clipsToBounds = true
@@ -617,6 +633,7 @@ final class BrowserMobilePhoneBarView: UIView {
         show(tabStack, isRow, alpha: shown * leadingShown)
         show(spacesButton, !isRow, alpha: shown * leadingShown)
         show(settingsButton, !isRow, alpha: shown * trailingShown)
+        for glyph in glassGlyphs { glyph.alpha = isRow ? 0 : shown }
         plusEcho.alpha = 0
         glass.address.contentView.alpha = isRow ? 1 : 0
     }
