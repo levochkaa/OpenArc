@@ -29,8 +29,8 @@ TOOLS = os.environ.get("OPENARC_WAYLAND_TOOLS", "openarc-desktop/tools/verify-06
 
 
 def play(scale: str, layout: str) -> int:
-    command = shlex.join(["timeout", "120", "python3", f"{WORK}/linux_wayland_extensions_host.py", layout, WORK, TOOLS, scale])
-    result = subprocess.run(["ssh", HOST, command], capture_output=True, text=True, timeout=150)
+    command = shlex.join(["timeout", "150", "python3", f"{WORK}/linux_wayland_extensions_host.py", layout, WORK, TOOLS, scale])
+    result = subprocess.run(["ssh", HOST, command], capture_output=True, text=True, timeout=180)
     print(result.stdout + result.stderr[-3000:], end="", flush=True)
     folder = REPORT / scale
     folder.mkdir(parents=True, exist_ok=True)
@@ -45,7 +45,9 @@ def main() -> int:
     subprocess.run(["ssh", HOST, f"mkdir -p {WORK}"], check=True)
     subprocess.run(["rsync", "-a", str(HERE / "linux_wayland_extensions_host.py"),
                     str(HERE.parent / "smoke_test/fixtures/extension"), str(HERE / "parity/pages/extension-store.html"),
-                    f"{HOST}:{WORK}/"], check=True)
+                    *(str(HERE / "parity/pages" / name) for name in ("devices.html", "devices.js", "files.html")),
+                    str(HERE / "fixtures/file_portal.py"), f"{HOST}:{WORK}/"], check=True)
+    subprocess.run(["ssh", HOST, f"cp {WORK}/devices.* {WORK}/extension/"], check=True)
     scales = [options["scale"]] if "scale" in options else ["1", "2"]
     with ThreadPoolExecutor() as pool:
         failed = sum(code != 0 for code in pool.map(lambda scale: play(scale, options.get("layout", "openarc-desktop/linux")),

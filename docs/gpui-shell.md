@@ -623,10 +623,13 @@ It uses `wtype` and `grim` to check both popup positions, cancellation, selectio
 logical screen size seen by the page. Keep the profile and Wayland socket private.
 
 `script/gpui_shell/linux_wayland_extensions_check.py` needs none of that by hand: after `linux-build` it starts its own
-compositor, profile and bus on the host at 1× and 2× side by side, and takes about half a minute. It asks Chrome's
+compositor, profile and bus on the host at 1× and 2× side by side, and takes about a minute. It asks Chrome's
 three dialogs about extensions (install, permission, removal), looks for each in the compositor's picture, refuses it
-with Escape and accepts it with the pointer. `linux_check.py` and `windows_check.py` play the same dialogs as their
-`extension-install-…`, `extension-permission-…` and `extension-removal-…` steps, `smoke_test.sh` as `extension-dialogs`.
+with Escape and accepts it with the pointer. It asks for USB, serial and HID devices too, from a site and from an
+extension's page, and for a file the site had on an earlier visit, which `fixtures/file_portal.py` chooses in place of
+the desktop's file dialog. `linux_check.py` and `windows_check.py` play the same dialogs as their
+`extension-install-…`, `extension-permission-…`, `extension-removal-…` and `device-…` steps (the file's, `file-…`, on
+Windows only), `smoke_test.sh` as `extension-dialogs` and `device-pickers`.
 The store there is a stand-in page: `--apps-gallery-url` gives it the store's API, in debug builds of the shell only.
 
 On the same private display, open `script/gpui_shell/fixtures/wayland-webgl.html`.

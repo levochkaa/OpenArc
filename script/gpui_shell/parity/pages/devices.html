@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Devices ready</title>
+<style>
+  body { margin: 0; font: 14px sans-serif; }
+  button { display: block; width: 100vw; height: 25vh; border: 0; background: #204060; color: white; }
+  button:nth-of-type(even) { background: #604020; }
+</style>
+<!-- Each button asks for a device: Chrome answers with its device picker, and the title tells what became of it. -->
+<button id="usb">USB</button>
+<button id="serial">Serial</button>
+<button id="hid">HID</button>
+<button id="bluetooth">Bluetooth</button>
+<script src="devices.js"></script>

@@ -2416,11 +2416,12 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         # The extension's own page, whose buttons bring up Chrome's dialogs about it.
         open_location(f"chrome-extension://{extension.get('id')}/dialogs.html")()
 
-    def ask(button: str, asked: str):
-        """Presses the page's button for one of Chrome's dialogs. The keys then go to the dialog: without one over the
-        page, as when it came up over Chrome's hidden window, they reach the page and its title stays."""
+    def ask(button: str | float, asked: str):
+        """Presses the page's button for one of Chrome's dialogs, named or by its height in the page. The keys then go to
+        the dialog: without one over the page, as when it came up over Chrome's hidden window, they reach the page and
+        its title stays."""
         def run():
-            driver.click_page(0.6, {"upper": 0.3, "lower": 0.75}[button])
+            driver.click_page(0.6, {"upper": 0.3, "lower": 0.75}.get(button, button))
             wait(lambda: driver.state().get("shown") == asked, 5)
             # Chrome takes no answer in the dialog's first half second.
             time.sleep(0.9)
@@ -2429,6 +2430,64 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
     def accept(button: str, asked: str):
         # The dialog opens on Cancel; its other button is a Tab away.
         return lambda: (ask(button, asked)(), driver.key("Tab"), driver.key("space"))
+
+    def kept_file_steps() -> list[Step]:
+        """A file the person chose before, which the site asks for again on its next visit: without Chrome's question over
+        the page that request had no answer, nor had any later one. On Linux linux_wayland_extensions_check.py asks:
+        the desktop portal of this check's bus shows no dialogs."""
+        if driver.name != "windows":
+            return []
+
+        # A site of its own: Chrome keeps the file for a site while any of its pages is there.
+        address = STORE.replace("store", "files") + "/files.html"
+
+        def visit():
+            driver.take_keyboard()
+            driver.command("action openarc::NewTab")
+            wait(lambda: driver.state().get("command_bar") is True, 5)
+            driver.rest(1.0)
+            driver.type_text(address)
+            driver.key("Return")
+            wait(lambda: address in (driver.state().get("url") or ""), 3)
+
+        def keep():
+            driver.click_page(0.6, 0.3)
+            if not wait(driver.file_dialog, 10):
+                raise RuntimeError("no file dialog shows")
+            driver.choose_file(driver.upload_file())
+            driver.rest(1)
+
+        def leave():
+            driver.command("action openarc::CloseTab")
+            driver.rest(1)
+
+        kept = dict(shown="File kept parity-upload.txt")
+        left = dict(shown=lambda title: not (title or "").startswith(("File", "Access")))
+        return [
+            ("files-page", visit, dict(shown="Files ready")),
+            ("file-kept", keep, kept),
+            # The plain question. From its answer on Chrome keeps what the site has for the next visit: the leave to
+            # write, and the file itself once it is chosen again.
+            ("file-access-first", accept("lower", "Access asked"), dict(shown="Access granted")),
+            ("file-kept-again", keep, kept),
+            ("files-page-left", leave, left),
+            ("files-page-again", visit, dict(shown="Files ready")),
+            ("file-access-asked", ask("lower", "Access asked"), dict(shown="Access asked")),
+            ("file-access-dismissed", lambda: driver.key("Escape"), dict(shown="Access prompt")),
+            ("files-page-closed", leave, left),
+        ]
+
+    def device_steps() -> list[Step]:
+        steps: list[Step] = []
+        for at, (name, error) in enumerate((("USB", "NotFoundError"), ("Serial", "NotFoundError"), ("HID", "none"),
+                                            ("Bluetooth", "NotFoundError"))):
+            # Web Bluetooth is off in Chrome on Linux.
+            if name == "Bluetooth" and driver.name == "linux":
+                continue
+            step = f"device-{name.lower()}"
+            steps += [(f"{step}-asked", ask(at / 4 + 0.12, f"{name} asked"), dict(shown=f"{name} asked")),
+                      (f"{step}-refused", lambda: driver.key("Escape"), dict(shown=f"{name} refused {error}"))]
+        return steps
 
     def both(*titles_wanted: str):
         def check(state: dict) -> list[str]:
@@ -2606,6 +2665,10 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("extension-permission-granted", accept("upper", "Permission asked"), dict(shown="Permission granted")),
         ("extension-removal-asked", ask("lower", "Removal asked"), dict(shown="Removal asked")),
         ("extension-removal-refused", lambda: driver.key("Escape"), dict(shown="Removal refused")),
+        # Chrome's pickers of devices, over the page and not on the address bar of Chrome's hidden window.
+        ("devices-page", open_location(f"{site}/devices.html"), dict(shown="Devices ready")),
+        *device_steps(),
+        *kept_file_steps(),
         ("find-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
         ("find-matches", find("posuere"), dict(find_bar=True, find_matches=lambda count: (count or 0) >= 2)),
         ("find-matches-closed", lambda: driver.key("Escape"), dict(find_bar=False)),

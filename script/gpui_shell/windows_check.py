@@ -276,8 +276,8 @@ class Windows(Driver):
     # what uses them plays with no other copy around, and `windows` refuses them in the lanes.
     alone_steps = frozenset({
         "page-shortcut", "floating-dark-page", "floating-light-page", "floating-theme-space", "split-ring", "person-page",
-        "extension-button", "keys-ctrl-h", "download-viewer-closed", "display-share-page", "link-status", "ime-page",
-        "pip-manual-playing-enter", "pip-controls-shown",
+        "extension-button", "file-kept", "keys-ctrl-h", "download-viewer-closed", "display-share-page", "link-status",
+        "ime-page", "pip-manual-playing-enter", "pip-controls-shown",
     }) | frozenset(journeys.POINTER_STEP + name for name in journeys.names_on("windows"))
     site = f"openarc-parity.localhost:{PORT}"
     local_site = f"127.0.0.1:{PORT}"

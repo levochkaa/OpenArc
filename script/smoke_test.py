@@ -60,6 +60,7 @@ ENGINE_GAPS = {
         "built-in-blocker": "the built-in blocker filters Chromium's requests; WebKit uses the system's content "
                             "blockers",
         "cast": "Cast is Chromium's Media Router",
+        "device-pickers": "WebKit gives pages no USB, serial, HID or Bluetooth devices",
     },
     "ladybird": {
         "chromium-extensions": "--load-extension loads a Chromium extension",
@@ -68,6 +69,7 @@ ENGINE_GAPS = {
         "translation": "translation is Chromium's",
         "built-in-blocker": "the built-in blocker filters Chromium's requests",
         "cast": "Cast is Chromium's Media Router",
+        "device-pickers": "Ladybird gives pages no USB, serial, HID or Bluetooth devices",
     },
 }
 ENGINE_GAP_PREFIX = {"chrome": "not on the Chrome engine yet", "webkit": "not on WebKit", "ladybird": "not on Ladybird"}
@@ -108,7 +110,7 @@ Checks:
   architecture, chromium-engine, sandbox, no-notification-request-at-launch, engine-version, page-load-js-navigation,
   webassembly, proprietary-codecs, agent-actions, extension-sees-tabs, passkeys, media-devices, history, history-title,
   adaptive-dark-mode, webkit-engine, page-accessibility, print-preview, cast-dialog, screen-share-picker, extension-popup,
-  extension-side-panel, extension-dialogs, notification-after-site-permission, translate-in-place, background-launch,
+  extension-side-panel, extension-dialogs, device-pickers, notification-after-site-permission, translate-in-place, background-launch,
   stability.
 
 Set up once per Mac (docs/smoke-test.md):
@@ -322,6 +324,9 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
             self.wfile.flush()
             time.sleep(60)
             return
+        # The page that asks for devices, the same one script/gpui_shell's checks open.
+        if self.path in ("/devices.html", "/devices.js"):
+            self.directory = str(ROOT / "script/gpui_shell/parity/pages")
         # `/slow.html` answers after 4 s, or `?s=` seconds, as a page that keeps loading.
         if self.path.startswith("/slow.html"):
             query = dict(part.split("=", 1) for part in self.path.partition("?")[2].split("&") if "=" in part)
@@ -1127,6 +1132,7 @@ class SmokeTest:
             ("extension-popup", self.check_extension_popup, ("chromium-extensions", "extension-toolbar")),
             ("extension-side-panel", self.check_extension_side_panel, ("chromium-extensions", "extension-toolbar")),
             ("extension-dialogs", self.check_extension_dialogs, ("chromium-extensions",)),
+            ("device-pickers", self.check_device_pickers, ("device-pickers",)),
             ("notification-after-site-permission", self.check_notification_permission,
              ("notifications", "site-permission-prompts")),
             # Last: pressing a button in the copy (the plugin's consent panel) gives it a key window, and a print
@@ -3075,6 +3081,77 @@ class SmokeTest:
         self.cua.call("click", {**target, "x": image["screenshot_width"] * 0.7,
                                 "y": image["screenshot_height"] * 0.75, "button": "left"})
 
+    def shown_title(self) -> str:
+        return json.loads(self.instance.control("state")).get("shown") or ""
+
+    def answer_page_dialog(self, window: dict, height: float, asked: str, button: str, answer: str, name: str,
+                           details: dict) -> None:
+        """Presses the page at `height` of the window, which has to bring up Chrome's dialog over the window, and presses
+        the dialog's `button`; the page's title says `asked`, then `answer`."""
+        pid, bounds = self.instance.pid, window["bounds"]
+        before = set(self.copy_windows())
+        image = self.cua.call("get_window_state", {
+            "pid": pid, "window_id": window["window_id"], "include_accessibility_tree": False,
+            "screenshot_out_file": str(self.out_dir / f"{name}-page.png")})
+        self.cua.call("click", {"pid": pid, "window_id": window["window_id"], "button": "left",
+                                "x": image["screenshot_width"] * 0.6, "y": image["screenshot_height"] * height})
+        if not wait_until(lambda: self.shown_title() == asked, 5):
+            raise CheckFailed(f"the page's button did not ask: {self.shown_title()!r}, not {asked!r}", details)
+        dialog = self.wait_new_window(before, 5)
+        if not dialog:
+            details["screenshots"].append(self.shot(f"{name}-missing", window["window_id"]))
+            raise CheckFailed(f"{asked}: no dialog", details)
+        # Chrome takes no answer in the dialog's first half second.
+        time.sleep(1)
+        # Chrome builds the dialog's accessibility tree once it is first read.
+        for _ in range(10):
+            state = self.cua.state(pid, dialog["window_id"], max_elements=100)
+            if row := find_row(state, "button", rf"\b{button}\b"):
+                break
+            time.sleep(0.5)
+        details["dialogs"].append({"bounds": dialog["bounds"], "texts": [text for _, text in tree_rows(state)][:20]})
+        details["screenshots"].append(self.shot(name, dialog["window_id"]))
+        box = dialog["bounds"]
+        if not (bounds["x"] <= box["x"] and box["x"] + box["width"] <= bounds["x"] + bounds["width"]
+                and bounds["y"] <= box["y"] < bounds["y"] + bounds["height"]):
+            raise CheckFailed(f"{asked}: the dialog at {box} is not over the window {bounds}", details)
+        if not row:
+            raise CheckFailed(f"{asked}: no {button} button in the dialog", details)
+        self.cua.press(pid, dialog["window_id"], row[0])
+        if not wait_until(lambda: self.shown_title() == answer, 5):
+            raise CheckFailed(f"{button} did not answer: {self.shown_title()!r}", details)
+        if not wait_until(lambda: not self.copy_windows().get(dialog["window_id"], {}).get("is_on_screen"), 5):
+            raise CheckFailed(f"the dialog stayed after {button}", details)
+
+    def check_device_pickers(self) -> dict:
+        """Chrome's pickers of USB, serial, HID and Bluetooth devices come up over the page and Cancel answers the page.
+        Bluetooth's is asked for only once macOS has a decision on the copy's Bluetooth, else it would ask the person."""
+        window = self.require_window()
+        tab = self.open_tab("devices", self.server.url("devices.html"))
+        # The last tab opened is the active one of Chrome's hidden window; the page that asks is another.
+        later = self.instance.cli("open", self.server.url("two.html"), timeout=60)["tab"]
+        self.select(later)
+        self.select(tab)
+        if not wait_until(lambda: self.shown_title() == "Devices ready", 10):
+            raise CheckFailed(f"the page did not load: {self.shown_title()!r}")
+        details: dict = {"dialogs": [], "screenshots": []}
+        width = float(self.instance.eval("innerWidth", tab))
+        pickers = [(0.2, "USB", "NotFoundError"), (0.45, "Serial", "NotFoundError"), (0.7, "HID", "none")]
+        if tcc_state("kTCCServiceBluetoothAlways", COPY_BUNDLE_ID) in ("allowed", "denied"):
+            pickers.append((0.9, "Bluetooth", "NotFoundError"))
+        for height, name, error in pickers:
+            self.answer_page_dialog(window, height, f"{name} asked", "Cancel", f"{name} refused {error}",
+                                    f"device-picker-{name.lower()}", details)
+            # Not on the address bar of Chrome's hidden window, which is over OpenArc's sidebar.
+            box, bounds = details["dialogs"][-1]["bounds"], window["bounds"]
+            middle = bounds["x"] + bounds["width"] - width / 2
+            if abs(box["x"] + box["width"] / 2 - middle) > 20:
+                raise CheckFailed(f"the {name} picker at {box} is not in the middle of the page, {middle:.0f}", details)
+        for opened in (later, tab):
+            self.instance.cli("close", opened)
+        names = ", ".join(name for _, name, _ in pickers)
+        return {"evidence": f"Cancel answered the pickers over the page: {names}", **details}
+
     def check_extension_dialogs(self) -> dict:
         """Chrome's own dialogs about an extension come up over the page and answer: a permission it asks for, refused
         and granted, and its removal, refused. Over Chrome's hidden window the extension would wait forever."""
@@ -3082,56 +3159,20 @@ class SmokeTest:
         name = json.loads((FIXTURES / "extension/manifest.json").read_text())["name"]
         if not any(line.split(" ", 1)[-1].startswith(name) for line in self.instance.control("extensions").splitlines()):
             raise CheckFailed(f"missing extension {name}")
-        pid = self.instance.pid
         start = self.start_tab()
         self.select(start)
         # The content script listens once the page has loaded.
         wait_until(lambda: self.instance.eval("document.documentElement.hasAttribute('data-smoke-tabs')", start), 10)
         self.instance.eval("document.dispatchEvent(new Event('smoke-dialogs')); true", start)
 
-        def title() -> str:
-            return json.loads(self.instance.control("state")).get("shown") or ""
-
+        title = self.shown_title
         if not wait_until(lambda: title() == "Dialogs ready", 10):
             raise CheckFailed(f"the extension's page did not load: {title()!r}")
         details: dict = {"dialogs": [], "screenshots": []}
         for height, asked, button, answer in ((0.3, "Permission asked", "Deny", "Permission refused"),
                                               (0.3, "Permission asked", "Allow", "Permission granted"),
                                               (0.75, "Removal asked", "Cancel", "Removal refused")):
-            before = set(self.copy_windows())
-            bounds = window["bounds"]
-            image = self.cua.call("get_window_state", {
-                "pid": pid, "window_id": window["window_id"], "include_accessibility_tree": False,
-                "screenshot_out_file": str(self.out_dir / "extension-dialogs-page.png")})
-            self.cua.call("click", {"pid": pid, "window_id": window["window_id"], "button": "left",
-                                    "x": image["screenshot_width"] * 0.6, "y": image["screenshot_height"] * height})
-            if not wait_until(lambda: title() == asked, 5):
-                raise CheckFailed(f"the page's button did not ask: {title()!r}", details)
-            dialog = self.wait_new_window(before, 5)
-            if not dialog:
-                details["screenshots"].append(self.shot("extension-dialog-missing", window["window_id"]))
-                raise CheckFailed(f"{asked}: no dialog", details)
-            # Chrome takes no answer in the dialog's first half second.
-            time.sleep(1)
-            # Chrome builds the dialog's accessibility tree once it is first read.
-            for _ in range(10):
-                state = self.cua.state(pid, dialog["window_id"], max_elements=100)
-                if row := find_row(state, "button", rf"\b{button}\b"):
-                    break
-                time.sleep(0.5)
-            details["dialogs"].append({"bounds": dialog["bounds"], "texts": [text for _, text in tree_rows(state)][:20]})
-            details["screenshots"].append(self.shot(f"extension-dialog-{button.lower()}", dialog["window_id"]))
-            box = dialog["bounds"]
-            if not (bounds["x"] <= box["x"] and box["x"] + box["width"] <= bounds["x"] + bounds["width"]
-                    and bounds["y"] <= box["y"] < bounds["y"] + bounds["height"]):
-                raise CheckFailed(f"{asked}: the dialog at {box} is not over the window {bounds}", details)
-            if not row:
-                raise CheckFailed(f"{asked}: no {button} button in the dialog", details)
-            self.cua.press(pid, dialog["window_id"], row[0])
-            if not wait_until(lambda: title() == answer, 5):
-                raise CheckFailed(f"{button} did not answer: {title()!r}", details)
-            if not wait_until(lambda: not self.copy_windows().get(dialog["window_id"], {}).get("is_on_screen"), 5):
-                raise CheckFailed(f"the dialog stayed after {button}", details)
+            self.answer_page_dialog(window, height, asked, button, answer, f"extension-dialog-{button.lower()}", details)
         # The page goes: other checks read every tab's address, and this one is no web address.
         self.instance.control("action openarc::CloseTab")
         if not wait_until(lambda: title() != answer, 5):

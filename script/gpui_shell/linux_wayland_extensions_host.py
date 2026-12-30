@@ -26,7 +26,7 @@ RUN = WORK / sys.argv[4]
 WIDTH, HEIGHT = 1440, 920
 SUFFIX = f"wayland-extensions-{os.getpid()}"
 # Longer than a passing run needs, so a stuck one ends by itself.
-LIMIT = 90
+LIMIT = 120
 
 
 class Pointer:
@@ -99,7 +99,8 @@ class Session:
             "browser.settings.onboardingCompleted\tflag\t1\nBrowserChromiumEngine\ttext\tchrome\n"
             # The pages open in tabs, not in small windows.
             "browser.settings.littleArcEnabled\tflag\t0\n")
-        # A bus with no services: the machine's keyring would ask for a password over the page.
+        # A bus with no services but the check's own file portal: the machine's keyring would ask for a password over
+        # the page.
         (RUN / "bus.conf").write_text(
             "<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><policy context='default'>"
             "<allow send_destination='*' eavesdrop='true'/><allow eavesdrop='true'/><allow own='*'/></policy></busconfig>")
@@ -125,6 +126,7 @@ class Session:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.store = f"http://openarc-store.localhost:{self.server.server_address[1]}"
+        self.site = f"http://127.0.0.1:{self.server.server_address[1]}"
 
     def spawn(self, *command: str, log: str, cwd: Path = RUN) -> subprocess.Popen:
         with open(RUN / log, "ab") as output:
@@ -140,7 +142,10 @@ class Session:
                        "compositor")
         self.environment["WAYLAND_DISPLAY"] = display.name
         self.pointer = Pointer(display)
-        self.spawn("dbus-run-session", f"--config-file={RUN}/bus.conf", "--", "./openarc", "--no-activate",
+        (RUN / "kept.txt").write_text("kept")
+        self.spawn("dbus-run-session", f"--config-file={RUN}/bus.conf", "--",
+                   "sh", "-c", 'python3 "$1" "$2" & shift 2; exec "$@"', "sh", str(WORK / "file_portal.py"), str(RUN / "kept.txt"),
+                   "./openarc", "--no-activate",
                    "--openarc-engine=chrome", f"--runtime-suffix={SUFFIX}", f"--load-extension={WORK}/extension",
                    f"--apps-gallery-url={self.store}/", log="openarc.log", cwd=LAYOUT)
         wait((RUN / "control.out").exists, 40, "window")
@@ -179,6 +184,9 @@ class Session:
                        capture_output=True, timeout=20, check=False)
         wait(lambda: self.shown() == title, 15, f"page {title!r}")
         time.sleep(0.5)
+
+    def key(self, name: str) -> None:
+        subprocess.run(["wtype", "-s", "80", "-k", name, "-s", "40"], env=self.environment, check=True, timeout=10)
 
     def picture(self, name: str) -> list[bytes]:
         """The screen's rows, three bytes a pixel."""
@@ -238,7 +246,7 @@ def play(session: Session) -> list[str]:
                 return box
 
             ask(f"{name}-asked")
-            subprocess.run(["wtype", "-s", "80", "-k", "Escape", "-s", "40"], env=session.environment, check=True, timeout=10)
+            session.key("Escape")
             wait(lambda: session.shown() == refused, 5, f"answer to Escape: the title is {session.shown()!r}, not {refused!r}")
             time.sleep(0.5)
             if left := dialog(before, session.picture(f"{name}-refused")):
@@ -258,6 +266,82 @@ def play(session: Session) -> list[str]:
     return problems
 
 
+def ask(session: Session, step: str, height: float, asked: str) -> tuple[list[bytes], tuple[float, float, float, float]]:
+    """Presses the shown page at `height` of the window: Chrome's dialog has to stand over the page. Gives the picture
+    without the dialog, and the dialog's place."""
+    button = WIDTH * 0.3, HEIGHT * height
+    session.pointer.move(*button)
+    before = session.picture(f"{step}-page")
+    session.pointer.click(*button)
+    # Chrome takes no answer in the dialog's first half second.
+    time.sleep(1.2)
+    box = dialog(before, session.picture(f"{step}-asked"))
+    if (title := session.shown()) != asked:
+        raise RuntimeError(f"no dialog: the title is {title!r}, not {asked!r}")
+    if not box:
+        raise RuntimeError("no dialog over the page")
+    return before, box
+
+
+def refuse(session: Session, step: str, height: float, asked: str, refused: str) -> None:
+    """Asks as above; Escape has to answer the dialog."""
+    before, _ = ask(session, step, height, asked)
+    session.key("Escape")
+    wait(lambda: session.shown() == refused, 5, f"title {refused!r} after Escape")
+    time.sleep(0.5)
+    if left := dialog(before, session.picture(f"{step}-refused")):
+        raise RuntimeError(f"the dialog's picture stayed at {left}")
+
+
+def play_prompts(session: Session) -> list[str]:
+    """The questions Chrome hangs on its own address bar and asks only for its window's active tab: its pickers of
+    devices, for a site and for an extension's page, and whether a site may have a file the person chose before."""
+    def device(url: str, at: int, name: str, error: str):
+        def run(step: str) -> None:
+            session.open(url, "Devices ready")
+            refuse(session, step, 0.07 + 0.93 * (at / 4 + 0.15), f"{name} asked", f"{name} refused {error}")
+        return run
+
+    def kept_file(step: str) -> None:
+        # A site of its own: Chrome keeps the file for a site while any of its tabs is open.
+        page = f"{session.site.replace('127.0.0.1', 'openarc-files.localhost')}/files.html"
+        session.open(page, "Files ready")
+
+        def choose() -> None:
+            session.pointer.click(WIDTH * 0.3, HEIGHT * 0.3)
+            wait(lambda: session.shown() == "File kept kept.txt", 10, "file from the portal")
+        choose()
+        # The plain question. From its answer on Chrome keeps what the site has for the next visit: the leave to write,
+        # and the file itself once it is chosen again.
+        _, box = ask(session, f"{step}-first", 0.8, "Access asked")
+        session.pointer.click(box[2] - 50, box[3] - 38)
+        wait(lambda: session.shown() == "Access granted", 5, "answer to Allow")
+        choose()
+        # The site's next visit.
+        session.command("action openarc::CloseTab")
+        wait(lambda: not session.shown().startswith("File kept"), 5, "closed tab")
+        time.sleep(1)
+        session.open(page, "Files ready")
+        refuse(session, step, 0.8, "Access asked", "Access prompt")
+
+    # Web Bluetooth is off in Chrome on Linux.
+    names = (("USB", "NotFoundError"), ("Serial", "NotFoundError"), ("HID", "none"))
+    steps = {f"{place}-{name.lower()}": device(f"{address}/devices.html", at, name, error)
+             for place, address in (("site", session.site), ("extension", session.extension))
+             for at, (name, error) in enumerate(names)}
+    problems = []
+    for step, run in {**steps, "kept-file": kept_file}.items():
+        try:
+            run(step)
+            print(f"{SCALE:g}x {step}: passed", flush=True)
+        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+            problems.append(f"{step}: {error}")
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                session.picture(f"{step}-failed")
+            print(f"{SCALE:g}x {step}: FAILED, {error}", flush=True)
+    return problems
+
+
 def late(*_) -> None:
     raise RuntimeError(f"the run took over {LIMIT} s")
 
@@ -268,7 +352,8 @@ def main() -> int:
     session = Session()
     try:
         session.start()
-        return 1 if play(session) else 0
+        # The extension's own dialogs last: it goes with them.
+        return 1 if play_prompts(session) + play(session) else 0
     except RuntimeError as error:
         print(f"{SCALE:g}x: FAILED, {error}", flush=True)
         return 1

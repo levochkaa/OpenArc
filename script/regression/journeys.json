@@ -10871,6 +10871,70 @@
       "note": "GitHub issue 23. The Mac's check leaves the store's install prompt out."
     },
     {
+      "id": "pages-device-and-file-questions-show-over-the-page",
+      "area": "pages",
+      "title": "A site's request for a USB, serial, HID or Bluetooth device, or for a file it had before, comes up over the page",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p1",
+      "preconditions": [
+        "Two tabs are open and the page that asks is not the one opened last",
+        "On Linux also a native Wayland session without XWayland",
+        "For the file: the site was given leave to write to it on an earlier visit, and all its tabs were closed since"
+      ],
+      "steps": [
+        {
+          "do": "click",
+          "target": "the page's button that asks for a device: USB, serial, HID, Bluetooth in turn",
+          "detail": "Bluetooth not on Linux, where Chrome leaves it off"
+        },
+        {
+          "do": "key",
+          "target": "the picker",
+          "detail": "Escape, or its Cancel button"
+        },
+        {
+          "do": "click",
+          "target": "the page's button that asks for the file again",
+          "detail": "then Escape"
+        }
+      ],
+      "expect": [
+        "Each request brings Chrome's dialog, in the middle of the page and at its top, not over the sidebar",
+        "The same in an extension's page",
+        "Cancel or Escape answers the page at once, and the dialog goes",
+        "The page never waits without a dialog in sight, and is never refused before the person answered"
+      ],
+      "needs": [
+        "screenshot",
+        "real-pointer",
+        "real-keyboard"
+      ],
+      "why_synthetic_input_misses_it": "The dialog hung on the address bar of Chrome's hidden window: only the composed picture tells where it is",
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "macos-gpui": [
+          "smoke_test.py:device-pickers"
+        ],
+        "windows": [
+          "checks.py:devices-page",
+          "checks.py:files-page",
+          "checks.py:file-access-asked",
+          "checks.py:file-access-dismissed"
+        ],
+        "linux": [
+          "script/gpui_shell/linux_wayland_extensions_check.py",
+          "checks.py:devices-page"
+        ]
+      },
+      "status": {
+        "macos-gpui": "partly",
+        "windows": "covered",
+        "linux": "covered"
+      },
+      "note": "Found with GitHub issue 23. The Mac's check leaves the file out."
+    },
+    {
       "id": "extensions-button-click-popup-right-click-menu",
       "area": "extensions",
       "title": "An extension's button opens its popup under itself on a click and its menu on a right-click, pinned or in the grid",

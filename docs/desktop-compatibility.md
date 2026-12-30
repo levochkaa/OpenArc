@@ -1728,5 +1728,29 @@ With `dialogs-over-page.patch`:
 | Linux x86_64 under WSL2, Xvfb, Debug | the whole of `linux_check.py` | 538 of 538, five only when played again in one copy |
 | macOS 26.7.1 arm64, Debug, isolated copies | `script/smoke_test.sh`, Chrome | 33 passed, `theme` and `plugins` in a copy with a new identity. `notification-after-site-permission` with a note: macOS answered the copy's prompt, the page got no answer |
 
-- Not run: an Intel Mac, Windows on ARM, Linux on ARM, the store's install prompt on the Mac, and the bubbles Chrome
-  hangs on its hidden address bar (USB and Bluetooth choosers).
+- Not run: an Intel Mac, Windows on ARM, Linux on ARM and the store's install prompt on the Mac.
+
+### Chrome's device pickers and its question about files · 30 December 2026
+
+Chrome hangs the pickers of USB, serial, HID and Bluetooth devices on its hidden address bar, and the question whether a
+site may have the files of its last visit again. Before the fix:
+
+| System, before | Behaviour |
+| --- | --- |
+| Linux, native Wayland, a site | The picker was open and not on the screen; the page waited |
+| Linux, native Wayland, an extension's page | Refused at once, without a picker |
+| macOS 26.7.1 arm64 | The picker and the question about files stood over the sidebar, not over the page |
+
+With `prompts-over-page.patch`:
+
+| System | Mode | Result |
+| --- | --- | --- |
+| Linux x86_64 under WSL2, Sway without XWayland, 100 %, 150 % and 200 %, Debug | `linux_wayland_extensions_check.py` | USB, serial and HID from a site and from an extension's page, and the question about files, over the page; Escape answers. The dialogs about extensions pass as before |
+| Linux x86_64 under WSL2, Xvfb, Debug | `--area=extensions,permissions,dialogs,engine,find` | 74 of 74 |
+| Windows 11 x86_64, 150 %, Debug | the same areas | 85 of 85, with Bluetooth and the question about files |
+| macOS 26.7.1 arm64, Debug, isolated copies | `smoke_test.sh --only device-pickers` | USB, serial, HID and Bluetooth, the last without macOS's leave for the copy |
+| The same | by hand: the question about files, for a file dropped on the page | Over the page; Allow this time gave the file back |
+
+- Web Bluetooth is off in Chrome on Linux. The checks refuse the pickers; no device was connected through one.
+- Not run: Windows and X11 before the fix, an Intel Mac, Windows on ARM, Linux on ARM, X11 for the question about files
+  (the desktop portal there shows no dialogs).

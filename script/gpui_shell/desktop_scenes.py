@@ -40,6 +40,8 @@ tabs paste-url-new-tab
 tabs nav-click-page
 engine hidden-browser
 extensions extension-listed
+permissions devices-page
+permissions files-page
 find find-page
 pages opener-page
 permissions permission-page
