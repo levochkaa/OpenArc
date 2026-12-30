@@ -81,29 +81,16 @@ extension UITableViewController {
                 label.textAlignment = .center
                 label.textColor = .secondaryLabel
                 label.text = [value.text, value.secondaryText].compactMap(\.self).joined(separator: "\n")
-                var buttons = [UIButton]()
-                if let title = value.actionTitle, let action = value.action {
-                    buttons.append(UIButton(
-                        configuration: .borderedProminent(), primaryAction: UIAction(title: title) { _ in action() },
-                    ))
-                }
-                if let title = value.secondActionTitle, let action = value.secondAction {
-                    buttons.append(UIButton(
-                        configuration: .bordered(), primaryAction: UIAction(title: title) { _ in action() },
-                    ))
-                }
-                guard !buttons.isEmpty else { return label }
-                let stack = UIStackView(arrangedSubviews: [label] + buttons)
-                stack.axis = .vertical
-                stack.alignment = .center
-                stack.spacing = 16
-                stack.translatesAutoresizingMaskIntoConstraints = false
                 let background = UIView()
-                background.addSubview(stack)
+                let buttons = BrowserEmptyListButtons()
+                buttons.message = value
+                label.translatesAutoresizingMaskIntoConstraints = false
+                background.addSubview(label)
+                buttons.stand(in: background, under: label)
                 NSLayoutConstraint.activate([
-                    stack.centerYAnchor.constraint(equalTo: background.centerYAnchor),
-                    stack.leadingAnchor.constraint(equalTo: background.layoutMarginsGuide.leadingAnchor),
-                    stack.trailingAnchor.constraint(equalTo: background.layoutMarginsGuide.trailingAnchor),
+                    label.topAnchor.constraint(equalTo: background.safeAreaLayoutGuide.topAnchor),
+                    label.leadingAnchor.constraint(equalTo: background.layoutMarginsGuide.leadingAnchor),
+                    label.trailingAnchor.constraint(equalTo: background.layoutMarginsGuide.trailingAnchor),
                 ])
                 return background
             }
@@ -111,12 +98,96 @@ extension UITableViewController {
     }
 }
 
+// MARK: - BrowserEmptyListButtons
+
+/// What an empty list offers to do: wide buttons at the bottom, by the thumb, the first of them filled. On a short
+/// screen they stand side by side.
+private final class BrowserEmptyListButtons: UIStackView {
+    var message = BrowserEmptyList() {
+        didSet { update() }
+    }
+
+    private let first = UIButton()
+    private let second = UIButton()
+
+    init() {
+        super.init(frame: .zero)
+        axis = .vertical
+        distribution = .fillEqually
+        spacing = 10
+        first.addAction(UIAction { [weak self] _ in self?.message.action?() }, for: .primaryActionTriggered)
+        second.addAction(UIAction { [weak self] _ in self?.message.secondAction?() }, for: .primaryActionTriggered)
+        for button in [first, second] {
+            // The message takes the rest of the screen, not they.
+            button.setContentHuggingPriority(.required, for: .vertical)
+            button.setContentCompressionResistancePriority(.required, for: .vertical)
+            addArrangedSubview(button)
+        }
+        update()
+    }
+
+    @available(*, unavailable) required init(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    @available(iOS, deprecated: 17.0)
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        update()
+    }
+
+    private static func look(_ title: String?, isMain: Bool) -> UIButton.Configuration {
+        var look = isMain ? UIButton.Configuration.filled() : .gray()
+        look.title = title
+        look.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = .preferredFont(forTextStyle: .headline)
+            return attributes
+        }
+        look.cornerStyle = .capsule
+        look.buttonSize = .large
+        if !isMain { look.baseForegroundColor = .label }
+        return look
+    }
+
+    /// `content` keeps the room over the buttons, or all of it without any.
+    func stand(in view: UIView, under content: UIView) {
+        translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(self)
+        let width = widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -48)
+        width.priority = .defaultHigh
+        let bottom = bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        bottom.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            width,
+            widthAnchor.constraint(lessThanOrEqualToConstant: 440),
+            centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            topAnchor.constraint(equalTo: content.bottomAnchor, constant: 12),
+            bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -12),
+            bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            bottom,
+        ])
+    }
+
+    private func update() {
+        axis = traitCollection.verticalSizeClass == .compact ? .horizontal : .vertical
+        let hasFirst = message.actionTitle != nil
+        first.isHidden = !hasFirst
+        second.isHidden = message.secondActionTitle == nil
+        first.configuration = Self.look(message.actionTitle, isMain: true)
+        second.configuration = Self.look(message.secondActionTitle, isMain: !hasFirst)
+    }
+}
+
 // MARK: - BrowserEmptyListView
 
 @available(iOS 17, *) private final class BrowserEmptyListView: UIView {
     var message = BrowserEmptyList() {
-        didSet { content.configuration = configuration }
+        didSet {
+            content.configuration = configuration
+            buttons.message = message
+        }
     }
+
+    private let buttons = BrowserEmptyListButtons()
 
     private let content = UIContentUnavailableView(configuration: .empty())
 
@@ -125,16 +196,6 @@ extension UITableViewController {
         config.image = message.image
         config.text = message.text
         config.secondaryText = message.secondaryText
-        if let title = message.actionTitle, let action = message.action {
-            config.button = .borderedProminent()
-            config.button.title = title
-            config.buttonProperties.primaryAction = UIAction { _ in action() }
-        }
-        if let title = message.secondActionTitle, let action = message.secondAction {
-            config.secondaryButton = .bordered()
-            config.secondaryButton.title = title
-            config.secondaryButtonProperties.primaryAction = UIAction { _ in action() }
-        }
         return config
     }
 
@@ -146,8 +207,8 @@ extension UITableViewController {
             content.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
             content.leadingAnchor.constraint(equalTo: leadingAnchor),
             content.trailingAnchor.constraint(equalTo: trailingAnchor),
-            content.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
         ])
+        buttons.stand(in: self, under: content)
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) {

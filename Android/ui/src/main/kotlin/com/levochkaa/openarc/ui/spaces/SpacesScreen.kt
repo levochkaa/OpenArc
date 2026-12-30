@@ -6,6 +6,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -41,6 +42,7 @@ import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.withNight
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -71,10 +73,14 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
     private lateinit var strip: SpaceStrip
     private val account = shell.services.account
     private val signIn by lazy(LazyThreadSafetyMode.NONE) {
-        AccountButton(context, R.string.oa_sign_in, AccountButton.Look.PROMINENT) { shell.show(ShellScreen.Account) }
+        AccountButton(context, R.string.oa_sign_in, AccountButton.Look.PROMINENT_CAPSULE) { shell.show(ShellScreen.Account) }
     }
     private val newSpace by lazy(LazyThreadSafetyMode.NONE) {
-        AccountButton(context, R.string.oa_new_space, AccountButton.Look.PLAIN) { menus.askForSpace() }
+        AccountButton(context, R.string.oa_new_space, AccountButton.Look.CAPSULE) { menus.askForSpace() }
+    }
+    /** New Space alone, with nobody to sign in. */
+    private val onlyNewSpace by lazy(LazyThreadSafetyMode.NONE) {
+        AccountButton(context, R.string.oa_new_space, AccountButton.Look.PROMINENT_CAPSULE) { menus.askForSpace() }
     }
     private val emptyHint by lazy(LazyThreadSafetyMode.NONE) { context.text(TextStyle.SUBHEADLINE) { it.secondaryLabel } }
     private val empty by lazy(LazyThreadSafetyMode.NONE) { makeEmpty() }
@@ -116,10 +122,17 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
         bottomInset = bottom
         endInset = end
         pager.shownPages.forEach { it.setBars(top, bottom, end) }
-        empty.setPadding(empty.dp(32), top, empty.dp(32), bottom)
+        empty.setPadding(empty.dp(24), top, empty.dp(24), bottom)
     }
 
     private fun makeEmpty() = context.column {
+        gravity = Gravity.CENTER_HORIZONTAL
+        addView(context.column { fillEmptyMessage() }, linear(height = 0, weight = 1f))
+        addView(EmptyButtons(context, listOf(signIn, newSpace, onlyNewSpace)), linear().apply { topMargin = dp(12) })
+        isVisible = false
+    }
+
+    private fun LinearLayout.fillEmptyMessage() {
         gravity = Gravity.CENTER
         addView(context.symbol("square.stack", 44f, SymbolWeight.LIGHT) { it.secondaryLabel }, linear())
         val title = context.text(TextStyle.TITLE3, context.getString(R.string.oa_no_spaces_yet))
@@ -127,13 +140,31 @@ class SpacesScreen(base: Context, private val shell: Shell) : Screen(base.withNi
             label.centered()
             addView(label, linear().apply { topMargin = dp(gap) })
         }
-        addView(signIn, linear(dp(240)).apply { topMargin = dp(20) })
-        addView(newSpace, linear(dp(240)).apply { topMargin = dp(10) })
-        isVisible = false
+    }
+
+    /** By the thumb at the bottom, one over the other; side by side on a short screen. */
+    private class EmptyButtons(context: Context, private val buttons: List<View>) : LinearLayout(context) {
+        init {
+            for (button in buttons) addView(button)
+        }
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            val isRow = resources.configuration.screenHeightDp < 480
+            orientation = if (isRow) HORIZONTAL else VERTICAL
+            val shown = buttons.filter { it.isVisible }
+            for (button in shown) {
+                val gap = if (button === shown.first()) 0 else dp(10)
+                button.layoutParams = if (isRow) linear(0, weight = 1f).apply { marginStart = gap } else linear().apply { topMargin = gap }
+            }
+            val width = min(MeasureSpec.getSize(widthSpec), dp(440))
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightSpec)
+        }
     }
 
     private fun showEmptyFor(isSignedIn: Boolean) {
         signIn.isVisible = !isSignedIn
+        newSpace.isVisible = !isSignedIn
+        onlyNewSpace.isVisible = isSignedIn
         emptyHint.setText(
             if (isSignedIn) R.string.oa_create_a_space_to_pin_pages_to
             else R.string.oa_sign_in_to_keep_your_spaces_and_tabs_in_step_with_openarc_on_your_comput,

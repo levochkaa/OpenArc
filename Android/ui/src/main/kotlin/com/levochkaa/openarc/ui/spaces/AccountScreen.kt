@@ -412,7 +412,8 @@ internal class AccountButton(
     context: Context, title: Int, private val look: Look = Look.TILE, symbol: String? = null, provider: AccountProvider? = null,
     onClick: () -> Unit,
 ) : LinearLayout(context) {
-    enum class Look { TILE, PROMINENT, PLAIN, DESTRUCTIVE }
+    /** The capsules stand at the bottom of an empty screen. */
+    enum class Look { TILE, PROMINENT, CAPSULE, PROMINENT_CAPSULE, PLAIN, DESTRUCTIVE }
 
     init {
         gravity = Gravity.CENTER
@@ -439,7 +440,7 @@ internal class AccountButton(
     private fun ink(palette: Palette, provider: AccountProvider?): Int = when {
         provider == AccountProvider.GOOGLE -> 0xFF1F1F1F.toInt()
         provider != null -> if (palette.isDark) BLACK else WHITE
-        look == Look.PROMINENT -> WHITE
+        look == Look.PROMINENT || look == Look.PROMINENT_CAPSULE -> WHITE
         look == Look.PLAIN -> palette.blue
         look == Look.DESTRUCTIVE -> palette.red
         else -> palette.label
@@ -448,12 +449,15 @@ internal class AccountButton(
     /** White on a dark sheet; on a light one Google keeps white with an edge, GitHub its gray and Apple black. */
     private fun face(palette: Palette, provider: AccountProvider?): GradientDrawable {
         val color = when {
-            provider == null -> if (look == Look.PROMINENT) palette.blue else palette.groupedRow
+            look == Look.PROMINENT || look == Look.PROMINENT_CAPSULE -> palette.blue
+            look == Look.CAPSULE -> palette.tertiaryFill
+            provider == null -> palette.groupedRow
             palette.isDark || provider == AccountProvider.GOOGLE -> WHITE
             provider == AccountProvider.GITHUB -> 0xFF24292F.toInt()
             else -> BLACK
         }
-        return rounded(color, dp(12f)).apply {
+        val isCapsule = look == Look.CAPSULE || look == Look.PROMINENT_CAPSULE
+        return rounded(color, dp(if (isCapsule) 25f else 12f)).apply {
             if (provider == AccountProvider.GOOGLE && !palette.isDark) setStroke(dp(1), 0xFFBFBFBF.toInt())
         }
     }
