@@ -14,10 +14,25 @@ struct BrowserMobileBarScrolling {
     /// How far the page has moved in its current direction.
     private var travel: CGFloat = 0
 
+    /// The bar was called back over a flick that still moves the page.
+    private var isLetGo = false
+
     /// Starts over at `offset`, as for a newly shown page.
     mutating func reset(offset: CGFloat) {
         lastOffset = offset
         travel = 0
+        isLetGo = false
+    }
+
+    /// A tap brought the bar back: what is left of a flick moves the page
+    /// alone, until the next finger.
+    mutating func letGo() { isLetGo = true }
+
+    /// Whether the scrolling moves the bar too: a finger's does, and its
+    /// flick's, but not a script's.
+    mutating func carriesBar(isTracking: Bool, isDecelerating: Bool) -> Bool {
+        if isTracking { isLetGo = false }
+        return isTracking || (isDecelerating && !isLetGo)
     }
 
     /// Records the page's new offset and returns how far it moved. Call it

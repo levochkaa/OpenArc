@@ -560,6 +560,20 @@ private func barHidden(
     #expect(abs(back - (start - 2.0 / 44)) < 0.0001, "Past seven points it follows the page again")
 }
 
+@Test func mobileBarCalledBackStaysThroughTheRestOfAFlick() {
+    var scrolling = BrowserMobileBarScrolling()
+    func moves(finger: Bool, flick: Bool) -> Bool { scrolling.carriesBar(isTracking: finger, isDecelerating: flick) }
+    let script = moves(finger: false, flick: false)
+    let finger = moves(finger: true, flick: false)
+    let flick = moves(finger: false, flick: true)
+    #expect(!script && finger && flick)
+    scrolling.letGo()
+    let rest = moves(finger: false, flick: true)
+    let nextFinger = moves(finger: true, flick: false)
+    let nextFlick = moves(finger: false, flick: true)
+    #expect(!rest && nextFinger && nextFlick)
+}
+
 @Test func mobileBarScrollingKeepsItsSlackThroughRepeatedOffsets() {
     var scrolling = BrowserMobileBarScrolling()
     scrolling.reset(offset: 100)

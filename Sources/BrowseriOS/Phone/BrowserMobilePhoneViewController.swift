@@ -1328,7 +1328,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let delta = barScrolling.offsetChanged(to: y)
         updateStatusScroll()
         sampleBackdrop()
-        guard mode == .browsing, scrollView.isTracking || scrollView.isDecelerating else { return }
+        guard mode == .browsing, barScrolling.carriesBar(
+            isTracking: scrollView.isTracking, isDecelerating: scrollView.isDecelerating,
+        ) else { return }
         guard BrowserMobileSiteSettings.collapsesBar(onPage: workspace.selectedTab?.urlString) else {
             setBarCollapsed(false, animated: true)
             return
@@ -1423,6 +1425,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     @objc private func expandBar(_: UITapGestureRecognizer) {
         guard bar.isCollapsed else { return }
+        barScrolling.letGo()
         setBarCollapsed(false, animated: true)
     }
 
