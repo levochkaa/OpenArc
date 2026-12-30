@@ -1228,7 +1228,11 @@ class Page : public content::WebContentsObserver,
     Pages().erase(it);
     CancelDisplayRequests(id);
     CloseStandaloneDialogs(id);
-    Notify(g_events.page_closed, id);
+    // A page Chrome closes as it ends by itself (a signal, the end of the desktop session) keeps its tab for the next
+    // launch.
+    if (g_quitting || (!browser_shutdown::IsTryingToQuit() && !browser_shutdown::HasShutdownStarted())) {
+      Notify(g_events.page_closed, id);
+    }
     ReportAllClosedIfQuitting();
   }
 

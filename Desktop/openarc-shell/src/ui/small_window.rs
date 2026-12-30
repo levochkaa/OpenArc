@@ -999,9 +999,10 @@ impl SmallWindow {
                 }
             }
             PageEvent::Closed(page) => {
+                // The page closed by itself: the window lets go of a page before it closes one.
                 if self.owns_page(page) {
-                    self.link_status = Default::default();
-                    self.page = None;
+                    self.close(window, cx);
+                    return;
                 }
             }
             // A crashed page would leave an empty window: it closes, as the Mac app's small window does.

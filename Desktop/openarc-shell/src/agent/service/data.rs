@@ -99,30 +99,42 @@ pub(super) fn downloads(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     Ok(items
         .into_iter()
         .take(limit(params, 20))
-        .map(|(item, started, engine)| {
-            let state = match item.state {
-                crate::engine::DownloadState::InProgress => "inProgress",
-                crate::engine::DownloadState::Complete => "completed",
-                crate::engine::DownloadState::Canceled => "canceled",
-                crate::engine::DownloadState::Interrupted => "interrupted",
-            };
-            let mut entry = Map::new();
-            entry.insert("id".into(), format!("{engine}-{}", item.id).into());
-            entry.insert("file".into(), item.file_name.into());
-            entry.insert("url".into(), item.url.into());
-            entry.insert("state".into(), state.into());
-            entry.insert("receivedBytes".into(), item.received_bytes.into());
-            entry.insert("totalBytes".into(), item.total_bytes.into());
-            if let Some(started) = started {
-                entry.insert("started".into(), date(started).into());
-            }
-            if !item.path.is_empty() {
-                entry.insert("path".into(), item.path.into());
-            }
-            Value::Object(entry)
-        })
+        .map(download_entry)
         .collect::<Vec<_>>()
         .into())
+}
+
+fn download_entry((item, started, engine): (crate::engine::Download, Option<f64>, &'static str)) -> Value {
+    let state = match item.state {
+        crate::engine::DownloadState::InProgress => "inProgress",
+        crate::engine::DownloadState::Complete => "completed",
+        crate::engine::DownloadState::Canceled => "canceled",
+        crate::engine::DownloadState::Interrupted => "interrupted",
+    };
+    let mut entry = Map::new();
+    entry.insert("id".into(), format!("{engine}-{}", item.id).into());
+    entry.insert("file".into(), item.file_name.into());
+    entry.insert("url".into(), item.url.into());
+    entry.insert("state".into(), state.into());
+    entry.insert("receivedBytes".into(), item.received_bytes.into());
+    entry.insert("totalBytes".into(), item.total_bytes.into());
+    if let Some(started) = started {
+        entry.insert("started".into(), date(started).into());
+    }
+    if !item.path.is_empty() {
+        entry.insert("path".into(), item.path.into());
+    }
+    Value::Object(entry)
+}
+
+/// The newest download a page of this window began.
+pub(super) fn download_of(
+    window: gpui::WindowHandle<BrowserWindow>,
+    page: crate::engine::PageId,
+    cx: &gpui::App,
+) -> Option<Value> {
+    let downloads = window.read(cx).ok()?.agent_downloads();
+    downloads.into_iter().find(|(item, ..)| item.page == page).map(download_entry)
 }
 
 /// An address against the page's own: absolute, or resolved from the page's.

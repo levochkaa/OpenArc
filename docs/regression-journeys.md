@@ -5,7 +5,7 @@ a person takes to see it, and the result that must show. A journey is played wit
 pointer, real keys, a finger) on every platform it applies to. A fix is done when its journey passes there; a check
 that calls the handler and reads the model back does not count for a journey that needs the pointer.
 
-The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 372 journeys that cover 833
+The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 373 journeys that cover 833
 reports from April to December 2026. Its fields, the validator and the naming of check steps are in
 [`script/regression/README.md`](../script/regression/README.md). This page has the coverage, the first-priority list,
 what today's checks cannot see, and the order in which to automate.
@@ -51,7 +51,7 @@ platform:
 ./build.sh build && ./build.sh test                          # Swift unit tests of what the shell calls on the Mac
 script/gpui_shell.sh test                                    # the shell's Rust tests (logic; no view is drawn)
 script/ui_journeys.py --windowless                           # the journeys written as `openarc ui` commands, in memory, 10 s (Linux too)
-script/ui_journeys.py                                        # 189 of the 225 in a copy of the app, 17 min
+script/ui_journeys.py                                        # 190 of the 226 in a copy of the app, 17 min
 script/ui_journeys.py --pointer                              # their presses as system events, in the background
 script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app            # engines, through pages and AX
 script/gpui_shell/parity.py prepare .build/xcode/Build/Products/Debug/OpenArc.app
@@ -153,7 +153,7 @@ table and the next).
 | Area | Journeys | Mac | Windows | Linux | iOS | iPadOS | Android | web |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `window` | 44 | 3/36/5 | 0/11/24 | 1/26/8 |  |  |  |  |
-| `tabs` | 41 | 3/38/0 | 0/26/15 | 3/36/2 |  |  |  |  |
+| `tabs` | 42 | 3/39/0 | 0/27/15 | 3/37/2 |  |  |  |  |
 | `pointer` | 17 | 0/16/1 | 0/12/2 | 0/14/0 |  |  |  |  |
 | `menus` | 24 | 1/22/0 | 0/10/11 | 1/17/2 |  |  |  |  |
 | `toolbar` | 26 | 2/24/0 | 0/13/13 | 1/23/2 |  |  |  |  |
@@ -177,9 +177,9 @@ table and the next).
 | `crash` | 12 | 1/7/4 | 0/7/5 | 1/8/3 |  |  |  |  |
 | `ios` | 48 | 0/1/0 | 0/1/0 | 0/1/0 | 2/39/7 | 2/35/2 | 2/11/0 |  |
 | `web` | 8 |  |  |  |  |  |  | 2/3/3 |
-| **all** | 372 | 24/260/31 | 8/184/106 | 26/231/38 | 2/45/10 | 2/41/5 | 2/11/0 | 5/5/3 |
+| **all** | 373 | 24/261/31 | 8/185/106 | 26/232/38 | 2/45/10 | 2/41/5 | 2/11/0 | 5/5/3 |
 
-Read with the classes below: 106 of 298 journeys have no check on Windows, 38 of 295 on Linux and 31 of 315 on the
+Read with the classes below: 106 of 299 journeys have no check on Windows, 38 of 296 on Linux and 31 of 316 on the
 Mac. Most of the others are `partly`: their file shows that the interface does the right thing with a click given
 inside the app, not that a real click arrives. The files are played in memory on the Mac and on Linux; Windows has
 them only in its scenario run, and the table does not count them there.

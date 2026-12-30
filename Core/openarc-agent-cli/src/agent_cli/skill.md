@@ -59,7 +59,8 @@ enough. Refs stay valid on the same page.
   computer controls to approve access or sign-in. Check the account after they finish.
 - Files: `openarc download <url>` fetches with the profile's cookies (only from addresses
   found on the page), `openarc pdf` prints the page, `openarc downloads` lists the
-  browser's downloads.
+  browser's downloads. `open` on a link that only downloads answers with its `download`;
+  the tab then closes by itself.
 - Layout checks: `openarc viewport 390 844 --mobile`, then `openarc viewport --reset`.
 - Several profiles: `openarc profiles`, then `--profile <id>` on any command.
 - `openarc command <id>` runs browser commands; `openarc commands` lists them.

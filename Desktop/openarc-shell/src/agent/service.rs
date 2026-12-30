@@ -1035,12 +1035,38 @@ async fn open(cx: &AsyncApp, params: &Params) -> Answer {
                 apply_lean_mode(cx, true, &tab, page).await;
             }
             wait_for_document(cx, &tab, page, 15., None, Some(&url)).await;
-            return Ok(summary(cx, &tab).into());
+            return Ok(opened(cx, window, &tab, page, url, session.as_deref()).into());
         }
         let delay = if start.elapsed().as_millis() < 300 { 10 } else { 40 };
         sleep(cx, delay).await;
     }
     Err("The new tab did not start in time.".into())
+}
+
+/// What `open` answers. An address that only downloads has no page to show: its download is named too, and once its tab
+/// has closed by itself, the session goes back to the tab it had before.
+fn opened(
+    cx: &AsyncApp,
+    window: WindowHandle<BrowserWindow>,
+    tab: &str,
+    page: PageId,
+    url: String,
+    session: Option<&str>,
+) -> Map<String, Value> {
+    let mut answer = summary(cx, tab);
+    if cx.update(|cx| find(tab, cx)).is_none() {
+        answer.remove("tab");
+        answer.insert("url".into(), url.into());
+        if let Some(session) = session {
+            cx.update_global::<Agents, _>(|agents, cx| {
+                agents.service.sessions.release(tab, session, |tab| find(tab, cx).is_some());
+            });
+        }
+    }
+    if let Some(download) = cx.update(|cx| data::download_of(window, page, cx)) {
+        answer.insert("download".into(), download);
+    }
+    answer
 }
 
 fn use_tab(cx: &AsyncApp, params: &Params) -> Answer {
@@ -1409,9 +1435,14 @@ async fn wait_for_document(
     let mut saw_loading = false;
     while start.elapsed().as_secs_f64() < timeout {
         let elapsed = start.elapsed().as_secs_f64();
-        let loading = cx.update(|cx| find(tab, cx)).is_some_and(|found| found.tab.loading);
+        let Some(target) = cx.update(|cx| find(tab, cx)) else { return };
+        let loading = target.tab.loading;
         if loading {
             saw_loading = true;
+        }
+        // An address that only downloads shows no document.
+        if !loading && requested.is_some() && cx.update(|cx| data::download_of(target.window, page, cx)).is_some() {
+            return;
         }
         if !loading
             && let Ok(probe) = run(cx, page, script).await

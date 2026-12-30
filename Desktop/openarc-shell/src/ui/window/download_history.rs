@@ -3,7 +3,9 @@
 mod store;
 
 use super::BrowserWindow;
-use crate::engine::{Download, DownloadState};
+use std::collections::HashMap;
+
+use crate::engine::{Download, DownloadState, PageId};
 use gpui::{App, Context, Entity, EventEmitter, Global, prelude::*};
 pub(super) use store::{Histories, PrivateRoute, Row};
 
@@ -12,6 +14,28 @@ impl Global for Shared {}
 
 pub(super) fn regular_downloads_active(cx: &App) -> bool {
     cx.try_global::<Shared>().is_some_and(|shared| shared.0.read(cx).has_active_downloads())
+}
+
+/// The page each running download began on, by the engine's number of the download. Chromium names it no longer once
+/// that page shows another document, and the first tab of an empty window puts in its blank one after the start.
+#[derive(Default)]
+pub(super) struct SourcePages(HashMap<u32, PageId>);
+
+impl SourcePages {
+    /// Gives a download the page it began on while that one `lives`.
+    pub(super) fn restore(&mut self, download: &mut Download, lives: impl Fn(PageId) -> bool) {
+        let began = if download.state == DownloadState::InProgress {
+            match download.page {
+                0 => self.0.get(&download.id).copied(),
+                page => self.0.insert(download.id, page),
+            }
+        } else {
+            self.0.remove(&download.id)
+        };
+        if download.page == 0 {
+            download.page = began.filter(|page| lives(*page)).unwrap_or_default();
+        }
+    }
 }
 
 struct Change {
@@ -161,5 +185,42 @@ impl BrowserWindow {
         if let Some((_, engine)) = self.download_history.read(cx).running().find(|(row, _)| *row == id) {
             self.engine.cancel_download(engine);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn update(page: PageId, state: DownloadState) -> Download {
+        Download {
+            profile_path: None,
+            id: 7,
+            page,
+            file_name: "a.zip".into(),
+            url: "https://example.test/a.zip".into(),
+            path: "/synthetic/a.zip".into(),
+            received_bytes: 45,
+            total_bytes: 100,
+            bytes_per_second: 5,
+            state,
+            insecure: false,
+        }
+    }
+
+    #[test]
+    fn a_download_keeps_the_page_it_began_on_until_it_ends_or_the_page_closes() {
+        let mut pages = SourcePages::default();
+        let mut restored = |page, state, lives: bool| {
+            let mut download = update(page, state);
+            pages.restore(&mut download, |_| lives);
+            download.page
+        };
+        assert_eq!(restored(0, DownloadState::InProgress, true), 0);
+        assert_eq!(restored(42, DownloadState::InProgress, true), 42);
+        assert_eq!(restored(0, DownloadState::InProgress, true), 42);
+        assert_eq!(restored(0, DownloadState::InProgress, false), 0);
+        assert_eq!(restored(0, DownloadState::Canceled, true), 42);
+        assert_eq!(restored(0, DownloadState::Complete, true), 0);
     }
 }

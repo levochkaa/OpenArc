@@ -3844,6 +3844,34 @@
       "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
     },
     {
+      "id": "tabs-go-with-a-page-that-closes-itself",
+      "area": "tabs",
+      "title": "A tab goes when its page closes itself or only downloaded a file, also as the only tab",
+      "platforms": ["macos-gpui", "windows", "linux"],
+      "priority": "p1",
+      "preconditions": ["A window without tabs"],
+      "steps": [
+        {"do": "command", "target": "openarc open <a zip archive's address>", "detail": "in the window without tabs"},
+        {"do": "click", "target": "a link that opens a page in a new tab and keeps its opener", "detail": ""},
+        {"do": "click", "target": "a button of the new page that calls `window.close()`", "detail": ""}
+      ],
+      "expect": [
+        "The archive is saved once and its tab goes; nothing asks for it again",
+        "The page that closed itself takes its tab along, and the tab that opened it shows again",
+        "A pinned tab whose page closes itself stays pinned, without a page"
+      ],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {"macos-gpui": [], "windows": [], "linux": []},
+      "exercised_by": {
+        "macos-gpui": ["script/regression/journeys/tabs-go-with-a-page-that-closes-itself.ui"],
+        "windows": ["script/regression/journeys/tabs-go-with-a-page-that-closes-itself.ui"],
+        "linux": ["script/regression/journeys/tabs-go-with-a-page-that-closes-itself.ui"]
+      },
+      "status": {"macos-gpui": "partly", "windows": "partly", "linux": "partly"}
+    },
+    {
       "id": "tabs-change-icon-picks-emoji-or-symbol",
       "area": "tabs",
       "title": "A tab takes an emoji or a symbol as its icon, and its chip in a split shows it",

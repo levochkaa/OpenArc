@@ -286,6 +286,7 @@ impl Pages {
                 }
                 self.send(PageEvent::TitleChanged(id, title.into()));
             }
+            Some(Reaction::Closes) => self.close(id),
             None => {}
         }
     }

@@ -2719,6 +2719,9 @@ impl BrowserWindow {
                     self.tab_media.forget(&tab);
                     self.audible.remove(&tab);
                     self.crashes.forget(&tab);
+                    // A tab the shell closes has let go of its page by now. This one closed by itself: by its script, by
+                    // an extension, or because all it did was start a download.
+                    self.tab_page_gone(&tab, window, cx);
                 }
                 if self.shown_page == Some(page) {
                     self.dismiss_find_bar(cx);
@@ -3320,6 +3323,17 @@ impl BrowserWindow {
             self.unload_page(tab);
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
+        }
+    }
+
+    /// The tab goes with a page that closed by itself. One that only downloaded a file leaves nothing in the Archive.
+    fn tab_page_gone(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let source = self.session.tab(tab).map(|tab| tab.url().to_owned()).unwrap_or_default();
+        if self.session.can_close_download_tab(tab, &source) {
+            self.session.restore_download_favorite(tab);
+            self.close_tab_quietly(tab, window, cx);
+        } else {
+            self.close_tab_id(tab, window, cx);
         }
     }
 

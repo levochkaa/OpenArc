@@ -27,6 +27,8 @@ pub(super) enum Reaction {
     Confirms { question: &'static str, then: &'static str, answer: &'static str },
     /// From now on the page asks before it goes.
     Arms { title: &'static str },
+    /// `window.close()`.
+    Closes,
 }
 
 /// What a page plays as soon as it has loaded.
@@ -139,6 +141,7 @@ pub(super) fn reaction(name: &str, count: u32) -> Option<Reaction> {
             Some(Reaction::Confirms { question: "Keep going?", then: "Your name?", answer: "parity" })
         }
         ("engine-beforeunload.html", _) => Some(Reaction::Arms { title: "Armed" }),
+        ("closes-itself.html", _) => Some(Reaction::Closes),
         _ => None,
     }
 }

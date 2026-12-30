@@ -1,0 +1,10 @@
+# The only tab of the window, and all it does is download.
+openarc open {site}/archive.zip
+wait browser.sidebar.tab.* --gone
+openarc open {site}/closes-itself-opener.html
+openarc click a
+wait 'browser.sidebar.tab.* "Closes itself"' --state selected
+openarc click body
+wait 'browser.sidebar.tab.* "Closes itself"' --gone
+expect 'browser.sidebar.tab.* "Opens a page"' --state selected
+coverage

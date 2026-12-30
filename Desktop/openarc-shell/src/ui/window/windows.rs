@@ -256,6 +256,7 @@ pub(crate) struct Windows {
     entries: Vec<Entry>,
     small: Vec<SmallEntry>,
     panel_owners: HashMap<PageId, PanelOwner>,
+    download_pages: super::download_history::SourcePages,
     clearing_archive: std::rc::Weak<()>,
     forward: u64,
     /// Not on the Mac: where the record of the windows besides the first is kept.
@@ -638,6 +639,7 @@ fn start(
         entries: Vec::new(),
         small: Vec::new(),
         panel_owners: HashMap::new(),
+        download_pages: Default::default(),
         clearing_archive: std::rc::Weak::new(),
         forward: 0,
         records_file: RECORDS_FILE.with(|file| file.borrow().clone()),
@@ -1562,7 +1564,7 @@ fn route(event: PageEvent, cx: &mut App) {
         return;
     }
     // Sites' notifications belong to the app, not to a window.
-    let event = match event {
+    let mut event = match event {
         PageEvent::NotificationShown(notification) => return crate::ui::site_notifications::show(notification, cx),
         PageEvent::NotificationClosed(id) => return crate::ui::site_notifications::closed(id, cx),
         event => event,
@@ -1601,7 +1603,15 @@ fn route(event: PageEvent, cx: &mut App) {
     {
         return;
     }
-    if let PageEvent::DownloadUpdated(download) = &event {
+    if let PageEvent::DownloadUpdated(download) = &mut event {
+        if cx.has_global::<Windows>() {
+            let mut pages = std::mem::take(&mut cx.global_mut::<Windows>().download_pages);
+            let windows = cx.global::<Windows>();
+            pages.restore(download, |page| {
+                windows.panel_owners.contains_key(&page) || owner_of(page, windows, cx).is_some()
+            });
+            cx.global_mut::<Windows>().download_pages = pages;
+        }
         super::insecure_downloads::follow(download, cx);
     }
     let Some(windows) = cx.try_global::<Windows>() else { return };
