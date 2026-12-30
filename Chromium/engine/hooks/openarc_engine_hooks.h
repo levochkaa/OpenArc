@@ -16,6 +16,7 @@
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "services/network/public/mojom/url_loader_factory.mojom-forward.h"
 #include "ui/base/window_open_disposition.h"
+#include "ui/gfx/native_ui_types.h"
 
 class BrowserWindowInterface;
 class ChromeBrowserMainExtraParts;
@@ -101,6 +102,14 @@ inline bool (*g_action_window_active)(content::WebContents*) = nullptr;
 using ActionPopupHook = void (*)(content::WebContents*, const GURL&, base::OnceCallback<void(bool)>);
 inline ActionPopupHook g_action_popup = nullptr;
 inline bool (*g_extension_panel)(content::WebContents*, const GURL&, bool open, bool contextual) = nullptr;
+
+// Windows and Linux: Chrome's own dialogs about a window (an extension's install, permission and removal prompts) name
+// a Browser's window, which is hidden here, or none. The window of the page they show over instead; `parent` itself for
+// any window of Chrome's that shows (components/constrained_window, chrome/browser/ui/extensions). The Mac's hidden
+// windows ride on OpenArc's, so their dialogs are in sight there.
+inline gfx::NativeWindow (*g_dialog_window)(gfx::NativeWindow parent) = nullptr;
+// The page whose own window `window` is, null for any other.
+inline content::WebContents* (*g_dialog_page)(gfx::NativeWindow window) = nullptr;
 
 // A link one of OpenArc's pages opens somewhere other than itself (a shift-click, an Option-Command-click): true
 // when OpenArc opened it (in Peek, in a small window) and Chrome drops it

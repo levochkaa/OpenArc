@@ -415,6 +415,8 @@ fn chrome_shell_argument(arg: &str) -> bool {
         || arg.starts_with("--agent-socket=")
         || arg.starts_with("--web-app-bundle=")
         || arg.starts_with("--load-extension=")
+        // A check's stand-in for the Chrome Web Store. A page there may install extensions, so no shipped build takes it.
+        || (cfg!(debug_assertions) && arg.starts_with("--apps-gallery-url="))
         || arg == "--disable-audio-output"
 }
 
@@ -498,7 +500,8 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         .args(arguments)
         // The shell's own switches (logging, --no-activate, a copy's --runtime-suffix, which keeps its sign-ins
         // apart, the engine pages open on) reach it through Chrome's command line, and so do unpacked extensions to
-        // load and a check's silent output (pages play into a stand-in stream, which still measures their sound).
+        // load, a check's store page and its silent output (pages play into a stand-in stream, which still measures
+        // their sound).
         .args(options.args.iter().skip(1).filter(|arg| chrome_shell_argument(arg)));
     // On Linux the environment says it (`take_app_language`).
     #[cfg(windows)]

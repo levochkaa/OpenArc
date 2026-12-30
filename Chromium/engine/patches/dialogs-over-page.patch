@@ -1,0 +1,179 @@
+diff --git a/chrome/browser/ui/extensions/extension_dialog_utils_views.cc b/chrome/browser/ui/extensions/extension_dialog_utils_views.cc
+index e59ca9e..d5e724d 100644
+--- a/chrome/browser/ui/extensions/extension_dialog_utils_views.cc
++++ b/chrome/browser/ui/extensions/extension_dialog_utils_views.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/browser_window.h"
++#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+ #include "chrome/browser/ui/extensions/extension_dialog_utils.h"
+ #include "chrome/browser/ui/views/extensions/extension_view_utils.h"
+ #include "chrome/browser/ui/views/extensions/extensions_container_views.h"
+@@ -12,6 +14,7 @@
+ #include "content/public/browser/web_contents.h"
+ #include "ui/views/bubble/bubble_dialog_delegate_view.h"
+ #include "ui/views/bubble/bubble_dialog_model_host.h"
++#include "ui/views/controls/webview/openarc_hosted_page.h"
+ #include "ui/views/widget/widget.h"
+ 
+ namespace {
+@@ -31,6 +34,15 @@ views::BubbleAnchor GetDialogAnchor(
+   return container->GetExtensionsButtonAnchor();
+ }
+ 
++// OpenArc: the toolbar of a hidden Browser window is no place for a dialog. It
++// shows over the page in use instead (constrained_window_views.cc).
++bool IsOpenArcHidden(gfx::NativeWindow window) {
++  const views::Widget* widget =
++      window ? views::Widget::GetWidgetForNativeWindow(window) : nullptr;
++  return widget &&
++         widget->GetNativeWindowProperty(views::kOpenArcPageHostWindow);
++}
++
+ }  // namespace
+ 
+ void ShowDialog(gfx::NativeWindow parent,
+@@ -53,7 +65,8 @@ void ShowDialog(gfx::NativeWindow parent,
+                 const std::vector<extensions::ExtensionId>& extension_ids,
+                 std::unique_ptr<ui::DialogModel> dialog_model) {
+   ExtensionsContainerViews* const container =
+-      parent ? GetExtensionsContainerViews(parent) : nullptr;
++      parent && !IsOpenArcHidden(parent) ? GetExtensionsContainerViews(parent)
++                                         : nullptr;
+   if (container && container->IsVisible() &&
+       !GetDialogAnchor(container, extension_ids).IsNull()) {
+     ShowDialog(container, extension_ids, std::move(dialog_model));
+@@ -68,8 +81,15 @@ void ShowDialog(content::WebContents* web_contents,
+                 std::unique_ptr<ui::DialogModel> dialog_model) {
+   ExtensionsContainerViews* const container =
+       GetExtensionsContainerViews(web_contents);
+-  if (container && container->IsVisible() &&
+-      !GetDialogAnchor(container, extension_ids).IsNull()) {
++  if (BrowserWindowInterface* browser =
++          web_contents ? GlobalBrowserCollection::GetInstance()
++                             ->FindBrowserWithTab(web_contents)
++                       : nullptr;
++      browser && IsOpenArcHidden(browser->GetWindow()->GetNativeWindow())) {
++    ShowModalDialog(browser->GetWindow()->GetNativeWindow(),
++                    std::move(dialog_model));
++  } else if (container && container->IsVisible() &&
++             !GetDialogAnchor(container, extension_ids).IsNull()) {
+     ShowDialog(container, extension_ids, std::move(dialog_model));
+   } else {
+     ShowModalDialog(web_contents ? web_contents->GetTopLevelNativeWindow()
+@@ -103,6 +123,11 @@ void ShowDialog(ExtensionsContainerViews* container,
+ 
+ void ShowDialog(BrowserWindowInterface* browser,
+                 std::unique_ptr<ui::DialogModel> dialog_model) {
++  if (gfx::NativeWindow window = browser->GetWindow()->GetNativeWindow();
++      IsOpenArcHidden(window)) {
++    ShowModalDialog(window, std::move(dialog_model));
++    return;
++  }
+   ToolbarButtonProvider* toolbar_button_provider =
+       BrowserView::GetBrowserViewForBrowser(browser)->toolbar_button_provider();
+   CHECK(toolbar_button_provider);
+diff --git a/chrome/browser/ui/views/chrome_constrained_window_views_client.cc b/chrome/browser/ui/views/chrome_constrained_window_views_client.cc
+index 04574a7..ca7a876 100644
+--- a/chrome/browser/ui/views/chrome_constrained_window_views_client.cc
++++ b/chrome/browser/ui/views/chrome_constrained_window_views_client.cc
+@@ -6,12 +6,16 @@
+ 
+ #include "base/memory/ptr_util.h"
+ #include "build/build_config.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/platform_util.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+ #include "chrome/browser/ui/chrome_web_modal_dialog_manager_delegate.h"
+ #include "components/constrained_window/modal_dialog_host_property.h"
+ #include "components/web_modal/web_contents_modal_dialog_host.h"
++#include "components/web_modal/web_contents_modal_dialog_manager.h"
++#include "components/web_modal/web_contents_modal_dialog_manager_delegate.h"
++#include "content/public/browser/web_contents.h"
+ 
+ #if defined(USE_AURA)
+ #include "ui/aura/window.h"
+@@ -35,6 +39,16 @@ class ChromeConstrainedWindowViewsClient
+   // ConstrainedWindowViewsClient:
+   web_modal::ModalDialogHost* GetModalDialogHost(
+       gfx::NativeWindow parent) override {
++    // OpenArc: over one of its pages a dialog goes where the page's own do.
++    if (content::WebContents* page = openarc::g_dialog_page && parent
++                                         ? openarc::g_dialog_page(parent)
++                                         : nullptr) {
++      auto* manager =
++          web_modal::WebContentsModalDialogManager::FromWebContents(page);
++      if (manager && manager->delegate()) {
++        return manager->delegate()->GetWebContentsModalDialogHost(page);
++      }
++    }
+ #if defined(USE_AURA)
+     if (parent) {
+       web_modal::ModalDialogHost* host =
+@@ -56,6 +70,10 @@ class ChromeConstrainedWindowViewsClient
+   gfx::NativeView GetDialogHostView(gfx::NativeWindow parent) override {
+     return platform_util::GetViewForWindow(parent);
+   }
++
++  gfx::NativeWindow GetOpenArcDialogParent(gfx::NativeWindow parent) override {
++    return openarc::g_dialog_window ? openarc::g_dialog_window(parent) : parent;
++  }
+ };
+ 
+ }  // namespace
+diff --git a/components/constrained_window/constrained_window_views.cc b/components/constrained_window/constrained_window_views.cc
+index cd23569..d663681 100644
+--- a/components/constrained_window/constrained_window_views.cc
++++ b/components/constrained_window/constrained_window_views.cc
+@@ -193,12 +193,26 @@ void ConfigureDesiredBoundsDelegate(views::WidgetDelegate* dialog_delegate,
+       widget, dialog_host));
+ }
+ 
++// OpenArc: Chrome's Browser windows are hidden there. A dialog of one shows over
++// the page in use instead.
++gfx::NativeWindow OpenArcDialogParent(gfx::NativeWindow parent) {
++  return CurrentBrowserModalClient()
++             ? CurrentBrowserModalClient()->GetOpenArcDialogParent(parent)
++             : parent;
++}
++
+ }  // namespace
+ 
++gfx::NativeWindow ConstrainedWindowViewsClient::GetOpenArcDialogParent(
++    gfx::NativeWindow parent) {
++  return parent;
++}
++
+ class BrowserModalHelper {
+  public:
+   static views::Widget* Show(std::unique_ptr<ui::DialogModel> dialog_model,
+                              gfx::NativeWindow parent) {
++    parent = OpenArcDialogParent(parent);
+     // TODO(crbug.com/41493925): Remove will_use_custom_frame once native frame
+     // dialogs support autosize.
+     bool will_use_custom_frame = views::DialogDelegate::CanSupportCustomFrame(
+@@ -325,6 +339,7 @@ views::Widget* CreateBrowserModalDialogViews(views::DialogDelegate* dialog,
+   DCHECK_NE(ui::mojom::ModalType::kNone, dialog->GetModalType());
+   DCHECK(!parent || CurrentBrowserModalClient());
+ 
++  parent = OpenArcDialogParent(parent);
+   gfx::NativeView parent_view =
+       parent ? CurrentBrowserModalClient()->GetDialogHostView(parent)
+              : gfx::NativeView();
+diff --git a/components/constrained_window/constrained_window_views_client.h b/components/constrained_window/constrained_window_views_client.h
+index 334f5fa..fbb0449 100644
+--- a/components/constrained_window/constrained_window_views_client.h
++++ b/components/constrained_window/constrained_window_views_client.h
+@@ -23,6 +23,9 @@ class ConstrainedWindowViewsClient {
+ 
+   // Returns the native view in |window| appropriate for positioning dialogs.
+   virtual gfx::NativeView GetDialogHostView(gfx::NativeWindow window) = 0;
++
++  // OpenArc: the window a dialog asked for over `parent` shows over.
++  virtual gfx::NativeWindow GetOpenArcDialogParent(gfx::NativeWindow parent);
+ };
+ 
+ }  // namespace constrained window

@@ -16,6 +16,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -27,6 +28,7 @@
 #include "base/json/json_writer.h"
 #include "base/process/kill.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/ref_counted.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/scoped_observation.h"
@@ -135,6 +137,7 @@
 #include "base/command_line.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/task/bind_post_task.h"
+#include "components/viz/common/frame_sinks/copy_output_request.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "components/viz/host/host_frame_sink_manager.h"
 #include "content/browser/compositor/surface_utils.h"
@@ -143,7 +146,9 @@
 #include "ui/base/clipboard/clipboard_monitor.h"
 #include "ui/base/clipboard/clipboard_observer.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
+#include "ui/base/ime/input_method.h"
 #include "ui/base/ime/text_input_client.h"
+#include "ui/compositor/layer.h"
 #include "ui/events/event.h"
 #include "ui/gfx/x/connection.h"
 #include "ui/gfx/x/xproto.h"
@@ -669,6 +674,28 @@ class Page : public content::WebContentsObserver,
     return widget_ ? widget_->GetNativeWindow()->GetHost()->GetAcceleratedWidget() : gfx::kNullAcceleratedWidget;
   }
 
+  // The same as Chrome's own code names it, to put its dialogs over.
+  gfx::NativeWindow dialog_window() const { return widget_ ? widget_->GetNativeWindow() : gfx::NativeWindow(); }
+
+  // The page's area while it shows, in DIPs.
+  gfx::Size shown_size() const {
+    return widget_ && widget_->IsVisible() && contents_ ? contents_->GetContainerBounds().size() : gfx::Size();
+  }
+
+  // One of Chrome's own dialogs over the page (an extension's install prompt), which stands in the page's root window,
+  // beside the page.
+  views::Widget* Dialog() const {
+    if (!widget_) {
+      return nullptr;
+    }
+    for (views::Widget* child : views::Widget::GetAllChildWidgets(widget_->GetNativeWindow()->GetRootWindow())) {
+      if (child != widget_.get() && child->IsVisible() && !child->IsClosed()) {
+        return child;
+      }
+    }
+    return nullptr;
+  }
+
   // Ozone headless uses a separate Aura root. Other pages are children of `parent`.
   void Attach(gfx::AcceleratedWidget parent, const gfx::Size& size, bool hidden) {
     if (widget_ || !contents_) {
@@ -773,8 +800,9 @@ class Page : public content::WebContentsObserver,
     }
     if (OffscreenPages()) {
       if (focus) {
+        g_focused_page = id_;
         widget_->Activate();
-        contents_->Focus();
+        FocusContents();
       } else {
         widget_->Deactivate();
       }
@@ -794,7 +822,16 @@ class Page : public content::WebContentsObserver,
 #elif BUILDFLAG(IS_WIN)
     ::SetFocus(window);
 #endif
-    contents_->Focus();
+    FocusContents();
+  }
+
+  // The keyboard goes to the dialog over the page while there is one.
+  void FocusContents() {
+    if (views::Widget* dialog = Dialog()) {
+      dialog->Activate();
+    } else {
+      contents_->Focus();
+    }
   }
 
 #if BUILDFLAG(IS_LINUX)
@@ -838,8 +875,9 @@ class Page : public content::WebContentsObserver,
   // misses changes the next answer.
   uint64_t FrameSerial() {
     auto* view = contents_ ? contents_->GetRenderWidgetHostView() : nullptr;
-    // CopyFromSurface adds HTML form popups from surfaces of their own, and leaves one out when its copy fails.
-    if (!view || !view->IsShowing() || HasFormPopup(contents_)) {
+    // CopyFromSurface adds HTML form popups from surfaces of their own, and leaves one out when its copy fails. A
+    // dialog over the page draws outside the page's surface.
+    if (!view || !view->IsShowing() || HasFormPopup(contents_) || Dialog()) {
       return 0;
     }
     auto* manager = content::GetHostFrameSinkManager();
@@ -858,6 +896,36 @@ class Page : public content::WebContentsObserver,
       ++frame_serial_;
     }
     return frame_serial_;
+  }
+
+  // Copies the page's root window with the dialog over it, which the page's own surface does not have.
+  void CopyWithDialog(base::OnceCallback<void(const SkBitmap&)> done) {
+    ui::Layer* layer = widget_->GetNativeWindow()->GetRootWindow()->layer();
+    // The first answer counts: the copy, or no picture when the window draws nothing for a while, as CopyFromSurface
+    // gives up too. The shell reads one frame at a time and would wait for it forever.
+    auto reply = base::MakeRefCounted<base::RefCountedData<base::OnceCallback<void(const SkBitmap&)>>>(std::move(done));
+    auto answer = [](decltype(reply) reply, const SkBitmap& bitmap) {
+      if (reply->data) {
+        std::move(reply->data).Run(bitmap);
+      }
+    };
+    auto request = std::make_unique<viz::CopyOutputRequest>(
+        viz::CopyOutputRequest::ResultFormat::RGBA, viz::CopyOutputRequest::ResultDestination::kSystemMemory,
+        base::BindOnce(
+            [](decltype(answer) answer, decltype(reply) reply, std::unique_ptr<viz::CopyOutputResult> result) {
+              answer(reply, result->IsEmpty() ? SkBitmap() : result->ScopedAccessSkBitmap().GetOutScopedBitmap());
+            },
+            answer, reply));
+    request->set_result_task_runner(base::SingleThreadTaskRunner::GetCurrentDefault());
+    request->set_area(gfx::Rect(layer->size()));
+    // The picture's pixels to a DIP are those of the output the page is on, not of the screen the engine draws for.
+    if (page_scale_) {
+      constexpr int kSteps = 120;
+      request->SetUniformScaleRatio(kSteps, std::max(1, base::ClampRound(page_scale_ * kSteps)));
+    }
+    layer->RequestCopyOfOutput(std::move(request));
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+        FROM_HERE, base::BindOnce(answer, reply, SkBitmap()), base::Milliseconds(250));
   }
 
   // An embedded page keeps its popups to itself, but Chromium shows them over the outermost view.
@@ -1714,6 +1782,16 @@ bool IsPage(const content::WebContents* contents) {
   return PageFor(contents) != nullptr;
 }
 
+// The page whose own window `window` is.
+content::WebContents* DialogPage(gfx::NativeWindow window) {
+  for (const auto& [id, page] : Pages()) {
+    if (window && page->dialog_window() == window) {
+      return page->contents();
+    }
+  }
+  return nullptr;
+}
+
 // window.focus() from another page, a notification's click handler focusing its page: the shell shows the page's
 // tab. Without a shell that takes it, Chrome activates the tab in its hidden window, as before.
 bool PageActivate(content::WebContents* contents) {
@@ -1730,6 +1808,52 @@ bool PageOpenURL(content::WebContents* source,
   // Same-tab requests need the transition and frame checks in HandOverThrottle first.
   return page && disposition != WindowOpenDisposition::kCurrentTab &&
          Ask(g_events.opens_elsewhere, page->id(), url.spec().c_str(), static_cast<int>(disposition), user_gesture);
+}
+
+// The page Chrome's own dialogs about `parent` show over (openarc_engine_hooks.h).
+gfx::NativeWindow DialogWindow(gfx::NativeWindow parent) {
+  // An extension's popup or side panel is too narrow for them, and the popup closes under them.
+  constexpr gfx::Size kRoomy(440, 240);
+  const auto roomy = [&](const Page& page) {
+    const gfx::Size size = page.shown_size();
+    return size.width() >= kRoomy.width() && size.height() >= kRoomy.height();
+  };
+  content::BrowserContext* profile = nullptr;
+  if (parent) {
+    for (const auto& [context, host] : Hosts()) {
+      if (host->browser() && host->browser()->GetWindow()->GetNativeWindow() == parent) {
+        profile = context;
+      }
+    }
+    if (content::WebContents* own = DialogPage(parent)) {
+      // A dialog of a page out of sight waits there for its tab.
+      const Page* page = PageFor(own);
+      if (roomy(*page) || page->shown_size().IsEmpty()) {
+        return parent;
+      }
+      profile = own->GetBrowserContext();
+    }
+    // A window of Chrome's that shows, such as Developer Tools.
+    if (!profile) {
+      return parent;
+    }
+  }
+  // A page of the profile, with room for the dialog, the one the person works in, else the largest. Any page in sight
+  // is better than the hidden window, where the dialog would wait forever.
+  const Page* best = nullptr;
+  std::tuple<bool, bool, bool, uint64_t> best_rank;
+  for (const auto& [id, page] : Pages()) {
+    if (!page->contents() || page->shown_size().IsEmpty()) {
+      continue;
+    }
+    const std::tuple rank(!profile || page->contents()->GetBrowserContext() == profile, roomy(*page),
+                          id == g_focused_page, page->shown_size().Area64());
+    if (!best || rank > best_rank) {
+      best = page.get();
+      best_rank = rank;
+    }
+  }
+  return best ? best->dialog_window() : parent;
 }
 
 // Addresses the shell takes from a page before Chrome loads them, in any frame, as the macOS layer hands them to
@@ -2223,6 +2347,8 @@ void SetProfile(Profile* profile) {
   g_page_login_prompt = &PageLoginPrompt;
   g_page_login_closed = &PageLoginClosed;
   g_page_activate = &PageActivate;
+  g_dialog_window = &DialogWindow;
+  g_dialog_page = &DialogPage;
   g_url_loader_factory = &ProxyURLLoaderFactory;
   CaptureWatch::Start();
   g_permission_prompt = &PagePermissionPrompt;
@@ -2783,14 +2909,12 @@ void PageFrame(oa_chrome_page_id page, void (*done)(void*, const uint8_t*, int, 
     CallShell(done, context, nullptr, 0, 0, 0);
     return;
   }
-  // The copy can complete off the UI thread, including after a page has closed.
-  auto complete = base::BindOnce(
-      [](decltype(done) done, void* context, const content::CopyFromSurfaceResult& result) {
-        if (!result || result->bitmap.drawsNothing()) {
+  auto deliver = base::BindOnce(
+      [](decltype(done) done, void* context, const SkBitmap& bitmap) {
+        if (bitmap.drawsNothing()) {
           CallShell(done, context, nullptr, 0, 0, 0);
           return;
         }
-        const SkBitmap& bitmap = result->bitmap;
         const SkBitmap* frame = &bitmap;
         SkBitmap converted;
         if (bitmap.colorType() != kBGRA_8888_SkColorType || bitmap.alphaType() == kUnpremul_SkAlphaType) {
@@ -2806,6 +2930,16 @@ void PageFrame(oa_chrome_page_id page, void (*done)(void*, const uint8_t*, int, 
                   base::checked_cast<int>(frame->rowBytes()));
       },
       done, context);
+  if (Page* found = Find(page); found->Dialog()) {
+    found->CopyWithDialog(std::move(deliver));
+    return;
+  }
+  // The copy can complete off the UI thread, including after a page has closed.
+  auto complete = base::BindOnce(
+      [](decltype(deliver) deliver, const content::CopyFromSurfaceResult& result) {
+        std::move(deliver).Run(result ? result->bitmap : SkBitmap());
+      },
+      std::move(deliver));
   view->CopyFromSurface({}, {}, base::Milliseconds(250), base::BindPostTaskToCurrentDefault(std::move(complete)));
 }
 
@@ -2833,7 +2967,8 @@ void PageInput(oa_chrome_page_id page, int kind, float x, float y, float dx, flo
   if (kind >= 5 && kind <= 7) {
     const auto value = text ? base::UTF8ToUTF16(text) : std::u16string();
     if (kind == 7 || (kind == 5 && value.size() > 1)) {
-      auto* client = view->GetTextInputClient();
+      // A dialog's own field, while one is over the page.
+      auto* client = Find(page)->Dialog() ? host->GetInputMethod()->GetTextInputClient() : view->GetTextInputClient();
       if (client && !value.empty() && client->GetTextInputType() != ui::TEXT_INPUT_TYPE_NONE) {
         client->InsertText(value, ui::TextInputClient::InsertTextCursorBehavior::kMoveCursorAfterText);
       }

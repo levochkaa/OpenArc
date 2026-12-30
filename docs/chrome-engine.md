@@ -343,6 +343,16 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     prompt (the tab-modal dialog manager's `CreateNewDialog`) go to the GPUI shell, which draws them: Chrome's own
     would anchor to the hidden window. Both hooks stay null on the Mac, where the system menu
     (`mac-context-menu.patch`) and Chrome's dialogs show.
+  - `dialogs-over-page.patch`: Chrome's own dialogs about an extension (its install from the store, a permission it
+    asks for, its removal, settings it takes over) show over the page. Chrome names a browser window for most of them,
+    and that window is hidden here, so on Windows and Linux nobody saw them and the extension waited forever.
+    `g_dialog_window` gives the window of the page in use instead: the focused page of that profile, else its largest
+    one in sight, before an extension's narrow popup. A dialog Chrome
+    hangs on the extensions button of the hidden window's toolbar, such as the removal, comes up as a window-modal one
+    on every system, the Mac too. On Wayland the engine adds the dialog to the page's picture (`Page::CopyWithDialog`),
+    since `CopyFromSurface` has the page alone, and gives it the page's pointer and keys. Tab-modal dialogs
+    (`page-dialogs.patch`) belong to the page's own window on Windows and Linux for the same reason. Bubbles that Chrome
+    hangs on its address bar still go to the hidden window.
   - `dialogs-over-shell.patch`: on Windows and Linux Chrome's own dialogs (the print dialog, file choosers) belong to
     the shell's window, not to the page's widget, a child window inside it. On X11 the dialog is transient for the
     top-level window (the window manager's client window, or the ancestor just below the root), and so is the
