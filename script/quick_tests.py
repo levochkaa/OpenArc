@@ -53,6 +53,8 @@ WINDOWS_HOST = os.environ.get("OPENARC_WINDOWS_HOST", "win")
 TREE = "/Users/lev/OpenArcTests/tree"
 WINDOWS_DRIVE = "/mnt/c"
 WINDOWS_TARGET = "x86_64-pc-windows-msvc"
+# How large each target folder of the tree may grow, in KB.
+TARGET_LIMIT = 40 * 1024 * 1024
 # What the desktop's tests are built from and read.
 SOURCES = ("project.yml", "Core", "Desktop", "ThirdParty/gpui", "Packaging", "Support/ChatAgent", "Sources/Shared",
            "Sources/Browser", "Sources/BrowseriOS/Resources", "script")
@@ -298,6 +300,10 @@ class Tree:
             line = self.holder.stdout.readline().strip()
         if line != "ready":
             raise Failed(f"{BUILD_HOST} does not answer: {self.holder.stderr.read().strip()[-300:]}")
+        # Every rebuild leaves its old crates behind, and the build host's disk image only grows: past the limit the
+        # builds start over.
+        host(self.part, f"cd {TREE} && for built in Core/target Desktop/target; do "
+                        f"[ $(du -sk $built 2>/dev/null | cut -f1 || echo 0) -lt {TARGET_LIMIT} ] || rm -rf $built; done")
         # By content: a file that changes gets the host's time, so Cargo rebuilds it whatever the checkout's says.
         done = run(self.part, ["rsync", "-rlpz", "--checksum", "--delete", "--delete-excluded", "--exclude", "target",
                                "--exclude", "__pycache__", "--exclude", ".git", "--filter", "P target", "-R",
