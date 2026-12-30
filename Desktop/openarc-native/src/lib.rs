@@ -31,7 +31,7 @@ pub use files_windows::single_link_file;
 pub mod jump_list;
 #[cfg(windows)]
 pub mod share_windows;
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", all(test, unix)))]
 mod trash_linux;
 #[cfg(windows)]
 pub use default_browser_windows::app_id;

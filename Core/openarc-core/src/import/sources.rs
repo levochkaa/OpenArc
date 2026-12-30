@@ -971,8 +971,9 @@ mod tests {
         let home = folder("linux-packages");
         let at = locations(&home, &home.join(".config"));
         let profiles = |source: CoreImportSource| {
-            let mut found: Vec<(String, String)> = ImportPlatform::reading_as(ImportPlatform::Linux, || {
-                source.import_profiles(&at).into_iter().map(|profile| (profile.name, profile.directory)).collect()
+            // Paths, not strings: the same folder may be written with either slash on Windows.
+            let mut found: Vec<(String, PathBuf)> = ImportPlatform::reading_as(ImportPlatform::Linux, || {
+                source.import_profiles(&at).into_iter().map(|found| (found.name, found.directory.into())).collect()
             });
             found.sort();
             found
@@ -981,7 +982,7 @@ mod tests {
             let profile = home.join(folder).join("Default");
             std::fs::create_dir_all(&profile).unwrap();
             std::fs::write(profile.join("Bookmarks"), "{}").unwrap();
-            profile.to_string_lossy().into_owned()
+            profile
         };
         // Alone, a package's profile keeps its name.
         let snap = chromium("snap/brave/current/.config/BraveSoftware/Brave-Browser");
@@ -1047,7 +1048,11 @@ mod tests {
     #[test]
     fn the_profile_dia_signs_a_team_in_with_stays_out() {
         let support = folder("dia-profiles");
-        let root = support.join("Dia/User Data");
+        // Dia has no Linux version, so nothing to read there.
+        let Some(root) = CoreImportSource::Dia.data_directory(&locations(&support, &support)) else {
+            assert_eq!(ImportPlatform::CURRENT, ImportPlatform::Linux);
+            return;
+        };
         for profile in ["Default", "Profile 1"] {
             std::fs::create_dir_all(root.join(profile)).unwrap();
             std::fs::write(root.join(profile).join("Preferences"), "{}").unwrap();

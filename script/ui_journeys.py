@@ -366,6 +366,8 @@ def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tup
         kept = ("PATH", "SYSTEMROOT", "RUST_LOG", "RUST_BACKTRACE")
         env = {name: os.environ[name] for name in kept if name in os.environ}
         env |= {"HOME": home, "CFFIXED_USER_HOME": home, "TMPDIR": home, "TEMP": home, "TMP": home,
+                # Where Windows programs look for the person's folders.
+                "USERPROFILE": home, "APPDATA": home, "LOCALAPPDATA": home,
                 "OPENARC_DATA_DIR": str(Path(home) / "data"), "LANGUAGE": "en", "LC_ALL": "en_US.UTF-8",
                 # Never the person's browsers: without it an import asks their keychain.
                 "OPENARC_IMPORT_HOME": str(Path(home) / "browsers")}
@@ -394,11 +396,12 @@ def play_windowless(path: Path, program: Path, out: Path, pictures: bool) -> tup
     return problem, time.monotonic() - began
 
 
-def run_windowless(files: list[Path], out: Path, pictures: bool) -> int:
-    built = subprocess.run([str(ROOT / "script/gpui_shell.sh"), "ui-check"], stdout=subprocess.PIPE, text=True)
-    if built.returncode:
-        return 2
-    program = Path(built.stdout.strip().splitlines()[-1])
+def run_windowless(files: list[Path], out: Path, pictures: bool, program: Path | None = None) -> int:
+    if program is None:
+        built = subprocess.run([str(ROOT / "script/gpui_shell.sh"), "ui-check"], stdout=subprocess.PIPE, text=True)
+        if built.returncode:
+            return 2
+        program = Path(built.stdout.strip().splitlines()[-1])
     began = time.monotonic()
     failed = 0
     # Half the cores: the person works on the others.
@@ -421,6 +424,7 @@ def main() -> int:
     parser.add_argument("--only", action="append", metavar="JOURNEY", help="play only this journey; repeat for more")
     parser.add_argument("--pointer", action="store_true", help="click and drag with the system's events (Mac)")
     parser.add_argument("--windowless", action="store_true", help="play in memory, without an app or an engine")
+    parser.add_argument("--program", type=Path, help="the built check to play with, with --windowless")
     parser.add_argument("--pictures", action="store_true", help="keep a picture of every step, with --windowless")
     parser.add_argument("--out", type=Path, help="where logs and pictures of failures go")
     parser.add_argument("--keep", action="store_true", help="leave the copy running")
@@ -432,8 +436,8 @@ def main() -> int:
 
     if options.windowless and (options.pointer or options.socket):
         parser.error("--windowless plays without a copy")
-    if options.pictures and not options.windowless:
-        parser.error("--pictures goes with --windowless")
+    if (options.pictures or options.program) and not options.windowless:
+        parser.error("--pictures and --program go with --windowless")
 
     files = sorted(JOURNEYS.glob("*.ui"))
     if options.only:
@@ -447,7 +451,7 @@ def main() -> int:
     out = (options.out or Path(tempfile.mkdtemp(prefix="openarc-journeys-"))).resolve()
     out.mkdir(parents=True, exist_ok=True)
     if options.windowless:
-        return run_windowless(files, out, options.pictures)
+        return run_windowless(files, out, options.pictures, options.program and options.program.resolve())
     from smoke_test import FixtureServer
 
     server = FixtureServer(PAGES)

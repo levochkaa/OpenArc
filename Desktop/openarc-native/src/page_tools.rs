@@ -221,7 +221,11 @@ pub fn preferred_languages() -> Vec<String> {
             .unwrap_or_default()
     };
     #[cfg(windows)]
-    let languages: Vec<String> = windows_languages();
+    // A windowless check speaks the language its caller names, whatever the person's Windows does.
+    let languages: Vec<String> = match std::env::var("LANGUAGE") {
+        Ok(language) if cfg!(feature = "ui-check") => vec![language],
+        _ => windows_languages(),
+    };
     #[cfg(all(not(target_os = "macos"), not(windows)))]
     let languages: Vec<String> = posix_languages(
         system_language_variable().as_deref(),

@@ -3,8 +3,9 @@
 `write(home, site)` fills the home a check starts OpenArc with (`OPENARC_IMPORT_HOME`), so no import reads the person's
 browsers. The most recent comes first in the import: Chrome (one profile: three bookmarks and a folder on its bar, six
 sites of history), Brave (two profiles, each with a pinned tab), Zen (a Firefox profile with a Space), Vivaldi (a pinned
-tab and a workspace) and, on the Mac, Cra (Spaces, a folder and Favorites of its own) and the browser of `Core/openarc-core/tests/fixtures/arc-profile`, given a second profile, three
-Spaces in the first and one in the second, and a theme for each.
+tab and a workspace), on the Mac Cra (Spaces, a folder and Favorites of its own) and, on the Mac and Windows, the browser
+of `Core/openarc-core/tests/fixtures/arc-profile`, given a second profile, three Spaces in the first and one in the
+second, and a theme for each.
 """
 
 from __future__ import annotations
@@ -65,6 +66,7 @@ def write(home: Path, site: str) -> None:
     aged(vivaldi, 2.5 * HOUR)
     if mac:
         write_cra(support / "Cra", site, 3 * HOUR)
+    if mac or windows:
         write_two_profiles(home, support, 4 * HOUR)
 
 
@@ -186,8 +188,15 @@ def write_cra(support: Path, site: str, age: float) -> None:
 
 def write_two_profiles(home: Path, support: Path, age: float) -> None:
     """The committed fixture's browser with three Spaces in its first profile and one in a second, each with a theme."""
-    shutil.copytree(FIXTURES, home, dirs_exist_ok=True)
-    root = next(support.glob("*/StorableSidebar.json")).parent
+    if sys.platform == "win32":
+        # A Microsoft Store package there, with the same files in its own folder.
+        source = next(FIXTURES.glob("Library/Application Support/*/StorableSidebar.json")).parent
+        package = support / f"Packages/TheBrowserCompany.{source.name}_ttt1ap7aakyb4/LocalCache/Local"
+        root = package / source.name
+        shutil.copytree(source, root, dirs_exist_ok=True)
+    else:
+        shutil.copytree(FIXTURES, home, dirs_exist_ok=True)
+        root = next(support.glob("*/StorableSidebar.json")).parent
     chromium(root / "User Data", {"Default": "Person", "Profile 1": "Office"}, age)
     file = root / "StorableSidebar.json"
     sidebar = json.loads(file.read_text())

@@ -103,10 +103,19 @@ class PackagingTests(unittest.TestCase):
 
     def test_the_flatpak_opens_every_browsers_folder_the_import_reads(self):
         source = (packaging.ROOT / "Core/openarc-core/src/import/sources.rs").read_text()
-        function = source.split("fn linux_data_directory", 1)[1].split("\n    }\n", 1)[0]
-        read = [f"xdg-config/{path}" for path in re.findall(r'config\.join\("([^"]+)"\)', function)]
-        read += [f"~/{path}" for path in re.findall(r'home\.join\("([^"]+)"\)', function)]
-        self.assertIn("xdg-config/google-chrome", read)
+        function = source.split("fn linux_data_folders", 1)[1].split("\n    }\n", 1)[0]
+        # A browser's own folder, its Flatpaks' (`~/.var/app/<id>`) and its snap's.
+        read = [f"xdg-config/{path}" for path in re.findall(r'(?:config\.join|chromium)\(\s*"([^"]+)"', function)]
+        read += [f"~/{path}" for path in re.findall(r'home\.join\("(\.[^"]+/[^"]+)"\)', function) if path != ".var/app"]
+        read += [f"~/snap/{path}" for path in re.findall(r'snap\("([^"]+)"\)', function)]
+        for listed in re.findall(r"&\[([^\]]*)\]\)", function):
+            read += [f"~/.var/app/{app}" for app in re.findall(r'"([^"]+)"', listed)]
+        for old, new, app in re.findall(r'firefox\("([^"]+)", "([^"]+)", "([^"]+)"\)', function):
+            read += [f"~/{old}", f"xdg-config/{new}", f"~/.var/app/{app}"]
+        read += [f"~/.var/app/{app}" for app in re.findall(r'app\("([^"]+)"\)', function)]
+        for path in ("xdg-config/google-chrome", "~/.zen", "~/snap/firefox/common/.mozilla/firefox",
+                     "~/.var/app/com.brave.Browser", "~/.var/app/dev.ardia.Ardia"):
+            self.assertIn(path, read)
         opened = re.findall(r"--filesystem=(\S+):ro$", self.text(packaging.FLATPAK), re.MULTILINE)
         for path in read:
             self.assertTrue(any(f"{path}/".startswith(f"{folder}/") for folder in opened), path)

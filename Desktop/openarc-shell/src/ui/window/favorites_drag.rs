@@ -368,9 +368,11 @@ mod tests {
 
     #[test]
     fn the_rail_stacks_its_tiles() {
-        assert_eq!(columns(60.), (2, RAIL_SPACING));
-        assert_eq!(columns(44.), (1, RAIL_SPACING));
         let width = f32::from(SIDEBAR_RAIL_ROW_WIDTH);
+        // The Mac's rail is wide enough for two.
+        assert_eq!(columns(width), (if cfg!(target_os = "macos") { 2 } else { 1 }, RAIL_SPACING));
+        assert_eq!(columns(44.), (1, RAIL_SPACING));
+        assert_eq!(columns(width + 1.), (COLUMNS, SPACING));
         let frames = tile_frames(8, width);
         assert_eq!(frames.len(), 8);
         assert!(frames.iter().all(|frame| frame.right() <= SIDEBAR_RAIL_ROW_WIDTH));

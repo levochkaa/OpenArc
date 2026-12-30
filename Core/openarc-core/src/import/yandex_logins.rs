@@ -135,6 +135,8 @@ mod tests {
         assert!(!has_master_password(&folder));
         db.execute_batch("INSERT INTO active_keys VALUES ('1'); UPDATE logins SET encryption_key_id = '1'").unwrap();
         assert!(has_master_password(&folder));
+        // Windows does not let the folder go while the file is open.
+        drop(db);
         std::fs::remove_dir_all(folder).unwrap();
     }
 }
