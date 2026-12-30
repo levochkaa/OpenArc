@@ -3417,8 +3417,8 @@ class SmokeTest:
         pid = self.instance.pid
         titles = {"Notifications are off for OpenArc", f"Notifications are off for {COPY_NAME}"}
 
-        def sheet():
-            state = self.cua.state(pid, window_id, max_elements=3000)
+        def alert_in(candidate: int):
+            state = self.cua.state(pid, candidate, max_elements=3000)
             rows = tree_rows(state)
             if not any(f"AX{role} ({title})" in text for _, text in rows
                        for role in ("Window", "Sheet") for title in titles):
@@ -3428,11 +3428,16 @@ class SmokeTest:
             buttons = [token for token, row in rows if 'AXButton "Not Now"' in row]
             if len(buttons) != 1 or 'AXButton "Open System Settings"' not in text or "can send notifications now" not in text:
                 raise CheckFailed("could not identify the copy's notifications-off sheet", details)
-            return buttons[0]
+            return candidate, buttons[0]
 
-        not_now = sheet()
-        if not_now:
-            self.cua.press(pid, window_id, not_now)
+        def sheet():
+            # A copy without a key window shows the alert as a panel of its own, which keeps other windows waiting.
+            others = [number for number in self.copy_windows() if number != window_id]
+            return next(filter(None, map(alert_in, [window_id, *others])), None)
+
+        shown = sheet()
+        if shown:
+            self.cua.press(pid, *shown)
             if not wait_until(lambda: not sheet(), 5, 0.25):
                 raise CheckFailed("the copy's notifications-off sheet did not close", details)
             details["notifications_off"] = "dismissed with Not Now"
