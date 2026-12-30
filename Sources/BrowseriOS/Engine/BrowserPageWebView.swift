@@ -34,8 +34,18 @@ final class BrowserPageWebView: WKWebView {
         }
     }
 
+    /// Whether the page holds something at its bottom edge. WebKit then fills what the bar covers with its color, and
+    /// does the same for a header that sticks to the top and only passes the edge: a solid strip in place of the page
+    /// under the bar.
+    var hasPinnedBottom = false {
+        didSet { if hasPinnedBottom != oldValue { updateBottomFill() } }
+    }
+
     /// Whether the page takes the whole screen, beside the camera too.
     var isFullWidth = { BrowserMobileTabLayout.isFullWidth }
+
+    private weak var bottomFill: UIView?
+    private var scrollObservation: NSKeyValueObservation?
 
     /// What the page adds to the system's adjustment. Only the bottom: the
     /// system turns the rest along with the screen, and the page keeps its
@@ -58,6 +68,10 @@ final class BrowserPageWebView: WKWebView {
         super.init(frame: frame, configuration: configuration)
         guard #available(iOS 26,*) else { return }
         scrollView.contentInsetAdjustmentBehavior = .always
+        // WebKit adds the fill once a page first needs it, as it scrolls.
+        self.scrollObservation = scrollView.observe(\.contentOffset) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.updateBottomFill() }
+        }
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardDidShow), name: UIResponder.keyboardDidShowNotification, object: nil,
         )
@@ -79,6 +93,18 @@ final class BrowserPageWebView: WKWebView {
 
     /// Takes up the insets that full screen held back.
     func refreshScrollInsets() { updateScrollInsets(followsBar: false) }
+
+    /// WebKit shows, hides and colors the fill itself; an empty mask keeps it out of sight through all of that.
+    private func updateBottomFill() {
+        if bottomFill == nil, !hasPinnedBottom {
+            bottomFill = scrollView.subviews.first {
+                NSStringFromClass(type(of: $0)) == "WKColorExtensionView"
+                    && $0.frame.minY - scrollView.contentOffset.y > scrollView.bounds.height / 2
+            }
+        }
+        guard let bottomFill, (bottomFill.layer.mask == nil) != hasPinnedBottom else { return }
+        bottomFill.layer.mask = hasPinnedBottom ? nil : CALayer()
+    }
 
     /// Unfolding or folding iPhone Duo with the keyboard up, the system ends
     /// with a frame turned on its side, and WebKit makes room for a keyboard as

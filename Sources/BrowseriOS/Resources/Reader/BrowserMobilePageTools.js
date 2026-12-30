@@ -268,12 +268,35 @@
     return null;
   }
 
+  /// Whether an element with a color across the page's bottom edge is held there. A header that sticks to the top is
+  /// not, though it passes the edge as the page scrolls.
+  function hasPinnedBottom() {
+    const width = window.innerWidth;
+    if (!width || !document.elementsFromPoint) return false;
+    for (const element of document.elementsFromPoint(width / 2, window.innerHeight - 2)) {
+      if (element === document.body || element === document.documentElement) return false;
+      if (!visibleRGBA(getComputedStyle(element).backgroundColor)) continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.left > width * 0.05 || rect.right < width * 0.95) continue;
+      for (let node = element; node && node !== document.body; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.position === "fixed" || style.position === "sticky" && style.bottom !== "auto") return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
   let lastTop;
+  let lastBottom;
   let frame = 0;
   let settle = 0;
 
   function sendTopColor() {
     frame = 0;
+    const bottom = hasPinnedBottom();
+    if (bottom !== lastBottom) post({ hasPinnedBottom: bottom });
+    lastBottom = bottom;
     const color = topColor();
     const key = color ? color.join(",") : "";
     if (key === lastTop) return;
@@ -302,6 +325,7 @@
   // A page restored from the back-forward cache starts over in the app.
   window.addEventListener("pageshow", () => {
     lastTop = undefined;
+    lastBottom = undefined;
     scheduleTopColor();
   });
   scheduleTopColor();

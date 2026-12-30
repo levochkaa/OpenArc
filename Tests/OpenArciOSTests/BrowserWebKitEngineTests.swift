@@ -662,6 +662,40 @@ import WebKit
         #expect(view.frame.size == CGSize(width: 1376, height: 1032))
     }
 
+    /// WebKit fills what the bar covers with the color of a header that sticks to the top and only passes the edge.
+    @Test @available(iOS 26,*) func onlyWhatThePageHoldsAtItsBottomFillsTheStripUnderTheBar() async throws {
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        defer { fixture.stop() }
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        engine.setObscuredInsets(UIEdgeInsets(top: 0, left: 0, bottom: 90, right: 0))
+        let recorder = MobileWebKitRecorder(engine: engine)
+        try engine.createTab(id: "one", url: fixture.url(path: "passing"))
+        engine.selectTab(id: "one")
+        #expect(await eventually { recorder.finished("one", title: "Passing") })
+        let page = try #require(engine.webView(for: "one") as? BrowserPageWebView)
+        func fill() -> UIView? {
+            page.scrollView.subviews.first { NSStringFromClass(type(of: $0)) == "WKColorExtensionView" && !$0.isHidden }
+        }
+        _ = try await page.evaluateJavaScript("scrollTo(0, header.offsetTop - innerHeight + 20); 0")
+        #expect(await eventually { fill() != nil }, "WebKit takes the passing header for a pinned one")
+        #expect(await eventually { fill()?.layer.mask != nil })
+        #expect(!page.hasPinnedBottom)
+
+        _ = try await page.evaluateJavaScript(
+            "header.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:40px;background:red'; scrollBy(0, 5); 0",
+        )
+        #expect(await eventually { page.hasPinnedBottom })
+        #expect(await eventually { fill().map { $0.layer.mask == nil } == true })
+    }
+
     /// WebKit lays a page out clear of the insets the system adjusts for, which left a strip beside the camera.
     @Test @available(iOS 26,*) func fullWidthPagesReachTheEdgesAndMakeRoomForTheKeyboard() async throws {
         let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
@@ -1249,6 +1283,10 @@ private let mobileArticleHTML = """
                         case "/cover": tallPageHTML(title: "Cover", viewport: "width=device-width, viewport-fit=cover")
                         case "/tall": tallPageHTML(title: "Tall", viewport: "width=device-width")
                         case "/unpinned": headerPageHTML(title: "Unpinned", position: "absolute")
+                        case "/passing":
+                            "<title>Passing</title><meta name=viewport content='width=device-width'><body style='margin:0'>"
+                                + "<div style='height:2000px'></div><div id=header style='position:sticky;top:0;"
+                                + "height:40px;background:red'></div><div style='height:2000px'></div>"
                         case "/line": headerPageHTML(title: "Line", position: "fixed", color: "#06f", height: 3)
                         case "/late": lateStylesPageHTML
                         case "/late.css": lateStyles

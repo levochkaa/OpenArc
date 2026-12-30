@@ -1073,6 +1073,10 @@ import WebKit
             if takesPinch { onEvent?(.pinchTaken(id: record.id)) }
             return
         }
+        if let isPinned = body["hasPinnedBottom"] as? Bool {
+            if message.frameInfo.isMainFrame { (webView as? BrowserPageWebView)?.hasPinnedBottom = isPinned }
+            return
+        }
         // The page's word for the Android app.
         if body["leavesPinch"] != nil { return }
         if body["reader"] as? Bool == false {
