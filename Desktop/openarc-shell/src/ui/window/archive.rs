@@ -603,6 +603,7 @@ impl ArchiveWindow {
             row.id(row_id.clone())
                 .accessibility_id(row_id)
                 .role(Role::Row)
+                .aria_label(title(entry).to_owned())
                 .aria_selected(selected)
                 .when(selected && colors.active, |row| row.bg(theme::accent_color()).text_color(gpui::white()))
                 .when(selected && !colors.active, |row| row.bg(colors.separator))

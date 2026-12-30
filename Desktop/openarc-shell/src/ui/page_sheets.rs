@@ -302,13 +302,18 @@ impl WatchSheet {
     }
 
     /// Up or down a step in the time field's part.
-    fn step_time(&mut self, by: i32, cx: &mut Context<Self>) {
+    /// The time a step in the part being edited leads to.
+    fn stepped(&self, by: i32) -> i32 {
         let (hour, minute) = (self.minute / 60, self.minute % 60);
-        self.minute = if self.segment == 0 {
+        if self.segment == 0 {
             (hour + by).rem_euclid(24) * 60 + minute
         } else {
             hour * 60 + (minute + by).rem_euclid(60)
-        };
+        }
+    }
+
+    fn step_time(&mut self, by: i32, cx: &mut Context<Self>) {
+        self.minute = self.stepped(by);
         self.typed = None;
         cx.notify();
     }
@@ -403,8 +408,13 @@ impl WatchSheet {
                 )
         };
         let arrow = |id: &'static str, name: &'static str, by: i32, cx: &mut Context<Self>| {
+            // It reads as the time it leads to.
+            let leads_to = self.stepped(by);
             div()
                 .id(id)
+                .role(Role::Button)
+                .accessibility_id(id)
+                .aria_label(format!("{:02}:{:02}", leads_to / 60, leads_to % 60))
                 .w(px(18.))
                 .flex_1()
                 .flex()

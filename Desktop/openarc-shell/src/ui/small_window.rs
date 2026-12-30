@@ -1688,6 +1688,7 @@ impl SmallWindow {
                 .id("browser.peek.address")
                 .role(Role::TextInput)
                 .accessibility_id("browser.peek.address")
+                .aria_label(ts("browser.command_bar.placeholder"))
                 .aria_value(host)
                 .w_full()
                 .h_full()

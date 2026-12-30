@@ -357,6 +357,7 @@ impl SettingsWindow {
             .role(Role::Button)
             .accessibility_id(id)
             .aria_label(SharedString::from(t(label)))
+            .when(!enabled, |button| button.aria_disabled(true))
             .size(px(28.))
             .rounded(px(7.))
             .flex()
