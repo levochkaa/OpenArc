@@ -130,6 +130,8 @@ Things to know when changing it:
 - The app carries Chromium's texts only in the languages OpenArc is translated into: `app-languages.patch` leaves the
   other 33 out. The same patch keeps OpenArc's own English for Australia and Canada and Spanish for Mexico, which
   Chromium does not have and would drop. A new OpenArc language comes out of the patch's list.
+- From Android 13 Chrome's activity makes every line of text over half as tall again (`elegantTextHeight`), which no build
+  without Chromium shows. `ChromiumActivity.applyThemeOverlays` takes that back for the browser's own views.
 - The release build strips resource names. Look Chrome's views up by class.
 - `androidx.startup` is not in Chrome's manifest: nothing of the app may rely on it.
 - Safe Browsing checks addresses on the device, as the desktop does and with the same key

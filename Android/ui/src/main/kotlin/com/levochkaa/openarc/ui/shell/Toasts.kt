@@ -228,9 +228,10 @@ internal class DownloadToasts(context: Context, private val open: (Download) -> 
         }
         val view = context.row {
             minimumHeight = dp(51)
-            setPaddingRelative(dp(14), dp(5), dp(2), dp(5))
+            setPaddingRelative(dp(14), 0, dp(2), 0)
             addView(mark, linear(dp(24), dp(24)))
             addView(context.column {
+                padding(0, dp(5))
                 addView(title, linear())
                 addView(subtitle, linear())
             }, linear(0, WRAP, 1f).apply { marginStart = dp(4) })
@@ -243,6 +244,7 @@ internal class DownloadToasts(context: Context, private val open: (Download) -> 
     private fun line(size: Float, weight: Int, color: Int) = TextView(context).apply {
         themed { font(size, weight) }
         setTextColor(color)
+        includeFontPadding = false
         maxLines = 1
     }
 

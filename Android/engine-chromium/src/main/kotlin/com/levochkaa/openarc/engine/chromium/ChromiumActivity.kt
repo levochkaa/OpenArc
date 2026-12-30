@@ -66,6 +66,11 @@ abstract class ChromiumActivity : ChromeActivity() {
     override fun maybeDispatchLaunchIntent(intent: Intent, savedInstanceState: Bundle?): Int =
         if (movesToOwnTask()) LaunchIntentDispatcher.Action.FINISH_ACTIVITY else LaunchIntentDispatcher.Action.CONTINUE
 
+    override fun applyThemeOverlays() {
+        super.applyThemeOverlays()
+        theme.applyStyle(R.style.ThemeOverlay_OpenArc_LineHeight, true)
+    }
+
     override fun createRootUiCoordinator(): RootUiCoordinator = createChromiumRootUi(
         mTabModelProfileSupplier, mBookmarkModelSupplier, mTabBookmarkerSupplier, mEdgeToEdgeControllerSupplier,
         chromeAndroidTaskSupplier, mBackPressManager,

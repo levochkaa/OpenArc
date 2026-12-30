@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- From Android 13 Chrome gives every line of text the height the tallest scripts need, over half as much again. -->
+    <style name="ThemeOverlay.OpenArc.LineHeight" parent="">
+        <item name="android:elegantTextHeight">false</item>
+    </style>
+</resources>
