@@ -231,6 +231,39 @@ struct BrowserMobileFloatingBarTests {
         #expect(bar.edgeBlur.isHidden)
     }
 
+    /// Under a finger only the lifted piece gives way at once; the ones beside it go as the panel comes up.
+    @Test(arguments: [BrowserMobileBarStyle.floating, .buttons]) @MainActor
+    func sidesFadeWithTheFingerThatLiftsNewTab(style: BrowserMobileBarStyle) {
+        let bar = floatingBar(style)
+        bar.panelSource = .newTab
+        let beside = style == .floating ? bar.glass.address : bar.glass.trailing
+        bar.hideControls(duration: 0.1, followsFinger: true)
+        #expect(bar.glass.leading.alpha == 1 && beside.alpha == 1 && bar.tabStack.alpha == 1)
+        #expect(bar.plusButton.alpha == 0)
+        bar.coverSides(0.5)
+        #expect(bar.glass.leading.alpha == 0.5 && beside.alpha == 0.5 && bar.tabStack.alpha == 0.5)
+        bar.coverSides(1.4)
+        #expect(bar.glass.leading.alpha == 0 && beside.alpha == 0)
+        bar.restoreControls()
+        #expect(bar.glass.leading.alpha == 1 && beside.alpha == 1 && bar.plusButton.alpha == 1)
+    }
+
+    /// New Tab's capsule is too short for the load line: it lies on the screen's edge, wherever the bar is.
+    @Test @MainActor func loadLineOfTheButtonsStaysOnTheScreensEdge() {
+        let screen = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let bar = floatingBar(.buttons)
+        screen.addSubview(bar)
+        for top: CGFloat in [790, 840, 880] {
+            bar.frame.origin.y = top
+            bar.placeEdgeLine()
+            let line = bar.loadingLine.convert(bar.loadingLine.bounds, to: screen)
+            #expect(line.width == 402)
+            #expect(line.minY + BrowserMobileLoadingLine.glowAbove + BrowserMobileLoadingLine.thickness / 2 == 874)
+        }
+        bar.style = .floating
+        #expect(bar.loadingLine.isDescendant(of: bar.glass.address))
+    }
+
     @Test @MainActor func edgeBlurGoesWithTheBarAndOverTheCardStack() {
         let bar = floatingBar(.buttons)
         #expect(bar.edgeBlur.share == 1)

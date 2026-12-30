@@ -103,7 +103,7 @@ final class BrowserMobilePhoneBarView: UIView {
     private var collapse: CGFloat = 0
     /// A panel stands in for the piece of glass it grew out of, and covers the others.
     private var isSourceCovered = false
-    private var areSidesCovered = false
+    private var sideCover: CGFloat = 0
     /// A closing panel's glass still stands in for the source's, under its controls, which show already.
     private var isGlassLent = false
     /// How far from its place the covered plus or name is, while it comes down with a closing panel's own.
@@ -441,7 +441,7 @@ final class BrowserMobilePhoneBarView: UIView {
         endPull()
         isGlassLent = false
         isSourceCovered = false
-        areSidesCovered = false
+        sideCover = 0
         guard !style.isFloating else {
             showFloating()
             return
@@ -450,8 +450,9 @@ final class BrowserMobilePhoneBarView: UIView {
         plusButton.alpha = 1
     }
 
-    /// The controls leave for a panel that stands in for them.
-    func hideControls(duration: TimeInterval) {
+    /// The controls leave for a panel that stands in for them. Under a finger the floating bar's sides go with it, by
+    /// `coverSides`.
+    func hideControls(duration: TimeInterval, followsFinger: Bool = false) {
         guard style.isFloating else {
             plusButton.alpha = 0
             let controls = sideControls
@@ -465,7 +466,8 @@ final class BrowserMobilePhoneBarView: UIView {
         isSourceCovered = true
         isGlassLent = false
         UIView.performWithoutAnimation { layoutFloating() }
-        areSidesCovered = true
+        guard !followsFinger else { return }
+        sideCover = 1
         UIView.animate(withDuration: duration * 1.6, delay: 0, options: [.beginFromCurrentState]) {
             self.layoutFloating()
         }
@@ -474,7 +476,14 @@ final class BrowserMobilePhoneBarView: UIView {
     /// The pieces beside the one a closing panel goes back into show again before it gets there.
     func restoreSides() {
         guard style.isFloating else { return }
-        areSidesCovered = false
+        sideCover = 0
+        showFloating()
+    }
+
+    /// How far a panel on its way up has taken the pieces beside its own, 0 to 1.
+    func coverSides(_ share: CGFloat) {
+        guard style.isFloating, isSourceCovered else { return }
+        sideCover = min(max(share, 0), 1)
         showFloating()
     }
 
@@ -571,7 +580,7 @@ final class BrowserMobilePhoneBarView: UIView {
     /// The controls get into the glass, each where it stands.
     func seat() {
         guard style.isFloating, !isSeated, !isArrowLent, collapse == 0, pull == 0, rideOffset == .zero,
-              !isSourceCovered, !areSidesCovered, !isGlassLent else { return }
+              !isSourceCovered, sideCover == 0, !isGlassLent else { return }
         // Not while the glass is on its way.
         let stands = pieces.allSatisfy { piece in
             guard let shown = piece.layer.presentation() else { return true }
@@ -580,6 +589,16 @@ final class BrowserMobilePhoneBarView: UIView {
         guard stands else { return }
         isSeated = true
         move { piece(of: $0).contentView }
+    }
+
+    /// The floating buttons' load line lies on the screen's bottom edge, however far down the bar has slid.
+    func placeEdgeLine() {
+        guard style == .buttons else { return }
+        let bottom = (superview?.bounds.height ?? frame.maxY) - frame.minY
+        loadingLine.frame = CGRect(
+            x: 0, y: bottom - BrowserMobileLoadingLine.glowAbove - BrowserMobileLoadingLine.thickness / 2,
+            width: bounds.width, height: BrowserMobileLoadingLine.glowAbove + BrowserMobileLoadingLine.glowBelow,
+        )
     }
 
     private func configureFloatingControls() {
@@ -683,7 +702,8 @@ final class BrowserMobilePhoneBarView: UIView {
         if floats {
             pull = 0
             if plusCapsule.superview === plusButton { restoreCapsule() }
-            lineClip.addSubview(loadingLine)
+            // New Tab's capsule is too short for the line: without an address it runs along the screen's edge.
+            if style == .floating { lineClip.addSubview(loadingLine) } else { addSubview(loadingLine) }
         } else {
             addSubview(loadingLine)
             // The circle had it in its middle, which is not the capsule's.
@@ -813,6 +833,7 @@ final class BrowserMobilePhoneBarView: UIView {
                 : middle(trailing),
         )
         stand(reloadButton, at: CGPoint(x: address.maxX - 24, y: address.midY))
+        guard style == .floating else { return placeEdgeLine() }
         loadingLine.frame = CGRect(
             x: 0, y: address.height - BrowserMobileLoadingLine.glowAbove - 1.5, width: address.width,
             height: BrowserMobileLoadingLine.glowAbove + BrowserMobileLoadingLine.glowBelow,
@@ -830,9 +851,10 @@ final class BrowserMobilePhoneBarView: UIView {
         let isPage = !showsSwitcherControls
         let slidesAway = style == .buttons
         let glassShown = slidesAway ? 1 - collapse : 1
-        let addressShown: CGFloat = (growsFromSide ? areSidesCovered : isSourceCovered) ? 0 : 1
-        let trailingShown: CGFloat = (growsFromSide ? isSourceCovered : areSidesCovered) ? 0 : 1
-        let leadingShown: CGFloat = areSidesCovered ? 0 : 1
+        let leadingShown = 1 - sideCover
+        let sourceShown: CGFloat = isSourceCovered ? 0 : 1
+        let addressShown = growsFromSide ? leadingShown : sourceShown
+        let trailingShown = growsFromSide ? sourceShown : leadingShown
         // Pulled out all the way, New Tab leaves the address no room.
         let addressRoom = showsAddress ? 1 - min(max((pull - 0.65) / 0.25, 0), 1) : 1
         glass.address.alpha = isGlassLent && !growsFromSide ? 0 : addressShown * addressRoom * glassShown

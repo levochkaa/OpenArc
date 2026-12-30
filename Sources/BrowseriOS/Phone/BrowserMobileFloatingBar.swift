@@ -219,17 +219,21 @@ final class BrowserMobileFloatingGlass: UIView {
 
 /// The glass of a panel out of the floating bar: the bar's own piece, grown. It fills the panel and is what is left of
 /// it at the bar, so the two change places unseen.
-@available(iOS 26, *) final class BrowserMobilePanelGlass: UIVisualEffectView {
-    init(frame: CGRect) {
-        super.init(effect: UIGlassEffect(style: .regular))
-        self.frame = frame
-        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+final class BrowserMobilePanelGlass: UIVisualEffectView {
+    /// Off, it is the plain blur, which the panel clips to its shape.
+    let isLiquid: Bool
+
+    init(isLiquid: Bool) {
+        self.isLiquid = isLiquid
+        super.init(effect: UIBlurEffect(style: .systemThinMaterial))
+        if #available(iOS 26, *), isLiquid { effect = UIGlassEffect(style: .regular) }
         isUserInteractionEnabled = false
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func round(top: CGFloat, bottom: CGFloat) {
+        guard #available(iOS 26, *), isLiquid else { return }
         cornerConfiguration = .corners(
             topLeftRadius: .fixed(top), topRightRadius: .fixed(top),
             bottomLeftRadius: .fixed(bottom), bottomRightRadius: .fixed(bottom),
