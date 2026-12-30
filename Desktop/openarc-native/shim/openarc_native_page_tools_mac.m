@@ -503,16 +503,18 @@ void oa_page_tools_authorize_site(const char* names, const char* warning, void* 
        completion:^(BOOL allowed, BOOL notificationsOff) {
          finish(context, allowed);
          if (!notificationsOff || messages.count != 4) return;
-         OAAlert* alert = [[OAAlert alloc] init];
-         alert.messageText = messages[0];
-         alert.informativeText = messages[1];
-         [alert addButtonWithTitle:messages[2]];
-         [alert addCancelButtonWithTitle:messages[3]];
-         if ([alert runModal] == NSAlertFirstButtonReturn) {
-           NSString* url = [@"x-apple.systempreferences:com.apple.Notifications-Settings.extension?id="
-               stringByAppendingString:NSBundle.mainBundle.bundleIdentifier ?: @""];
-           [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
-         }
+         OAPerformOnMainRunLoop(^{
+           OAAlert* alert = [[OAAlert alloc] init];
+           alert.messageText = messages[0];
+           alert.informativeText = messages[1];
+           [alert addButtonWithTitle:messages[2]];
+           [alert addCancelButtonWithTitle:messages[3]];
+           if ([alert runModal] == NSAlertFirstButtonReturn) {
+             NSString* url = [@"x-apple.systempreferences:com.apple.Notifications-Settings.extension?id="
+                 stringByAppendingString:NSBundle.mainBundle.bundleIdentifier ?: @""];
+             [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
+           }
+         });
        }];
 }
 

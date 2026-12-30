@@ -6,6 +6,11 @@
 
 #import <AppKit/AppKit.h>
 
+/// Runs `block` on the main thread from the run loop, outside the main dispatch queue. An alert's `runModal` belongs here:
+/// started from a block of that queue it holds the queue until the person answers, and with it pages, downloads and
+/// agents.
+void OAPerformOnMainRunLoop(void (^block)(void));
+
 @interface OAAlert : NSObject
 
 @property(nonatomic, copy) NSString* messageText;

@@ -569,6 +569,11 @@ static NSTextField* Label(NSString* text, NSFont* font, NSColor* color, CGFloat 
 
 #pragma mark - Alert
 
+void OAPerformOnMainRunLoop(void (^block)(void)) {
+  CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, block);
+  CFRunLoopWakeUp(CFRunLoopGetMain());
+}
+
 @implementation OAAlert {
   OAAlertPanel* _panel;
   OAAlertCardView* _card;

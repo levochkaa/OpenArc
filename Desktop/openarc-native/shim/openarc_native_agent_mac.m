@@ -132,7 +132,7 @@ void oa_agent_ask(const char* title,
   NSString* path = OpenArcAgentString(app_path);
   NSArray<NSString*>* buttons =
       @[ OpenArcAgentString(allow) ?: @"", OpenArcAgentString(allow_once) ?: @"", OpenArcAgentString(deny) ?: @"" ];
-  dispatch_async(dispatch_get_main_queue(), ^{
+  OAPerformOnMainRunLoop(^{
     @autoreleasepool {
       if (activate) {
         [NSApp activateIgnoringOtherApps:YES];
