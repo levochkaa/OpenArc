@@ -14,7 +14,7 @@ document.addEventListener("smoke-open-popup", () => {
   ask("smoke-open-popup", "data-smoke-open-popup");
 });
 
-for (const action of ["smoke-self-close", "smoke-panel-mode", "smoke-popup-mode", "smoke-panel-close"]) {
+for (const action of ["smoke-self-close", "smoke-panel-mode", "smoke-popup-mode", "smoke-panel-close", "smoke-dialogs"]) {
   document.addEventListener(action, () => ask(action, "data-" + action));
 }
 chrome.runtime.onMessage.addListener((message) => {

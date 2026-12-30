@@ -17,6 +17,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     chrome.sidePanel.close({ tabId: _sender.tab.id }).then(() => sendResponse(true));
     return true;
   }
+  // The extension's own page, whose address agents may not open.
+  if (message === "smoke-dialogs") {
+    chrome.tabs.create({ url: "dialogs.html" }).then(() => sendResponse(true));
+    return true;
+  }
   if (message === "smoke-open-popup") {
     chrome.action.openPopup().then(
       () => sendResponse({ opened: true }),

@@ -108,7 +108,7 @@ Checks:
   architecture, chromium-engine, sandbox, no-notification-request-at-launch, engine-version, page-load-js-navigation,
   webassembly, proprietary-codecs, agent-actions, extension-sees-tabs, passkeys, media-devices, history, history-title,
   adaptive-dark-mode, webkit-engine, page-accessibility, print-preview, cast-dialog, screen-share-picker, extension-popup,
-  extension-side-panel, notification-after-site-permission, translate-in-place, background-launch,
+  extension-side-panel, extension-dialogs, notification-after-site-permission, translate-in-place, background-launch,
   stability.
 
 Set up once per Mac (docs/smoke-test.md):
@@ -1126,6 +1126,7 @@ class SmokeTest:
              ("display-capture", "screen-share-picker")),
             ("extension-popup", self.check_extension_popup, ("chromium-extensions", "extension-toolbar")),
             ("extension-side-panel", self.check_extension_side_panel, ("chromium-extensions", "extension-toolbar")),
+            ("extension-dialogs", self.check_extension_dialogs, ("chromium-extensions",)),
             ("notification-after-site-permission", self.check_notification_permission,
              ("notifications", "site-permission-prompts")),
             # Last: pressing a button in the copy (the plugin's consent panel) gives it a key window, and a print
@@ -3073,6 +3074,69 @@ class SmokeTest:
         })
         self.cua.call("click", {**target, "x": image["screenshot_width"] * 0.7,
                                 "y": image["screenshot_height"] * 0.75, "button": "left"})
+
+    def check_extension_dialogs(self) -> dict:
+        """Chrome's own dialogs about an extension come up over the page and answer: a permission it asks for, refused
+        and granted, and its removal, refused. Over Chrome's hidden window the extension would wait forever."""
+        window = self.require_window()
+        name = json.loads((FIXTURES / "extension/manifest.json").read_text())["name"]
+        if not any(line.split(" ", 1)[-1].startswith(name) for line in self.instance.control("extensions").splitlines()):
+            raise CheckFailed(f"missing extension {name}")
+        pid = self.instance.pid
+        start = self.start_tab()
+        self.select(start)
+        # The content script listens once the page has loaded.
+        wait_until(lambda: self.instance.eval("document.documentElement.hasAttribute('data-smoke-tabs')", start), 10)
+        self.instance.eval("document.dispatchEvent(new Event('smoke-dialogs')); true", start)
+
+        def title() -> str:
+            return json.loads(self.instance.control("state")).get("shown") or ""
+
+        if not wait_until(lambda: title() == "Dialogs ready", 10):
+            raise CheckFailed(f"the extension's page did not load: {title()!r}")
+        details: dict = {"dialogs": [], "screenshots": []}
+        for height, asked, button, answer in ((0.3, "Permission asked", "Deny", "Permission refused"),
+                                              (0.3, "Permission asked", "Allow", "Permission granted"),
+                                              (0.75, "Removal asked", "Cancel", "Removal refused")):
+            before = set(self.copy_windows())
+            bounds = window["bounds"]
+            image = self.cua.call("get_window_state", {
+                "pid": pid, "window_id": window["window_id"], "include_accessibility_tree": False,
+                "screenshot_out_file": str(self.out_dir / "extension-dialogs-page.png")})
+            self.cua.call("click", {"pid": pid, "window_id": window["window_id"], "button": "left",
+                                    "x": image["screenshot_width"] * 0.6, "y": image["screenshot_height"] * height})
+            if not wait_until(lambda: title() == asked, 5):
+                raise CheckFailed(f"the page's button did not ask: {title()!r}", details)
+            dialog = self.wait_new_window(before, 5)
+            if not dialog:
+                details["screenshots"].append(self.shot("extension-dialog-missing", window["window_id"]))
+                raise CheckFailed(f"{asked}: no dialog", details)
+            # Chrome takes no answer in the dialog's first half second.
+            time.sleep(1)
+            # Chrome builds the dialog's accessibility tree once it is first read.
+            for _ in range(10):
+                state = self.cua.state(pid, dialog["window_id"], max_elements=100)
+                if row := find_row(state, "button", rf"\b{button}\b"):
+                    break
+                time.sleep(0.5)
+            details["dialogs"].append({"bounds": dialog["bounds"], "texts": [text for _, text in tree_rows(state)][:20]})
+            details["screenshots"].append(self.shot(f"extension-dialog-{button.lower()}", dialog["window_id"]))
+            box = dialog["bounds"]
+            if not (bounds["x"] <= box["x"] and box["x"] + box["width"] <= bounds["x"] + bounds["width"]
+                    and bounds["y"] <= box["y"] < bounds["y"] + bounds["height"]):
+                raise CheckFailed(f"{asked}: the dialog at {box} is not over the window {bounds}", details)
+            if not row:
+                raise CheckFailed(f"{asked}: no {button} button in the dialog", details)
+            self.cua.press(pid, dialog["window_id"], row[0])
+            if not wait_until(lambda: title() == answer, 5):
+                raise CheckFailed(f"{button} did not answer: {title()!r}", details)
+            if not wait_until(lambda: not self.copy_windows().get(dialog["window_id"], {}).get("is_on_screen"), 5):
+                raise CheckFailed(f"the dialog stayed after {button}", details)
+        # The page goes: other checks read every tab's address, and this one is no web address.
+        self.instance.control("action openarc::CloseTab")
+        if not wait_until(lambda: title() != answer, 5):
+            raise CheckFailed("the extension's page did not close", details)
+        return {"evidence": "Deny, Allow and Cancel answered the permission and removal dialogs over the page", **details}
 
     def check_extension_side_panel(self) -> dict:
         window = self.require_window()

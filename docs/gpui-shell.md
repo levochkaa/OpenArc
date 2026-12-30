@@ -294,6 +294,7 @@ Windows and Linux in the scenario and on the Mac's GPUI copy with `script/gpui_s
 | `script/gpui_shell/parity.py`, `script/gpui_shell/parity/` | The Mac's scenario: the shell's copy on a fixture, each step checked and captured, pictures compared with an accepted run's, transitions frame by frame ([gpui-parity.md](gpui-parity.md)). |
 | `script/gpui_shell/checks.py` | The scenario both of the next two play: the parity scenario's steps without the pointer's, then the Chrome engine's own (hidden browser, extension content script and popup, find, `window.opener`, permission prompts, a kept and filled sign-in, a download into the run's folder, a finished archive and disk image sent to the system's app and a video opened in the file viewer, the renderers' sandbox), each checked through the shell's control file and captured. |
 | `script/gpui_shell/linux_check.py` | `checks.py` on the Linux build host (Xvfb, the Chrome engine): keys, text and clicks through the X server, sign-ins in a Secret Service of the run's own (oo7-daemon on a private session bus). |
+| `script/gpui_shell/linux_wayland_extensions_check.py`, `linux_wayland_extensions_host.py` | Chrome's dialogs about extensions on native Wayland, on the Linux build host. |
 | `script/gpui_shell/linux_headless_check.py`, `linux_headless_host.py` | [Headless mode](headless.md) on the Linux build host: `openarc serve` from a shell without a display, driven with the `openarc` commands, its service and its account. |
 | `script/linux_headless.sh` | Installs a development build as a machine's headless OpenArc, in a folder the next build does not replace. |
 | `script/gpui_shell/windows_check.py` | `checks.py` on the Windows laptop, through `windows_check.ps1`, with pages served from the Linux build host over the shared loopback. |
@@ -620,6 +621,13 @@ or 2732×1600 (2×). With the page focused and both controls visible, run
 `python3 script/gpui_shell/linux_wayland_forms_check.py "$pid" "$out"`.
 It uses `wtype` and `grim` to check both popup positions, cancellation, selection and the
 logical screen size seen by the page. Keep the profile and Wayland socket private.
+
+`script/gpui_shell/linux_wayland_extensions_check.py` needs none of that by hand: after `linux-build` it starts its own
+compositor, profile and bus on the host at 1× and 2× side by side, and takes about half a minute. It asks Chrome's
+three dialogs about extensions (install, permission, removal), looks for each in the compositor's picture, refuses it
+with Escape and accepts it with the pointer. `linux_check.py` and `windows_check.py` play the same dialogs as their
+`extension-install-…`, `extension-permission-…` and `extension-removal-…` steps, `smoke_test.sh` as `extension-dialogs`.
+The store there is a stand-in page: `--apps-gallery-url` gives it the store's API, in debug builds of the shell only.
 
 On the same private display, open `script/gpui_shell/fixtures/wayland-webgl.html`.
 Check that the counter advances and the yellow block moves on blue. The page

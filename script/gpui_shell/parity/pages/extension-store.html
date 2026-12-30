@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Store ready</title>
+<style>
+  body { margin: 0; }
+  button { display: block; width: 100vw; height: 100vh; border: 0; background: #204060; color: white; }
+</style>
+<button id="add">Add to Chrome</button>
+<script>
+  // The store's own call (chrome.webstorePrivate), which Chrome gives this page under --apps-gallery-url. The run stops
+  // at the answer: the package itself would have to carry the store's signature.
+  document.getElementById("add").addEventListener("click", () => {
+    if (!window.chrome || !chrome.webstorePrivate) {
+      document.title = "Store missing";
+      return;
+    }
+    document.title = "Install asked";
+    const manifest = {
+      manifest_version: 3, name: "Parity Store Extension", version: "1.0",
+      permissions: ["bookmarks", "history"], host_permissions: ["<all_urls>"],
+    };
+    chrome.webstorePrivate.beginInstallWithManifest3(
+      { id: "abcdefghijklmnopabcdefghijklmnop", manifest: JSON.stringify(manifest) },
+      (result) => { document.title = result ? `Install refused ${result}` : "Install accepted"; });
+  });
+</script>

@@ -41,7 +41,7 @@ from pathlib import Path
 
 import journeys
 from checks import (ALONE, AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
-                    LANE, LANE_TAG, MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Connection, Driver, choice,
+                    LANE, LANE_TAG, MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, STORE, WORK, Connection, Driver, choice,
                     lane_report, lane_token, profile_extension_steps, run, show_slowest, verify_engine, wait)
 
 WSL = "wsl"
@@ -409,7 +409,7 @@ class Windows(Driver):
         # The run makes no sound: Chrome's pages play into a stand-in output stream, which still measures
         # what they play (WebView2 gets the switch from the launcher's environment).
         arguments = (f"arg:{engine_flag} --runtime-suffix={SUFFIX} "
-                     f"--load-extension={FOLDER}\\check-extension --disable-audio-output")
+                     f"--load-extension={FOLDER}\\check-extension --apps-gallery-url={STORE}/ --disable-audio-output")
         started = windows("start", f"{FOLDER}\\openarc.exe", arguments).strip()
         self.log(started)
         if started != "started":

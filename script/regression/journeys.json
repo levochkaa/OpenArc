@@ -10787,6 +10787,90 @@
       "status": {"macos-gpui": "uncovered", "windows": "partly", "linux": "partly"}
     },
     {
+      "id": "extensions-dialogs-show-over-the-page",
+      "area": "extensions",
+      "title": "Chrome's questions about an extension (install, a permission, removal) show over the page and take the pointer and the keyboard",
+      "platforms": [
+        "macos-gpui",
+        "windows",
+        "linux"
+      ],
+      "priority": "p1",
+      "preconditions": [
+        "Chrome engine; an extension with a page of its own, an optional permission and `chrome.management.uninstallSelf`",
+        "Linux: play on X11 and on native Wayland, at 100 % and at another scale"
+      ],
+      "steps": [
+        {
+          "do": "click",
+          "target": "the store page's install button",
+          "detail": ""
+        },
+        {
+          "do": "key",
+          "target": "the dialog",
+          "detail": "Escape, then ask again and click Add extension"
+        },
+        {
+          "do": "click",
+          "target": "the extension page's button that asks for a permission",
+          "detail": ""
+        },
+        {
+          "do": "key",
+          "target": "the dialog",
+          "detail": "Escape, then ask again and click Allow"
+        },
+        {
+          "do": "click",
+          "target": "the extension page's button that removes the extension",
+          "detail": "then Cancel"
+        }
+      ],
+      "expect": [
+        "Each click brings a dialog that stands over the page, inside its frame, in the screen as composed",
+        "Escape or Cancel answers no: the page hears it and the dialog goes from the picture",
+        "Add extension and Allow answer yes",
+        "The question never waits without a dialog in sight"
+      ],
+      "needs": [
+        "screenshot",
+        "real-pointer",
+        "real-keyboard"
+      ],
+      "why_synthetic_input_misses_it": "The dialog existed and took keys while nothing of it was on the screen; only the composed picture tells",
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "macos-gpui": [
+          "smoke_test.py:extension-dialogs"
+        ],
+        "windows": [
+          "checks.py:extension-install-asked",
+          "checks.py:extension-install-refused",
+          "checks.py:extension-install-accepted",
+          "checks.py:extension-permission-refused",
+          "checks.py:extension-permission-granted",
+          "checks.py:extension-removal-refused"
+        ],
+        "linux": [
+          "script/gpui_shell/linux_wayland_extensions_check.py",
+          "checks.py:extension-install-asked",
+          "checks.py:extension-install-refused",
+          "checks.py:extension-install-accepted",
+          "checks.py:extension-permission-refused",
+          "checks.py:extension-permission-granted",
+          "checks.py:extension-removal-refused"
+        ]
+      },
+      "status": {
+        "macos-gpui": "partly",
+        "windows": "covered",
+        "linux": "covered"
+      },
+      "note": "GitHub issue 23. The Mac's check leaves the store's install prompt out."
+    },
+    {
       "id": "extensions-button-click-popup-right-click-menu",
       "area": "extensions",
       "title": "An extension's button opens its popup under itself on a click and its menu on a right-click, pinned or in the grid",

@@ -44,6 +44,8 @@ EXTENSION_NAME = "OpenArc Smoke Test"
 # An extension whose toolbar action opens its side panel (`chrome.sidePanel`), loaded beside the first; its key
 # fixes its id.
 SIDE_PANEL_EXTENSION = HERE / "parity" / "side-panel-extension"
+# The stand-in for the Chrome Web Store (`--apps-gallery-url`), a host of its own: extensions run no scripts on the store.
+STORE = "http://openarc-store.localhost:47731"
 SIDE_PANEL_ID = "gkpffalogfklkkcclmgigohilpahcaec"
 # A whole run plays in lanes side by side (`play_lanes`), each a process with its own copy of the shell. The number of
 # this process's lane, 0 for a run in one copy.
@@ -2410,6 +2412,24 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         # The popup shows, saw this page as the active tab, and told the page through the service worker.
         return expect(state, extension_popup=True, shown=lambda title: "popup self" in (title or ""))
 
+    def open_dialogs():
+        # The extension's own page, whose buttons bring up Chrome's dialogs about it.
+        open_location(f"chrome-extension://{extension.get('id')}/dialogs.html")()
+
+    def ask(button: str, asked: str):
+        """Presses the page's button for one of Chrome's dialogs. The keys then go to the dialog: without one over the
+        page, as when it came up over Chrome's hidden window, they reach the page and its title stays."""
+        def run():
+            driver.click_page(0.6, {"upper": 0.3, "lower": 0.75}[button])
+            wait(lambda: driver.state().get("shown") == asked, 5)
+            # Chrome takes no answer in the dialog's first half second.
+            time.sleep(0.9)
+        return run
+
+    def accept(button: str, asked: str):
+        # The dialog opens on Cancel; its other button is a Tab away.
+        return lambda: (ask(button, asked)(), driver.key("Tab"), driver.key("space"))
+
     def both(*titles_wanted: str):
         def check(state: dict) -> list[str]:
             have = titles(state)
@@ -2575,6 +2595,17 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         # A click elsewhere in the window closes the popup, as it closes a popover.
         ("extension-popup-closed", driver.take_keyboard, dict(extension_popup=False)),
         ("toolbar-hidden", lambda: driver.command("action openarc::ToggleSiteToolbar"), dict(extension_popup=False)),
+        # Chrome's own dialogs about an extension: the store's install prompt, a permission it asks for, its removal.
+        ("extension-store", open_location(f"{STORE}/extension-store.html"), dict(shown="Store ready")),
+        ("extension-install-asked", ask("upper", "Install asked"), dict(shown="Install asked")),
+        ("extension-install-refused", lambda: driver.key("Escape"), dict(shown="Install refused user_cancelled")),
+        ("extension-install-accepted", accept("upper", "Install asked"), dict(shown="Install accepted")),
+        ("extension-dialogs", open_dialogs, dict(shown="Dialogs ready")),
+        ("extension-permission-asked", ask("upper", "Permission asked"), dict(shown="Permission asked")),
+        ("extension-permission-refused", lambda: driver.key("Escape"), dict(shown="Permission refused")),
+        ("extension-permission-granted", accept("upper", "Permission asked"), dict(shown="Permission granted")),
+        ("extension-removal-asked", ask("lower", "Removal asked"), dict(shown="Removal asked")),
+        ("extension-removal-refused", lambda: driver.key("Escape"), dict(shown="Removal refused")),
         ("find-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
         ("find-matches", find("posuere"), dict(find_bar=True, find_matches=lambda count: (count or 0) >= 2)),
         ("find-matches-closed", lambda: driver.key("Escape"), dict(find_bar=False)),

@@ -1705,3 +1705,28 @@ These checks cover [v0.6.9-57](https://github.com/levochkaa/OpenArc/releases/tag
   that give it.
 - Not run: `pages-notification-permission-only-after-site-asks` on the Mac, for the notification setting above; a native
   Intel Mac; Windows and Linux on ARM.
+
+### Chrome's dialogs about extensions · 30 December 2026
+
+[Issue 23](https://github.com/levochkaa/OpenArc/issues/23): the store's install prompt never showed on native Wayland.
+Asked for all three dialogs, the builds before the fix behaved so:
+
+| System, before | Install | Permission | Removal |
+| --- | --- | --- | --- |
+| Linux, native Wayland | not on the screen | not on the screen | not on the screen |
+| Linux, X11 | shown | over the hidden window | over the hidden window |
+| macOS 26.7.1 arm64, 0.6.0 (40) | not asked | shown | not shown |
+
+With `dialogs-over-page.patch`:
+
+| System | Mode | Result |
+| --- | --- | --- |
+| Linux x86_64 under WSL2, Sway without XWayland, 100 %, 150 % and 200 %, Debug | `linux_wayland_extensions_check.py` | All three dialogs in the picture, refused with Escape, accepted with the pointer |
+| The same at 100 % | by hand: Proton Pass from the Chrome Web Store, a passkey request, a request from an extension's popup | Installed, and its welcome page opened. Both dialogs showed |
+| Linux x86_64 under WSL2, Xvfb, Debug | the `extension-…` steps | 17 of 17 with the ones they need |
+| Windows 11 x86_64, 150 %, Debug | the `extension-…` steps | 17 of 17 with the ones they need. The step's own picture (`PrintWindow`) has a black frame round the dialog; the screen does not |
+| Linux x86_64 under WSL2, Xvfb, Debug | the whole of `linux_check.py` | 538 of 538, five only when played again in one copy |
+| macOS 26.7.1 arm64, Debug, isolated copies | `script/smoke_test.sh`, Chrome | 33 passed, `theme` and `plugins` in a copy with a new identity. `notification-after-site-permission` with a note: macOS answered the copy's prompt, the page got no answer |
+
+- Not run: an Intel Mac, Windows on ARM, Linux on ARM, the store's install prompt on the Mac, and the bubbles Chrome
+  hangs on its hidden address bar (USB and Bluetooth choosers).

@@ -5,7 +5,7 @@ a person takes to see it, and the result that must show. A journey is played wit
 pointer, real keys, a finger) on every platform it applies to. A fix is done when its journey passes there; a check
 that calls the handler and reads the model back does not count for a journey that needs the pointer.
 
-The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 369 journeys that cover 833
+The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 370 journeys that cover 833
 reports from April to December 2026. Its fields, the validator and the naming of check steps are in
 [`script/regression/README.md`](../script/regression/README.md). This page has the coverage, the first-priority list,
 what today's checks cannot see, and the order in which to automate.
@@ -166,7 +166,7 @@ table and the next).
 | `updates` | 7 | 0/3/3 | 0/3/3 | 0/3/2 |  |  |  | 0/1/0 |
 | `sync` | 8 | 2/5/1 | 0/6/2 | 2/5/1 | 0/4/1 | 0/4/1 |  | 3/1/0 |
 | `downloads` | 7 | 1/6/0 | 3/1/3 | 3/3/1 |  |  |  |  |
-| `extensions` | 6 | 0/2/4 | 0/3/2 | 0/3/2 |  |  |  |  |
+| `extensions` | 7 | 0/3/4 | 1/3/2 | 1/3/2 |  |  |  |  |
 | `media` | 5 | 0/5/0 | 0/3/2 | 0/5/0 |  |  |  |  |
 | `pages` | 18 | 6/4/8 | 2/11/5 | 6/7/5 | 0/1/1 | 0/1/1 |  |  |
 | `chat` | 12 | 0/12/0 | 1/11/0 | 1/11/0 | 0/0/1 | 0/0/1 |  |  |
@@ -177,7 +177,7 @@ table and the next).
 | `crash` | 12 | 1/7/4 | 0/7/5 | 1/8/3 |  |  |  |  |
 | `ios` | 48 | 0/1/0 | 0/1/0 | 0/1/0 | 2/39/7 | 2/35/2 | 2/11/0 |  |
 | `web` | 8 |  |  |  |  |  |  | 2/3/3 |
-| **all** | 369 | 24/257/31 | 6/183/106 | 24/230/38 | 2/45/10 | 2/41/5 | 2/11/0 | 5/5/3 |
+| **all** | 370 | 24/258/31 | 7/183/106 | 25/230/38 | 2/45/10 | 2/41/5 | 2/11/0 | 5/5/3 |
 
 Read with the classes below: 106 of 295 journeys have no check on Windows, 38 of 292 on Linux and 31 of 312 on the
 Mac. Most of the others are `partly`: their file shows that the interface does the right thing with a click given
