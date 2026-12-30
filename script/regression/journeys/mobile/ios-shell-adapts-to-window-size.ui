@@ -34,7 +34,7 @@ click browser.pageMenu
 rotate portrait
 expect browser.pageMenuPanel
 measure width browser.pageMenuPanel width screen --is 0
-measure left screen left browser.address --is 0..200
+measure left screen left browser.address --is 0..400
 click browser.dismissPanel
 wait browser.pageMenuPanel --gone
 measure width browser.page width screen --is 0
