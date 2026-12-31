@@ -1806,3 +1806,20 @@ These checks cover [v0.6.14-66](https://github.com/levochkaa/OpenArc/releases/ta
 - An alert of a frame stays until it is answered when the page takes the frame out but its process lives on.
 - Not run: a shared screen, a call, a subdomain of a site without the blocker, a native
   Intel Mac, and Linux on Wayland.
+
+## Chinese input on Windows
+
+On 2026-12-31, on Windows 11 x86_64 (26300) at 150 % with Microsoft Pinyin added for the check and removed after it. The
+keys were the system's (`keybd_event`), `nihao` and Space, then Shift and Win+Space between Russian, English and Chinese.
+
+| Build | Where | Result |
+| --- | --- | --- |
+| 0.6.14 (66), Ladybird edition | Page field | Plain letters. Win+Space stopped at the second press |
+| 0.6.14 (66), Ladybird edition | Command bar | Composed. The candidates were missing or out of place at first |
+| 7219b1e29, Chrome engine | Page field | 你好 came, composed in a window at the screen's corner |
+| 7219b1e29, WebView2 | Page field | Composed. Win+Space stopped at the second press |
+| With the fixes, Ladybird and Chrome | Page field, command bar, find bar, Settings search | Composed in the field, candidates at the caret |
+| With the fixes, Ladybird and WebView2 | Page field, Win+Space five times after each fresh start | 20 of 20 |
+
+`windows_check.py --area=ladybird` passed 56 of 56, five only when played again in one copy. Not checked: Japanese and
+Korean input methods, two input methods of one language, Windows on ARM.
