@@ -14,13 +14,20 @@ openarc_rust_cache_env() {
   [[ -n "$sccache" ]] || return 0
   version="$("$sccache" --version 2>/dev/null | awk '{ print $2 }')"
   [[ "$(printf '%s\n' 0.23.0 "$version" | sort -V | head -1)" == 0.23.0 ]] || return 0
+  local caches="$HOME/Library/Caches" server=SCCACHE_SERVER_PORT=4236
+  if [[ "$(uname)" != Darwin ]]; then
+    caches="$HOME/.cache"
+    # Under WSL's mirrored network a connection to a port nobody listens on hangs, and so would the first compile.
+    server="SCCACHE_SERVER_UDS=$caches/OpenArcBuild/sccache.sock"
+    mkdir -p "$caches/OpenArcBuild"
+  fi
   RUST_CACHE_ENV=(
     "RUSTC_WRAPPER=$sccache"
     "SCCACHE_BASEDIRS=$1"
     SCCACHE_CACHE_PROC_MACROS=1
     # A server of its own: another project's keeps its folder and size.
-    "SCCACHE_DIR=$HOME/Library/Caches/OpenArcBuild/sccache"
+    "SCCACHE_DIR=$caches/OpenArcBuild/sccache"
     SCCACHE_CACHE_SIZE=20G
-    SCCACHE_SERVER_PORT=4236
+    "$server"
   )
 }

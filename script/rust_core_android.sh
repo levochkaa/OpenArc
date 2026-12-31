@@ -14,6 +14,9 @@ APP_DIR="$OUTPUT_DIR/android"
 # The oldest Android the core runs on.
 ANDROID_API="${OPENARC_ANDROID_API:-29}"
 
+# shellcheck source=script/rust_env.sh
+source "$ROOT_DIR/script/rust_env.sh"
+
 usage() {
   cat <<'EOF'
 Usage: script/rust_core_android.sh ACTION [--abi ABI]
@@ -22,6 +25,7 @@ Actions:
   build       Build the library for --abi (arm64-v8a, x86_64; default both) with the Android NDK, its
               Kotlin bindings and the library for this computer, and replace .build/rust-core/android.
               Use `script/android.sh core`, which keeps Gradle out meanwhile.
+  is-current  Whether the last build was made on this system from the sources as they are.
   check       Build the core for this Mac, compile the Kotlin bindings with kotlinc, and call the
               core from the JVM.
   test        Run the core's Rust tests on a running device or emulator (ANDROID_SERIAL picks one) for
@@ -65,6 +69,13 @@ rust_target() {
   esac
 }
 
+# Cargo with the compile cache all checkouts share, in the core's folder; NAME=value words may come first.
+core_cargo() {
+  local RUST_CACHE_ENV=()
+  openarc_rust_cache_env "$ROOT_DIR"
+  (cd "$CORE_DIR" && env "CARGO_TARGET_DIR=$OUTPUT_DIR/target" ${RUST_CACHE_ENV[@]+"${RUST_CACHE_ENV[@]}"} "$@")
+}
+
 # Runs cargo for an Android target with the NDK's compiler and linker. Memory pages are 16 KB on newer devices, and a
 # library that is not aligned to them does not load there.
 android_cargo() {
@@ -76,15 +87,12 @@ android_cargo() {
     rustup target add "$target" >&2
   fi
   variable="$(echo "$target" | tr '[:lower:]-' '[:upper:]_')"
-  (
-    cd "$CORE_DIR"
-    env "CARGO_TARGET_DIR=$OUTPUT_DIR/target" \
+  core_cargo \
       "CARGO_TARGET_${variable}_LINKER=$toolchain/$target$ANDROID_API-clang" \
       "CARGO_TARGET_${variable}_RUSTFLAGS=-Clink-arg=-Wl,-z,max-page-size=16384" \
       "CC_${target//-/_}=$toolchain/$target$ANDROID_API-clang" \
       "AR_${target//-/_}=$toolchain/llvm-ar" \
-      cargo "$@" --target "$target"
-  )
+      nice cargo "$@" --target "$target"
 }
 
 # Android has no SQLite the NDK links, so the core builds its own (`bundled-sqlite`).
@@ -99,8 +107,7 @@ build_abi() {
 
 build_host() {
   local folder="$1" library
-  (cd "$CORE_DIR" && env "CARGO_TARGET_DIR=$OUTPUT_DIR/target" \
-    cargo build --quiet --locked --release -p openarc-core-android >&2)
+  core_cargo nice cargo build --quiet --locked --release -p openarc-core-android >&2
   for library in "$OUTPUT_DIR/target/release/libopenarc_core_android.dylib" "$OUTPUT_DIR/target/release/libopenarc_core_android.so"; do
     if [[ -f "$library" ]]; then
       mkdir -p "$folder"
@@ -116,8 +123,8 @@ build_host() {
 write_kotlin() {
   local folder="$1"
   rm -rf "$folder"
-  (cd "$CORE_DIR" && env "CARGO_TARGET_DIR=$OUTPUT_DIR/target" cargo run --quiet --locked -p uniffi-bindgen-jni -- \
-    bindings src:openarc-core-android --config "$CORE_DIR/uniffi-kotlin.toml" "$folder" >&2)
+  core_cargo nice cargo run --quiet --locked -p uniffi-bindgen-jni -- \
+    bindings src:openarc-core-android --config "$CORE_DIR/uniffi-kotlin.toml" "$folder" >&2
 }
 
 # The generated bindings hold the numbers of the types, so equal ones fit the same library.
@@ -202,8 +209,24 @@ assemble() {
   add_interface_check "$folder/kotlin" "$interface"
 }
 
+# What a build is made from: the core's sources, this script and the system, whose library unit tests load.
+sources_fingerprint() {
+  {
+    uname
+    (cd "$ROOT_DIR" && find Core script/rust_core_android.sh -name target -prune -o -type f \( -name '*.rs' \
+      -o -name '*.toml' -o -name Cargo.lock -o -name '*.sh' \) -print0 | LC_ALL=C sort -z | xargs -0 cksum)
+  } | cksum
+}
+
+is_current() {
+  [[ "$(cat "$APP_DIR/sources" 2>/dev/null)" == "$(sources_fingerprint)" ]]
+}
+
 build_app() {
+  local sources
+  sources="$(sources_fingerprint)"
   assemble "$APP_DIR.new" "$@"
+  echo "$sources" >"$APP_DIR.new/sources"
   rm -rf "$APP_DIR.old"
   if [[ -d "$APP_DIR" ]]; then
     mv "$APP_DIR" "$APP_DIR.old"
@@ -281,6 +304,9 @@ done
 case "$action" in
   build)
     build_app "${abis[@]}"
+    ;;
+  is-current)
+    is_current
     ;;
   check)
     check_kotlin
