@@ -16,6 +16,7 @@ import com.levochkaa.openarc.data.updates.AppUpdates.Companion.RETRY
 import com.levochkaa.openarc.data.updates.AppUpdates.Companion.SETTLING
 import com.levochkaa.openarc.data.updates.AppUpdates.Companion.TELLING
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,8 +27,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.serialization.json.Json
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -309,13 +312,19 @@ class AppUpdatesTest {
 
     @Test(timeout = 20_000)
     fun `the person's question joins a look that already runs`() {
-        server.enqueue(reply(release("v0.6.3-50")))
+        val asked = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            // Or the look may end before the questions come, which then start one of their own.
+            override fun dispatch(request: RecordedRequest) = reply(release("v0.6.3-50")).also { asked.await() }
+        }
         val updates = updates()
         updates.start()
         clock.advanceTimeBy(SETTLING.milliseconds)
         clock.runCurrent()
         var answers = 0
         repeat(2) { updates.checkNow { answers++ } }
+        clock.runCurrent()
+        asked.countDown()
         settle()
         assertEquals(2, answers)
         assertEquals(1, server.requestCount)
