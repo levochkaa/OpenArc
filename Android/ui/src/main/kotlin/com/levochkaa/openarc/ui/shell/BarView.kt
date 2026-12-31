@@ -377,10 +377,11 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         val onPage = 1 - min(switcherShare * 2, 1f)
         val overSwitcher = max(switcherShare * 2 - 1, 0f)
         val sides = shown * if (isCovered) this.sides else 1f
-        val leading = sides * (1 - leadingOut)
-        val trailing = sides * (1 - trailingOut)
-        leadingGlass.paneAlpha = leading
-        trailingGlass.paneAlpha = trailing
+        leadingGlass.paneAlpha = sides * (1 - leadingOut)
+        trailingGlass.paneAlpha = sides * (1 - trailingOut)
+        // A sheet out of the circle carries the symbol all the way back: never two of them.
+        val leading = if (leadingOut > 0f) 0f else sides
+        val trailing = if (trailingOut > 0f) 0f else sides
         middleGlass.paneAlpha = if (isCovered) landing else shown
         material.paneAlpha = 0f
         show(tabStack, leading * onPage)

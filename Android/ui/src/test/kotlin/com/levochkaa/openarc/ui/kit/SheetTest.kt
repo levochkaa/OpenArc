@@ -1,11 +1,15 @@
 package com.levochkaa.openarc.ui.kit
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.RectF
 import android.os.Looper
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import java.time.Duration
+import kotlin.math.abs
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,5 +107,43 @@ class SheetTest {
         idle(2000)
         assertEquals(1, closed)
         assertFalse(window.hasOverlays)
+    }
+
+    /** A circle at the lower right that notes how much of its glass the sheet has. */
+    private class Circle : SheetOrigin {
+        val place = RectF(335f, 854f, 383f, 902f)
+        var glass = 0f
+        override val isReady = true
+        override val color = Color.DKGRAY
+        override fun frame(into: RectF) = into.set(place)
+        override fun drawGlyph(canvas: Canvas) = Unit
+        override fun setOut(share: Float) {
+            glass = share
+        }
+    }
+
+    @Test
+    fun `a sheet fades at its circle only and keeps the symbol whole`() {
+        val circle = Circle()
+        val sheet = Sheet.show(activity, Plain(activity, list), origin = circle)
+        idle(2000)
+        assertEquals(1f, circle.glass, 0f)
+        val card = sheet.getChildAt(1)
+        val glyph = sheet.getChildAt(2)
+        assertEquals(View.GONE, glyph.visibility)
+        sheet.dismiss()
+        var faded = 0
+        while (sheet.parent != null) {
+            idle(8)
+            if (sheet.parent == null || card.alpha >= 1f) continue
+            faded++
+            val middle = card.left + card.translationX + card.width * card.scaleX / 2
+            assertTrue("Faded ${circle.place.centerX() - middle} away", abs(circle.place.centerX() - middle) < 4f)
+            assertTrue("Faded ${card.width * card.scaleX} wide", card.width * card.scaleX < circle.place.width() + 8)
+            assertEquals(View.VISIBLE, glyph.visibility)
+            assertEquals(1f, glyph.alpha, 0f)
+        }
+        assertTrue("Faded over $faded frames", faded > 3)
+        assertEquals("The bar has its symbol again", 0f, circle.glass, 0f)
     }
 }

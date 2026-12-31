@@ -78,6 +78,9 @@ class FloatingBarTest {
         origin.setOut(1f)
         assertEquals(View.INVISIBLE, bar.settings.visibility)
         assertEquals(View.VISIBLE, bar.spaces.visibility)
+        // While the glass comes back the sheet still draws the symbol.
+        origin.setOut(0.1f)
+        assertEquals(View.INVISIBLE, bar.settings.visibility)
         origin.setOut(0f)
         assertEquals(View.VISIBLE, bar.settings.visibility)
     }

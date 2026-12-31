@@ -100,7 +100,7 @@ interface SheetOrigin {
     /** Draws its symbol about the canvas's origin; it goes along and fades. */
     fun drawGlyph(canvas: Canvas)
 
-    /** 1 while the sheet has its glass, 0 when it is back in its place. */
+    /** 1 while the sheet has its glass, 0 when it is back in its place. The sheet carries the symbol until then. */
     fun setOut(share: Float)
 }
 
@@ -154,20 +154,31 @@ class Sheet(
     private var clipHeight = 0
     private var clipRadius = 0f
 
-    /** The circle's color and symbol over the sheet, as large as the sheet is by then. */
+    /** The circle's color over the sheet. */
     private val veil = origin?.let { origin ->
         object : View(context) {
+            override fun onDraw(canvas: Canvas) = canvas.drawColor(origin.color)
+        }
+    }
+
+    /**
+     * The circle's symbol in the middle of the sheet, as large as the sheet is by then. It is the only one on the
+     * screen and does not fade with the sheet at the circle: the two would show side by side.
+     */
+    private val glyph = origin?.let { origin ->
+        object : View(context) {
             override fun onDraw(canvas: Canvas) {
-                canvas.drawColor(origin.color)
                 if (circle.isEmpty) return
-                // The symbol keeps its share of the circle as the circle grows.
-                val scale = width / circle.width()
-                canvas.translate(width / 2f, clipHeight / 2f)
+                val scale = grown.width() / circle.width()
+                canvas.translate(grown.centerX(), grown.centerY())
                 canvas.scale(scale, scale)
                 origin.drawGlyph(canvas)
             }
         }
     }
+
+    /** The sheet's frame on the way between the circle and its place. */
+    private val grown = RectF()
 
     override val view: View get() = this
 
@@ -187,6 +198,11 @@ class Sheet(
             it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             it.isVisible = false
             card.addView(it, frame())
+        }
+        glyph?.let {
+            it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            it.isVisible = false
+            addView(it, frame())
         }
         dim.setOnClickListener { requestClose() }
         dim.contentDescription = null
@@ -263,12 +279,14 @@ class Sheet(
         val hasButtons = !asCard && edges.bars.bottom > dp(34)
         footer.layoutParams.height = if (hasButtons) edges.bars.bottom else 0
         card.measure(exactly(cardWidth), exactly(cardHeight))
+        glyph?.measure(exactly(width), exactly(height))
     }
 
     private fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(max(0, size), MeasureSpec.EXACTLY)
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         dim.layout(0, 0, width, height)
+        glyph?.layout(0, 0, width, height)
         val room = edges.middle(width, height)
         val x = if (isCard) room.centerX() - card.measuredWidth / 2 else (width - card.measuredWidth) / 2
         val y = if (isCard) room.centerY() - card.measuredHeight / 2 else height - card.measuredHeight
@@ -291,9 +309,11 @@ class Sheet(
 
     private fun placeGrowth(origin: SheetOrigin, offset: Float, share: Float) {
         val veil = veil ?: return
+        val glyph = glyph ?: return
         if (share >= 1f || card.width == 0) {
             if (!veil.isVisible) return
             veil.isVisible = false
+            glyph.isVisible = false
             card.scaleX = 1f
             card.scaleY = 1f
             card.translationX = 0f
@@ -316,12 +336,18 @@ class Sheet(
         clipHeight = (height / scale).roundToInt()
         clipRadius = lerp(min(width, height) / 2, dp(if (isCard) 28f else 24f), share.coerceIn(0f, 1f)) / scale
         clipToGrowth()
-        // At first and at last the glass itself shows; the sheet's color and symbol come over it and go.
-        card.alpha = (share / 0.08f).coerceIn(0f, 1f)
+        // At first and at last the glass itself shows; the sheet's color comes over it and goes, by then about as
+        // large as the circle: a larger one would hang around it as a shadow.
+        card.alpha = (share / LANDED).coerceIn(0f, 1f)
         origin.setOut(card.alpha)
         veil.isVisible = true
         veil.alpha = 1 - ((share - 0.08f) / 0.3f).coerceIn(0f, 1f)
         veil.invalidate()
+        // At the circle the bar's own is back.
+        glyph.isVisible = share > 0f
+        glyph.alpha = veil.alpha
+        grown.set(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
+        glyph.invalidate()
         dim.alpha *= share.coerceIn(0f, 1f)
     }
 
@@ -633,6 +659,9 @@ class Sheet(
         private val OPEN = Spring(0.42f)
         private val CLOSE = Spring(0.32f)
         private val PUSH = Spring(0.38f)
+
+        /** The share of its growth within which a sheet is as good as its circle. */
+        private const val LANDED = 0.02f
 
         /** How far below the window a closing sheet is headed, in dp: it is still quick when its top passes the edge. */
         private const val PAST_EDGE = 40f
