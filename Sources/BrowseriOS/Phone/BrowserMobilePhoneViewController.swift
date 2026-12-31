@@ -812,6 +812,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // Search on its way into the bar turns into the address it opened, and not the one before.
         if surface != nil, mode == .browsing, bar.panelShowsAddress, searchPanel.collapsedTitle != nil {
             searchPanel.collapsedTitle = Self.displayAddress(tab?.urlString)
+            searchPanel.isCollapsedTitleInsecure = bar.addressButton.isInsecure
         }
         bar.insecureBadge.isHidden = tab?.state.url?.scheme?.lowercased() != "http"
         favicons.requestIcons(for: ordered, in: workspace)
@@ -1917,6 +1918,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func matchSearchFieldToBar() {
         searchPanel.collapsedCapsule = bar.style.isFloating ? bar.panelCapsule(width: view.bounds.width) : nil
         searchPanel.collapsedTitle = bar.panelShowsAddress ? Self.displayAddress(workspace.selectedTab?.urlString) : nil
+        searchPanel.isCollapsedTitleInsecure = bar.addressButton.isInsecure
         searchPanel.collapsedStyle = bar.isDark ? .dark : .light
     }
 

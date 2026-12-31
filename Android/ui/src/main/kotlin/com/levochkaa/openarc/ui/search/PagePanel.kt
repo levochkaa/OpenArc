@@ -2,16 +2,9 @@ package com.levochkaa.openarc.ui.search
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import android.text.TextUtils
@@ -21,7 +14,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.net.toUri
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -67,6 +59,7 @@ import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.kit.tintOf
 import com.levochkaa.openarc.ui.kit.window
 import com.levochkaa.openarc.ui.shell.BarPanel
+import com.levochkaa.openarc.ui.shell.SiteName
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -280,7 +273,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     /** Hands its address row to the search field; the buttons in it and the rows still show, to fade. */
     internal fun giveRow(): RowOrigin {
         val row = RectF(capsule.frame).apply { offset(capsule.left.toFloat(), capsule.top.toFloat()) }
-        val origin = RowOrigin(row, address.name, row.left + address.nameMiddle, capsule.fill, capsule.border, ink.glyph)
+        val origin = address.origin(row, capsule.fill, capsule.border, ink.glyph)
         capsule.isGone = true
         address.setNameShown(false)
         return origin
@@ -295,21 +288,23 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
     override val capsuleMiddle: Float get() = capsule.top + capsule.frame.centerY()
 
-    override fun setSource(isBare: Boolean, title: String?) {
+    override fun setSource(isBare: Boolean, title: String?, isInsecure: Boolean) {
         capsule.isBare = isBare
         capsule.title = title
+        capsule.isInsecure = isInsecure
     }
 
     override fun setLift(seat: Float, glass: Float) = capsule.setLift(seat, glass)
 
     override fun setShare(share: Float) {
         // Out of the floating bar's address the same name goes all the way, unless the row says more than it.
-        val isSame = capsule.title != null && commands.page?.url?.startsWith("http://", ignoreCase = true) != true
+        val isSame = address.goesOn(capsule.title, capsule.barWidth)
         // The address and the plus take turns, and the outer buttons wait until the capsule has room for them.
         capsule.setShare(share, plusAlpha = if (isSame) 0f else part(1 - share, 0.7f, 1f))
         address.translationX = capsule.frame.centerX() - capsule.width / 2f
         address.translationY = capsule.frame.centerY() - capsule.height / 2f
         address.alpha = if (isSame) 1f else part(share, 0.3f, 0.8f)
+        address.setNameShare(if (isSame) share else 1f, capsule.barWidth)
         address.setControlsAlpha(part(share, 0.8f, 1f))
         scroll.alpha = part(share, 0f, 0.56f)
     }
@@ -901,8 +896,12 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             button.imageAlpha = if (isOn) 255 else 90
         }
 
-        val name: String get() = host.name
-        val nameMiddle: Float get() = host.left + host.nameMiddle()
+        fun origin(row: RectF, fill: Int, border: Int, ink: Int) = host.origin(row, row.left + host.left, fill, border, ink)
+
+        /** Whether the bar's [title], in a capsule this [wide], can turn into the row's address without one giving way to the other. */
+        fun goesOn(title: String?, wide: Float): Boolean = host.goesOn(title, wide)
+
+        fun setNameShare(share: Float, wide: Float) = host.setShare(share, wide)
 
         fun setNameShown(shows: Boolean) {
             host.visibility = if (shows) VISIBLE else INVISIBLE
@@ -912,97 +911,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
 
         fun applyInk() {
             for (button in controls) button.imageTintList = tintOf(ink.glyph)
-            host.applyInk()
-        }
-    }
-
-    /**
-     * The address in the middle of the row. A site too long for it keeps its end, which names who owns it, and fades at its
-     * start; an address without a site keeps its start.
-     */
-    private inner class HostText(context: Context) : View(context) {
-        private val site = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 500, false) }
-        private val note = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
-        private val fadeMatrix = Matrix()
-        private var text = ""
-        val name: String get() = text
-        private var keepsEnd = false
-        private var isInsecure = false
-
-        init {
-            fade.shader = LinearGradient(0f, 0f, dp(16f), 0f, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
-            themed { invalidate() }
-        }
-
-        /** [isScripted]: an empty page a site wrote into. It must not pass for the home. */
-        fun show(url: String?, isScripted: Boolean) {
-            text = if (isScripted) Tab.BLANK_URL else url?.let(PageCommands::displayAddress).orEmpty()
-            keepsEnd = url != null && PageCommands.isWeb(url)
-            isInsecure = url?.toUri()?.scheme.equals("http", ignoreCase = true)
-            contentDescription = when {
-                text.isEmpty() -> context.getString(R.string.oa_search_or_enter_address_2)
-                isInsecure -> context.getString(R.string.oa_not_secure) + ", " + text
-                else -> text
-            }
-            invalidate()
-        }
-
-        fun applyInk() {
-            site.color = ink.glyph
-            note.color = ink.secondary
-            invalidate()
-        }
-
-        /** Where the middle of the site is, after what says that it is not secure. */
-        fun nameMiddle(): Float {
-            val prefix = if (isInsecure) note.measureText("\u200E" + context.getString(R.string.oa_not_secure) + " - ") else 0f
-            val room = width - prefix
-            val site = site.measureText(text)
-            return if (site <= room) prefix + room / 2 else if (keepsEnd) width - site / 2 else prefix + site / 2
-        }
-
-        /** [scale] is that of the system's font size. */
-        private fun setSizes(scale: Float) {
-            site.textSize = dp(17f) * scale
-            note.textSize = dp(16f) * scale
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val large = context.sp(1f) / dp(1f)
-            setSizes(large)
-            // Before the site in every language, so its end faces the site.
-            val prefix = if (isInsecure) "\u200E" + context.getString(R.string.oa_not_secure) + " - " else ""
-            // The site matters more than its size: large type gives way to fit it, down to the normal one.
-            val total = note.measureText(prefix) + site.measureText(text)
-            if (large > 1 && text.isNotEmpty() && total > width) setSizes((large * width / total).coerceAtLeast(1f))
-            val baseline = height / 2f - (site.ascent() + site.descent()) / 2
-            if (text.isEmpty()) {
-                val hint = TextUtils.ellipsize(context.getString(R.string.oa_search_or_enter_address_2), android.text.TextPaint(note), width.toFloat(), TextUtils.TruncateAt.END)
-                canvas.drawText(hint, 0, hint.length, (width - note.measureText(hint, 0, hint.length)) / 2, baseline, note)
-                return
-            }
-            val prefixWidth = note.measureText(prefix)
-            val siteWidth = site.measureText(text)
-            val room = width - prefixWidth
-            if (siteWidth <= room) {
-                val x = (room - siteWidth) / 2
-                canvas.drawText(prefix, x, baseline, note)
-                canvas.drawText(text, x + prefixWidth, baseline, site)
-                return
-            }
-            canvas.drawText(prefix, 0f, baseline, note)
-            val layer = canvas.saveLayer(prefixWidth, 0f, width.toFloat(), height.toFloat(), null)
-            canvas.drawText(text, if (keepsEnd) width - siteWidth else prefixWidth, baseline, site)
-            if (keepsEnd) {
-                fadeMatrix.setTranslate(prefixWidth, 0f)
-            } else {
-                fadeMatrix.setScale(-1f, 1f)
-                fadeMatrix.postTranslate(width.toFloat(), 0f)
-            }
-            fade.shader.setLocalMatrix(fadeMatrix)
-            canvas.drawRect(prefixWidth, 0f, width.toFloat(), height.toFloat(), fade)
-            canvas.restoreToCount(layer)
+            host.setInk(ink.glyph, SiteName.color(if (ink.isDark) 1f else 0f), ink.secondary)
         }
     }
 

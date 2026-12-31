@@ -6,22 +6,26 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Typeface
-import android.text.TextPaint
-import android.text.TextUtils
 import android.widget.FrameLayout
+import androidx.core.graphics.withTranslation
 import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.lerp
-import com.levochkaa.openarc.ui.shell.AddressView
+import com.levochkaa.openarc.ui.shell.SiteName
 import com.levochkaa.openarc.ui.shell.mix
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** The page menu's address row, for the search field that takes its place: its [frame] and the middle of its [name], in the panel. */
-internal class RowOrigin(val frame: RectF, val name: String, val nameMiddle: Float, val fill: Int, val border: Int, val ink: Int)
+/**
+ * The page menu's address row, for the search field that takes its place: its [frame] and the middle of its [name], in the
+ * panel, and what the row shows of a name longer than its room.
+ */
+internal class RowOrigin(
+    val frame: RectF, val name: String, val nameMiddle: Float, val nameSize: Float, val nameRoom: Float, val keepsEnd: Boolean,
+    val fill: Int, val border: Int, val ink: Int,
+)
 
 /**
  * The bar's New Tab capsule widening into a panel's first row. It is laid out as the row, and only draws itself smaller
@@ -52,6 +56,7 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
 
     /** The address in place of the plus. */
     var title: String? = null
+    var isInsecure = false
 
     /** What the bare capsule has in its place in the panel, before it widens. */
     var seatFill = 0
@@ -77,10 +82,13 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
     /** Where the capsule and its contents stand now, in this view. */
     val frame = RectF()
     private val capsule = RectF()
+
+    /** How wide the capsule is in the bar. */
+    val barWidth: Float get() = capsule.width()
     private var share = 1f
     private var plusAlpha = 0f
     private val plus = Symbols.drawable(context, "plus", 20f, SymbolWeight.SEMIBOLD).mutate()
-    private val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.DEFAULT, 500, false) }
+    private val name = SiteName(context)
     private val path = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -172,21 +180,15 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
     }
 
     private fun drawGlyph(canvas: Canvas) {
-        val barColor = if (isBarDark) -1 else 0xFF363636.toInt()
+        val barColor = if (title != null) SiteName.color(if (isBarDark) 1f else 0f) else if (isBarDark) -1 else 0xFF363636.toInt()
         // Quickly, while the glass is still light enough for the one and dark enough for the other.
         val tint = glyphOnPanel?.takeIf { isBare }?.let { mix(barColor, it, ((glass - 0.3f) / 0.15f).coerceIn(0f, 1f)) } ?: barColor
-        val origin = origin
-        val title = if (origin != null) origin.name else title
-        if (title != null) {
-            val room = (origin?.frame ?: capsule).width() - dp(AddressView.SIDE_ROOM) * 2
-            AddressView.fit(name, title, context, room)
-            name.color = if (origin != null) mix(origin.ink, -1, share.coerceIn(0f, 1f)) else tint
-            name.alpha = (plusAlpha * 255).roundToInt()
-            val shown = TextUtils.ellipsize(title, name, room, TextUtils.TruncateAt.START)
-            val shift = if (origin != null) lerp(origin.nameMiddle - origin.frame.centerX(), titleShift, share) else 0f
-            val x = frame.centerX() + shift - name.measureText(shown, 0, shown.length) / 2
-            canvas.drawText(shown, 0, shown.length, x, frame.centerY() - (name.ascent() + name.descent()) / 2, name)
-            return
+        origin?.let { return drawName(canvas, it) }
+        title?.let { title ->
+            // As in the bar, which shows its own again once the panel is gone.
+            return canvas.withTranslation(frame.centerX(), frame.centerY()) {
+                name.drawOnBar(this, title, isInsecure, capsule.width(), tint, plusAlpha)
+            }
         }
         val half = plus.intrinsicWidth / 2
         val x = (if (isAtEnd) frame.right - min(frame.height(), frame.width()) / 2 else frame.centerX()).roundToInt()
@@ -195,6 +197,18 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
         plus.setTint(tint)
         plus.alpha = (plusAlpha * 255).roundToInt()
         plus.draw(canvas)
+    }
+
+    /** The menu's name as its row has it, on the way to its place in the whole address. */
+    private fun drawName(canvas: Canvas, row: RowOrigin) {
+        name.paint.textSize = row.nameSize
+        name.paint.color = mix(row.ink, -1, share.coerceIn(0f, 1f))
+        name.paint.alpha = (plusAlpha * 255).roundToInt()
+        val length = name.paint.measureText(row.name)
+        val room = min(length, row.nameRoom)
+        val middle = frame.centerX() + lerp(row.nameMiddle - row.frame.centerX(), titleShift, share)
+        val left = if (row.keepsEnd) middle + length / 2 - room else middle - length / 2
+        name.draw(canvas, row.name, left, room, frame.centerY(), row.keepsEnd)
     }
 
     private fun faded(color: Int, share: Float) = mix(color and 0xFFFFFF, color, share.coerceIn(0f, 1f))

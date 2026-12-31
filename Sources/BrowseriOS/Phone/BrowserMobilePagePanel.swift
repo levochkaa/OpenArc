@@ -121,10 +121,7 @@ final class BrowserMobilePagePanel: UIView {
     /// as its end names who owns the site. An address without a host loses its end.
     private let addressText = UIView()
     private let insecureLabel = UILabel()
-    private let hostClip = UIView()
-    private let hostLabel = UILabel()
-    private let hostFade = CAGradientLayer()
-    private var addressKeepsEnd = true
+    private let hostName = BrowserMobileSiteName()
     private var copyButton = UIButton()
     private var reloadButton = UIButton()
     private var tiles = [UIButton]()
@@ -168,8 +165,8 @@ final class BrowserMobilePagePanel: UIView {
     var addressRow: BrowserMobileAddressRow? {
         guard let bar = sourceBar else { return nil }
         let row = capsule(of: bar)
-        let name = hostClip.convert(hostClip.bounds, to: self)
-        return .init(frame: row.frame, name: hostLabel.text ?? "", nameMidX: name.midX)
+        let name = hostName.convert(hostName.bounds, to: self)
+        return .init(frame: row.frame, name: hostName.text, nameMidX: name.midX)
     }
 
     /// The cards that open in place, top to bottom.
@@ -215,19 +212,13 @@ final class BrowserMobilePagePanel: UIView {
         for view in [backButton, forwardButton, hostButton, copyButton, reloadButton] {
             addressContent.addSubview(view)
         }
-        let hostFont = UIFont.systemFont(ofSize: 17, weight: .medium)
         // The warning is a step smaller and lighter than the host.
         insecureLabel.font = .systemFont(ofSize: 16, weight: .regular)
         insecureLabel.textColor = .secondaryLabel
         insecureLabel.text = String(mobile: "Not Secure") + " - "
-        hostLabel.font = hostFont
-        hostClip.clipsToBounds = true
-        hostFade.startPoint = CGPoint(x: 0, y: 0.5)
-        hostFade.endPoint = CGPoint(x: 1, y: 0.5)
-        hostClip.addSubview(hostLabel)
         addressText.isUserInteractionEnabled = false
         addressText.addSubview(insecureLabel)
-        addressText.addSubview(hostClip)
+        addressText.addSubview(hostName)
         addressContent.addSubview(addressText)
         configureDisplayOptions()
         summaryRow.configure(title: String(mobile: "Summarize"), symbol: "sparkles", identifier: "browser.summarize")
@@ -361,13 +352,13 @@ final class BrowserMobilePagePanel: UIView {
         addSubview(capsule)
         capsule.isUserInteractionEnabled = true
         capsule.addSubview(addressContent)
+        applyNameColor()
         setAddressExpanded(false)
     }
 
     func returnCapsule() {
         if fieldFrame != nil, let bar = sourceBar {
             fieldFrame = nil
-            hostClip.transform = .identity
             capsule(of: bar).alpha = 1
             overrideUserInterfaceStyle = .unspecified
             isUserInteractionEnabled = true
@@ -387,7 +378,6 @@ final class BrowserMobilePagePanel: UIView {
         }
         setNeedsLayout()
         layoutIfNeeded()
-        insecureLabel.alpha = 1
         let glyph = bar.plusGlyph
         let controls = [backButton, forwardButton, copyButton, reloadButton]
         let opacity: CGFloat = expanded ? 1 : 0
@@ -398,6 +388,7 @@ final class BrowserMobilePagePanel: UIView {
         guard duration > 0 else {
             glyph.alpha = plusOpacity
             addressContent.alpha = hostOpacity
+            insecureLabel.alpha = bar.showsAddress ? opacity : 1
             controls.forEach { $0.alpha = opacity }
             body.alpha = opacity
             return
@@ -415,6 +406,7 @@ final class BrowserMobilePagePanel: UIView {
             }
             UIView.addKeyframe(withRelativeStartTime: expanded ? 0.30 : 0, relativeDuration: expanded ? 0.52 : 0.32) {
                 self.addressContent.alpha = hostOpacity
+                self.insecureLabel.alpha = bar.showsAddress ? opacity : 1
             }
             UIView.addKeyframe(withRelativeStartTime: expanded ? 0.93 : 0, relativeDuration: expanded ? 0.07 : 0.06) {
                 controls.forEach { $0.alpha = opacity }
@@ -440,8 +432,8 @@ final class BrowserMobilePagePanel: UIView {
         fieldFrame = frame
         setNeedsLayout()
         layoutIfNeeded()
-        let resting = hostClip.convert(CGPoint(x: hostClip.bounds.midX, y: 0), to: self).x
-        hostClip.transform = CGAffineTransform(translationX: (nameMidX ?? resting) - resting, y: 0)
+        let resting = hostName.convert(CGPoint(x: hostName.bounds.midX, y: 0), to: self).x
+        hostName.transform = CGAffineTransform(translationX: (nameMidX ?? resting) - resting, y: 0)
             .scaledBy(x: nameScale, y: nameScale)
     }
 
@@ -485,9 +477,9 @@ final class BrowserMobilePagePanel: UIView {
             : (isInsecure ? String(mobile: "Not Secure") + ", " + host : host)
         addressText.isHidden = host.isEmpty
         insecureLabel.isHidden = !isInsecure
-        hostLabel.text = host
-        addressKeepsEnd = isWebHost
-        hostLabel.textColor = glyph
+        hostName.text = host
+        hostName.keepsEnd = isWebHost
+        applyNameColor()
         layoutAddressText()
         backButton.isEnabled = canGoBack
         forwardButton.isEnabled = canGoForward
@@ -670,6 +662,11 @@ final class BrowserMobilePagePanel: UIView {
         }
     }
 
+    /// Out of a floating bar's address the name stays the one the bar has.
+    private func applyNameColor() {
+        hostName.textColor = sourceBar?.showsAddress == true ? .label : BrowserMobileBackdrop.glyph
+    }
+
     /// Centers "Not Secure -" and the host in the button's place while they
     /// fit; otherwise the prefix starts at its left edge and the host keeps
     /// its end, its start fading out over 16 points. Another address keeps
@@ -681,27 +678,24 @@ final class BrowserMobilePagePanel: UIView {
         let width = addressText.bounds.width
         let height = addressText.bounds.height
         let prefix = insecureLabel.isHidden ? 0 : ceil(insecureLabel.intrinsicContentSize.width)
-        let hostWidth = ceil(hostLabel.intrinsicContentSize.width)
-        let fits = prefix + hostWidth <= width
-        let x = fits ? ((width - prefix - hostWidth) / 2).rounded() : 0
-        insecureLabel.frame = CGRect(x: x, y: 0, width: prefix, height: height)
-        let clipWidth = max(fits ? hostWidth : width - prefix, 0)
-        hostClip.frame = CGRect(x: x + prefix, y: 0, width: clipWidth, height: height)
-        hostLabel.frame = CGRect(x: addressKeepsEnd ? clipWidth - hostWidth : 0, y: 0, width: hostWidth, height: height)
-        if fits {
-            hostClip.layer.mask = nil
-        } else {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            hostFade.frame = hostClip.bounds
-            let fade = Double(min(16 / max(clipWidth, 1), 1))
-            let clear = UIColor.clear.cgColor
-            let solid = UIColor.black.cgColor
-            hostFade.colors = addressKeepsEnd ? [clear, solid] : [solid, clear]
-            hostFade.locations = (addressKeepsEnd ? [0, fade] : [1 - fade, 1]).map(NSNumber.init(value:))
-            CATransaction.commit()
-            hostClip.layer.mask = hostFade
+        let hostWidth = hostName.textWidth
+        if !addressExpanded, let bar = sourceBar, bar.showsAddress {
+            // On the bar's glass the name is the bar's own: its size, and its room between the buttons and the lock.
+            let room = BrowserMobileAddressButton.room(
+                in: bar.panelCapsule(width: bounds.width).width, isInsecure: !insecureLabel.isHidden,
+            )
+            let onBar = hostName.width(in: hostName.barFont(in: room))
+            let scale = onBar / max(hostWidth, 1)
+            let shown = hostName.shown(of: onBar, in: room) / max(scale, 0.1)
+            let middle = width / 2 + (insecureLabel.isHidden ? 0 : BrowserMobileAddressButton.lockWidth / 2)
+            hostName.place(width: shown, height: height, center: CGPoint(x: middle, y: height / 2), scale: scale)
+            insecureLabel.frame = CGRect(x: middle - shown * scale / 2 - prefix, y: 0, width: prefix, height: height)
+            return
         }
+        let shown = max(min(hostWidth, width - prefix), 0)
+        let x = ((width - prefix - shown) / 2).rounded()
+        insecureLabel.frame = CGRect(x: x, y: 0, width: prefix, height: height)
+        hostName.place(width: shown, height: height, center: CGPoint(x: x + prefix + shown / 2, y: height / 2))
     }
 
     private func configureDisplayOptions() {

@@ -174,6 +174,49 @@ struct BrowserMobileFloatingBarTests {
         #expect(covered.alpha == 1)
     }
 
+    /// A closing panel and the bar crossfade, so the site's name on both has to be in one place, as large and cut
+    /// alike.
+    @Test(arguments: [
+        ("a.com", false), ("developer.mozilla.org", false), ("a-long-name.developers.cloudflare.com", false),
+        ("developer.mozilla.org", true),
+    ])
+    @MainActor func panelsCloseWithTheNameTheBarHas(site: String, isInsecure: Bool) throws {
+        let bar = floatingBar()
+        bar.panelSource = .address
+        bar.updateAddress(site, isInsecure: isInsecure, isLoading: false)
+        bar.layoutIfNeeded()
+        let capsule = bar.panelCapsule(width: 402)
+        let name = try #require(names(in: bar.addressButton).first { $0.text == site })
+        let place = name.convert(name.bounds, to: bar).offsetBy(dx: 0, dy: -bar.panelFrame.minY)
+
+        let search = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 600))
+        search.collapsedCapsule = capsule
+        search.collapsedTitle = site
+        search.isCollapsedTitleInsecure = isInsecure
+        search.setFieldExpanded(false)
+        let found = try #require(names(in: search).first { $0.text == site })
+        #expect(found.font == name.font)
+        #expect(found.bounds.size == name.bounds.size)
+        // The field stands at its own height in the panel.
+        #expect(abs(found.convert(found.bounds, to: search).midX - place.midX) < 0.5)
+
+        let menu = BrowserMobilePagePanel(frame: CGRect(x: 0, y: 0, width: 402, height: 600))
+        menu.update(
+            host: site, isInsecure: isInsecure, canGoBack: false, canGoForward: false, isLoading: false, canCopy: true,
+            canReload: true, tiles: [], display: nil, siteSettings: nil,
+        )
+        menu.takeCapsule(from: bar)
+        let row = try #require(names(in: menu).first { $0.text == site })
+        let shown = row.convert(row.bounds, to: menu)
+        #expect(abs(shown.width - place.width) < 1.5)
+        #expect(abs(shown.midX - place.midX) < 1)
+        #expect(abs(shown.midY - place.midY) < 0.5)
+        // Open, it has the row's size.
+        menu.setAddressExpanded(true)
+        #expect(row.transform == .identity)
+        menu.returnCapsule()
+    }
+
     /// The tab grid opens in a property animator, which would stretch a nested animation over all of its own time.
     @Test @MainActor func nameLeavesForTheSwitcherAtItsOwnPace() throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
@@ -311,6 +354,10 @@ struct BrowserMobileFloatingBarTests {
         panel.setLift(seat: 1, glass: 1)
         let capsule = try #require(panel.field.superview)
         #expect(capsule.frame == CGRect(x: 84, y: 17, width: 234, height: 46))
+    }
+
+    @MainActor private func names(in view: UIView) -> [BrowserMobileSiteName] {
+        view.subviews.flatMap { ($0 as? BrowserMobileSiteName).map { [$0] } ?? names(in: $0) }
     }
 
     @MainActor private func floatingBar(_ style: BrowserMobileBarStyle = .address) -> BrowserMobilePhoneBarView {

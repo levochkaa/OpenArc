@@ -21,9 +21,9 @@ interface BarPanel {
 
     /**
      * What the panel grows out of, set before [setCapsule]. On the floating bar the capsule [isBare]: it is the glass
-     * itself. [title] is the address it shows in place of the plus.
+     * itself. [title] is the address it shows in place of the plus, with a lock where it [isInsecure].
      */
-    fun setSource(isBare: Boolean, title: String?) {}
+    fun setSource(isBare: Boolean, title: String?, isInsecure: Boolean) {}
 
     /**
      * How far the capsule has come off the floating bar's glass to its place in the panel, [seat] 0 to 1, and how much of

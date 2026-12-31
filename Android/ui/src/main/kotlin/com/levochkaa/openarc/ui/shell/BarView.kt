@@ -276,7 +276,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     }
 
     fun setAddress(title: String, isInsecure: Boolean, isLoading: Boolean) {
-        val changes = title != address.title
+        val changes = title != address.title || isInsecure != address.isInsecure
         address.isInsecure = isInsecure
         address.title = title
         if (changes) onAddress()
@@ -324,7 +324,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         tabStack.darkness = darkness
         edgeBlur.darkness = darkness
         for (button in listOf(newTab, more, spaces, settings, reload)) button.darkness = darkness
-        address.color = mix(0xFF1C1C1E.toInt(), -1, darkness)
+        address.color = SiteName.color(darkness)
         if (isFloating) for (piece in pieces) piece.style = glassStyle
         onShade()
     }

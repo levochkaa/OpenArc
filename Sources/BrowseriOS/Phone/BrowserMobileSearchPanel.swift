@@ -235,7 +235,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// What the closed field shows in place of the plus.
     var collapsedTitle: String? {
         didSet {
-            titleGlyph.text = collapsedTitle
+            titleGlyph.title = collapsedTitle ?? ""
             plusGlyph.isHidden = collapsedTitle != nil
         }
     }
@@ -247,6 +247,11 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// How fast, in points a second and down positive, that finger was going.
     private(set) var suggestionsReleaseVelocity: CGFloat = 0
 
+    /// Whether the bar has a lock beside it.
+    var isCollapsedTitleInsecure = false {
+        didSet { titleGlyph.isInsecure = isCollapsedTitleInsecure }
+    }
+
     /// How far a finger has lifted the closed field out of a floating bar: 0 on the bar's glass, 1 in its place in
     /// the panel, with the field's own margins and look.
     private var lift: CGFloat = 0
@@ -255,7 +260,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     private var origin: CGRect?
     private var originShift: CGFloat = 0
 
-    private let titleGlyph = UILabel()
+    /// The bar's own, so the two are the same as one takes over from the other.
+    private let titleGlyph = BrowserMobileAddressButton()
 
     private let fieldBackground = UIView()
     private let plusGlyph = UIImageView(image: UIImage(
@@ -384,11 +390,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         plusGlyph.contentMode = .center
         plusGlyph.alpha = 0
         fieldBackground.addSubview(plusGlyph)
-        titleGlyph.font = BrowserMobileAddressButton.font
-        titleGlyph.textAlignment = .center
-        titleGlyph.lineBreakMode = .byTruncatingMiddle
         titleGlyph.alpha = 0
         titleGlyph.isAccessibilityElement = false
+        titleGlyph.accessibilityIdentifier = nil
+        titleGlyph.isUserInteractionEnabled = false
         fieldBackground.addSubview(titleGlyph)
         configureAccessories()
         table.backgroundColor = .clear
@@ -494,7 +499,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         plusGlyph.frame = CGRect(
             x: glyphX, y: (frame.height - glyphSide) / 2, width: glyphSide, height: glyphSide,
         )
-        titleGlyph.bounds = CGRect(x: 0, y: 0, width: max(capsule.width - 88, 20), height: 24)
+        titleGlyph.openWidth = capsule.width
+        titleGlyph.bounds = CGRect(origin: .zero, size: capsule.size)
         titleGlyph.center = CGPoint(x: frame.width / 2, y: frame.height / 2)
         // From the field's middle down: nothing shows above the field, only
         // around the lower half of its rounded ends.
@@ -607,7 +613,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let full = CGRect(
             x: ((bounds.width - width) / 2).rounded(), y: Self.fieldTop, width: width, height: Self.fieldHeight,
         )
-        let scale = (field.font?.pointSize ?? 17) / BrowserMobileAddressButton.font.pointSize
+        let scale = (field.font?.pointSize ?? 17) / BrowserMobileSiteName.font.pointSize
         guard !row.name.isEmpty, let found = field.text?.range(of: row.name), let text = field.text,
               let from = field.position(
                   from: field.beginningOfDocument, offset: text.utf16.distance(
@@ -657,9 +663,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
         // Quickly, while the glass is still light enough for the one and dark enough for the other.
         let turn = min(max((glass - 0.3) / 0.15, 0), 1)
-        let color = BrowserMobileBackdrop.glyph.resolvedColor(with: bar).mixed(with: .white, by: turn)
-        plusGlyph.tintColor = color
-        titleGlyph.textColor = color
+        plusGlyph.tintColor = BrowserMobileBackdrop.glyph.resolvedColor(with: bar).mixed(with: .white, by: turn)
+        titleGlyph.color = UIColor.label.resolvedColor(with: bar).mixed(with: .white, by: turn)
         fieldBackground.backgroundColor = UIColor(white: 1, alpha: 0.18 * seat)
         fieldBackground.layer.borderColor = UIColor(white: 1, alpha: 0.12 * seat).cgColor
     }
@@ -1078,7 +1083,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
         if !isFieldExpanded {
             plusGlyph.tintColor = BrowserMobileBackdrop.glyph.resolvedColor(with: bar)
-            titleGlyph.textColor = plusGlyph.tintColor
+            titleGlyph.color = UIColor.label.resolvedColor(with: bar)
         }
         if isFieldExpanded {
             fieldBackground.backgroundColor = UIColor(white: 1, alpha: isIncognito ? 0.13 : 0.1)

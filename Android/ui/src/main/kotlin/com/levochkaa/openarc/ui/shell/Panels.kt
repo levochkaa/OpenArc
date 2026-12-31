@@ -56,7 +56,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     init {
         bar.onShade = { surface?.shade() }
         // Search on its way into the bar turns into the address it opened, and not the one before.
-        bar.onAddress = { if (isClosing && bar.panelShowsAddress) surface?.panel?.setSource(true, bar.address.title) }
+        bar.onAddress = { if (isClosing && bar.panelShowsAddress) surface?.panel?.setSource(true, bar.address.title, bar.address.isInsecure) }
     }
 
     val isOpen: Boolean get() = surface != null
@@ -165,7 +165,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     private fun raise(panel: BarPanel, isSearch: Boolean): PanelSurface {
         window.motion.show()
         findCapsule()
-        panel.setSource(bar.isFloating, bar.address.title.takeIf { bar.panelShowsAddress })
+        panel.setSource(bar.isFloating, bar.address.title.takeIf { bar.panelShowsAddress }, bar.address.isInsecure)
         panel.setCapsule(capsuleFrame, bar.looksDark)
         val surface = PanelSurface(window.activity, panel, bar, view.content, isSearch) { moved(it, isSearch) }
         stand(surface)
@@ -515,7 +515,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         val surface = surface ?: return
         if (!bar.isFloating) return
         stand(surface)
-        surface.panel.setSource(true, bar.address.title)
+        surface.panel.setSource(true, bar.address.title, bar.address.isInsecure)
         surface.panel.setCapsule(capsuleFrame, bar.looksDark)
     }
 

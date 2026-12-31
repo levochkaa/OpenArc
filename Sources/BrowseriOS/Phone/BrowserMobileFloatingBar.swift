@@ -241,22 +241,129 @@ final class BrowserMobilePanelGlass: UIVisualEffectView {
     }
 }
 
+// MARK: - BrowserMobileSiteName
+
+/// A site's name. One too long for its room keeps its end, which tells whose site it is, and fades at its start; an
+/// address without a site keeps its start. All of it moves in an animation.
+final class BrowserMobileSiteName: UIView {
+    private final class Fade: UIView {
+        static let width: CGFloat = 16
+
+        override static var layerClass: AnyClass { CAGradientLayer.self }
+    }
+
+    static let font = UIFont.systemFont(ofSize: 17, weight: .medium)
+
+    var text = "" {
+        didSet {
+            guard text != oldValue else { return }
+            fullWidth = width(in: Self.font)
+            measure()
+        }
+    }
+
+    var font = BrowserMobileSiteName.font {
+        didSet { if font != oldValue { measure() } }
+    }
+
+    var keepsEnd = true {
+        didSet { if keepsEnd != oldValue { turnFade() } }
+    }
+
+    /// The whole name's, in its font and in the full size.
+    private(set) var textWidth: CGFloat = 0
+    private(set) var fullWidth: CGFloat = 0
+
+    private let label = UILabel()
+    /// What shows of the name: all of it but for the fade at the side it is cut.
+    private let shown = UIView()
+    private let solid = UIView()
+    private let fade = Fade()
+
+    var textColor: UIColor? {
+        get { label.textColor }
+        set { label.textColor = newValue }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        label.font = font
+        addSubview(label)
+        solid.backgroundColor = .black
+        shown.addSubview(solid)
+        shown.addSubview(fade)
+        mask = shown
+        turnFade()
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// The floating bar's font for the name in `room`: the site matters more than its size, so a long one gives way
+    /// down to four fifths.
+    func barFont(in room: CGFloat) -> UIFont {
+        Self.font.withSize(Self.font.pointSize * min(max(room / max(fullWidth, 1), 0.8), 1))
+    }
+
+    func width(in font: UIFont) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+    }
+
+    /// What shows of the name, this wide in the bar's font. In a smaller font the letters stand a little farther apart,
+    /// so one that fits may be a hair wider than its room.
+    func shown(of width: CGFloat, in room: CGFloat) -> CGFloat {
+        fullWidth * 0.8 < room ? width : min(width, room)
+    }
+
+    /// Cuts the name to `width` around `center`, drawn at `scale`.
+    func place(width: CGFloat, height: CGFloat, center: CGPoint, scale: CGFloat = 1) {
+        let width = min(width, textWidth)
+        let over = textWidth - width
+        // It slides in with what is cut, so a name on its way to another room does not lose its start at once.
+        let faded = min(over * 2, Fade.width)
+        bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        self.center = center
+        transform = CGAffineTransform(scaleX: scale, y: scale)
+        label.frame = CGRect(x: keepsEnd ? -over : 0, y: 0, width: textWidth, height: height)
+        shown.frame = bounds
+        fade.frame = CGRect(
+            x: keepsEnd ? faded - Fade.width : width - faded, y: 0, width: Fade.width, height: height,
+        )
+        solid.frame = CGRect(x: keepsEnd ? faded : 0, y: 0, width: max(width - faded, 0), height: height)
+    }
+
+    private func measure() {
+        label.text = text
+        label.font = font
+        textWidth = label.intrinsicContentSize.width.rounded(.up)
+    }
+
+    private func turnFade() {
+        guard let gradient = fade.layer as? CAGradientLayer else { return }
+        gradient.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
+        gradient.startPoint = CGPoint(x: keepsEnd ? 0 : 1, y: 0.5)
+        gradient.endPoint = CGPoint(x: keepsEnd ? 1 : 0, y: 0.5)
+    }
+}
+
 // MARK: - BrowserMobileAddressButton
 
 /// The site's name in the floating bar, with a slashed lock in front of it
 /// over plain http.
 final class BrowserMobileAddressButton: UIControl {
-    static let font = UIFont.systemFont(ofSize: 17, weight: .medium)
+    /// The lock's, with the gap after it.
+    static let lockWidth: CGFloat = 18
 
     private static let shrunkScale: CGFloat = 0.77
 
     var title = "" {
         didSet {
             guard title != oldValue else { return }
-            label.text = title
+            name.text = title
             if slide != 0 {
                 // A swipe landed: the name that came in is the page's now, and the last one is on its way out.
-                neighborLabel.text = oldValue
+                neighborName.text = oldValue
                 slide -= slide > 0 ? 1 : -1
             }
             accessibilityValue = title
@@ -280,9 +387,12 @@ final class BrowserMobileAddressButton: UIControl {
     /// How far a swipe between tabs has taken the name, in widths of the capsule; the neighbor's follows it in.
     private(set) var slide: CGFloat = 0
 
-    /// Room at both ends for the buttons beside the title.
-    var sideRoom: CGFloat = 40 {
-        didSet { if sideRoom != oldValue { setNeedsLayout() } }
+    /// The name's; the lock is a lighter one.
+    var color = UIColor.label {
+        didSet {
+            for name in [name, neighborName] { name.textColor = color }
+            lock.tintColor = color.withAlphaComponent(0.6)
+        }
     }
 
     var menuProvider: (() -> UIMenu?)?
@@ -295,15 +405,15 @@ final class BrowserMobileAddressButton: UIControl {
     }
 
     private let content = UIView()
-    private let label = UILabel()
-    private let neighborLabel = UILabel()
+    private let name = BrowserMobileSiteName()
+    private let neighborName = BrowserMobileSiteName()
     private let lock = UIImageView(image: UIImage(
         systemName: "lock.slash.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold),
     ))
 
     /// The title's width in the small pill.
     var shrunkWidth: CGFloat {
-        (min(label.intrinsicContentSize.width, 240) + (isInsecure ? 18 : 0)) * Self.shrunkScale
+        (min(name.fullWidth, 240) + (isInsecure ? Self.lockWidth : 0)) * Self.shrunkScale
     }
 
     override init(frame: CGRect) {
@@ -317,22 +427,13 @@ final class BrowserMobileAddressButton: UIControl {
         content.isUserInteractionEnabled = false
         clipsToBounds = true
         layer.cornerCurve = .continuous
-        for label in [label, neighborLabel] {
-            label.font = Self.font
-            label.textColor = .label
-            // The end of a long name is what tells the site.
-            label.lineBreakMode = .byTruncatingHead
-            label.adjustsFontSizeToFitWidth = true
-            label.minimumScaleFactor = 0.8
-        }
-        neighborLabel.textAlignment = .center
-        neighborLabel.alpha = 0
-        addSubview(neighborLabel)
+        neighborName.alpha = 0
+        addSubview(neighborName)
         lock.tintColor = .secondaryLabel
         lock.contentMode = .center
         lock.isHidden = true
         addSubview(content)
-        content.addSubview(label)
+        content.addSubview(name)
         content.addSubview(lock)
     }
 
@@ -341,24 +442,24 @@ final class BrowserMobileAddressButton: UIControl {
     override func layoutSubviews() {
         super.layoutSubviews()
         let scale = 1 - (1 - Self.shrunkScale) * shrink
-        let lockWidth: CGFloat = isInsecure ? 18 : 0
+        let lockWidth = isInsecure ? Self.lockWidth : 0
         // The room is the open bar's: a title cut there grows no longer while the pill shrinks.
-        let room = max(openWidth - sideRoom * 2 - lockWidth, 20)
-        let width = min(label.intrinsicContentSize.width.rounded(.up), room)
+        let width = fit(name, in: Self.room(in: openWidth, isInsecure: isInsecure))
         content.transform = .identity
         content.bounds = CGRect(x: 0, y: 0, width: width + lockWidth, height: 24)
         content.center = CGPoint(x: bounds.midX, y: bounds.midY)
         lock.frame = CGRect(x: 0, y: 0, width: 14, height: 24)
-        label.frame = CGRect(x: lockWidth, y: 0, width: width, height: 24)
+        name.place(width: width, height: 24, center: CGPoint(x: lockWidth + width / 2, y: 12))
         content.transform = CGAffineTransform(scaleX: scale, y: scale)
         layer.cornerRadius = bounds.height / 2
         let way = bounds.width * 0.8
         content.center.x = bounds.midX + slide * way
         content.alpha = max(1 - abs(slide) * 1.8, 0)
-        neighborLabel.bounds = CGRect(x: 0, y: 0, width: max(openWidth - sideRoom * 2, 20), height: 24)
-        neighborLabel.transform = content.transform
-        neighborLabel.center = CGPoint(x: bounds.midX + (slide - (slide < 0 ? -1 : 1)) * way, y: bounds.midY)
-        neighborLabel.alpha = max(abs(slide) * 1.8 - 0.8, 0)
+        neighborName.place(
+            width: fit(neighborName, in: Self.room(in: openWidth, isInsecure: false)), height: 24,
+            center: CGPoint(x: bounds.midX + (slide - (slide < 0 ? -1 : 1)) * way, y: bounds.midY), scale: scale,
+        )
+        neighborName.alpha = max(abs(slide) * 1.8 - 0.8, 0)
     }
 
     override func contextMenuInteraction(
@@ -382,11 +483,22 @@ final class BrowserMobileAddressButton: UIControl {
         capsulePreview()
     }
 
+    /// What a capsule this wide leaves the name between the buttons beside it.
+    static func room(in width: CGFloat, isInsecure: Bool) -> CGFloat {
+        max(width - 80 - (isInsecure ? lockWidth : 0), 20)
+    }
+
     func setSlide(_ share: CGFloat, neighbor: String? = nil) {
         slide = min(max(share, -1), 1)
-        if let neighbor { neighborLabel.text = neighbor }
+        if let neighbor { neighborName.text = neighbor }
         setNeedsLayout()
         layoutIfNeeded()
+    }
+
+    /// Gives the name its size in `room`, and returns how much of it shows.
+    private func fit(_ name: BrowserMobileSiteName, in room: CGFloat) -> CGFloat {
+        name.font = name.barFont(in: room)
+        return name.shown(of: name.textWidth, in: room)
     }
 
     private func capsulePreview() -> UITargetedPreview? {
