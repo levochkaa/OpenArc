@@ -5,7 +5,7 @@ import UIKit
 // MARK: - BrowserMobileEdgeBlur
 
 /// A blur of the page that grows from nothing to its full strength toward the screen's bottom edge, under the floating
-/// buttons. A few weak blurs lie over one another, each starting lower than the last.
+/// bar. A few weak blurs lie over one another, each starting lower than the last.
 final class BrowserMobileEdgeBlur: UIView {
     private final class Fade: UIView {
         override static var layerClass: AnyClass { CAGradientLayer.self }

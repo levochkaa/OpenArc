@@ -97,6 +97,12 @@ struct BrowserMobileFloatingBarTests {
         #expect(!BrowserMobileGlass.isOn(defaults))
     }
 
+    @Test @MainActor func pageBlursUnderBothFloatingBars() {
+        #expect(!floatingBar(.floating).edgeBlur.isHidden)
+        #expect(!floatingBar(.address).edgeBlur.isHidden)
+        #expect(floatingBar(.docked).edgeBlur.isHidden)
+    }
+
     /// Without Liquid Glass the pieces are the blur of earlier systems, and swell by themselves under a finger.
     @Test @MainActor func piecesTurnIntoPlainBlurAndBack() {
         guard #available(iOS 26, *) else { return }

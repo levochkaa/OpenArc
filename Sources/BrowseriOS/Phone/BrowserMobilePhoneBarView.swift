@@ -885,7 +885,7 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     private func showEdgeBlur() {
-        let hides = isHidden || style != .floating
+        let hides = isHidden || !style.isFloating
         if edgeBlur.isHidden != hides { edgeBlur.isHidden = hides }
     }
 

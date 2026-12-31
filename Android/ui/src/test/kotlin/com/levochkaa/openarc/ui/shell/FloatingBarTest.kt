@@ -169,6 +169,14 @@ class FloatingBarTest {
     }
 
     @Test
+    fun `the page blurs under both floating bars and not under the docked one`() {
+        for (style in BarStyle.entries) {
+            bar.style = style
+            assertEquals(if (style == BarStyle.DOCKED) View.GONE else View.VISIBLE, bar.edgeBlur.visibility)
+        }
+    }
+
+    @Test
     fun `the docked bar shows no address and lends no circle`() {
         bar.style = BarStyle.DOCKED
         bar.setSwitcherShare(1f, keepsMaterial = false)

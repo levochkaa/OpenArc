@@ -17,7 +17,7 @@ import com.levochkaa.openarc.ui.kit.GlassView
 
 /**
  * A blur of the page that grows from nothing to its full strength toward the window's bottom edge, under the floating
- * buttons. Each of a few blurs is stronger than the last and starts lower.
+ * bar. Each of a few blurs is stronger than the last and starts lower.
  */
 @SuppressLint("ViewConstructor")
 internal class EdgeBlur(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {

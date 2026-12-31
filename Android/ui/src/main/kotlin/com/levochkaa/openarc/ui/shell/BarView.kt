@@ -79,7 +79,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
             if (!value) swells.getValue(addressGlass).animateTo(0f, Spring(0.4f, 0.35f), threshold = 0.001f)
         }
     /** Under the floating buttons. */
-    private val edgeBlur = EdgeBlur(context, backdrop)
+    internal val edgeBlur = EdgeBlur(context, backdrop)
     private val material = GlassView(context).apply { this.backdrop = backdrop }
     private val hairline = View(context)
     private val pageControls = listOf(tabStack, more)
@@ -259,7 +259,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         for (view in pieces) view.visibility = if (isFloating) VISIBLE else GONE
         for (view in listOf(address, reload)) view.visibility = if (hasAddress) VISIBLE else GONE
         hairline.visibility = if (isFloating) GONE else VISIBLE
-        edgeBlur.visibility = if (style == BarStyle.FLOATING) VISIBLE else GONE
+        edgeBlur.visibility = if (isFloating) VISIBLE else GONE
         pull = 0f
         applyTheme()
         applyAlphas()
