@@ -745,16 +745,15 @@ impl EntityInputHandler for TextInput {
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let last_layout = self.last_layout.as_ref()?;
-        if last_layout.text != self.shown_text() {
+        let range = self.range_from_utf16(&range_utf16);
+        let (start, end) = (self.shown_offset(range.start), self.shown_offset(range.end));
+        if end > placed_prefix(&self.shown_text(), &last_layout.text) {
             return None;
         }
-        let range = self.range_from_utf16(&range_utf16);
         let x = |index| {
-            (bounds.left() + last_layout.x_for_index(self.shown_offset(index)) - self.scroll_x)
-                .max(bounds.left())
-                .min(bounds.right())
+            (bounds.left() + last_layout.x_for_index(index) - self.scroll_x).max(bounds.left()).min(bounds.right())
         };
-        Some(Bounds::from_corners(point(x(range.start), bounds.top()), point(x(range.end), bounds.bottom())))
+        Some(Bounds::from_corners(point(x(start), bounds.top()), point(x(end), bounds.bottom())))
     }
 
     fn selection_bounds_for_range(
@@ -784,6 +783,16 @@ impl EntityInputHandler for TextInput {
 
 struct TextElement {
     input: Entity<TextInput>,
+}
+
+/// How far into `text` the line on screen places its characters: the part they share, as the line lags behind what was
+/// typed until the next frame, and an empty field's line is its placeholder. The text's start always has a place, where
+/// an input method shows its first candidates.
+fn placed_prefix(text: &str, line: &str) -> usize {
+    text.char_indices()
+        .zip(line.chars())
+        .find(|((_, a), b)| a != b)
+        .map_or(text.len().min(line.len()), |((at, _), _)| at)
 }
 
 /// Move just enough to reveal the caret. Growing the field or shortening the text also unwinds any excess scroll.
@@ -1122,6 +1131,18 @@ fn one_line_fields_keep_the_caret_visible_when_narrowed_or_edited() {
     assert_eq!(scroll(83., 630., 507., 507.), px(0.));
     assert_eq!(scroll(83., 426., 0., 0.), px(0.));
     assert_eq!(scroll(0., 0., 507., 6.), px(6.));
+}
+
+#[test]
+fn an_input_method_finds_the_caret_before_the_line_shows_the_text() {
+    // An empty field shows its placeholder.
+    assert_eq!(placed_prefix("", "Search or Enter URL…"), 0);
+    // The composition's first letter, and one more after "东京": its start keeps its place.
+    assert_eq!(placed_prefix("n", "Search or Enter URL…"), 0);
+    assert_eq!(placed_prefix("东京ni", "东京n"), "东京n".len());
+    assert_eq!(placed_prefix("东京你", "东京ni"), "东京".len());
+    assert_eq!(placed_prefix("ni'hao", "ni'hao"), 6);
+    assert_eq!(placed_prefix("ni", "ni'hao"), 2);
 }
 
 #[test]
