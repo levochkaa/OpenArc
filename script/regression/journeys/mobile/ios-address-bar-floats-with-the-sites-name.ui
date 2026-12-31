@@ -1,0 +1,38 @@
+open {site}/article.html
+wait --url article.html
+wait --settled
+! expect browser.address
+click browser.showTabs
+wait --settled
+click browser.settings
+wait browser.settingsList
+reveal browser.settings.barStyle
+wait --settled
+click browser.settings.barStyle
+ios: wait menuitem "Floating with Address"
+wait --settled
+ios: click menuitem "Floating with Address"
+android: click button "Floating with Address"
+wait --settled
+click browser.settings.done
+wait --settled
+# Not Escape: a simulator that has had a key pressed shows no keyboard to the journeys after this one.
+click browser.tabCard.*
+wait browser.address
+expect browser.bar.reload
+phone: measure right browser.address left browser.newTab --is 4..40
+click browser.address
+wait browser.searchField
+click browser.dismissPanel
+wait browser.address
+click browser.showTabs
+wait --settled
+click browser.settings
+wait browser.settingsList
+reveal browser.settings.barStyle
+wait --settled
+click browser.settings.barStyle
+ios: wait menuitem "Floating"
+wait --settled
+ios: click menuitem "Floating"
+android: click button "Floating"

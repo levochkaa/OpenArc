@@ -39,7 +39,7 @@ extension BrowserMobileUITests {
         }
 
         @Test func closedShareSheetLeavesThePageMenuOpen() async throws {
-            try await withShell(style: .floating) { shell in
+            try await withShell(style: .address) { shell in
                 try #require(shell.tap("browser.pageMenu"))
                 try await shell.pause(700)
                 try #require(shell.tap("browser.share"))
@@ -56,7 +56,7 @@ extension BrowserMobileUITests {
         @Test(arguments: [1, 2, 3] as [UInt64])
         func barStandsWhereItShouldAfterAnyOrderOfThings(seed: UInt64) async throws {
             var random = SeededGenerator(state: seed)
-            let start = BrowserMobileBarStyle.allCases[Int(seed % 2)]
+            let start = BrowserMobileBarStyle.allCases[Int(seed % 3)]
             try await withShell(style: start) { shell in
                 for _ in 0..<Self.rounds {
                     shell.root.workspace.selectTab(id: "a")
@@ -164,6 +164,7 @@ private struct SeededGenerator: RandomNumberGenerator {
     func act(using random: inout SeededGenerator) -> String {
         let moves = [
             "turn", "turn", "browser.newTab", "browser.newTab", "browser.pageMenu", "browser.address",
+            "browser.address",
             "browser.showTabs", "browser.dismissPanel", "browser.dismissPanel", "card", "style", "submit", "suggestion",
         ]
         let move = moves[Int.random(in: 0..<moves.count, using: &random)]
@@ -221,9 +222,11 @@ private struct SeededGenerator: RandomNumberGenerator {
         let bar = bar
         if bar.frame.width != size.width || bar.frame.maxY != size.height { faults.append("bar \(bar.frame)") }
         let fresh = BrowserMobilePhoneBarView(frame: bar.frame)
+        fresh.safeBottom = bar.safeBottom
         fresh.sideInsets = bar.sideInsets
         fresh.style = bar.style
         fresh.setShowsSwitcherControls(bar.showsSwitcherControls)
+        fresh.updateAddress(bar.addressButton.title, isInsecure: bar.addressButton.isInsecure, isLoading: false)
         fresh.layoutIfNeeded()
         bar.unseat()
         bar.layoutIfNeeded()
@@ -246,8 +249,11 @@ private struct SeededGenerator: RandomNumberGenerator {
         ]
         if bar.style.isFloating {
             parts += [
-                ("glass left", { $0.glass.leading }), ("glass right", { $0.glass.trailing }),
-                ("glass middle", { $0.glass.middle }),
+                ("address", { $0.addressButton }), ("reload", { $0.reloadButton }), (
+                    "glass left",
+                    { $0.glass.leading },
+                ),
+                ("glass right", { $0.glass.trailing }), ("glass middle", { $0.glass.address }),
             ]
         }
         for (name, path) in parts {
@@ -268,6 +274,7 @@ private struct SeededGenerator: RandomNumberGenerator {
         var found: UIView?
         while !queue.isEmpty {
             let view = queue.removeFirst()
+            // The page menu's address row and the bar's name share an id: the one on top is meant.
             if view.accessibilityIdentifier == identifier { found = view }
             queue += view.subviews
         }

@@ -391,6 +391,7 @@
 "Address Bar" = "Osoitepalkki";
 "Docked" = "Kiinnitetty";
 "Floating" = "Kelluva";
+"Floating with Address" = "Kelluva, jossa osoite";
 "Liquid Glass" = "Liquid Glass";
 "Tab Cards" = "Kortit";
 "Grid" = "Ruudukko";

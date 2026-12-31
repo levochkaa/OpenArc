@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.RectF
+import android.view.View
 import androidx.core.net.toUri
 import com.levochkaa.openarc.data.files.OpenedFiles
 import com.levochkaa.openarc.engine.LinkPreview
@@ -44,6 +45,17 @@ internal class PageMenus(private val window: BrowserWindow) {
             MenuPreview(it.view, text(R.string.oa_open_link), onClick = { workspace.submit(link) }, onGone = it::close)
         }
         Menus.show(activity, RectF(x - reach, y - reach, x + reach, y + reach), items, preview = card)
+    }
+
+    /** What holding the floating bar's address offers. */
+    fun showAddress(anchor: View) {
+        val tab = window.tab ?: return
+        val items = buildList {
+            add(MenuItem(text(R.string.oa_new_tab), "plus") { window.panels.openSearch("", replacesPage = false) })
+            if (isWeb(tab.url)) add(MenuItem(text(R.string.oa_copy_link), "link") { Clipboard.copyLink(activity, tab.url, window) })
+        }
+        window.bar.holdsAddress = true
+        Menus.show(anchor, items, lifts = true) { window.bar.holdsAddress = false }
     }
 
     private fun MutableList<MenuItem>.addLink(url: String, isPrivate: Boolean, preview: LinkPreview?) {

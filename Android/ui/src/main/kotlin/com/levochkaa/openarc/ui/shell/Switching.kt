@@ -85,7 +85,9 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
 
     // Two fingers on the page
 
-    fun beginPinch(x: Float, y: Float): Boolean {
+    fun beginPinch(x: Float, y: Float): Boolean = hold(x, y, isDrag = false)
+
+    private fun hold(x: Float, y: Float, isDrag: Boolean): Boolean {
         val tab = window.tab?.takeIf { !window.isHome } ?: return false
         pagePicture = window.lastPicture(tab)
         // Kept too: the card at rest and the page on its way back show the tab's own picture.
@@ -96,9 +98,9 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
         }
         val switcher = make() ?: return false
         isPinching = true
-        switcher.beginPinch(x, y)
-        // A quick pinch is over by then, and the bar only changes its buttons.
-        fadeBar(0f, delay = 0.12f)
+        switcher.beginPinch(x, y, isDrag)
+        // A quick pinch is over by then, and the bar only changes its buttons. A finger on the bar itself takes it along.
+        fadeBar(0f, delay = if (isDrag) 0f else 0.12f)
         window.look.update()
         hidePage()
         return true
@@ -112,6 +114,21 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
         if (!isPinching) return
         isPinching = false
         switcher?.endPinch(isCancelled)
+        fadeBar(1f)
+    }
+
+    // One finger, up out of the bar's address
+
+    fun beginDrag(x: Float, y: Float): Boolean = hold(x, y, isDrag = true)
+
+    fun drag(x: Float, y: Float) {
+        if (isPinching) switcher?.drag(x, y)
+    }
+
+    fun endDrag(opens: Boolean) {
+        if (!isPinching) return
+        isPinching = false
+        switcher?.endDrag(opens)
         fadeBar(1f)
     }
 

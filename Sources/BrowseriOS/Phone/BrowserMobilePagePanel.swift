@@ -6,8 +6,6 @@ import UIKit
 
 /// The page menu's address row: its capsule in the panel, and the name it shows with the name's middle.
 struct BrowserMobileAddressRow {
-    static let nameFont = UIFont.systemFont(ofSize: 17, weight: .medium)
-
     let frame: CGRect
     let name: String
     let nameMidX: CGFloat
@@ -159,6 +157,8 @@ final class BrowserMobilePagePanel: UIView {
     private let noExtensionsRow = BrowserMobilePagePanelRow()
     private let manageRow = BrowserMobilePagePanelRow()
 
+    private let ownCapsule = UIView()
+
     var isExpanded: Bool { groups.contains(where: \.isExpanded) }
 
     /// The page's name, which closes with the address row.
@@ -167,7 +167,7 @@ final class BrowserMobilePagePanel: UIView {
     /// The address row as it stands, for the search field that takes its place.
     var addressRow: BrowserMobileAddressRow? {
         guard let bar = sourceBar else { return nil }
-        let row = bar.plusCapsule
+        let row = capsule(of: bar)
         let name = hostClip.convert(hostClip.bounds, to: self)
         return .init(frame: row.frame, name: hostLabel.text ?? "", nameMidX: name.midX)
     }
@@ -215,7 +215,7 @@ final class BrowserMobilePagePanel: UIView {
         for view in [backButton, forwardButton, hostButton, copyButton, reloadButton] {
             addressContent.addSubview(view)
         }
-        let hostFont = BrowserMobileAddressRow.nameFont
+        let hostFont = UIFont.systemFont(ofSize: 17, weight: .medium)
         // The warning is a step smaller and lighter than the host.
         insecureLabel.font = .systemFont(ofSize: 16, weight: .regular)
         insecureLabel.textColor = .secondaryLabel
@@ -290,13 +290,13 @@ final class BrowserMobilePagePanel: UIView {
         if body.contentOffset.y > bodyOverflow { body.contentOffset.y = bodyOverflow }
         if let bar = sourceBar {
             let full = CGRect(x: inset, y: Self.topInset, width: width, height: Self.rowHeight)
-            let row = bar.plusCapsule
+            let row = capsule(of: bar)
             row.frame = fieldFrame ?? (addressExpanded ? full : bar.panelCapsule(width: bounds.width))
             row.layer.cornerRadius = row.bounds.height / 2
             // Clip the full row symmetrically so the host never reflows during the morph.
             addressContent.bounds = CGRect(origin: .zero, size: full.size)
             addressContent.center = CGPoint(x: row.bounds.midX, y: row.bounds.midY)
-            bar.plusGlyph.center = addressContent.center
+            if !bar.showsAddress { bar.plusGlyph.center = addressContent.center }
         }
         let side: CGFloat = 40
         let midY = Self.rowHeight / 2
@@ -357,9 +357,10 @@ final class BrowserMobilePagePanel: UIView {
     /// Move only the visible capsule. The New Tab button and its recognizers stay on the bar.
     func takeCapsule(from bar: BrowserMobilePhoneBarView) {
         sourceBar = bar
-        addSubview(bar.plusCapsule)
-        bar.plusCapsule.isUserInteractionEnabled = true
-        bar.plusCapsule.addSubview(addressContent)
+        let capsule = capsule(of: bar)
+        addSubview(capsule)
+        capsule.isUserInteractionEnabled = true
+        capsule.addSubview(addressContent)
         setAddressExpanded(false)
     }
 
@@ -367,12 +368,13 @@ final class BrowserMobilePagePanel: UIView {
         if fieldFrame != nil, let bar = sourceBar {
             fieldFrame = nil
             hostClip.transform = .identity
-            bar.plusCapsule.alpha = 1
+            capsule(of: bar).alpha = 1
             overrideUserInterfaceStyle = .unspecified
             isUserInteractionEnabled = true
         }
         addressContent.removeFromSuperview()
-        sourceBar?.restoreCapsule()
+        if ownCapsule.superview == nil { sourceBar?.restoreCapsule() }
+        ownCapsule.removeFromSuperview()
         sourceBar = nil
     }
 
@@ -381,7 +383,7 @@ final class BrowserMobilePagePanel: UIView {
         addressExpanded = expanded
         // Closed, the row is the bar's own glass.
         if bar.style.isFloating {
-            bar.plusCapsule.backgroundColor = expanded ? BrowserMobileBackdrop.buttonFill : .clear
+            capsule(of: bar).backgroundColor = expanded ? BrowserMobileBackdrop.buttonFill : .clear
         }
         setNeedsLayout()
         layoutIfNeeded()
@@ -390,9 +392,12 @@ final class BrowserMobilePagePanel: UIView {
         let controls = [backButton, forwardButton, copyButton, reloadButton]
         let opacity: CGFloat = expanded ? 1 : 0
         let duration = UIView.inheritedAnimationDuration
+        let hostOpacity = bar.showsAddress ? 1 : opacity
+        // Beside a floating bar's address New Tab has a place of its own and keeps its plus.
+        let plusOpacity = bar.showsAddress ? 1 : 1 - opacity
         guard duration > 0 else {
-            glyph.alpha = 1 - opacity
-            addressContent.alpha = opacity
+            glyph.alpha = plusOpacity
+            addressContent.alpha = hostOpacity
             controls.forEach { $0.alpha = opacity }
             body.alpha = opacity
             return
@@ -406,17 +411,25 @@ final class BrowserMobilePagePanel: UIView {
             options: [.beginFromCurrentState, .allowUserInteraction],
         ) {
             UIView.addKeyframe(withRelativeStartTime: expanded ? 0 : 0.32, relativeDuration: expanded ? 0.30 : 0.55) {
-                glyph.alpha = 1 - opacity
+                glyph.alpha = plusOpacity
             }
             UIView.addKeyframe(withRelativeStartTime: expanded ? 0.30 : 0, relativeDuration: expanded ? 0.52 : 0.32) {
-                self.addressContent.alpha = opacity
+                self.addressContent.alpha = hostOpacity
             }
             UIView.addKeyframe(withRelativeStartTime: expanded ? 0.93 : 0, relativeDuration: expanded ? 0.07 : 0.06) {
                 controls.forEach { $0.alpha = opacity }
             }
+            guard !bar.showsAddress else { return }
             UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: expanded ? 0.56 : 0.30) {
                 self.body.alpha = opacity
             }
+        }
+        guard bar.showsAddress else { return }
+        // Out of a floating bar's address the panel starts narrower than its rows, which wait until they fit.
+        UIView.animate(withDuration: expanded ? 0.18 : 0.08, delay: expanded ? 0.09 : 0, options: [
+            .beginFromCurrentState, .allowUserInteraction, .overrideInheritedDuration, .overrideInheritedCurve,
+        ]) {
+            self.body.alpha = opacity
         }
     }
 
@@ -435,7 +448,7 @@ final class BrowserMobilePagePanel: UIView {
     /// The rows are gone before search's come, and the name gives way to the same name in the field.
     func fadeIntoField() {
         guard let bar = sourceBar else { return }
-        let row = bar.plusCapsule
+        let row = capsule(of: bar)
         UIView.animate(withDuration: 0.1, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
             self.body.alpha = 0
             for view in [self.backButton, self.forwardButton, self.copyButton, self.reloadButton, self.insecureLabel] {
@@ -602,6 +615,15 @@ final class BrowserMobilePagePanel: UIView {
         for group in groups { group.showRows(group.isExpanded) }
         // An extension came or went under the open card.
         if contentHeight(width: bounds.width) != height { resize() }
+    }
+
+    /// The address row's capsule: the docked bar lends its New Tab one. The floating bar shows the address already,
+    /// and its New Tab stays where it is.
+    private func capsule(of bar: BrowserMobilePhoneBarView) -> UIView {
+        guard bar.showsAddress else { return bar.plusCapsule }
+        ownCapsule.layer.cornerCurve = .continuous
+        ownCapsule.clipsToBounds = true
+        return ownCapsule
     }
 
     private func columnWidth(_ width: CGFloat) -> CGFloat { min(width - Self.margin * 2, Self.maxContentWidth) }

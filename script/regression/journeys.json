@@ -19379,6 +19379,32 @@
       "note": "The side inset needs a physical iPhone Duo: the simulator drew the right color when the device did not"
     },
     {
+      "id": "ios-address-bar-floats-with-the-sites-name",
+      "area": "ios",
+      "title": "Floating with Address puts the site's name and Reload on the floating bar, and Floating takes them off",
+      "platforms": ["ios", "android"],
+      "priority": "p2",
+      "preconditions": ["Settings, Address Bar on Floating; a page open"],
+      "steps": [
+        {"do": "click", "target": "Tabs, Settings, Address Bar, Floating with Address", "detail": "then close Settings and go back to the page"},
+        {"do": "click", "target": "the site's name on the bar", "detail": "then close search"},
+        {"do": "click", "target": "Settings, Address Bar, Floating"}
+      ],
+      "expect": [
+        "The bar shows the site's name and Reload between the tab stack and New Tab",
+        "A tap on the name opens the address for editing",
+        "With Floating chosen the bar has three buttons and no name"
+      ],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-address-bar-floats-with-the-sites-name.ui"],
+        "android": ["script/regression/journeys/mobile/ios-address-bar-floats-with-the-sites-name.ui"]
+      },
+      "status": {"ios": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-floating-bar-takes-the-pages-background-not-a-photo",
       "area": "ios",
       "title": "The floating bar turns light or dark with the page's background, not with a photo that lies under it",

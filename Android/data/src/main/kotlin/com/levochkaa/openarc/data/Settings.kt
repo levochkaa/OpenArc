@@ -39,7 +39,7 @@ class Settings(context: Context) {
     /** `cards` or `grid`. */
     val tabLayout = text("BrowserMobileSettings.tabLayout", if (hasLargeScreen) "grid" else "cards")
 
-    /** `floating` over the page on glass, or `docked` to the window's edge. */
+    /** `floating` over the page on glass, `address` with the site's name in it too, or `docked` to the window's edge. */
     val barStyle = text("BrowserMobileSettings.barStyle", "floating")
 
     /** Null until chosen; [movesRecent] is what counts. */
