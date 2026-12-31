@@ -4,7 +4,7 @@ press Enter
 wait --url download-picture.html
 
 # The file comes over plain http: nothing is written before the answer.
-expect "from 127.0.0.1"
+wait "from 127.0.0.1"
 expect button "Copy Link"
 click button "Cancel"
 wait button "Download" --gone

@@ -43,6 +43,8 @@ extension BrowserMobileUITests {
                 try #require(shell.tap("browser.pageMenu"))
                 try await shell.pause(700)
                 try #require(shell.tap("browser.share"))
+                // The system takes seconds to make the sheet on a busy machine.
+                for _ in 0..<100 where shell.root.presentedViewController == nil { try await shell.pause(100) }
                 try await shell.pause(900)
                 let sheet = try #require(shell.root.presentedViewController as? UIActivityViewController)
                 sheet.completionWithItemsHandler?(nil, false, nil, nil)
