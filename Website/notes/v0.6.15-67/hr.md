@@ -3,4 +3,4 @@
 - Web-aplikacije dodane na početni zaslon otvaraju se u vlastitom prozoru, i iz obavijesti.
 - Donja traka kreće se zajedno sa stranicom dok pomičete sadržaj.
 - Štipanje karte mijenja zumiranje karte umjesto da otvara kartice.
-- Slike koje stranica učitava s drugog web-mjesta mogu se preuzeti.
+- Slike koje stranica učitava s druge web-lokacije mogu se preuzeti.

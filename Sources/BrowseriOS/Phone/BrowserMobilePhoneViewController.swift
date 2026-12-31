@@ -3975,8 +3975,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
         tipView.frame = view.bounds
         tipView.barFrame = bar.frame
         tipView.controlsMiddle = bar.convert(CGPoint(x: 0, y: bar.frame(of: bar.plusButton).midY), to: view).y
+        // The floating bar's blur lets the glow under it through.
+        tipView.barGlow.isHidden = bar.style.isFloating
         tipView.targetFrame =
             switch tipTarget {
+            case .plus where bar.style.isFloating: bar.convert(bar.glass.middle.frame, to: view)
+            case .more where bar.style.isFloating: bar.convert(bar.glass.trailing.frame, to: view)
+            case .tabStack where bar.style.isFloating: bar.convert(bar.glass.leading.frame, to: view)
             case .plus: bar.convert(bar.frame(of: bar.plusButton), to: view)
             case .more: bar.convert(bar.frame(of: bar.moreButton), to: view)
             case .tabStack:

@@ -9,6 +9,7 @@ import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.shell.BarView
+import com.levochkaa.openarc.ui.shell.FloatingBarLayout
 import kotlin.math.roundToInt
 
 /** What teaches the bar's gestures, each shown once, in this order. */
@@ -85,13 +86,14 @@ internal class Tips(
         val top = (bar.top + bar.translationY).roundToInt()
         bar.capsule(capsule)
         capsule.offset(left, top)
+        fun radius(docked: Float) = bar.dp(if (bar.isFloating) FloatingBarLayout.SIDE / 2 else docked)
         val target = when (view.tip.target) {
             Tip.Target.NEW_TAB -> capsule
-            Tip.Target.MORE -> around(bar.more.left + bar.more.width / 2 + left, capsule.centerY(), bar.dp(BarView.ROUND_SIDE / 2))
-            Tip.Target.TAB_STACK -> around(bar.tabStack.left + bar.tabStack.width / 2 + left, capsule.centerY(), bar.dp(26f))
+            Tip.Target.MORE -> around(bar.more.left + bar.more.width / 2 + left, capsule.centerY(), radius(BarView.ROUND_SIDE / 2))
+            Tip.Target.TAB_STACK -> around(bar.tabStack.left + bar.tabStack.width / 2 + left, capsule.centerY(), radius(26f))
             Tip.Target.EDGE -> null
         }
-        view.place(target, capsule.centerY(), Rect(left, top, left + bar.width, top + bar.height))
+        view.place(target, capsule.centerY(), Rect(left, top, left + bar.width, top + bar.height), bar.isFloating)
     }
 
     private fun around(x: Int, y: Int, radius: Float) = radius.roundToInt().let { Rect(x - it, y - it, x + it, y + it) }

@@ -41,6 +41,7 @@ import com.levochkaa.openarc.ui.kit.padding
 import com.levochkaa.openarc.ui.kit.rounded
 import com.levochkaa.openarc.ui.kit.sp
 import com.levochkaa.openarc.ui.kit.symbolButton
+import com.levochkaa.openarc.ui.shell.EdgeBlur
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -86,17 +87,23 @@ internal class TipView(context: Context, val tip: Tip, private val onClose: () -
     }
 
     /** All in this view's space, which is the window's. */
-    fun place(target: Rect?, controlsMiddle: Int, bar: Rect) {
-        if (target == this.target && controlsMiddle == this.controlsMiddle && bar == barFrame && barGlow.width == bar.width()) return
+    fun place(target: Rect?, controlsMiddle: Int, bar: Rect, isFloating: Boolean) {
+        // Over the floating bar's blur, which begins above the bar and hides the glow under it by degrees.
+        val above = if (isFloating) dp(EdgeBlur.REACH).roundToInt() else 0
+        val height = bar.height() + above
+        if (target == this.target && controlsMiddle == this.controlsMiddle && bar == barFrame && barGlow.width == bar.width() &&
+            barGlow.height == height
+        ) return
         this.target = target?.let(::Rect)
         this.controlsMiddle = controlsMiddle
         barFrame.set(bar)
         val x = target?.exactCenterX() ?: 0f
         val y = target?.exactCenterY() ?: controlsMiddle.toFloat()
         glow.aim(x, y, bar.width())
-        barGlow.aim(x - bar.left, y - bar.top, bar.width())
+        barGlow.rise = above
+        barGlow.aim(x - bar.left, y - bar.top + above, bar.width())
         // The bar lays out only what it knows.
-        barGlow.layout(0, 0, bar.width(), bar.height())
+        barGlow.layout(0, -above, bar.width(), bar.height())
         requestLayout()
         invalidate()
     }
@@ -249,10 +256,19 @@ internal class GlowView(context: Context, private val isOverBar: Boolean) : View
     }
 
     /** Over the bar it shows through most at the top edge and is gone a little further down. */
-    private val fade = Paint().apply {
-        shader = LinearGradient(0f, 0f, 0f, dp(70f), 0xD9000000.toInt(), 0, Shader.TileMode.CLAMP)
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-    }
+    private val fade = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+
+    /** How far above the bar it begins, coming in on the way to the bar's top. */
+    var rise = -1
+        set(value) {
+            if (field == value) return
+            field = value
+            val length = value + dp(70f)
+            fade.shader = LinearGradient(
+                0f, 0f, 0f, length, intArrayOf(if (value > 0) 0 else OVER_BAR, OVER_BAR, 0), floatArrayOf(0f, value / length, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -277,6 +293,7 @@ internal class GlowView(context: Context, private val isOverBar: Boolean) : View
     }
 
     private companion object {
+        const val OVER_BAR = 0xD9000000.toInt()
         val BLOBS = listOf(
             Blob(0xFF5259D1.toInt(), 0.4f, 218f, -67f, 215f, 187f),
             Blob(0xFFD24DB8.toInt(), 0.672f, 31f, -53f, 202f, 116f),
