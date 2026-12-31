@@ -55,6 +55,10 @@ class TestServer : Dispatcher() {
     @Volatile
     var linked: List<String>? = emptyList()
 
+    /** Holds back the next answer about the sign-in methods, which says how things were when it was asked for. */
+    @Volatile
+    var nextIdentities: CountDownLatch? = null
+
     /** The only access token the server takes. */
     @Volatile
     var token = ""
@@ -107,6 +111,10 @@ class TestServer : Dispatcher() {
             "DELETE" -> this.linked = linked - path.substringAfterLast('/')
         }
         val list = this.linked.orEmpty().joinToString { """{"provider":"$it","email":null,"canUnlink":true}""" }
+        nextIdentities?.let {
+            nextIdentities = null
+            it.await(5, TimeUnit.SECONDS)
+        }
         return json("""{"email":"$EMAIL","identities":[$list]}""", if (method == "POST") 201 else 200)
     }
 

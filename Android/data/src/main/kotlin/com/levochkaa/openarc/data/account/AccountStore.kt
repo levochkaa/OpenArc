@@ -82,6 +82,10 @@ class AccountStore(
 
     /** A sign-in is superseded when another starts or the person cancels. */
     private var attempt = 0
+
+    /** Counts the requests for the ways to sign in, and says which of them shows. */
+    private var methodsLoad = 0
+    private var shownMethodsLoad = 0
     private var resendTimer: Job? = null
     private var failedPhase: CoreSyncPhase? = null
     private var isRefused = false
@@ -375,11 +379,15 @@ class AccountStore(
         val client = server?.client ?: return
         val session = session ?: return
         val id = attempt
+        val load = ++methodsLoad
         try {
             val identities = client.signInMethods(session)
             val offered = if (identities == null) emptyList() else client.providers().mapNotNull(::provider)
             // An answer from before a change, or for another account, would undo it.
             if (id != attempt || this.session?.userId != session.userId) return
+            // Two can run at once: the screen's own and the one after a refused change.
+            if (load < shownMethodsLoad) return
+            shownMethodsLoad = load
             mutableState.update { it.copy(methods = identities?.methods(offered)) }
         } catch (cancellation: CancellationException) {
             throw cancellation

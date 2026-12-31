@@ -216,6 +216,22 @@ class AccountStoreTest {
     }
 
     @Test(timeout = TIMEOUT)
+    fun `a late answer about the ways to sign in does not undo a newer one`() {
+        signIn()
+        val late = CountDownLatch(1)
+        server.nextIdentities = late
+        val first = main.async { account.loadSignInMethods() }
+        waitUntil { server.nextIdentities == null }
+
+        server.linked = listOf("google")
+        wait { account.loadSignInMethods() }
+        assertEquals(1, account.state.value.methods?.linked?.size)
+        late.countDown()
+        waitUntil { first.isCompleted }
+        assertEquals(1, account.state.value.methods?.linked?.size)
+    }
+
+    @Test(timeout = TIMEOUT)
     fun `a renamed Space goes up and comes down`() {
         server.addSpace(TestServer.SPACE, "Work")
         signInAndSync()
