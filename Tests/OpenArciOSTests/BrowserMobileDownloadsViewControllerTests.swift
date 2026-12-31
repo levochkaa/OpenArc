@@ -45,20 +45,9 @@ extension BrowserMobileUITests {
         let controller = BrowserMobileDownloadsViewController(downloads: source)
         let host = try DownloadUIHost(controller)
         defer { host.close() }
-        let swipe = try #require(controller.tableView(
-            controller.tableView,
-            trailingSwipeActionsConfigurationForRowAt: .init(
-                row: 0,
-                section: 0,
-            ),
-        ))
-        #expect(!swipe.performsFirstActionWithFullSwipe)
-        let action = try #require(swipe.actions.first)
-        #expect(action.style == .destructive)
-        var reportedRemoval: Bool?
-        action.handler(action, controller.view) { reportedRemoval = $0 }
+        #expect(controller.requestDeletion(id: first.id))
         let cancelledAlert = try await downloadUIDeletionAlert(controller, in: host)
-        #expect(reportedRemoval == false && source.removalCalls.isEmpty)
+        #expect(source.removalCalls.isEmpty)
         #expect(cancelledAlert.preferredStyle == .alert)
         #expect(cancelledAlert.message?.contains(first.filename) == true)
         #expect(cancelledAlert.actions.contains { $0.style == .cancel })
@@ -96,6 +85,69 @@ extension BrowserMobileUITests {
             point: .zero,
         ))
         #expect(context.identifier as? UUID == second.id)
+    }
+
+    @Test(arguments: [false, true]) func aSwipeTakesAFileAwayUntilUndoIsGone(undo: Bool) async throws {
+        let entries = (0..<3).map { _ in downloadUIEntry(status: .completed) }
+        let source = try DownloadUIModel(entries: entries)
+        let controller = BrowserMobileDownloadsViewController(downloads: source)
+        let host = try DownloadUIHost(controller)
+        defer { host.close() }
+        let swipe = try #require(controller.tableView(
+            controller.tableView, trailingSwipeActionsConfigurationForRowAt: .init(row: 1, section: 0),
+        ))
+        #expect(swipe.performsFirstActionWithFullSwipe)
+        let action = try #require(swipe.actions.first)
+        var isDone: Bool?
+        action.handler(action, controller.view) { isDone = $0 }
+        #expect(isDone == true && controller.presentedViewController == nil)
+        #expect(controller.tableView.numberOfRows(inSection: 0) == 2 && source.removalCalls.isEmpty)
+        let toast = try #require(host.navigation.view.subviews.compactMap { $0 as? BrowserMobileToast }.first)
+        if undo {
+            toast.performAction()
+            await downloadUIDrain()
+            #expect(source.removalCalls.isEmpty && source.entries == entries)
+            #expect(controller.tableView.numberOfRows(inSection: 0) == 3)
+        } else {
+            toast.hide()
+            toast.performAction()
+            try await downloadUIWait { source.entries == [entries[0], entries[2]] }
+            #expect(source.removalCalls == [entries[1].id])
+        }
+    }
+
+    @Test func aKindNarrowsTheListAndClearUntilItsLastFileGoes() throws {
+        var entries = (0..<4).map { _ in downloadUIEntry(status: .completed) }
+        for (index, name) in ["a.jpg", "b.pdf", "c.png", "d.zip"].enumerated() { entries[index].filename = name }
+        let source = try DownloadUIModel(entries: entries)
+        let controller = BrowserMobileDownloadsViewController(downloads: source)
+        let host = try DownloadUIHost(controller)
+        defer { host.close() }
+        func chip(_ id: String) -> UIButton? {
+            host.layout()
+            return downloadUIView("browser.downloads.kind." + id, in: controller.view) as? UIButton
+        }
+        func names() -> [String?] {
+            host.layout()
+            return (0..<controller.tableView.numberOfRows(inSection: 0)).map { row in
+                source.entries
+                    .first { host.controller
+                        .tableView
+                        .cellForRow(at: .init(row: row, section: 0))?
+                        .accessibilityIdentifier == "browser.downloads." + $0.id.uuidString
+                    }?.filename
+            }
+        }
+        #expect(chip("all")?.isSelected == true && chip("video") == nil)
+        try #require(chip("image")).sendActions(for: .primaryActionTriggered)
+        #expect(names() == ["a.jpg", "c.png"] && chip("image")?.isSelected == true)
+        source.entries.removeAll { $0.filename != "b.pdf" && $0.filename != "d.zip" }
+        source.notify()
+        #expect(names() == ["b.pdf", "d.zip"] && chip("all")?.isSelected == true && chip("image") == nil)
+        source.entries.removeLast()
+        source.notify()
+        host.layout()
+        #expect(chip("all")?.superview?.superview?.isHidden != false)
     }
 
     @Test func renameOffersTheNameBeforeItsEndingAndSaysWhenItFails() async throws {
@@ -639,6 +691,7 @@ enum DownloadUIInvalidation: CaseIterable { case hidden, done, disconnected }
     var durableIDs: Set<UUID>
     var removalCalls = [UUID]()
     var refusesNames = false
+    var asideIDs = Set<UUID>()
     var holdsRemoval = false
     var removedOnRetry = [UUID]()
 
@@ -711,6 +764,25 @@ enum DownloadUIInvalidation: CaseIterable { case hidden, done, disconnected }
         }
         notify()
         return succeeded
+    }
+
+    func setAside(id: UUID) -> Bool {
+        guard canDelete(id: id) else { return false }
+        asideIDs.insert(id)
+        notify()
+        return true
+    }
+
+    func bringBack(id: UUID) {
+        asideIDs.remove(id)
+        notify()
+    }
+
+    func deleteAside(id: UUID) {
+        Task {
+            _ = await remove(id: id)
+            bringBack(id: id)
+        }
     }
 
     func rename(id: UUID, to typed: String) -> Bool {

@@ -145,6 +145,11 @@
 "No Downloads" = "Inga nedladdningar";
 "This file can’t be opened." = "Den här filen kan inte öppnas.";
 "This file can’t be renamed." = "Den här filen kan inte byta namn.";
+"Download Deleted" = "Nedladdning borttagen";
+"Apps" = "Appar";
+"Videos" = "Videor";
+"PDFs" = "PDF:er";
+"Other" = "Övrigt";
 "Files you download appear here." = "Filer du laddar ner visas här.";
 "Downloading" = "Laddar ner";
 "Completed" = "Slutförd";

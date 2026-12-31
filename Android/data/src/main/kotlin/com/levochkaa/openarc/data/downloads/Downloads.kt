@@ -57,6 +57,11 @@ class Downloads(
     private val unsaved = mutableMapOf<String, EngineDownload>()
     private var isLoaded = false
 
+    /** A row taken off the list while Undo is offered, and how many rows stood below it. */
+    private class Aside(val entry: Download, val below: Int)
+
+    private val aside = mutableMapOf<String, Aside>()
+
     /** What went wrong with the list itself. */
     private var listProblem: Int? = null
         set(value) {
@@ -251,6 +256,41 @@ class Downloads(
         return true
     }
 
+    /** Takes one off the list while Undo is offered. Its file stays until [deleteAside], and so does its record. */
+    fun setAside(id: String): Boolean {
+        if (!canRemove(id)) return false
+        val index = shown.value.indexOfFirst { it.id == id }
+        aside[id] = Aside(shown.value[index], shown.value.lastIndex - index)
+        shown.value = shown.value.filter { it.id != id }
+        return true
+    }
+
+    /** Undo: back to its place. */
+    fun bringBack(id: String) {
+        val row = aside.remove(id) ?: return
+        shown.value = shown.value.with(row)
+    }
+
+    /** Undo is no longer offered: the file goes, or comes back to the list when the system keeps it. */
+    fun deleteAside(id: String) {
+        val uri = aside[id]?.entry?.uri ?: return bringBack(id)
+        scope.launch {
+            if (withContext(disk) { folder.delete(uri) }) {
+                aside.remove(id)
+                write(R.string.oa_downloads_error_remove)
+            } else {
+                bringBack(id)
+                listProblem = R.string.oa_downloads_error_remove
+            }
+        }
+    }
+
+    /** New ones come on top, so a place is counted from the end. */
+    private fun List<Download>.with(row: Aside): List<Download> {
+        val index = (size - row.below).coerceIn(0, size)
+        return take(index) + row.entry + drop(index)
+    }
+
     /** Gives a finished file the name the person [typed]. False when the folder refuses. */
     suspend fun rename(id: String, typed: String): Boolean {
         val entry = shown.value.firstOrNull { it.id == id && it.status == Status.COMPLETED }
@@ -331,7 +371,7 @@ class Downloads(
 
     private suspend fun write(message: Int) {
         if (!isLoaded) return
-        val records = shown.value.filter { !it.isPrivate }.mapNotNull { entry ->
+        val records = aside.values.reversed().fold(shown.value) { list, row -> list.with(row) }.filter { !it.isPrivate }.mapNotNull { entry ->
             entry.uri?.let {
                 DownloadRecord(entry.id, entry.fileName, entry.sourceUrl, entry.receivedBytes, it.toString(), entry.isGenerated)
             }

@@ -145,6 +145,11 @@
 "No Downloads" = "Ingen downloads";
 "This file can’t be opened." = "Denne fil kan ikke åbnes.";
 "This file can’t be renamed." = "Denne fil kan ikke omdøbes.";
+"Download Deleted" = "Download slettet";
+"Apps" = "Apps";
+"Videos" = "Videoer";
+"PDFs" = "PDF-filer";
+"Other" = "Andet";
 "Files you download appear here." = "Filer, du downloader, vises her.";
 "Downloading" = "Downloader";
 "Completed" = "Fuldført";

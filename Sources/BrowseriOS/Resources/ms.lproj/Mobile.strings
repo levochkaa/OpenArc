@@ -145,6 +145,11 @@
 "No Downloads" = "Tiada Muat Turun";
 "This file can’t be opened." = "Fail ini tidak dapat dibuka.";
 "This file can’t be renamed." = "Fail ini tidak dapat dinamakan semula.";
+"Download Deleted" = "Muat Turun Dipadamkan";
+"Apps" = "Apl";
+"Videos" = "Video";
+"PDFs" = "PDF";
+"Other" = "Lain-lain";
 "Files you download appear here." = "Fail yang anda muat turun muncul di sini.";
 "Downloading" = "Memuat turun";
 "Completed" = "Selesai";

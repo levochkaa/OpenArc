@@ -12,6 +12,8 @@ final class BrowserMobileToast: UIView {
 
     struct Action {
         let title: String
+        /// Runs once the toast goes without a tap on the button, also with the view it is in.
+        var onLeave: (@MainActor () -> Void)?
         let perform: @MainActor () -> Void
     }
 
@@ -24,6 +26,8 @@ final class BrowserMobileToast: UIView {
     private let label = UILabel()
     private let button = UIButton(type: .custom)
     private var isHiding = false
+    /// The button was pressed, or the time for that is over.
+    private var isOver = false
 
     private var buttonWidth: CGFloat { ceil(button.titleLabel?.intrinsicContentSize.width ?? 0) + 18 + Self.inset }
 
@@ -90,6 +94,11 @@ final class BrowserMobileToast: UIView {
         return CGSize(width: width, height: max(49, ceil(height) + 28))
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { end() }
+    }
+
     /// Shows `text` centred in `host`, 24.5 points above the bar's top edge
     /// `barTop`; a newer toast replaces an older one.
     @discardableResult @MainActor static func show(
@@ -130,7 +139,8 @@ final class BrowserMobileToast: UIView {
     }
 
     func performAction() {
-        guard !isHiding else { return }
+        guard !isHiding, !isOver else { return }
+        isOver = true
         hide()
         action?.perform()
     }
@@ -139,12 +149,19 @@ final class BrowserMobileToast: UIView {
         guard !isHiding else { return }
         isHiding = true
         isUserInteractionEnabled = false
+        end()
         UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .curveEaseIn]) {
             self.alpha = 0
             self.transform = CGAffineTransform(translationX: 0, y: 16).scaledBy(x: 0.9, y: 0.9)
         } completion: { _ in
             self.removeFromSuperview()
         }
+    }
+
+    private func end() {
+        guard !isOver else { return }
+        isOver = true
+        action?.onLeave?()
     }
 
     /// Where the toast stands over `barTop`. Over a panel that reaches the top

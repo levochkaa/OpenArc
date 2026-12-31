@@ -145,6 +145,11 @@
 "No Downloads" = "Sem transferências";
 "This file can’t be opened." = "Não é possível abrir este ficheiro.";
 "This file can’t be renamed." = "Não é possível mudar o nome deste ficheiro.";
+"Download Deleted" = "Transferência apagada";
+"Apps" = "Apps";
+"Videos" = "Vídeos";
+"PDFs" = "PDFs";
+"Other" = "Outros";
 "Files you download appear here." = "Os ficheiros que transfere aparecem aqui.";
 "Downloading" = "A transferir";
 "Completed" = "Concluído";

@@ -145,6 +145,11 @@
 "No Downloads" = "ダウンロードはありません";
 "This file can’t be opened." = "このファイルを開けません。";
 "This file can’t be renamed." = "このファイルの名前を変更できません。";
+"Download Deleted" = "ダウンロードを削除しました";
+"Apps" = "アプリ";
+"Videos" = "動画";
+"PDFs" = "PDF";
+"Other" = "その他";
 "Files you download appear here." = "ダウンロードしたファイルがここに表示されます。";
 "Downloading" = "ダウンロード中";
 "Completed" = "完了";

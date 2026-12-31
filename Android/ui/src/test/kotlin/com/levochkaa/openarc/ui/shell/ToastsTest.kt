@@ -6,6 +6,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import com.levochkaa.openarc.data.downloads.Download
+import com.levochkaa.openarc.ui.ToastAction
 import com.levochkaa.openarc.ui.kit.WindowView
 import com.levochkaa.openarc.ui.kit.dp
 import kotlinx.coroutines.flow.emptyFlow
@@ -37,6 +38,26 @@ class ToastsTest {
         toast.hide()
         toast.rise(900)
         assertEquals("one on its way out stays there", 700, bottom())
+    }
+
+    @Test
+    fun `a toast says once that its button is no longer offered, also when its window goes`() {
+        var runs = 0
+        var leaves = 0
+        fun toast() = ToastView(activity, "Download Deleted", null, ToastAction("Undo", onLeave = { leaves++ }) { runs++ })
+            .also(window::addView)
+        val undone = toast()
+        texts(undone).last().performClick()
+        texts(undone).last().performClick()
+        window.removeView(undone)
+        assertEquals(1 to 0, runs to leaves)
+        val timedOut = toast()
+        timedOut.hide()
+        texts(timedOut).last().performClick()
+        window.removeView(timedOut)
+        assertEquals(1 to 1, runs to leaves)
+        window.removeView(toast())
+        assertEquals(1 to 2, runs to leaves)
     }
 
     @Test

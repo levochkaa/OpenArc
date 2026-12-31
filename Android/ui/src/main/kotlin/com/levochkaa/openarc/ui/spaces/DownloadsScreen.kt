@@ -10,18 +10,21 @@ import android.text.TextUtils
 import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.levochkaa.openarc.data.downloads.Download
 import com.levochkaa.openarc.data.downloads.Download.Status
 import com.levochkaa.openarc.data.downloads.DownloadService
 import com.levochkaa.openarc.data.files.OpenedFiles
-import com.levochkaa.openarc.ui.kit.breakable
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
+import com.levochkaa.openarc.ui.ToastAction
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
 import com.levochkaa.openarc.ui.kit.AlertField
@@ -34,17 +37,25 @@ import com.levochkaa.openarc.ui.kit.MATCH
 import com.levochkaa.openarc.ui.kit.MenuItem
 import com.levochkaa.openarc.ui.kit.Menus
 import com.levochkaa.openarc.ui.kit.Palette
+import com.levochkaa.openarc.ui.kit.PressFeedback
 import com.levochkaa.openarc.ui.kit.SwipeAction
 import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.TextStyle
+import com.levochkaa.openarc.ui.kit.WRAP
 import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.alongRow
+import com.levochkaa.openarc.ui.kit.asButton
+import com.levochkaa.openarc.ui.kit.breakable
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.column
 import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.linear
 import com.levochkaa.openarc.ui.kit.pressable
 import com.levochkaa.openarc.ui.kit.rounded
+import com.levochkaa.openarc.ui.kit.row
+import com.levochkaa.openarc.ui.kit.symbol
 import com.levochkaa.openarc.ui.kit.symbolButton
 import com.levochkaa.openarc.ui.kit.text
 import com.levochkaa.openarc.ui.kit.themed
@@ -52,6 +63,7 @@ import com.levochkaa.openarc.ui.kit.tintOf
 import com.levochkaa.openarc.ui.system.Clipboard
 import java.io.IOException
 import kotlinx.coroutines.launch
+import uniffi.openarc_core.CoreMobileDownloadKind
 
 /** Transfers and finished files, newest first. The files are in the phone's Downloads folder; a tap opens one. */
 class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(context) {
@@ -61,6 +73,10 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
     private var isLoading = true
     private var isRetrying = false
 
+    /** The kind the list is narrowed to; null shows every file. */
+    private var kind: CoreMobileDownloadKind? = null
+    private var kindBar: DownloadKindBar? = null
+
     /** What went wrong with one file, until the list changes. */
     private var fileProblem: String? = null
 
@@ -69,7 +85,7 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
     override val actions
         get() = listOf(
             BarAction(
-                context.getString(R.string.oa_clear_completed), "trash", isEnabled = downloads.completedIds.isNotEmpty(), onClick = { askToClear() },
+                context.getString(R.string.oa_clear_completed), "trash", isEnabled = shownCompletedIds.isNotEmpty(), onClick = { askToClear() },
             ),
         )
 
@@ -93,7 +109,7 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
                 downloads.entries.collect { entries ->
                     for (entry in entries) rows[entry.id]?.show(entry)
                     // Progress comes many times a second and changes no row's place.
-                    val new = entries.map { it.id + downloads.canRemove(it.id) }
+                    val new = entries.map { it.id + downloads.canRemove(it.id) + it.kind }
                     if (new != ids) {
                         ids = new
                         fileProblem = null
@@ -109,12 +125,37 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
     override fun ListBuilder.build() {
         val listProblem = downloads.error.value?.let { Problem(context.getString(it), ::retry) }
         problem(context, listProblem ?: fileProblem?.let { Problem(it) }, isEnabled = !isRetrying)
-        section("files") {
-            for (entry in downloads.entries.value) {
-                val delete = SwipeAction(context.getString(R.string.oa_delete), "trash", isDestructive = true) { askToDelete(entry.id) }
+        val kinds = downloads.entries.value.mapTo(sortedSetOf()) { it.kind }.toList()
+        // The last file of the kind has gone.
+        if (kind !in kinds) kind = null
+        if (kinds.size > 1) {
+            section("kinds", gap = 0) {
+                add(ListRow.Custom("kinds", isWide = true) {
+                    DownloadKindBar(context, ::choose).also {
+                        it.show(kinds, kind)
+                        kindBar = it
+                    }
+                })
+            }
+            kindBar?.show(kinds, kind)
+        }
+        // The buttons are taller for a finger than they look.
+        section("files", gap = if (kinds.size > 1) 5 else null) {
+            for (entry in shownEntries) {
+                val delete = SwipeAction(context.getString(R.string.oa_delete), "trash", isDestructive = true) { setAside(entry.id) }
                 add(ListRow.Custom(entry.id, swipe = if (downloads.canRemove(entry.id)) listOf(delete) else emptyList()) { rowView(entry.id) })
             }
         }
+    }
+
+    private val shownEntries get() = downloads.entries.value.filter { kind == null || it.kind == kind }
+
+    private val shownCompletedIds get() = shownEntries.mapTo(HashSet()) { it.id }.apply { retainAll(downloads.completedIds) }
+
+    private fun choose(kind: CoreMobileDownloadKind?) {
+        this.kind = kind
+        reload(animated = false)
+        updateBar()
     }
 
     private fun rowView(id: String) = DownloadRow(
@@ -231,6 +272,18 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
         }
     }
 
+    /** A swipe asks nothing: the file goes once Undo does. */
+    private fun setAside(id: String) {
+        // One without a file only leaves the list.
+        if (entry(id)?.uri == null) return delete(id)
+        if (!downloads.setAside(id)) return
+        reload()
+        val undo = ToastAction(
+            context.getString(R.string.oa_browser_context_undo), onLeave = { downloads.deleteAside(id) },
+        ) { downloads.bringBack(id) }
+        shell.toast(context.getString(R.string.oa_download_deleted), "trash", undo)
+    }
+
     private fun askToDelete(id: String) {
         val entry = entry(id) ?: return
         // One without a file only leaves the list.
@@ -249,7 +302,7 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
 
     private fun askToClear() {
         // Files that finish while the question waits stay.
-        val ids = downloads.completedIds
+        val ids = shownCompletedIds
         ask(context.getString(R.string.oa_clear_completed_downloads), null, context.getString(R.string.oa_clear_completed_2)) {
             scope.launch { downloads.clear(ids) }
         }
@@ -263,6 +316,74 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
                 AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL),
             ),
         ).show()
+    }
+}
+
+/** All, then a button for each kind in the list. It scrolls sideways from edge to edge. */
+@SuppressLint("ViewConstructor")
+private class DownloadKindBar(context: Context, private val onChoose: (CoreMobileDownloadKind?) -> Unit) : HorizontalScrollView(context) {
+    private val row = context.row { setPaddingRelative(dp(12), 0, dp(12), 0) }
+    private var shown: List<CoreMobileDownloadKind>? = null
+
+    init {
+        isHorizontalScrollBarEnabled = false
+        addView(row)
+    }
+
+    fun show(kinds: List<CoreMobileDownloadKind>, chosen: CoreMobileDownloadKind?) {
+        if (kinds != shown) {
+            shown = kinds
+            row.removeAllViews()
+            for (kind in listOf(null) + kinds) row.addView(Chip(context, kind) { onChoose(kind) }, linear(WRAP, dp(48)))
+        }
+        for (chip in row.children) chip.isSelected = (chip as Chip).kind == chosen
+    }
+
+    private class Chip(context: Context, val kind: CoreMobileDownloadKind?, onClick: () -> Unit) : FrameLayout(context) {
+        private val look = kind?.let(::look)
+        private val icon = look?.let { context.symbol(it.symbol, 15f) }
+        private val label = context.text(TextStyle.SUBHEADLINE, context.getString(look?.title ?: R.string.oa_browser_library_filter_all))
+        private val pill = context.row {
+            setPaddingRelative(dp(if (icon == null) 14 else 11), 0, dp(14), 0)
+            icon?.let { addView(it, linear(dp(20), dp(20)).apply { marginEnd = dp(6) }) }
+            addView(label, linear(WRAP))
+        }
+
+        init {
+            // A finger gets 48 dp, the eye 34.
+            addView(pill, frame(WRAP, dp(34), Gravity.CENTER).apply { setMargins(dp(4), 0, dp(4), 0) })
+            checkId = "browser.downloads.kind.${kind?.name?.lowercase() ?: "all"}"
+            contentDescription = label.text
+            asButton()
+            setOnClickListener { onClick() }
+            PressFeedback(this, 0.96f)
+            themed { paint(it) }
+        }
+
+        override fun setSelected(selected: Boolean) {
+            super.setSelected(selected)
+            paint(Palette.of(context))
+        }
+
+        private fun paint(palette: Palette) {
+            pill.background = rounded(if (isSelected) palette.label else palette.groupedRow, dp(17f))
+            label.setTextColor(if (isSelected) palette.groupedBackground else palette.label)
+            icon?.imageTintList = look?.let { tintOf(it.color(palette)) }
+        }
+    }
+
+    private class Look(val title: Int, val symbol: String, val color: (Palette) -> Int)
+
+    private companion object {
+        fun look(kind: CoreMobileDownloadKind) = when (kind) {
+            CoreMobileDownloadKind.APP -> Look(R.string.oa_apps, "square.grid.2x2.fill") { it.green }
+            CoreMobileDownloadKind.IMAGE -> Look(R.string.oa_browser_library_filter_images, "photo.fill") { it.teal }
+            CoreMobileDownloadKind.VIDEO -> Look(R.string.oa_videos, "film.fill") { it.indigo }
+            CoreMobileDownloadKind.AUDIO -> Look(R.string.oa_browser_library_download_kind_audio, "music.note") { it.purple }
+            CoreMobileDownloadKind.PDF -> Look(R.string.oa_pdfs, "doc.richtext.fill") { it.red }
+            CoreMobileDownloadKind.DOCUMENT -> Look(R.string.oa_browser_library_filter_documents, "doc.text.fill") { it.blue }
+            CoreMobileDownloadKind.OTHER -> Look(R.string.oa_other, "doc.zipper") { it.orange }
+        }
     }
 }
 

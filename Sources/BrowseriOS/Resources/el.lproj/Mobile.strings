@@ -145,6 +145,11 @@
 "No Downloads" = "Δεν υπάρχουν λήψεις";
 "This file can’t be opened." = "Δεν είναι δυνατό το άνοιγμα αυτού του αρχείου.";
 "This file can’t be renamed." = "Δεν είναι δυνατή η μετονομασία αυτού του αρχείου.";
+"Download Deleted" = "Η λήψη διαγράφηκε";
+"Apps" = "Εφαρμογές";
+"Videos" = "Βίντεο";
+"PDFs" = "PDF";
+"Other" = "Άλλα";
 "Files you download appear here." = "Τα αρχεία που κατεβάζετε εμφανίζονται εδώ.";
 "Downloading" = "Γίνεται λήψη";
 "Completed" = "Ολοκληρώθηκε";

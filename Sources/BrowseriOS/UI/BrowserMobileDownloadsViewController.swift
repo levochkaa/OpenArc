@@ -21,6 +21,10 @@ import UniformTypeIdentifiers
     func isDeleting(id: UUID) -> Bool
     func rename(id: UUID, to typed: String) async -> Bool
     func remove(id: UUID) async -> Bool
+    var asideIDs: Set<UUID> { get }
+    func setAside(id: UUID) -> Bool
+    func bringBack(id: UUID)
+    func deleteAside(id: UUID)
     var canClearCompleted: Bool { get }
     var isClearingCompleted: Bool { get }
     func captureCompletedClear() -> BrowserMobileDownloadClearScope?
@@ -52,7 +56,11 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
     private let downloads: any BrowserMobileDownloadsPresenting
     private let exportPresenter: @MainActor (UIViewController, UIDocumentPickerViewController) -> Void
     private let addToPhotos: BrowserMobilePhotos.Add
+    /// The rows: those of `kind`, or all of them.
     private var entries = [BrowserMobileDownload]()
+    private var kind: CoreMobileDownloadKind?
+    private let kindBar = BrowserMobileDownloadKindBar()
+    private let header = UIStackView()
     private var observation: UUID?
     private var loadTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
@@ -150,6 +158,13 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         statusStack.directionalLayoutMargins = .init(top: 12, leading: 20, bottom: 12, trailing: 20)
         statusStack.addArrangedSubview(statusLabel)
         statusStack.addArrangedSubview(retryButton)
+        header.axis = .vertical
+        header.addArrangedSubview(kindBar)
+        header.addArrangedSubview(statusStack)
+        kindBar.onChoose = { [weak self] kind in
+            self?.kind = kind
+            self?.render()
+        }
         observation = downloads.observe { [weak self] in self?.render() }
         for name in [
             UIScene.willDeactivateNotification,
@@ -230,13 +245,10 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         let id = entries[indexPath.row].id
         let action = UIContextualAction(style: .destructive, title: Self.localized("Delete")) {
             [weak self] _, _, completion in
-            _ = self?.requestDeletion(id: id)
-            // Opening confirmation has not removed a row.
-            completion(false)
+            // A swipe asks nothing: the file goes once Undo does.
+            completion(self?.setAside(id: id) ?? false)
         }
-        let configuration = UISwipeActionsConfiguration(actions: [action])
-        configuration.performsFirstActionWithFullSwipe = false
-        return configuration
+        return UISwipeActionsConfiguration(actions: [action])
     }
 
     override func tableView(
@@ -464,6 +476,34 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         NotificationCenter.default.removeObserver(self)
     }
 
+    /// Delete in a menu asks; a swipe does not.
+    @discardableResult func requestDeletion(id: UUID) -> Bool {
+        guard canStartAction, let window = view.window,
+              downloads.canDelete(id: id),
+              let entry = downloads.entries.first(where: { $0.id == id }) else { return false }
+        let alert = UIAlertController(
+            title: Self.localized("Delete Download?"),
+            message: String(
+                format: Self.localized("Delete “%@” from this browser? Copies saved to Files will remain."),
+                entry.filename,
+            ), preferredStyle: .alert,
+        )
+        alert.view.accessibilityIdentifier = "browser.downloads.delete-confirmation"
+        confirmation = DownloadConfirmation(alert: alert, window: window, action: .delete(id))
+        alert.addAction(UIAlertAction(title: Self.localized("Delete"), style: .destructive) {
+            [weak self, weak alert] _ in
+            guard let alert else { return }
+            self?.confirmDeletion(id: id, dismissing: alert)
+        })
+        alert.addAction(UIAlertAction(title: Self.localized("Cancel"), style: .cancel) { [weak self, weak alert] _ in
+            guard let alert else { return }
+            self?.cancelDeletion(dismissing: alert)
+        })
+        present(alert, animated: true)
+        render()
+        return true
+    }
+
     private func canAdmitAction(in window: UIWindow?, generation: UUID) -> Bool {
         guard let window else { return false }
         return presentationGeneration == generation && viewIfLoaded?.window === window && canPresent
@@ -476,9 +516,15 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
             interactionErrorItemIDs = nil
         }
         let previousIDs = entries.map(\.id)
-        entries = downloads.entries
+        let aside = downloads.asideIDs
+        let all = downloads.entries.filter { !aside.contains($0.id) }
+        let kinds = Set(all.map(\.kind))
+        // The last file of the kind has gone.
+        if let kind, !kinds.contains(kind) { self.kind = nil }
+        kindBar.show(kinds, chosen: kind)
+        entries = all.filter { kind == nil || $0.kind == kind }
         if previousIDs != entries.map(\.id) {
-            tableView.reloadData()
+            showRows(insteadOf: previousIDs)
         } else {
             for index in tableView.indexPathsForVisibleRows ?? [] where entries.indices.contains(index.row) {
                 if let cell = tableView.cellForRow(at: index) as? BrowserMobileDownloadCell {
@@ -501,9 +547,31 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         retryButton.isHidden = !downloads.canRetryPersistence
         retryButton.isEnabled = !hasPendingAction && confirmation == nil && !downloads.isLoading
         clearButton.isEnabled = canStartAction && downloads.canClearCompleted &&
-            !downloads.isClearingCompleted
+            !downloads.isClearingCompleted && (kind == nil || entries.contains { $0.status == .completed })
         statusStack.isHidden = statusLabel.text == nil && retryButton.isHidden
         sizeStatusHeader()
+    }
+
+    /// Rows that only went, or only came, do so in front of the person.
+    private func showRows(insteadOf previousIDs: [UUID]) {
+        let changes = entries.map(\.id).difference(from: previousIDs)
+        guard tableView.window != nil, !previousIDs.isEmpty, !entries.isEmpty,
+              changes.insertions.isEmpty || changes.removals.isEmpty
+        else {
+            tableView.reloadData()
+            return
+        }
+        let paths = changes.map { change in
+            switch change {
+            case .insert(let row, _, _),
+                 .remove(let row, _, _): IndexPath(row: row, section: 0)
+            }
+        }
+        if changes.removals.isEmpty {
+            tableView.insertRows(at: paths, with: .automatic)
+        } else {
+            tableView.deleteRows(at: paths, with: .automatic)
+        }
     }
 
     private func configure(_ cell: BrowserMobileDownloadCell, entry: BrowserMobileDownload) {
@@ -541,36 +609,26 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
         }
     }
 
-    @discardableResult private func requestDeletion(id: UUID) -> Bool {
-        guard canStartAction, let window = view.window,
-              downloads.canDelete(id: id),
-              let entry = downloads.entries.first(where: { $0.id == id }) else { return false }
-        let alert = UIAlertController(
-            title: Self.localized("Delete Download?"),
-            message: String(
-                format: Self.localized("Delete “%@” from this browser? Copies saved to Files will remain."),
-                entry.filename,
-            ), preferredStyle: .alert,
+    private func setAside(id: UUID) -> Bool {
+        guard canStartAction, downloads.setAside(id: id), let host = navigationController?.view ?? view else {
+            return false
+        }
+        let undo = BrowserMobileToast.Action(
+            title: BrowserStrings.contextUndo, onLeave: { [downloads] in downloads.deleteAside(id: id) },
+            perform: { [downloads] in downloads.bringBack(id: id) },
         )
-        alert.view.accessibilityIdentifier = "browser.downloads.delete-confirmation"
-        confirmation = DownloadConfirmation(alert: alert, window: window, action: .delete(id))
-        alert.addAction(UIAlertAction(title: Self.localized("Delete"), style: .destructive) {
-            [weak self, weak alert] _ in
-            guard let alert else { return }
-            self?.confirmDeletion(id: id, dismissing: alert)
-        })
-        alert.addAction(UIAlertAction(title: Self.localized("Cancel"), style: .cancel) { [weak self, weak alert] _ in
-            guard let alert else { return }
-            self?.cancelDeletion(dismissing: alert)
-        })
-        present(alert, animated: true)
-        render()
+        BrowserMobileToast.show(
+            Self.localized("Download Deleted"), action: undo, in: host,
+            barTop: host.bounds.height - host.safeAreaInsets.bottom,
+        )
         return true
     }
 
     @objc private func requestClearCompleted() {
         guard canStartAction, let window = view.window, downloads.canClearCompleted,
-              let scope = downloads.captureCompletedClear(), !scope.ids.isEmpty else { return }
+              let captured = downloads.captureCompletedClear() else { return }
+        let scope = kind == nil ? captured : captured.limited(to: Set(entries.map(\.id)))
+        guard !scope.ids.isEmpty else { return }
         let message = scope.count == 1
             ? Self.localized("Remove this completed download from this browser? Copies saved to Files will remain.")
             : String(
@@ -864,20 +922,20 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
 
     private func sizeStatusHeader() {
         guard isViewLoaded else { return }
-        if statusStack.isHidden {
+        if statusStack.isHidden, kindBar.isHidden {
             if tableView.tableHeaderView != nil {
                 tableView.tableHeaderView = nil
             }
             return
         }
         let width = tableView.bounds.width
-        let size = statusStack.systemLayoutSizeFitting(
+        let size = header.systemLayoutSizeFitting(
             CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
             withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel,
         )
-        if statusStack.frame.size != size || tableView.tableHeaderView !== statusStack {
-            statusStack.frame = CGRect(origin: .zero, size: size)
-            tableView.tableHeaderView = statusStack
+        if header.frame.size != size || tableView.tableHeaderView !== header {
+            header.frame = CGRect(origin: .zero, size: size)
+            tableView.tableHeaderView = header
         }
     }
 }

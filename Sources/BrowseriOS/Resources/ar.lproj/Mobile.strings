@@ -145,6 +145,11 @@
 "No Downloads" = "لا توجد تنزيلات";
 "This file can’t be opened." = "لا يمكن فتح هذا الملف.";
 "This file can’t be renamed." = "لا يمكن إعادة تسمية هذا الملف.";
+"Download Deleted" = "تم حذف التنزيل";
+"Apps" = "التطبيقات";
+"Videos" = "مقاطع الفيديو";
+"PDFs" = "ملفات PDF";
+"Other" = "أخرى";
 "Files you download appear here." = "تظهر هنا الملفات التي تنزّلها.";
 "Downloading" = "جارٍ التنزيل";
 "Completed" = "مكتمل";

@@ -145,6 +145,11 @@
 "No Downloads" = "Nincs letöltés";
 "This file can’t be opened." = "Ez a fájl nem nyitható meg.";
 "This file can’t be renamed." = "Ez a fájl nem nevezhető át.";
+"Download Deleted" = "Letöltés törölve";
+"Apps" = "Alkalmazások";
+"Videos" = "Videók";
+"PDFs" = "PDF-ek";
+"Other" = "Egyéb";
 "Files you download appear here." = "A letöltött fájlok itt jelennek meg.";
 "Downloading" = "Letöltés folyamatban";
 "Completed" = "Befejezve";

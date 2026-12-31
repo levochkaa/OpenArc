@@ -18,6 +18,9 @@ struct BrowserMobileDownload: Identifiable, Equatable {
     /// The page made the file itself (`blob:` or `data:`), so `sourceURL` is the page.
     var isGenerated = false
 
+    /// What the list can be narrowed to.
+    var kind: CoreMobileDownloadKind { coreMobileDownloadKind(filename: filename) }
+
     /// The file's own address, for Copy Link.
     var linkURL: URL? {
         guard !isGenerated, let sourceURL,
@@ -84,6 +87,9 @@ struct BrowserMobileDownloadClearScope: Equatable {
         self.ids = ids
         self.ownerID = ownerID
     }
+
+    /// Only those of `shown`, when the list is narrowed to a kind.
+    func limited(to shown: Set<UUID>) -> Self { .init(ids: ids.intersection(shown), ownerID: ownerID) }
 }
 
 // MARK: - BrowserMobileDownloadClearResult
@@ -207,6 +213,8 @@ enum BrowserMobileDownloadClearResult: Equatable {
     let questions = BrowserMobileDownloadQuestions()
     private(set) var isLoading = false
     private(set) var error: String?
+    /// Files swiped off the list while Undo is offered. They are whole until `deleteAside`.
+    private(set) var asideIDs = Set<UUID>()
 
     private let disk: any BrowserMobileDownloadStoring
     private let clearOwnerID = UUID()
@@ -243,7 +251,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
     var isClearingCompleted: Bool { activeClearScope != nil }
 
     private var capturableCompletedIDs: Set<UUID> {
-        persistedIDs.subtracting(pendingCompletions.keys).subtracting(transfers.values.map(\.id))
+        persistedIDs.subtracting(asideIDs).subtracting(pendingCompletions.keys).subtracting(transfers.values.map(\.id))
     }
 
     init(directory: URL) {
@@ -307,6 +315,27 @@ enum BrowserMobileDownloadClearResult: Equatable {
             failedRemovals.insert(id)
             refreshError()
             return false
+        }
+    }
+
+    func setAside(id: UUID) -> Bool {
+        guard canDelete(id: id), asideIDs.insert(id).inserted else { return false }
+        notify()
+        return true
+    }
+
+    /// Undo: the row is back in its place.
+    func bringBack(id: UUID) {
+        guard asideIDs.remove(id) != nil else { return }
+        notify()
+    }
+
+    /// Undo is no longer offered. A file that cannot go comes back to the list with the reason.
+    func deleteAside(id: UUID) {
+        guard asideIDs.contains(id) else { return }
+        Task { [self] in
+            _ = await remove(id: id)
+            bringBack(id: id)
         }
     }
 

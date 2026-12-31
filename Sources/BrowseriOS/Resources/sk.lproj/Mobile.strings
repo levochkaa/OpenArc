@@ -145,6 +145,11 @@
 "No Downloads" = "Žiadne stiahnuté súbory";
 "This file can’t be opened." = "Tento súbor sa nedá otvoriť.";
 "This file can’t be renamed." = "Tento súbor sa nedá premenovať.";
+"Download Deleted" = "Stiahnutý súbor odstránený";
+"Apps" = "Aplikácie";
+"Videos" = "Videá";
+"PDFs" = "PDF";
+"Other" = "Ostatné";
 "Files you download appear here." = "Tu sa zobrazia súbory, ktoré stiahnete.";
 "Downloading" = "Sťahovanie";
 "Completed" = "Dokončené";

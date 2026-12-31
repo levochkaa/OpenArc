@@ -92,10 +92,11 @@ sealed class ListRow {
         val onChange: (String) -> Unit,
     ) : ListRow()
 
-    /** Any view, made once for the [id]. [isPlain] drops the row's background. */
+    /** Any view, made once for the [id]. [isPlain] drops the row's background, [isWide] its margins too. */
     class Custom(
         override val id: String,
-        val isPlain: Boolean = false,
+        val isWide: Boolean = false,
+        val isPlain: Boolean = isWide,
         val swipe: List<SwipeAction> = emptyList(),
         val make: (Context) -> View,
     ) : ListRow()
@@ -115,6 +116,8 @@ class ListSection(
     val header: CharSequence? = null,
     val footer: CharSequence? = null,
     val isTitled: Boolean = false,
+    /** The space above a section without a header, dp; null for the usual one. */
+    val gap: Int? = null,
 )
 
 /** Collects a [ListScreen]'s sections. */
@@ -126,9 +129,10 @@ class ListBuilder {
         header: CharSequence? = null,
         footer: CharSequence? = null,
         isTitled: Boolean = false,
+        gap: Int? = null,
         rows: MutableList<ListRow>.() -> Unit,
     ) {
-        sections += ListSection(id, buildList(rows), header, footer, isTitled)
+        sections += ListSection(id, buildList(rows), header, footer, isTitled, gap)
     }
 }
 
@@ -175,7 +179,7 @@ class GroupedList(context: Context, private val checkName: String = "browser.she
     private sealed interface Entry {
         val id: String
 
-        data class Header(override val id: String, val text: CharSequence?, val isTitle: Boolean) : Entry
+        data class Header(override val id: String, val text: CharSequence?, val isTitle: Boolean, val gap: Int?) : Entry
 
         data class Footer(override val id: String, val text: CharSequence) : Entry
 
@@ -276,7 +280,7 @@ class GroupedList(context: Context, private val checkName: String = "browser.she
         val old = entries
         val new = buildList {
             for (section in sections) {
-                add(Entry.Header("header:${section.id}", section.header, section.isTitled))
+                add(Entry.Header("header:${section.id}", section.header, section.isTitled, section.gap))
                 section.rows.forEachIndexed { index, row ->
                     add(Entry.Cell(row, index == 0, index == section.rows.lastIndex))
                 }
@@ -350,6 +354,7 @@ class GroupedList(context: Context, private val checkName: String = "browser.she
                     val row = entries.firstNotNullOf { ((it as? Entry.Cell)?.row as? ListRow.Custom)?.takeIf { row -> row.id == id } }
                     CellFrame(context).apply {
                         isPlain = row.isPlain
+                        if (row.isWide) padding(0)
                         addView(row.make(context), linear())
                     }
                 }
@@ -361,6 +366,7 @@ class GroupedList(context: Context, private val checkName: String = "browser.she
         override fun onBindViewHolder(holder: Holder, position: Int) {
             when (val entry = entries[position]) {
                 is Entry.Header -> (holder.content as TextView).apply {
+                    layoutParams = layoutParams.apply { height = entry.gap?.let { dp(it) } ?: WRAP }
                     text = entry.text
                     val isHeading = entry.text != null
                     ViewCompat.setAccessibilityHeading(this, isHeading)

@@ -145,6 +145,11 @@
 "No Downloads" = "Ingen nedlastinger";
 "This file can’t be opened." = "Denne filen kan ikke åpnes.";
 "This file can’t be renamed." = "Denne filen kan ikke gis nytt navn.";
+"Download Deleted" = "Nedlasting slettet";
+"Apps" = "Apper";
+"Videos" = "Videoer";
+"PDFs" = "PDF-er";
+"Other" = "Annet";
 "Files you download appear here." = "Filer du laster ned, vises her.";
 "Downloading" = "Laster ned";
 "Completed" = "Fullført";

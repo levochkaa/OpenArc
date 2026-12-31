@@ -321,17 +321,7 @@ extension BrowserMobileUITests {
 
     func requestDeletion(_ id: UUID) async throws -> UIAlertController {
         layout()
-        let table = controller.tableView!
-        let index = try #require((0..<rowCount).first { row in
-            table.cellForRow(at: IndexPath(row: row, section: 0))?.accessibilityIdentifier == "browser.downloads.\(id)"
-        })
-        let path = IndexPath(row: index, section: 0)
-        let cell = try #require(table.cellForRow(at: path))
-        let configuration = try #require(controller.tableView(table, trailingSwipeActionsConfigurationForRowAt: path))
-        #expect(!configuration.performsFirstActionWithFullSwipe)
-        let action = try #require(configuration.actions.first)
-        #expect(action.style == .destructive && action.title == "Delete")
-        action.handler(action, cell) { _ in }
+        #expect(controller.requestDeletion(id: id))
         try await removalWait { controller.presentedViewController is UIAlertController }
         let alert = try #require(controller.presentedViewController as? UIAlertController)
         try await removalWait { !alert.isBeingPresented }

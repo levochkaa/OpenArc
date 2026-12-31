@@ -105,6 +105,35 @@ import Testing
         #expect(try await Data(contentsOf: reopened.exportURL(id: entry.id)) == Data("pdf".utf8))
     }
 
+    @Test func aFileSetAsideIsWholeUntilItGoesAndComesBackWhenItCannot() async throws {
+        let f = DownloadDeletionFixture()
+        defer { f.remove() }
+        let first = try await f.seed("first.txt")
+        let second = try await f.seed("second.txt")
+        let downloads = BrowserMobileDownloads(disk: f.disk)
+        await downloads.load()
+        #expect(downloads.setAside(id: first.id) && !downloads.setAside(id: first.id))
+        // Clear takes only what the list shows.
+        #expect(downloads.captureCompletedClear()?.ids == [second.id])
+        #expect(try Data(contentsOf: f.url(first)) == Data("fixture".utf8))
+        downloads.bringBack(id: first.id)
+        #expect(downloads.asideIDs.isEmpty && downloads.canDelete(id: first.id))
+
+        #expect(downloads.setAside(id: first.id))
+        f.faults.failWrites(true)
+        downloads.deleteAside(id: first.id)
+        try await deletionWait { downloads.asideIDs.isEmpty }
+        #expect(downloads.entries.count == 2 && downloads.error != nil)
+        f.faults.failWrites(false)
+        await downloads.retryPersistence()
+        #expect(downloads.entries.map(\.id) == [second.id])
+
+        #expect(downloads.setAside(id: second.id))
+        downloads.deleteAside(id: second.id)
+        try await deletionWait { downloads.asideIDs.isEmpty }
+        #expect(downloads.entries.isEmpty && !FileManager.default.fileExists(atPath: f.url(second).path))
+    }
+
     @Test func aFileSavedElsewhereKeepsItsNameUntilThatEnds() async throws {
         let f = DownloadDeletionFixture()
         defer { f.remove() }

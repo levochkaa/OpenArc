@@ -144,17 +144,25 @@ class FakeShell private constructor(
     override fun show(screen: ShellScreen) = onShow(screen)
 
     override fun toast(text: String, symbol: String?, action: ToastAction?) {
+        var isUsed = false
         val pill = activity.row {
             background = rounded(0xE6303034.toInt(), dp(24f))
             padding(dp(20), dp(12))
             addView(context.text(TextStyle.SUBHEADLINE, text) { Color.WHITE }, linear(WRAP))
             if (action != null) {
                 addView(context.text(TextStyle.SUBHEADLINE, action.title) { it.blue }, linear(WRAP).apply { marginStart = dp(16) })
-                setOnClickListener { action.run() }
+                setOnClickListener {
+                    isUsed = true
+                    window.top.removeView(this)
+                    action.run()
+                }
             }
         }
         window.top.addView(pill, frame(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = activity.dp(100) })
-        pill.postDelayed({ window.top.removeView(pill) }, 2500)
+        pill.postDelayed({
+            window.top.removeView(pill)
+            if (!isUsed) action?.onLeave?.invoke()
+        }, 2500)
     }
 
     override fun share(url: String, title: String?, anchor: View?) = toast("share $url")

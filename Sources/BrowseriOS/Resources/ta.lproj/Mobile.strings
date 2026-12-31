@@ -145,6 +145,11 @@
 "No Downloads" = "பதிவிறக்கங்கள் இல்லை";
 "This file can’t be opened." = "இந்தக் கோப்பைத் திறக்க முடியவில்லை.";
 "This file can’t be renamed." = "இந்தக் கோப்பின் பெயரை மாற்ற முடியவில்லை.";
+"Download Deleted" = "பதிவிறக்கம் நீக்கப்பட்டது";
+"Apps" = "ஆப்ஸ்";
+"Videos" = "வீடியோக்கள்";
+"PDFs" = "PDF";
+"Other" = "பிற";
 "Files you download appear here." = "நீங்கள் பதிவிறக்கும் கோப்புகள் இங்கே தோன்றும்.";
 "Downloading" = "பதிவிறக்கப்படுகிறது";
 "Completed" = "முடிந்தது";

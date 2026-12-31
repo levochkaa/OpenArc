@@ -145,6 +145,11 @@
 "No Downloads" = "Ei latauksia";
 "This file can’t be opened." = "Tätä tiedostoa ei voi avata.";
 "This file can’t be renamed." = "Tätä tiedostoa ei voi nimetä uudelleen.";
+"Download Deleted" = "Lataus poistettu";
+"Apps" = "Apit";
+"Videos" = "Videot";
+"PDFs" = "PDF:t";
+"Other" = "Muut";
 "Files you download appear here." = "Lataamasi tiedostot näkyvät täällä.";
 "Downloading" = "Ladataan";
 "Completed" = "Valmis";

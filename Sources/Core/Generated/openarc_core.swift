@@ -33894,6 +33894,110 @@ public func FfiConverterTypeCoreMemoryPressure_lift(_ buf: RustBuffer) throws ->
 
 
 
+/**
+ * What a phone's list of downloads can be narrowed to, in the order its buttons stand.
+ */
+
+public enum CoreMobileDownloadKind: Equatable, Hashable {
+    
+    case app
+    case image
+    case video
+    case audio
+    case pdf
+    case document
+    case other
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreMobileDownloadKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMobileDownloadKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreMobileDownloadKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMobileDownloadKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .app
+        
+        case 2: return .image
+        
+        case 3: return .video
+        
+        case 4: return .audio
+        
+        case 5: return .pdf
+        
+        case 6: return .document
+        
+        case 7: return .other
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreMobileDownloadKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .app:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .image:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .video:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .audio:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .pdf:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .document:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .other:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMobileDownloadKind_lift(_ buf: RustBuffer) throws -> CoreMobileDownloadKind {
+    return try FfiConverterTypeCoreMobileDownloadKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMobileDownloadKind_lower(_ value: CoreMobileDownloadKind) -> RustBuffer {
+    return FfiConverterTypeCoreMobileDownloadKind.lower(value)
+}
+
+
+
 public 
 enum CoreMobileDownloadManifestError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -49622,6 +49726,17 @@ public func coreDownloadsMergeHistory(items: [CoreDownloadItem], history: [CoreD
 })
 }
 /**
+ * By the name's ending, as what opens the file is.
+ */
+public func coreMobileDownloadKind(filename: String) -> CoreMobileDownloadKind  {
+    return try!  FfiConverterTypeCoreMobileDownloadKind_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_download_kind(
+        FfiConverterString.lower(filename),uniffiCallStatus
+    )
+})
+}
+/**
  * The downloads a phone's manifest keeps: version 1, distinct identities, and only completed downloads whose
  * name is safe, whose size is whole and which carry no error.
  */
@@ -56636,6 +56751,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_downloads_merge_history() != 58438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_download_kind() != 51871) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_download_manifest_read() != 16537) {

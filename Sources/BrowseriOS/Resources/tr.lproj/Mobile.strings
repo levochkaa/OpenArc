@@ -145,6 +145,11 @@
 "No Downloads" = "İndirme Yok";
 "This file can’t be opened." = "Bu dosya açılamıyor.";
 "This file can’t be renamed." = "Bu dosyanın adı değiştirilemiyor.";
+"Download Deleted" = "İndirme Silindi";
+"Apps" = "Uygulamalar";
+"Videos" = "Videolar";
+"PDFs" = "PDF'ler";
+"Other" = "Diğer";
 "Files you download appear here." = "İndirdiğiniz dosyalar burada görünür.";
 "Downloading" = "İndiriliyor";
 "Completed" = "Tamamlandı";

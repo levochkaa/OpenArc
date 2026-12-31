@@ -26,13 +26,19 @@ Only committed completed records survive reopening. After validating the manifes
 
 ## Individual deletion
 
-Delete is available through a destructive swipe action with full swipe disabled, a context menu and an accessibility action. A native confirmation identifies the captured filename and explains that copies already saved to Files remain. Cancel makes no removal request. Confirm rechecks the original window, current entry UUID and profile-wide eligibility after the alert dismisses; row reordering or reuse cannot retarget it.
+A swipe deletes without a question. The coordinator sets the file aside (`asideIDs`): it leaves every window's list and Clear Completed, while its record and bytes stay. A toast in the sheet offers Undo for 4.5 seconds. When the toast goes without it, with its time, a newer toast or the sheet, the removal below runs; if that fails, the row comes back with the error. An app that ends before that keeps the file.
+
+Delete is also in the context menu and among the accessibility actions, and asks. A native confirmation identifies the captured filename and explains that copies already saved to Files remain. Cancel makes no removal request. Confirm rechecks the original window, current entry UUID and profile-wide eligibility after the alert dismisses; row reordering or reuse cannot retarget it.
 
 Eligibility follows durable membership. A completed record whose file is now missing can still be deleted, even though its row displays Failed. Active transfers, pending completion commits and files held by an export lease cannot be deleted. A stale or busy confirmation does not queue a future removal.
 
 Removal atomically writes the remaining manifest before deleting the UUID directory. A manifest-write failure leaves both record and file unchanged. Retry retains the exact failed UUID in the running coordinator; newly completed downloads are unaffected. This pre-commit retry intent is not persisted across process termination, so reopening retains the original record until another explicit removal.
 
 After the manifest commits, the row is removed in every observing window. A file-cleanup failure does not reverse that result: it becomes a cleanup backlog with Retry. Reopening reconstructs that backlog from UUID directories absent from the valid manifest. Published disk states carry actor-ordered revisions, so a late read or completion cannot restore an older list or cleanup state. These revisions coordinate the running process; they are not a new manifest version.
+
+## Kinds
+
+`BrowserMobileDownloadKindBar` narrows the list to one kind of file once it holds two. The core (`core_mobile_download_kind`) reads the kind from the name's ending, for Android too. Clear Completed then takes only the rows shown.
 
 ## Renaming
 

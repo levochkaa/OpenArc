@@ -348,6 +348,41 @@ class DownloadsTest {
     }
 
     @Test
+    fun `a file swiped away keeps its place, record and file until Undo is gone`() = runBlocking {
+        finish("first.pdf")
+        val second = finish("second.pdf")
+        finish("third.pdf")
+        fun names() = downloads.entries.value.map { it.fileName }
+        fun records() = Regex("[a-z]+\\.pdf(?=\",\"sourceUrl)").findAll(list.readText()).map { it.value }.toList()
+        assertTrue(downloads.setAside(second))
+        assertEquals(listOf("third.pdf", "first.pdf"), names())
+        // Written meanwhile, and what the app would read had it been killed.
+        finish("fourth.pdf")
+        assertEquals(4, folder.files.size)
+        assertEquals(listOf("fourth.pdf", "third.pdf", "second.pdf", "first.pdf"), records())
+        downloads.bringBack(second)
+        assertEquals(listOf("fourth.pdf", "third.pdf", "second.pdf", "first.pdf"), names())
+
+        // The system keeps the file: the row comes back and the list says so.
+        downloads.setAside(second)
+        folder.refuses = true
+        downloads.deleteAside(second)
+        assertEquals(listOf("fourth.pdf", "third.pdf", "second.pdf", "first.pdf"), names())
+        assertEquals(R.string.oa_downloads_error_remove, downloads.error.value)
+
+        folder.refuses = false
+        downloads.setAside(second)
+        downloads.deleteAside(second)
+        downloads.bringBack(second)
+        assertEquals(listOf("fourth.pdf", "third.pdf", "first.pdf"), names())
+        assertEquals(3, folder.files.size)
+        assertNull(downloads.error.value)
+        assertEquals(names(), records())
+        downloads.start("https://example.com/running.pdf")
+        assertFalse(downloads.setAside(entry.id))
+    }
+
+    @Test
     fun `clearing keeps what finished after the question and what still runs`() = runBlocking {
         finish("first.pdf")
         val asked = downloads.completedIds

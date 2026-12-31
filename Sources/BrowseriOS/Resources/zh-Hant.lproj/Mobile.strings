@@ -145,6 +145,11 @@
 "No Downloads" = "沒有下載項目";
 "This file can’t be opened." = "無法打開此檔案。";
 "This file can’t be renamed." = "無法重新命名此檔案。";
+"Download Deleted" = "已刪除下載項目";
+"Apps" = "應用程式";
+"Videos" = "影片";
+"PDFs" = "PDF";
+"Other" = "其他";
 "Files you download appear here." = "您下載的檔案會顯示在這裡。";
 "Downloading" = "正在下載";
 "Completed" = "已完成";

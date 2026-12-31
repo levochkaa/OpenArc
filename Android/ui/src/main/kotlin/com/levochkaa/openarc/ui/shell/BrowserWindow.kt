@@ -1018,9 +1018,10 @@ class BrowserWindow(
         new.translationX = shift
     }
 
-    /** Above the bar, or the panel or keyboard that stands over it. */
+    /** Above the bar, or the panel or keyboard that stands over it; a sheet hides those, so over one at its bottom. */
     private val toastBottom: Int
         get() {
+            if (view.topOverlay is Sheet) return max(view.edges.bars.bottom, view.edges.keyboard) + activity.dp(24)
             val top = min(panels.top ?: barTop, (view.height - view.edges.keyboard).toFloat())
             return (view.height - top + activity.dp(24.5f)).roundToInt().coerceAtMost(max(view.height - activity.dp(120), 0))
         }

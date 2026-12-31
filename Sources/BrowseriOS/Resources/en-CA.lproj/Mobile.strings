@@ -145,6 +145,11 @@
 "No Downloads" = "No Downloads";
 "This file can’t be opened." = "This file can’t be opened.";
 "This file can’t be renamed." = "This file can’t be renamed.";
+"Download Deleted" = "Download Deleted";
+"Apps" = "Apps";
+"Videos" = "Videos";
+"PDFs" = "PDFs";
+"Other" = "Other";
 "Files you download appear here." = "Files you download appear here.";
 "Downloading" = "Downloading";
 "Completed" = "Completed";

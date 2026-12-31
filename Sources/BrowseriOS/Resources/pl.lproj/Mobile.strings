@@ -145,6 +145,11 @@
 "No Downloads" = "Brak pobranych plików";
 "This file can’t be opened." = "Nie można otworzyć tego pliku.";
 "This file can’t be renamed." = "Nie można zmienić nazwy tego pliku.";
+"Download Deleted" = "Pobrany plik usunięty";
+"Apps" = "Aplikacje";
+"Videos" = "Filmy";
+"PDFs" = "Pliki PDF";
+"Other" = "Inne";
 "Files you download appear here." = "Tutaj pojawiają się pobrane pliki.";
 "Downloading" = "Pobieranie";
 "Completed" = "Ukończono";

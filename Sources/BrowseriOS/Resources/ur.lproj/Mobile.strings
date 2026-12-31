@@ -145,6 +145,11 @@
 "No Downloads" = "کوئی ڈاؤن لوڈ نہیں";
 "This file can’t be opened." = "یہ فائل نہیں کھولی جا سکتی۔";
 "This file can’t be renamed." = "اس فائل کا نام تبدیل نہیں کیا جا سکتا۔";
+"Download Deleted" = "ڈاؤن لوڈ حذف ہو گیا";
+"Apps" = "ایپس";
+"Videos" = "ویڈیوز";
+"PDFs" = "PDF";
+"Other" = "دیگر";
 "Files you download appear here." = "آپ جو فائلیں ڈاؤن لوڈ کرتے ہیں وہ یہاں ظاہر ہوتی ہیں۔";
 "Downloading" = "ڈاؤن لوڈ ہو رہا ہے";
 "Completed" = "مکمل";

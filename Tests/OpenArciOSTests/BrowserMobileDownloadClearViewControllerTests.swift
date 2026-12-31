@@ -188,11 +188,7 @@ extension BrowserMobileUITests {
         let source = ClearUIModel(entries: [entry])
         let host = try ClearUIHost(source)
         defer { host.close() }
-        let swipe = try #require(host.controller.tableView(
-            host.controller.tableView, trailingSwipeActionsConfigurationForRowAt: .init(row: 0, section: 0),
-        ))
-        let delete = try #require(swipe.actions.first)
-        delete.handler(delete, host.controller.view) { _ in }
+        #expect(host.controller.requestDeletion(id: entry.id))
         try await clearUIWait { host.controller.presentedViewController is UIAlertController }
         let deletion = try #require(host.controller.presentedViewController as? UIAlertController)
         #expect(!host.clearButton.isEnabled)
@@ -201,7 +197,7 @@ extension BrowserMobileUITests {
         host.controller.cancelDeletion(dismissing: deletion)
         try await clearUIWait { deletion.presentingViewController == nil && host.clearButton.isEnabled }
         let clear = try await host.openClear()
-        delete.handler(delete, host.controller.view) { _ in }
+        #expect(!host.controller.requestDeletion(id: entry.id))
         #expect(host.controller.presentedViewController === clear)
         source.nextResult = .invalidScope
         host.controller.confirmClearCompleted(dismissing: clear)
@@ -224,11 +220,7 @@ extension BrowserMobileUITests {
         if clear {
             alert = try await host.openClear()
         } else {
-            let swipe = try #require(host.controller.tableView(
-                host.controller.tableView, trailingSwipeActionsConfigurationForRowAt: .init(row: 0, section: 0),
-            ))
-            let action = try #require(swipe.actions.first)
-            action.handler(action, host.controller.view) { _ in }
+            #expect(host.controller.requestDeletion(id: entry.id))
             try await clearUIWait { host.controller.presentedViewController is UIAlertController }
             alert = try #require(host.controller.presentedViewController as? UIAlertController)
             try await clearUIWait { !alert.isBeingPresented }
@@ -316,6 +308,7 @@ enum ClearUIUnavailableOwner: CaseIterable { case hidden, done, inactive, discon
     var isLoading = false
     var error: String?
     var isClearingCompleted = false
+    let asideIDs = Set<UUID>()
     var busyIDs = Set<UUID>()
     var captures = [BrowserMobileDownloadClearScope]()
     var clearCalls = [BrowserMobileDownloadClearScope]()
@@ -409,6 +402,9 @@ enum ClearUIUnavailableOwner: CaseIterable { case hidden, done, inactive, discon
     func isPrivate(id _: UUID) -> Bool { false }
 
     func rename(id _: UUID, to _: String) -> Bool { false }
+    func setAside(id _: UUID) -> Bool { false }
+    func bringBack(id _: UUID) {}
+    func deleteAside(id _: UUID) {}
 
     func remove(id: UUID) -> Bool {
         removals.append(id)

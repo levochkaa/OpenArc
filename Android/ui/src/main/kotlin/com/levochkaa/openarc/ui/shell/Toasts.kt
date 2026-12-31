@@ -62,7 +62,7 @@ internal class ToastView(
     context: Context,
     text: String,
     symbol: String?,
-    action: ToastAction?,
+    private val action: ToastAction?,
     /** Milliseconds it stays for. */
     stay: Int = if (action == null) 2800 else 4500,
 ) : LinearLayout(context) {
@@ -77,6 +77,9 @@ internal class ToastView(
     /** How far below its new place it still is. */
     private val way = SpringValue(0f) { place(drop) }
     private var isHiding = false
+
+    /** The button was pressed, or the time for that is over. */
+    private var isOver = false
     private val leave = Runnable { hide() }
 
     init {
@@ -106,6 +109,8 @@ internal class ToastView(
                 asButton()
                 checkId = "browser.toast.action"
                 setOnClickListener { _ ->
+                    if (isOver) return@setOnClickListener
+                    isOver = true
                     hide()
                     it.run()
                 }
@@ -138,9 +143,22 @@ internal class ToastView(
         way.animateTo(0f, Spring(0.3f), threshold = 0.5f)
     }
 
+    private fun end() {
+        if (isOver) return
+        isOver = true
+        action?.onLeave?.invoke()
+    }
+
+    /** The window goes with the toast in it. */
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        end()
+    }
+
     fun hide() {
         if (isHiding) return
         isHiding = true
+        end()
         removeCallbacks(leave)
         share.stop()
         val from = alpha

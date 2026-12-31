@@ -377,6 +377,40 @@ pub fn mobile_download_renamed(filename: String, typed: String) -> Option<String
     (name != filename).then_some(name)
 }
 
+/// What a phone's list of downloads can be narrowed to, in the order its buttons stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum CoreMobileDownloadKind {
+    App,
+    Image,
+    Video,
+    Audio,
+    Pdf,
+    Document,
+    Other,
+}
+
+/// By the name's ending, as what opens the file is.
+#[uniffi::export(name = "core_mobile_download_kind")]
+pub fn mobile_download_kind(filename: String) -> CoreMobileDownloadKind {
+    let ending = ending(&filename).unwrap_or_default().trim_start_matches('.').to_ascii_lowercase();
+    match ending.as_str() {
+        "apk" | "apks" | "apkm" | "xapk" | "aab" | "ipa" | "dmg" | "pkg" | "exe" | "msi" | "msix" | "appx" | "deb"
+        | "rpm" | "appimage" | "flatpak" | "snap" => CoreMobileDownloadKind::App,
+        "jpg" | "jpeg" | "jfif" | "png" | "gif" | "webp" | "avif" | "heic" | "heif" | "jxl" | "bmp" | "tif"
+        | "tiff" | "svg" | "ico" | "psd" | "dng" | "raw" => CoreMobileDownloadKind::Image,
+        "mp4" | "m4v" | "mov" | "webm" | "mkv" | "avi" | "3gp" | "3g2" | "mpg" | "mpeg" | "ogv" | "wmv" | "flv"
+        | "ts" | "m2ts" => CoreMobileDownloadKind::Video,
+        "mp3" | "m4a" | "m4b" | "aac" | "flac" | "wav" | "ogg" | "oga" | "opus" | "wma" | "aif" | "aiff" | "amr"
+        | "mid" | "midi" => CoreMobileDownloadKind::Audio,
+        "pdf" => CoreMobileDownloadKind::Pdf,
+        "doc" | "docx" | "docm" | "dot" | "dotx" | "xls" | "xlsx" | "xlsm" | "ppt" | "pptx" | "ppsx" | "odt"
+        | "ods" | "odp" | "pages" | "numbers" | "key" | "rtf" | "txt" | "text" | "log" | "md" | "csv" | "tsv"
+        | "json" | "xml" | "yaml" | "yml" | "html" | "htm" | "xhtml" | "mhtml" | "epub" | "mobi" | "azw3" | "fb2"
+        | "djvu" | "tex" | "ics" | "vcf" => CoreMobileDownloadKind::Document,
+        _ => CoreMobileDownloadKind::Other,
+    }
+}
+
 /// `UUID(uuidString:)?.uuidString`.
 fn uuid(text: &str) -> Option<String> {
     crate::sync::uuid::is_valid(text).then(|| text.to_ascii_uppercase())
@@ -501,6 +535,23 @@ mod rename_tests {
             ("report.pdf", "", None),
         ] {
             assert_eq!(renamed(filename, typed).as_deref(), want, "{filename} to {typed:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_s_ending_says_its_kind() {
+        for (filename, kind) in [
+            ("OpenArc.apk", CoreMobileDownloadKind::App),
+            ("IMG_2041.JPG", CoreMobileDownloadKind::Image),
+            ("talk.mp4", CoreMobileDownloadKind::Video),
+            ("song.mp3", CoreMobileDownloadKind::Audio),
+            ("report.final.pdf", CoreMobileDownloadKind::Pdf),
+            ("sheet.xlsx", CoreMobileDownloadKind::Document),
+            ("holiday.zip", CoreMobileDownloadKind::Other),
+            ("pdf", CoreMobileDownloadKind::Other),
+            (".pdf", CoreMobileDownloadKind::Other),
+        ] {
+            assert_eq!(mobile_download_kind(filename.to_owned()), kind, "{filename}");
         }
     }
 

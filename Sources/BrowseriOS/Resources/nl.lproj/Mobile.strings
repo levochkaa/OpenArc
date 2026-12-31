@@ -145,6 +145,11 @@
 "No Downloads" = "Geen downloads";
 "This file can’t be opened." = "Dit bestand kan niet worden geopend.";
 "This file can’t be renamed." = "De naam van dit bestand kan niet worden gewijzigd.";
+"Download Deleted" = "Download verwijderd";
+"Apps" = "Apps";
+"Videos" = "Video's";
+"PDFs" = "Pdf's";
+"Other" = "Overig";
 "Files you download appear here." = "Bestanden die je downloadt, verschijnen hier.";
 "Downloading" = "Downloaden";
 "Completed" = "Voltooid";

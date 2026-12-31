@@ -3,6 +3,8 @@ package com.levochkaa.openarc.data.downloads
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import kotlinx.serialization.Serializable
+import uniffi.openarc_core.CoreMobileDownloadKind
+import uniffi.openarc_core.coreMobileDownloadKind
 
 /** One transfer or finished file, as the list and the notes above the bar show it. */
 data class Download(
@@ -35,6 +37,9 @@ data class Download(
 
     /** Anyone on the way can read the file and put another in its place. */
     val isUnencrypted: Boolean get() = sourceUrl?.startsWith("http:", ignoreCase = true) == true && host !in setOf("localhost", "127.0.0.1", "[::1]")
+
+    /** What the list can be narrowed to. */
+    val kind: CoreMobileDownloadKind get() = coreMobileDownloadKind(fileName)
 
     /** By the name's ending, which decides what opens the file. */
     val mimeType: String get() = mimeType(fileName, null)

@@ -145,6 +145,11 @@
 "No Downloads" = "डाउनलोड नाहीत";
 "This file can’t be opened." = "ही फाइल उघडता येत नाही.";
 "This file can’t be renamed." = "या फाइलचे नाव बदलता येत नाही.";
+"Download Deleted" = "डाउनलोड हटवले";
+"Apps" = "ॲप्स";
+"Videos" = "व्हिडिओ";
+"PDFs" = "PDF";
+"Other" = "इतर";
 "Files you download appear here." = "तुम्ही डाउनलोड केलेल्या फाइल येथे दिसतात.";
 "Downloading" = "डाउनलोड करत आहे";
 "Completed" = "पूर्ण झाले";

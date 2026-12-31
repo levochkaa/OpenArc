@@ -145,6 +145,11 @@
 "No Downloads" = "Немає завантажень";
 "This file can’t be opened." = "Не вдалося відкрити цей файл.";
 "This file can’t be renamed." = "Не вдалося перейменувати цей файл.";
+"Download Deleted" = "Завантаження видалено";
+"Apps" = "Програми";
+"Videos" = "Відео";
+"PDFs" = "PDF";
+"Other" = "Інше";
 "Files you download appear here." = "Файли, які ви завантажуєте, відображаються тут.";
 "Downloading" = "Завантаження";
 "Completed" = "Виконано";

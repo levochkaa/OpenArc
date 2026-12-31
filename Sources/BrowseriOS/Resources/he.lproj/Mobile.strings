@@ -145,6 +145,11 @@
 "No Downloads" = "אין הורדות";
 "This file can’t be opened." = "לא ניתן לפתוח את הקובץ הזה.";
 "This file can’t be renamed." = "לא ניתן לשנות את שם הקובץ הזה.";
+"Download Deleted" = "ההורדה נמחקה";
+"Apps" = "אפליקציות";
+"Videos" = "סרטונים";
+"PDFs" = "קובצי PDF";
+"Other" = "אחר";
 "Files you download appear here." = "קבצים שאתה מוריד מופיעים כאן.";
 "Downloading" = "מוריד";
 "Completed" = "הושלם";

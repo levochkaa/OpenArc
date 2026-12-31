@@ -145,6 +145,11 @@
 "No Downloads" = "ไม่มีการดาวน์โหลด";
 "This file can’t be opened." = "เปิดไฟล์นี้ไม่ได้";
 "This file can’t be renamed." = "เปลี่ยนชื่อไฟล์นี้ไม่ได้";
+"Download Deleted" = "ลบไฟล์ที่ดาวน์โหลดแล้ว";
+"Apps" = "แอป";
+"Videos" = "วิดีโอ";
+"PDFs" = "PDF";
+"Other" = "อื่นๆ";
 "Files you download appear here." = "ไฟล์ที่คุณดาวน์โหลดจะปรากฏที่นี่";
 "Downloading" = "กำลังดาวน์โหลด";
 "Completed" = "เสร็จสิ้น";
