@@ -215,8 +215,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var isBackdropSampleScheduled = false
     /// Looks at the page's pixels that found it not drawn yet.
     private var backdropRetries = 0
-    /// The tab whose own pixels under the floating bar have decided its look.
-    private var pixelSampledTabID: String?
     /// A tab just switched to: until its page has loaded and drawn for a
     /// moment, its last picture decides the bar, not WebKit's empty background.
     private var settlingTab: (id: String, until: CFTimeInterval)?
@@ -1035,12 +1033,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
             if wait <= 0 { settlingTab = nil }
         }
-        // Floating glass shows what is right under it, which on many pages is not their background: only the first
-        // look at a page takes its word, and then the pixels decide.
-        let floats = bar.style.isFloating
-        if !floats || pixelSampledTabID != tab.id, let dark = Self.isDark(tab.state) {
+        // The page's background decides, not a photo that happens to lie under the bar.
+        if let dark = Self.isDark(tab.state) {
             setBackdropDark(dark)
-            if !floats { return }
+            return
         }
         guard !isBackdropSampleScheduled else { return }
         isBackdropSampleScheduled = true
@@ -1049,7 +1045,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             isBackdropSampleScheduled = false
             // Under a panel the bar keeps its look: what is there then is not what the panel goes back into.
             guard mode == .browsing, surface == nil, let id = workspace.selectedTabID, !contentView.isHidden,
-                  bar.style.isFloating || workspace.selectedTab.flatMap({ Self.isDark($0.state) }) == nil
+                  workspace.selectedTab.flatMap({ Self.isDark($0.state) }) == nil
             else { return }
             let height = expandedBarHeight
             let rect = bar.style.isFloating
@@ -1067,7 +1063,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     return
                 }
                 backdropRetries = 0
-                pixelSampledTabID = id
                 setBackdropDark(BrowserMobileBackdrop.isDark(luminance: luminance))
             }
         }

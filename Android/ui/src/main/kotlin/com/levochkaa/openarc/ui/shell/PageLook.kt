@@ -42,7 +42,7 @@ internal class PageLook(private val window: BrowserWindow) {
 
     /** A PDF draws its pages and scrolls without a word, so it is looked at a few times after it shows or is touched. */
     fun touched() {
-        if (window.tab?.page?.isPdf != true && !bar.isFloating) return
+        if (window.tab?.page?.isPdf != true) return
         looks = 0
         isSampling = true
         bar.removeCallbacks(sampling)
@@ -87,13 +87,8 @@ internal class PageLook(private val window: BrowserWindow) {
             }
             if (wait <= 0) settlingId = null
         }
-        val background = tab.page.backgroundColor
-        // Floating glass shows what is right under it, which on many pages is not their background: only the first look
-        // at a page takes its word, and then the pixels decide.
-        if (background != null && !(bar.isFloating && sampledId == tab.id)) {
-            bar.setDark(isDark(background))
-            if (!bar.isFloating) return
-        }
+        // The page's background decides, not a photo that happens to lie under the bar.
+        tab.page.backgroundColor?.let { return bar.setDark(isDark(it)) }
         if (sampledId == tab.id) bar.setDark(sampledDark)
         if (isSampling) return
         isSampling = true
@@ -104,8 +99,8 @@ internal class PageLook(private val window: BrowserWindow) {
         isSampling = false
         val tab = window.tab ?: return
         if (window.mode == BrowserWindow.Mode.SWITCHER || !window.showsWebPage) return
-        if (tab.page.backgroundColor != null && !bar.isFloating) return
-        if ((tab.page.isPdf || bar.isFloating) && looks < LOOKS.size) {
+        if (tab.page.backgroundColor != null) return
+        if (tab.page.isPdf && looks < LOOKS.size) {
             isSampling = true
             bar.postDelayed(sampling, LOOKS[looks++])
         }

@@ -1,0 +1,13 @@
+appearance dark
+open {site}/dark-photo.html
+wait --url dark-photo.html
+wait --js "document.readyState == 'complete'"
+wait --settled
+ios: phone: pixel 50%,822 --is #ffffff
+android: phone: pixel 50%,878 --is #ffffff
+open {site}/article.html
+wait --url article.html
+wait --settled
+ios: phone: pixel 50%,822 --is #000000
+android: phone: pixel 50%,878 --is #363636
+appearance light

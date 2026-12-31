@@ -19379,6 +19379,34 @@
       "note": "The side inset needs a physical iPhone Duo: the simulator drew the right color when the device did not"
     },
     {
+      "id": "ios-floating-bar-takes-the-pages-background-not-a-photo",
+      "area": "ios",
+      "title": "The floating bar turns light or dark with the page's background, not with a photo that lies under it",
+      "platforms": ["ios", "android"],
+      "priority": "p2",
+      "preconditions": [
+        "Settings, Address Bar on Floating; dark appearance",
+        "A fixture page with a dark background and a white block that reaches under the bar",
+        "A fixture page with a white background"
+      ],
+      "steps": [
+        {"do": "type", "target": "search field, after a tap on New Tab", "detail": "the dark page's address, then Go; capture the bar once the page rests"},
+        {"do": "type", "target": "search field, after a tap on New Tab", "detail": "the white page's address, then Go; capture the bar once the page rests"}
+      ],
+      "expect": [
+        "Over the white block of the dark page the glass stays dark and New Tab's plus white",
+        "On the white page the glass is light and the plus dark"
+      ],
+      "needs": ["screenshot"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-floating-bar-takes-the-pages-background-not-a-photo.ui"],
+        "android": ["script/regression/journeys/mobile/ios-floating-bar-takes-the-pages-background-not-a-photo.ui"]
+      },
+      "status": {"ios": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-fold-layout-around-status-column",
       "area": "ios",
       "title": "On iPhone Duo the bar, the error page, the Spaces sheet and the page menu lay out around the status column",
