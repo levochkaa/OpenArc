@@ -67,8 +67,10 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     /** The top edge of what stands at the window's bottom, for a toast. */
     val top: Float? get() = surface?.takeIf { !isClosing }?.restTop
 
-    /** The closed panels are out of the window, which tells its own views of a new language or text size. */
+    /** The closed panels are out of the window, which tells its own views of a new look, language or text size. */
     fun refreshTheme() {
+        surface?.shade()
+        shadeBase()
         for (panel in listOf(search, menu)) if (!panel.view.isAttachedToWindow) panel.view.refreshTheme()
     }
 
@@ -189,8 +191,16 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         window.chrome.addView(surface, window.chrome.indexOfChild(bar) + 1, frame())
         bar.isCovered = true
         view.hasPanel = true
+        shadeBase()
         showCatcher()
         return surface
+    }
+
+    /** What shows around the page's card has search's look; over the switcher and the home there is no card. */
+    private fun shadeBase() {
+        if (surface != null && window.mode == BrowserWindow.Mode.SEARCH) {
+            window.hasLightBase = !window.isNight && !overSwitcher && !window.isHome
+        }
     }
 
     /** Where the panel's capsule closes to, from the panel's top. */
@@ -472,6 +482,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         isClosing = false
         release(surface)
         if (!overSwitcher) window.placeCard(0f, 0f)
+        window.hasLightBase = false
         overSwitcher = false
         keepsPage = false
         window.look.update()
@@ -551,7 +562,10 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         window.workspace.openSearchCandidate(id)
     }
 
-    override fun onIncognito() = window.updateRecents()
+    override fun onIncognito() {
+        window.updateRecents()
+        window.look.updateIcons()
+    }
 
     override fun startChat(question: String) = AiSetup.whenChatReady(window.activity, window) {
         closeForPage()

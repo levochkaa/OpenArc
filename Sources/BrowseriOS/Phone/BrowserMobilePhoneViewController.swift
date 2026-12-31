@@ -38,6 +38,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private static let pageMenuRise = UICubicTimingParameters(
         controlPoint1: CGPoint(x: 0.3, y: 1), controlPoint2: CGPoint(x: 0.3, y: 1),
     )
+    private static let darkBase = UIColor(red: 22 / 255, green: 22 / 255, blue: 37 / 255, alpha: 1)
+    private static let lightBase = UIColor(red: 233 / 255, green: 233 / 255, blue: 241 / 255, alpha: 1)
     private static let pageMenuFall = UICubicTimingParameters(
         controlPoint1: CGPoint(x: 0.25, y: 1), controlPoint2: CGPoint(x: 0.2, y: 1),
     )
@@ -80,9 +82,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         // Leaving the switcher, the status bar takes the page's colors as its card starts to grow.
-        if mode == .switcher && !isLeavingSwitcher || mode == .search && !searchKeepsPage || showsHome {
-            return .lightContent
-        }
+        if mode == .switcher && !isLeavingSwitcher || showsHome { return .lightContent }
+        if mode == .search, !searchKeepsPage { return hasLightBase ? .darkContent : .lightContent }
         // A swipe's row of cards shows the app's backdrop until it lets go.
         if let swipe, swipe.isRow, !swipe.isSettling { return .lightContent }
         // The empty state or the load error fills the page's place.
@@ -250,6 +251,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Search opened from the page menu: the page stays full screen under
     /// the menu's dimming instead of shrinking into a card.
     private var searchKeepsPage = false
+    /// What shows around the page as search's card is light with a light search, until the page is whole again.
+    private var hasLightBase = false {
+        didSet {
+            guard hasLightBase != oldValue else { return }
+            view.backgroundColor = hasLightBase ? Self.lightBase : Self.darkBase
+            setNeedsStatusBarAppearanceUpdate()
+        }
+    }
+
     /// Drags the open search panel down to close it.
     private weak var surfacePan: UIPanGestureRecognizer?
     private var surfaceGhosts = [UIView]()
@@ -503,6 +513,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         if #available(iOS 18,*) { translator.install(in: self) }
         if #available(iOS 17,*) {
             registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+                self.matchSearchToSystem()
                 if self.contentView.isHidden { self.setBackdropDark(self.traitCollection.userInterfaceStyle == .dark) }
                 // iOS turns a window in the background light and dark for its app switcher pictures; pages
                 // follow only a change seen in front, or the one found when the window comes back.
@@ -522,7 +533,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             name: BrowserMobileSystemPlayerSetting.didChangeNotification, object: nil,
         )
         // Shows around the page while it is a card above the search panel.
-        view.backgroundColor = UIColor(red: 22 / 255, green: 22 / 255, blue: 37 / 255, alpha: 1)
+        view.backgroundColor = Self.darkBase
         pageContainer.backgroundColor = .systemBackground
         pageContainer.layer.cornerCurve = .continuous
         pageContainer.clipsToBounds = true
@@ -687,6 +698,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         if #available(iOS 17, *) { return }
         if isViewLoaded {
             updateElementFullscreen()
+            matchSearchToSystem()
             if contentView.isHidden { setBackdropDark(traitCollection.userInterfaceStyle == .dark) }
             if view.window?.windowScene?
                 .activationState != .background { BrowserSiteDarkMode.shared.appearanceChanged() }
@@ -1207,6 +1219,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// them as a finger moves the panel.
     private func setSurfaceTint(_ share: CGFloat, interactive: Bool = false) {
         surfaceTint?.setGlassShare(1 - share, interactive: interactive)
+        if !interactive { matchPanelGlass() }
         guard bar.style.isFloating, !bar.glass.isLiquid, let surface else { return }
         // The plain piece's own edge, gone as it turns into the panel.
         surface.layer.borderWidth = 1 / 3
@@ -1222,7 +1235,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             tint.showsMaterial = bar.background.showsMaterial
             return
         }
-        // On the bar's glass it is only the panel's own darker blur; without Liquid Glass it is the bar's piece itself.
+        // On the bar's glass it is only the panel's own blur; without Liquid Glass it is the bar's piece itself.
         tint.showsMaterial = panelGlass(of: surface) == nil
     }
 
@@ -1642,13 +1655,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 )
                 tint.autoresizingMask = [.flexibleRightMargin, .flexibleTopMargin]
             }
-            // Leans the glass toward the backdrop so it reads darker over light pages.
-            // Over the floating bar's glass, which lightens what is under it, more so.
             if let ownGlass, !ownGlass.isLiquid {
                 ownGlass.frame = tint.frame
                 ownGlass.autoresizingMask = tint.autoresizingMask
             }
-            tint.shadeColor = view.backgroundColor?.withAlphaComponent(ownGlass == nil ? 0.1 : 0.22)
             surface.addSubview(tint)
             surfaceTint = tint
             matchSurfaceTintToBar()
@@ -1908,6 +1918,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         bar.restoreControls()
         surface.removeFromSuperview()
         self.surface = nil
+        hasLightBase = false
         dropSurfaceGhosts()
         surfaceTint = nil
         surfaceGlass = nil
@@ -1935,6 +1946,30 @@ final class BrowserMobilePhoneViewController: UIViewController {
         searchPanel.collapsedTitle = bar.panelShowsAddress ? Self.displayAddress(workspace.selectedTab?.urlString) : nil
         searchPanel.isCollapsedTitleInsecure = bar.addressButton.isInsecure
         searchPanel.collapsedStyle = bar.isDark ? .dark : .light
+    }
+
+    /// The bar's piece of glass under an open search has search's look, or a dark one would show gray through a light
+    /// panel; closed, it is the bar's again.
+    private func matchPanelGlass() {
+        guard let surface, let tint = surfaceTint, let glass = panelGlass(of: surface) else { return }
+        glass.overrideUserInterfaceStyle = tint.glassShare == 1 ? tint.panelStyle : bar.isDark ? .dark : .light
+    }
+
+    /// An open search is light or dark with the system, and what shows around the page's card with it. Over the
+    /// switcher
+    /// and the home there is no card.
+    private func matchSearchToSystem() {
+        guard mode == .search, let surface, let tint = surfaceTint else { return }
+        let style: UIUserInterfaceStyle = traitCollection.userInterfaceStyle == .dark ? .dark : .light
+        tint.panelStyle = style
+        // Leans the glass toward its own look, so its text reads over a page of the other. Over the floating bar's
+        // glass
+        // more so.
+        let shade: CGFloat = panelGlass(of: surface) == nil ? 0.1 : 0.22
+        tint.shadeColor = (style == .dark ? Self.darkBase : .white).withAlphaComponent(shade)
+        matchPanelGlass()
+        searchPanel.panelStyle = style
+        hasLightBase = style == .light && !searchOverSwitcher && !showsHome
     }
 
     /// The page menu's address row opens search in the menu's place: the
@@ -2365,6 +2400,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             return false
         }
         matchSearchFieldToBar()
+        matchSearchToSystem()
         searchPanel.setFieldExpanded(false)
         addSurfacePan(to: surface)
         pageContainer.layer.cornerRadius = 0
@@ -2797,6 +2833,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let flight = UIView(frame: view.bounds)
         flight.isUserInteractionEnabled = false
         flight.backgroundColor = view.backgroundColor
+        hasLightBase = false
         if let card = pageContainer.snapshotView(afterScreenUpdates: false) {
             card.frame = pageContainer.frame
             flight.addSubview(card)

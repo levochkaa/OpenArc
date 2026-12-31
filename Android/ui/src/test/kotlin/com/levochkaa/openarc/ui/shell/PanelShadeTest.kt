@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class PanelShadeTest {
@@ -35,14 +36,21 @@ class PanelShadeTest {
     }
 
     @Test
-    fun `search stays dark over any bar`() {
+    fun `search is light in the light look over any bar`() = searchKeeps(GlassStyle.panelLight)
+
+    @Test
+    @Config(qualifiers = "night")
+    fun `search is dark in the dark look over any bar`() = searchKeeps(GlassStyle.panel)
+
+    private fun searchKeeps(style: GlassStyle) {
         val surface = PanelSurface(context, panel, bar, backdrop, isSearch = true) {}
         bar.onShade = surface::shade
         surface.stand()
-        bar.setDark(true, isAnimated = false)
-        assertEquals(GlassStyle.panel, surface.style)
-        bar.setDark(false, isAnimated = false)
-        assertEquals(GlassStyle.panel, surface.style)
+        for (isDark in listOf(true, false)) {
+            bar.setDark(isDark, isAnimated = false)
+            assertEquals(isDark, panel.isDark)
+            assertEquals(style, surface.style)
+        }
     }
 
     @Test
@@ -54,7 +62,7 @@ class PanelShadeTest {
         for (share in listOf(0.75f, 0.5f, 0f)) {
             surface.place { glass = share }
             assertEquals(1 - share, surface.clarity, 0f)
-            assertEquals(GlassStyle.panel, surface.style)
+            assertEquals(GlassStyle.panelLight, surface.style)
         }
 
         // Over a page and over the grid the bar has its glass, and the panel's turns into it.

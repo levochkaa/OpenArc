@@ -14,6 +14,32 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 {
     // MARK: Private
 
+    /// The panel's colors over its glass, light or dark with the system, and dark in Incognito.
+    private enum Ink {
+        static let text = ink(dark: .white, light: UIColor(white: 0.11, alpha: 1))
+        static let secondary = ink(dark: UIColor(white: 1, alpha: 0.5), light: gray(0.6))
+        static let placeholder = ink(dark: UIColor(white: 1, alpha: 0.45), light: gray(0.5))
+        static let pill = ink(dark: UIColor(white: 1, alpha: 0.12), light: UIColor(white: 0, alpha: 0.08))
+        static let pillText = ink(dark: UIColor(white: 1, alpha: 0.8), light: UIColor(white: 0.11, alpha: 0.8))
+        static let pressed = ink(dark: UIColor(white: 1, alpha: 0.11), light: UIColor(white: 0, alpha: 0.07))
+        /// The field's buttons.
+        static let idle = ink(dark: UIColor(white: 1, alpha: 0.55), light: gray(0.6))
+        static let active = ink(dark: UIColor(white: 1, alpha: 0.9), light: UIColor(white: 0.11, alpha: 0.9))
+        static let clear = ink(dark: UIColor(white: 1, alpha: 0.75), light: gray(0.6))
+        static let field = ink(dark: UIColor(white: 1, alpha: 0.1), light: UIColor(white: 0, alpha: 0.08))
+        static let border = ink(dark: UIColor(white: 1, alpha: 0.12), light: UIColor(white: 0, alpha: 0.12))
+        /// The field while it is still a piece of the floating bar on its way.
+        static let seat = ink(dark: UIColor(white: 1, alpha: 0.18), light: UIColor(white: 0, alpha: 0.14))
+
+        private static func gray(_ alpha: CGFloat) -> UIColor {
+            UIColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: alpha)
+        }
+
+        private static func ink(dark: UIColor, light: UIColor) -> UIColor {
+            UIColor { $0.userInterfaceStyle == .dark ? dark : light }
+        }
+    }
+
     /// A pressed row lights a rounded plate inset from the panel's edges,
     /// about as wide as the field, not the whole row.
     private final class PressedBackground: UIView {
@@ -25,7 +51,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            plate.backgroundColor = UIColor(white: 1, alpha: 0.11)
+            plate.backgroundColor = Ink.pressed
             plate.layer.cornerRadius = 12
             plate.layer.cornerCurve = .continuous
             addSubview(plate)
@@ -48,6 +74,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     }
 
     private final class Cell: UITableViewCell {
+        /// The panel's look; a cell's own traits may come only after its icon.
+        var isDark = true
+
         // MARK: Private
 
         private let icon = UIImageView()
@@ -65,19 +94,19 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             backgroundColor = .clear
             selectedBackgroundView = PressedBackground()
             icon.contentMode = .scaleAspectFit
-            icon.tintColor = .white
+            icon.tintColor = Ink.text
             icon.layer.cornerRadius = 4
             icon.layer.cornerCurve = .continuous
             icon.clipsToBounds = true
             title.font = .systemFont(ofSize: 17)
-            title.textColor = .white
+            title.textColor = Ink.text
             subtitle.font = .systemFont(ofSize: 13)
-            subtitle.textColor = UIColor(white: 1, alpha: 0.5)
+            subtitle.textColor = Ink.secondary
             ask.font = .systemFont(ofSize: 13, weight: .medium)
             ask.adjustsFontSizeToFitWidth = true
             ask.minimumScaleFactor = 0.8
-            ask.textColor = .white.withAlphaComponent(0.8)
-            ask.backgroundColor = .white.withAlphaComponent(0.12)
+            ask.textColor = Ink.pillText
+            ask.backgroundColor = Ink.pill
             ask.textAlignment = .center
             ask.layer.cornerRadius = 12
             ask.clipsToBounds = true
@@ -121,7 +150,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
                 let text = NSMutableAttributedString(string: item.title)
                 let end = item.title.index(item.title.startIndex, offsetBy: typed.count)
                 text.addAttribute(
-                    .foregroundColor, value: UIColor(white: 1, alpha: 0.5),
+                    .foregroundColor, value: Ink.secondary,
                     range: NSRange(item.title.startIndex..<end, in: item.title),
                 )
                 title.attributedText = text
@@ -150,18 +179,22 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
                     icon.image = engine == .google
                         ? UIImage(named: "GoogleLogo")
                         :
-                        (BrowserMobileFavicons.shared
-                            .iconOnDark(forPage: engine.searchURLString(for: "")) ??
-                            UIImage(systemName: "magnifyingglass"))
+                        (favicon(forPage: engine.searchURLString(for: "")) ?? UIImage(systemName: "magnifyingglass"))
                 } else { icon.image = UIImage(systemName: ask.isHidden ? "magnifyingglass" : "sparkles") }
                 icon.layer.cornerRadius = 0
-            } else if let image = BrowserMobileFavicons.shared.iconOnDark(forPage: item.iconPage) {
+            } else if let image = favicon(forPage: item.iconPage) {
                 icon.image = image
                 icon.layer.cornerRadius = 4
             } else {
                 icon.image = UIImage(systemName: "globe")
                 icon.layer.cornerRadius = 0
             }
+        }
+
+        private func favicon(forPage page: String?) -> UIImage? {
+            isDark
+                ? BrowserMobileFavicons.shared.iconOnDark(forPage: page)
+                : BrowserMobileFavicons.shared.icon(forPage: page)
         }
     }
 
@@ -212,6 +245,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         didSet {
             guard isIncognito != oldValue else { return }
             if isIncognito { dictation.stop() }
+            if window == nil { matchStyle() }
             updateAccessories(animated: window != nil)
             refresh(complete: false)
         }
@@ -225,6 +259,14 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// with no jump when the panel closes.
     var collapsedStyle = UIUserInterfaceStyle.light {
         didSet { applyFieldLook() }
+    }
+
+    /// The open panel's look, the system's whatever the page's is.
+    var panelStyle = UIUserInterfaceStyle.light {
+        didSet {
+            matchStyle()
+            applyFieldLook()
+        }
     }
 
     /// Where the closed field stands when it is not the docked bar's New Tab capsule.
@@ -350,6 +392,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         traitCollection.verticalSizeClass == .compact ? Self.compactRowHeight : Self.rowHeight
     }
 
+    /// The panel's own look at once: its traits follow only on the next pass.
+    private var look: UITraitCollection { UITraitCollection(userInterfaceStyle: overrideUserInterfaceStyle) }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityIdentifier = "browser.searchPanel"
@@ -366,16 +411,15 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         field.attributedPlaceholder = NSAttributedString(
             string: String(mobile: "Search…"),
             attributes: [
-                .foregroundColor: UIColor(white: 1, alpha: 0.45),
+                .foregroundColor: Ink.placeholder,
                 .font: UIFont.systemFont(ofSize: 19, weight: .semibold),
             ],
         )
         field.font = .systemFont(ofSize: 19)
-        field.textColor = .white
+        field.textColor = Ink.text
         // A blue caret, as on the system's own fields over dark glass.
         field.tintColor = Self.caretColor
         field.keyboardType = .webSearch
-        field.keyboardAppearance = .dark
         field.returnKeyType = .go
         field.enablesReturnKeyAutomatically = true
         field.autocorrectionType = .no
@@ -663,10 +707,11 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
         // Quickly, while the glass is still light enough for the one and dark enough for the other.
         let turn = min(max((glass - 0.3) / 0.15, 0), 1)
-        plusGlyph.tintColor = BrowserMobileBackdrop.glyph.resolvedColor(with: bar).mixed(with: .white, by: turn)
-        titleGlyph.color = UIColor.label.resolvedColor(with: bar).mixed(with: .white, by: turn)
-        fieldBackground.backgroundColor = UIColor(white: 1, alpha: 0.18 * seat)
-        fieldBackground.layer.borderColor = UIColor(white: 1, alpha: 0.12 * seat).cgColor
+        let text = Ink.text.resolvedColor(with: look)
+        plusGlyph.tintColor = BrowserMobileBackdrop.glyph.resolvedColor(with: bar).mixed(with: text, by: turn)
+        titleGlyph.color = UIColor.label.resolvedColor(with: bar).mixed(with: text, by: turn)
+        fieldBackground.backgroundColor = faded(Ink.seat, seat)
+        fieldBackground.layer.borderColor = faded(Ink.border, seat).cgColor
     }
 
     /// Whether a downward drag at `point` should move the panel rather than
@@ -797,6 +842,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "Suggestion", for: indexPath) as! Cell
         let assistant = indexPath.row == (offered == nil ? 0 : 1) ? suggestions.assistant : nil
+        cell.isDark = overrideUserInterfaceStyle != .light
         cell.show(
             suggestions.items[indexPath.row],
             typed: query.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -871,7 +917,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             if self?.selectedSite != nil { self?.changeSite(nil) }
         }
         for button in [micButton, eyesButton] {
-            button.tintColor = UIColor(white: 1, alpha: 0.55)
+            button.tintColor = Ink.idle
             accessories.addSubview(button)
         }
         micButton.accessibilityIdentifier = "browser.searchDictation"
@@ -881,7 +927,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         eyesButton.addAction(UIAction { [weak self] _ in self?.toggleIncognito() }, for: .touchUpInside)
         incognitoLabel.text = String(mobile: "Incognito")
         incognitoLabel.font = .systemFont(ofSize: 13)
-        incognitoLabel.textColor = UIColor(white: 1, alpha: 0.55)
+        incognitoLabel.textColor = Ink.idle
         incognitoLabel.isAccessibilityElement = false
         incognitoClip.clipsToBounds = true
         incognitoClip.isUserInteractionEnabled = false
@@ -891,7 +937,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             systemName: "xmark.circle.fill",
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular),
         ), for: .normal)
-        clearButton.tintColor = UIColor(white: 1, alpha: 0.75)
+        clearButton.tintColor = Ink.clear
         clearButton.accessibilityIdentifier = "browser.searchClear"
         clearButton.accessibilityLabel = String(mobile: "Clear text")
         clearButton.addAction(UIAction { [weak self] _ in self?.clearText() }, for: .touchUpInside)
@@ -916,7 +962,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         }
         let listening = dictation.isListening
         micButton.setImage(symbol(listening ? "mic.fill" : "mic"), for: .normal)
-        micButton.tintColor = listening ? .systemRed : UIColor(white: 1, alpha: 0.55)
+        micButton.tintColor = listening ? .systemRed : Ink.idle
         micButton.accessibilityLabel = listening
             ? String(mobile: "Stop Dictation")
             : String(mobile: "Dictate")
@@ -933,11 +979,11 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
                 options: [.transitionCrossDissolve, .allowUserInteraction],
             ) {
                 self.eyesButton.setImage(eyes, for: .normal)
-                self.eyesButton.tintColor = UIColor(white: 1, alpha: incognito ? 0.9 : 0.55)
+                self.eyesButton.tintColor = incognito ? Ink.active : Ink.idle
             }
         } else {
             eyesButton.setImage(eyes, for: .normal)
-            eyesButton.tintColor = UIColor(white: 1, alpha: incognito ? 0.9 : 0.55)
+            eyesButton.tintColor = incognito ? Ink.active : Ink.idle
         }
         shownIncognito = incognito
         shownText = text
@@ -949,6 +995,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         }
         let mood = {
             self.incognitoShade.alpha = incognito ? 1 : 0
+            self.matchStyle()
             self.applyFieldLook()
             self.table.alpha = incognito ? 0 : 1
             self.incognitoNote.alpha = incognito ? 1 : 0
@@ -1038,7 +1085,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         while slotLabels.count < count {
             let label = UILabel()
             label.font = field.font
-            label.textColor = .white
+            label.textColor = Ink.text
             label.lineBreakMode = .byClipping
             slotStrip.addSubview(label)
             slotLabels.append(label)
@@ -1060,7 +1107,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             && abs(offset - slotOffset(slot)) > 0.5
         if slotStrip.isHidden == moving {
             slotStrip.isHidden = !moving
-            field.textColor = moving ? .clear : .white
+            field.textColor = moving ? .clear : Ink.text
             field.tintColor = moving ? .clear : Self.caretColor
         }
         guard moving else { return }
@@ -1078,7 +1125,25 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         }
     }
 
-    /// The field's fill over the dark panel, or the bar's New Tab button.
+    /// Incognito darkens the panel in either look.
+    private func matchStyle() {
+        let style = isIncognito ? .dark : panelStyle
+        // A keyboard that is up keeps its look, since changing it takes the keyboard down and up again; the next one
+        // has
+        // the panel's.
+        if !field.isFirstResponder { field.keyboardAppearance = style == .dark ? .dark : .light }
+        guard overrideUserInterfaceStyle != style else { return }
+        overrideUserInterfaceStyle = style
+        // An icon too dark for the dark panel has a plate there.
+        table.reloadData()
+    }
+
+    private func faded(_ color: UIColor, _ share: CGFloat) -> UIColor {
+        let color = color.resolvedColor(with: look)
+        return color.withAlphaComponent(color.cgColor.alpha * share)
+    }
+
+    /// The field's fill over the panel, or the bar's New Tab button.
     private func applyFieldLook() {
         let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
         if !isFieldExpanded {
@@ -1086,8 +1151,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             titleGlyph.color = UIColor.label.resolvedColor(with: bar)
         }
         if isFieldExpanded {
-            fieldBackground.backgroundColor = UIColor(white: 1, alpha: isIncognito ? 0.13 : 0.1)
-            fieldBackground.layer.borderColor = UIColor(white: 1, alpha: 0.12).cgColor
+            fieldBackground.backgroundColor = isIncognito ? UIColor(white: 1, alpha: 0.13) : Ink.field
+            fieldBackground.layer.borderColor = Ink.border.resolvedColor(with: look).cgColor
         } else {
             // Over the floating bar's glass the closed field is the glass itself.
             fieldBackground.backgroundColor = collapsedCapsule == nil

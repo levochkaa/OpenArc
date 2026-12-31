@@ -35,6 +35,7 @@ internal class Flights(private val window: BrowserWindow) {
 
     private fun end() {
         count--
+        if (count == 0 && !window.panels.isOpen) window.hasLightBase = false
         window.updateBackdrop()
     }
 

@@ -377,6 +377,25 @@ struct BrowserMobileFloatingBarTests {
         #expect(capsule.frame == CGRect(x: 326, y: 0, width: 48, height: 48))
     }
 
+    @Test @MainActor func searchHasTheSystemsLookOverAnyBarAndIncognitoIsDark() {
+        let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
+        panel.panelStyle = .light
+        panel.collapsedStyle = .dark
+        #expect(panel.overrideUserInterfaceStyle == .light)
+        #expect(panel.field.keyboardAppearance == .light)
+        panel.isIncognito = true
+        #expect(panel.overrideUserInterfaceStyle == .dark)
+        panel.isIncognito = false
+        #expect(panel.overrideUserInterfaceStyle == .light)
+        panel.panelStyle = .dark
+        panel.collapsedStyle = .light
+        #expect(panel.overrideUserInterfaceStyle == .dark)
+        // The system turned while the keyboard was up, which kept its look; the next search sets it.
+        panel.field.keyboardAppearance = .light
+        panel.panelStyle = .dark
+        #expect(panel.field.keyboardAppearance == .dark)
+    }
+
     @Test @MainActor func liftedNameKeepsItsCapsuleInTheMiddle() throws {
         let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
         panel.collapsedCapsule = CGRect(x: 84, y: 0, width: 234, height: 48)

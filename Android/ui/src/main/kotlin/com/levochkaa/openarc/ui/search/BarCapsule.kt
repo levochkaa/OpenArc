@@ -202,7 +202,7 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
     /** The menu's name as its row has it, on the way to its place in the whole address. */
     private fun drawName(canvas: Canvas, row: RowOrigin) {
         name.paint.textSize = row.nameSize
-        name.paint.color = mix(row.ink, -1, share.coerceIn(0f, 1f))
+        name.paint.color = mix(row.ink, glyphOnPanel ?: -1, share.coerceIn(0f, 1f))
         name.paint.alpha = (plusAlpha * 255).roundToInt()
         val length = name.paint.measureText(row.name)
         val room = min(length, row.nameRoom)

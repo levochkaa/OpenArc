@@ -3,7 +3,6 @@ package com.levochkaa.openarc.ui.search
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
@@ -81,6 +80,14 @@ internal class SuggestionList(context: Context, private val favicons: Favicons) 
             list.notifyDataSetChanged()
         }
 
+    var ink = SearchInk(1f)
+        @SuppressLint("NotifyDataSetChanged")
+        set(value) {
+            if (field.darkness == value.darkness) return
+            field = value
+            list.notifyDataSetChanged()
+        }
+
     private val list = Rows()
 
     init {
@@ -126,11 +133,10 @@ internal class SuggestionList(context: Context, private val favicons: Favicons) 
 
     private inner class Cell(context: Context) : LinearLayout(context) {
         private val icon = ImageView(context).apply { roundCorners(dp(4f)) }
-        private val title = line(17f, Color.WHITE)
-        private val subtitle = line(13f, 0x80FFFFFF.toInt())
-        private val note = line(13f, 0xCCFFFFFF.toInt(), 500).apply {
+        private val title = line(17f)
+        private val subtitle = line(13f)
+        private val note = line(13f, 500).apply {
             gravity = Gravity.CENTER
-            background = rounded(0x1FFFFFFF, dp(12f))
             minimumHeight = dp(24)
             setPadding(dp(10), dp(3), dp(10), dp(3))
         }
@@ -139,11 +145,6 @@ internal class SuggestionList(context: Context, private val favicons: Favicons) 
         init {
             gravity = Gravity.CENTER_VERTICAL
             asButton()
-            val plate = InsetDrawable(rounded(0x1CFFFFFF, dp(12f)), dp(10), dp(2), dp(10), dp(2))
-            background = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), plate)
-                addState(intArrayOf(android.R.attr.state_focused), plate)
-            }
             addView(icon, linear(dp(20), dp(20)).apply { marginStart = dp(19) })
             addView(context.column {
                 addView(title, linear())
@@ -153,21 +154,37 @@ internal class SuggestionList(context: Context, private val favicons: Favicons) 
             setPaddingRelative(0, 0, dp(16), 0)
         }
 
-        private fun line(size: Float, color: Int, weight: Int = 400) = TextView(context).apply {
+        private fun line(size: Float, weight: Int = 400) = TextView(context).apply {
             maxLines = 1
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
             // A Latin title keeps beside its icon in a right-to-left window.
             textAlignment = TEXT_ALIGNMENT_VIEW_START
-            setTextColor(color)
             themed { font(size, weight) }
+        }
+
+        private var shownInk: SearchInk? = null
+
+        private fun applyInk() {
+            if (shownInk === ink) return
+            shownInk = ink
+            title.setTextColor(ink.text)
+            subtitle.setTextColor(ink.secondary)
+            note.setTextColor(ink.symbol)
+            note.background = rounded(ink.pill, dp(12f))
+            val plate = InsetDrawable(rounded(ink.pressed, dp(12f)), dp(10), dp(2), dp(10), dp(2))
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), plate)
+                addState(intArrayOf(android.R.attr.state_focused), plate)
+            }
         }
 
         fun show(row: SuggestionRow) {
             this.row = row
+            applyInk()
             title.text = if (row.typedLength == 0) row.title else SpannableString(row.title).apply {
-                setSpan(ForegroundColorSpan(0x80FFFFFF.toInt()), 0, row.typedLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(ForegroundColorSpan(ink.secondary), 0, row.typedLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             subtitle.text = row.subtitle
             subtitle.isVisible = row.subtitle != null
@@ -192,7 +209,7 @@ internal class SuggestionList(context: Context, private val favicons: Favicons) 
 
         private fun showIcon() {
             val row = row ?: return
-            val picture = row.iconPage?.let(favicons::iconOnDark)
+            val picture = row.iconPage?.let(if (ink.isDark) favicons::iconOnDark else favicons::icon)
             icon.clipToOutline = picture != null
             if (picture != null) {
                 icon.scaleType = ImageView.ScaleType.FIT_CENTER
@@ -201,7 +218,7 @@ internal class SuggestionList(context: Context, private val favicons: Favicons) 
             } else {
                 icon.scaleType = ImageView.ScaleType.CENTER
                 icon.setImageDrawable(Symbols.drawable(context, row.symbol, 20f, SymbolWeight.REGULAR))
-                icon.imageTintList = tintOf(0xCCFFFFFF.toInt())
+                icon.imageTintList = tintOf(ink.symbol)
             }
         }
     }
@@ -232,7 +249,7 @@ internal class SlotStrip(context: Context, private val list: SuggestionList, pri
 
     override fun onDraw(canvas: Canvas) {
         paint.set(field.paint)
-        paint.color = Color.WHITE
+        paint.color = field.currentTextColor
         canvas.clipRect(0, 0, width, height)
         val middle = height / 2f - (paint.ascent() + paint.descent()) / 2
         val offset = list.scrolled

@@ -147,12 +147,12 @@ internal class PageLook(private val window: BrowserWindow) {
     fun updateIcons(tab: Tab? = window.tab) {
         val isDark = when (window.mode) {
             BrowserWindow.Mode.SWITCHER -> true
-            BrowserWindow.Mode.SEARCH -> !window.panels.keepsPage || isStatusDark(tab)
+            BrowserWindow.Mode.SEARCH -> if (window.panels.keepsPage) isStatusDark(tab) else !window.hasLightBase
             else -> window.swipes.isRow || isStatusDark(tab)
         }
-        // Search is always dark, the page menu has the bar's color.
+        // Search has the system's look and is dark in Incognito, the page menu has the bar's.
         val isSearching = window.mode == BrowserWindow.Mode.SEARCH && window.panels.isOpen
-        val isBottomDark = isSearching || bar.isDark
+        val isBottomDark = if (isSearching) window.isNight || window.panels.isPrivateSearch else bar.isDark
         window.activity.window.hasDarkStatusIcons = window.view.hasDarkIcons ?: !isDark
         window.activity.window.hasDarkNavigationIcons = window.view.hasDarkBottomIcons ?: !isBottomDark
     }

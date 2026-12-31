@@ -155,7 +155,7 @@ private class PanelStage(private val activity: SearchActivity, private val shell
             plus.left.toFloat(), plus.top.toFloat(), plus.right.toFloat(), plus.bottom.toFloat(),
         )
         new.setCapsule(capsule, isDark)
-        glass.style = if (new === menu && !isDark) GlassStyle.barLight else GlassStyle.panel
+        glass.style = if (isDark) GlassStyle.panel else if (new === menu) GlassStyle.barLight else GlassStyle.panelLight
         glass.addView(new.view, frame())
         glass.isVisible = true
         place()

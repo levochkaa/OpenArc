@@ -112,8 +112,6 @@ internal class AddressField(context: Context) : EditText(context) {
         textAlignment = TEXT_ALIGNMENT_TEXT_START
         textDirection = TEXT_DIRECTION_FIRST_STRONG
         themed { font(19f) }
-        setTextColor(-1)
-        setHintTextColor(0x73FFFFFF)
         highlightColor = 0x597287F2
         textCursorDrawable = rounded(CARET, dp(1f)).apply { setSize(dp(2), 0) }
         for (handle in listOf(textSelectHandle, textSelectHandleLeft, textSelectHandleRight)) handle?.setTint(CARET)

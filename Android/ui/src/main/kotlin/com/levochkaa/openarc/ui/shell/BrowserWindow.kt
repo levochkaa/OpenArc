@@ -489,10 +489,20 @@ class BrowserWindow(
         updateBackdrop()
     }
 
+    /** Around the page as search's card: [BASE] turns light with search until the page is whole again. */
+    internal var hasLightBase = false
+        set(value) {
+            if (field == value) return
+            field = value
+            view.content.setBackgroundColor(if (value) LIGHT_BASE else BASE)
+            updateBackdrop()
+            look.updateIcons()
+        }
+
     /** What shows behind the bar: the page, or the backdrop while there is none or it is a card on its way. */
     internal fun updateBackdrop() {
         val isSwitching = switching.isOpen && switching.landingId == null
-        backdrop.isVisible = isHome || swipes.isActive || flights.isActive
+        backdrop.isVisible = isHome || swipes.isActive || flights.isActive && !hasLightBase
         logo.isVisible = isHome && !swipes.isActive
         val isHidden = isHome || swipes.isActive || flights.hidesPage || isSwitching
         stage.visibility = if (isHidden) View.INVISIBLE else View.VISIBLE
@@ -1211,6 +1221,7 @@ class BrowserWindow(
     internal companion object {
         /** Behind everything. */
         const val BASE = 0xFF161625.toInt()
+        private const val LIGHT_BASE = 0xFFE9E9F1.toInt()
         private const val CHAT = 0xFF1C1C1E.toInt()
         private const val OPENED_KEY = "BrowserWindow.opened"
     }

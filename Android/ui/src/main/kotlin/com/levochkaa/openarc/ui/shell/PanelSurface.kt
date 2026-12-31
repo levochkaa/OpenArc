@@ -27,6 +27,7 @@ import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.isNight
 import com.levochkaa.openarc.ui.kit.lerp
 import kotlin.math.abs
 import kotlin.math.max
@@ -239,7 +240,7 @@ class PanelSurface(
     private fun look() {
         cameFrom?.let {
             // Its own blur the whole way, as in [mixed].
-            glass.style = GlassStyle.panel.toward(it, 1 - state.share.coerceIn(0f, 1f))
+            glass.style = openGlass.toward(it, 1 - state.share.coerceIn(0f, 1f))
             return
         }
         val barShare = 1 - state.glass.coerceIn(0f, 1f)
@@ -247,12 +248,19 @@ class PanelSurface(
         glass.clarity = barShare * (1 - bar.materialAlpha)
     }
 
+    /** The open panel's glass: search has the system's look, the page menu the bar's. */
+    private val openGlass: GlassStyle
+        get() = when {
+            !isSearch -> bar.shaded(GlassStyle.menuLight, GlassStyle.menuDark)
+            context.isNight -> GlassStyle.panel
+            else -> GlassStyle.panelLight
+        }
+
     private fun mixed(share: Float): GlassStyle {
         if (share == mixedShare) return mixedStyle
         mixedShare = share
-        val panel = if (isSearch) GlassStyle.panel else bar.shaded(GlassStyle.menuLight, GlassStyle.menuDark)
         // One blur the whole way: changing it makes the glass's effect again.
-        mixedStyle = panel.toward(bar.glassStyle, 1 - share)
+        mixedStyle = openGlass.toward(bar.glassStyle, 1 - share)
         return mixedStyle
     }
 

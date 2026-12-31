@@ -57,13 +57,11 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
         checkId = "browser.searchField"
     }
     val mic = DictationButton(context, shell, field) { shell.toast(it, "mic") }.apply {
-        idleColor = IDLE
         checkId = "browser.searchDictation"
         onListening = { update(isAnimated = false) }
     }
     private val eyes = button("eyes.inverse", R.string.oa_incognito) { onIncognito() }.apply { checkId = "browser.searchIncognito" }
     private val clear = button("xmark.circle.fill", R.string.oa_clear_text) { onClear() }.apply {
-        imageTintList = tintOf(0xBFFFFFFF.toInt())
         checkId = "browser.searchClear"
     }
     private val chip = TextView(context).apply {
@@ -83,12 +81,17 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
     private val labelClip = FrameLayout(context)
     private val label = TextView(context).apply {
         setText(R.string.oa_incognito)
-        setTextColor(IDLE)
         maxLines = 1
         themed { font(13f) }
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val views = listOf(field, chip, labelClip, mic, eyes, clear)
+
+    var ink = SearchInk(1f)
+        set(value) {
+            field = value
+            applyInk()
+        }
 
     var site: CoreSiteSearch? = null
         private set
@@ -112,7 +115,21 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
         labelClip.addView(label, frame(WRAP, WRAP, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(8) })
         for (view in views) addView(view)
         labelShown.snapTo(0f)
+        applyInk()
         update(isAnimated = false)
+    }
+
+    private fun applyInk() {
+        field.setTextColor(ink.text)
+        field.setHintTextColor(ink.hint)
+        label.setTextColor(ink.idle)
+        clear.imageTintList = tintOf(ink.clear)
+        if (mic.idleColor != ink.idle) mic.idleColor = ink.idle
+        colorEyes()
+    }
+
+    private fun colorEyes() {
+        eyes.imageTintList = tintOf(if (isIncognito) ink.active else ink.idle)
     }
 
     private fun button(symbol: String, label: Int, onClick: () -> Unit) = ImageView(context).apply {
@@ -130,7 +147,7 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
         if (isOn) mic.stop()
         eyes.isSelected = isOn
         eyes.setImageDrawable(Symbols.drawable(context, if (isOn) "eyes" else "eyes.inverse", 20f, SymbolWeight.REGULAR))
-        eyes.imageTintList = tintOf(if (isOn) 0xE6FFFFFF.toInt() else IDLE)
+        colorEyes()
         update(isAnimated)
         val target = if (isOn) 1f else 0f
         moodMotion?.cancel()
@@ -247,7 +264,6 @@ internal class SearchField(context: Context, shell: Shell) : ViewGroup(context) 
     }
 
     private companion object {
-        const val IDLE = 0x8CFFFFFF.toInt()
         const val BUTTON = 44
 
         /** The eyes' middle from the end, and the microphone's from the eyes'. */

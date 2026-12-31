@@ -37,6 +37,7 @@ import com.levochkaa.openarc.ui.kit.activity
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.font
 import com.levochkaa.openarc.ui.kit.frame
+import com.levochkaa.openarc.ui.kit.isNight
 import com.levochkaa.openarc.ui.kit.onWindowFocus
 import com.levochkaa.openarc.ui.kit.showKeyboard
 import com.levochkaa.openarc.ui.kit.sp
@@ -123,6 +124,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     private var share = 1f
     private var seat = 1f
     private var mood = 0f
+    private var isDark = true
     private var watch: Job? = null
     private var icons: Job? = null
     private var archiveSearch: Job? = null
@@ -175,6 +177,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
             override fun onFling(velocityX: Int, velocityY: Int): Boolean = flingWheel(velocityY)
         }
         showMood(0f)
+        themed { turn(context.isNight) }
     }
 
     // The seam
@@ -217,7 +220,10 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
         onWindowFocus { if (isAttachedToWindow) content.mic.start() }
     }
 
-    override fun setCapsule(frame: RectF, isBarDark: Boolean) = capsule.setCapsule(frame, isBarDark)
+    override fun setCapsule(frame: RectF, isBarDark: Boolean) {
+        capsule.setCapsule(frame, isBarDark)
+        turn(context.isNight)
+    }
 
     override fun moveCapsule(frame: RectF) = capsule.moveCapsule(frame)
 
@@ -254,6 +260,14 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
 
     override fun setBarDark(isDark: Boolean) {
         capsule.isBarDark = isDark
+    }
+
+    /** The panel has the system's look, whatever the page's is. */
+    private fun turn(isDark: Boolean) {
+        if (this.isDark == isDark) return
+        this.isDark = isDark
+        list.ink = SearchInk(if (isDark) 1f else 0f)
+        showMood(mood)
     }
 
     override fun setShare(share: Float) {
@@ -330,10 +344,12 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
 
     private fun showMood(mood: Float) {
         this.mood = mood
-        capsule.fill = mix(0x1AFFFFFF, 0x21FFFFFF, mood)
-        capsule.border = 0x1FFFFFFF
-        capsule.seatFill = 0x2EFFFFFF
-        capsule.glyphOnPanel = -1
+        val ink = SearchInk(if (isDark) 1f else mood)
+        content.ink = ink
+        capsule.fill = mix(ink.field, 0x21FFFFFF, mood)
+        capsule.border = ink.border
+        capsule.seatFill = ink.seat
+        capsule.glyphOnPanel = ink.text
         clip.isVisible = mood < 1f
         note.isVisible = mood > 0f
         applyAlphas()

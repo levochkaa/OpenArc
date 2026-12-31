@@ -269,10 +269,6 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
     /// the dark one.
     static let hairlineAlpha: CGFloat = 0.1
 
-    /// The dark panel's glass that this material turns into as the panel
-    /// rises out of the bar.
-    static let panelGlass = UIBlurEffect(style: .systemUltraThinMaterialDark)
-
     /// Transparent over the card stack. The grid scrolls behind the material.
     var showsMaterial = true {
         didSet { updateEffect() }
@@ -295,6 +291,12 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
     /// bar's material) to 1.
     private(set) var glassShare: CGFloat = 0
 
+    /// The look of the search panel this material turns into as the panel
+    /// rises out of the bar, which can be the opposite of the bar's.
+    var panelStyle = UIUserInterfaceStyle.dark {
+        didSet { if panelStyle != oldValue { updateEffect() } }
+    }
+
     private let wash = WashView()
     private let hairline = UIView()
     private let shade = UIView()
@@ -307,6 +309,10 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
     var shadeColor: UIColor? {
         get { shade.backgroundColor }
         set { shade.backgroundColor = newValue }
+    }
+
+    private var panelGlass: UIBlurEffect {
+        UIBlurEffect(style: panelStyle == .dark ? .systemUltraThinMaterialDark : .systemUltraThinMaterialLight)
     }
 
     /// The bar's own effect, or none where the bar shows what is behind it.
@@ -370,8 +376,8 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
         if interactive {
             if glassAnimator == nil {
                 UIView.performWithoutAnimation { effect = restingEffect }
-                let animator = UIViewPropertyAnimator(duration: 1, curve: .linear) { [weak self] in
-                    self?.effect = Self.panelGlass
+                let animator = UIViewPropertyAnimator(duration: 1, curve: .linear) { [weak self, panelGlass] in
+                    self?.effect = panelGlass
                 }
                 animator.pausesOnCompletion = true
                 glassAnimator = animator
@@ -379,7 +385,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
             glassAnimator?.fractionComplete = share
         } else {
             endGlassAnimator()
-            effect = share > 0 ? Self.panelGlass : restingEffect
+            effect = share > 0 ? panelGlass : restingEffect
         }
     }
 
@@ -402,7 +408,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
             endGlassAnimator()
             setGlassShare(glassShare, interactive: true)
         } else {
-            effect = glassShare > 0 ? Self.panelGlass : restingEffect
+            effect = glassShare > 0 ? panelGlass : restingEffect
         }
     }
 }
