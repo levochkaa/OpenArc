@@ -9,6 +9,10 @@ APK="$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
 # One Gradle build at a time in this checkout, whoever starts it.
 LOCK="$ANDROID_DIR/.gradle/openarc.lock"
 
+# shellcheck source=script/build_slot.sh
+source "$ROOT_DIR/script/build_slot.sh"
+arguments=("$@")
+
 usage() {
   cat <<'EOF'
 Usage: script/android.sh COMMAND [ARGUMENTS]
@@ -22,6 +26,10 @@ Usage: script/android.sh COMMAND [ARGUMENTS]
   gradle ARGS          Run Gradle under the checkout's lock.
   run INSTANCE [ARGS]  Run the debug app in apksim, headless and silent. ARGS go to apksim, such as --profile tablet.
   sim ARGS             Run an apksim command, such as `sim screenshot INSTANCE out.png` or `sim input INSTANCE tap 10 20`.
+
+On a Mac the core, the builds and the unit tests run on the Linux build host when it answers, and the APK, reports and
+test results come back (script/android_host.sh). OPENARC_ANDROID_BUILD_HOST=local builds here, and names another host.
+What needs OpenArc's Chromium, or a device, always builds here. A build here waits for a slot (docs/build-slots.md).
 EOF
 }
 
@@ -45,8 +53,34 @@ lock() {
   trap 'rm -rf "$LOCK"' EXIT
 }
 
-gradle() {
+# Whether the build host does this: Gradle's arguments follow, and some need what is only here.
+on_host() {
+  [[ "$(uname)" == Darwin && "${OPENARC_ANDROID_BUILD_HOST:-}" != local ]] || return 1
+  case " $* " in
+    *[cC]hromium* | *connected* | *install* | *" --stop "*) return 1 ;;
+  esac
+  "$ROOT_DIR/script/android_host.sh" answers
+}
+
+# Runs a command there. The lock keeps this checkout's other runs from taking its results away.
+run_on_host() {
   lock
+  "$ROOT_DIR/script/android_host.sh" run "$@"
+}
+
+build_core() {
+  "$ROOT_DIR/script/rust_core_android.sh" build --abi arm64-v8a
+}
+
+gradle() {
+  if on_host "$@"; then
+    run_on_host gradle "$@"
+    return
+  fi
+  openarc_take_build_slot "$ROOT_DIR/script/android.sh" "${arguments[@]}"
+  lock
+  # Another system's library, or one from before an edit, would test something else.
+  "$ROOT_DIR/script/rust_core_android.sh" is-current || build_core
   local java="${JAVA_HOME:-}"
   [[ -n "$java" ]] || java="$(/usr/libexec/java_home -v 21 2>/dev/null || true)"
   (cd "$ANDROID_DIR" && env ${java:+JAVA_HOME="$java"} ANDROID_HOME="$(android_sdk)" nice -n 15 ./gradlew --console=plain "$@")
@@ -61,9 +95,14 @@ command="${1:-}"
 [[ $# -gt 0 ]] && shift
 case "$command" in
   core)
+    if on_host; then
+      run_on_host core
+      exit
+    fi
+    openarc_take_build_slot "$ROOT_DIR/script/android.sh" "${arguments[@]}"
     # No Gradle build may read the core while it is replaced.
     lock
-    "$ROOT_DIR/script/rust_core_android.sh" build --abi arm64-v8a
+    build_core
     ;;
   strings) python3 "$ROOT_DIR/script/android_strings.py" "$@" ;;
   build) gradle :app:assembleDebug "$@" ;;
@@ -82,7 +121,8 @@ case "$command" in
   gallery)
     instance="${1:?an instance name}"
     shift
-    (gradle :gallery:assembleDebug)
+    # A run of its own: it has a slot for the build, not for as long as the gallery is open.
+    "$ROOT_DIR/script/android.sh" gradle :gallery:assembleDebug
     apksim "$ROOT_DIR/Android/gallery/build/outputs/apk/debug/gallery-debug.apk" --instance "$instance" --headless \
       --renderer gpu --audio null "$@"
     ;;

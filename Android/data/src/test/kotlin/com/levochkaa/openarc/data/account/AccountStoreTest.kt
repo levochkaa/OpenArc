@@ -11,7 +11,10 @@ import com.levochkaa.openarc.data.sync.TestProfile
 import com.levochkaa.openarc.data.sync.TestSecrets
 import com.levochkaa.openarc.data.sync.TestServer
 import com.levochkaa.openarc.data.sync.TestServer.Companion.text
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainScope
@@ -388,8 +391,12 @@ class AccountStoreTest {
     @Test(timeout = TIMEOUT)
     fun `another server is asked for its ways to sign in at once`() {
         val address = account.state.value.serverUrl
-        assertTrue(account.setServer("http://127.0.0.1:1"))
-        wait { account.loadProviders() }
+        // It breaks every connection off. To a port nobody listens on, WSL lets a connection wait instead of refusing it.
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { broken ->
+            thread(isDaemon = true) { runCatching { while (true) broken.accept().close() } }
+            assertTrue(account.setServer("http://127.0.0.1:${broken.localPort}"))
+            wait { account.loadProviders() }
+        }
         assertNotNull(account.state.value.error)
         assertNull(account.state.value.providers)
 

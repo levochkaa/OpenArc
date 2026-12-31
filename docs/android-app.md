@@ -54,7 +54,7 @@ its translations, and `script/android_strings.py check` finds a missing one.
 ## Building and checking
 
 ```sh
-script/android.sh core            # the Rust core, after a change in Core/
+script/android.sh core            # the Rust core alone; build and test do it when Core/ changed
 script/android.sh build           # the debug app on WebView
 script/android.sh test            # unit tests on the JVM
 script/mobile_ui.sh launch android --build   # reads and touches the app: mobile-ui-checks.md
@@ -63,6 +63,12 @@ script/android.sh run oa-panel --profile foldable
 script/android.sh sim screenshot oa-panel /tmp/panel.png
 script/android.sh sim ctl oa-panel quit
 ```
+
+On a Mac the core, the builds and the unit tests run on the Linux build host when it answers, each checkout in a tree of
+its own there (`~/OpenArcAndroid`, removed after four days without use), and the APK, reports and test results come back.
+The APK gets this Mac's debug signature here. `script/android_host.sh setup` puts Java, the SDK, the NDK and sccache on a
+new host. `OPENARC_ANDROID_BUILD_HOST=local` builds on the Mac, where a build waits for a [slot](build-slots.md). The
+Chromium modules and tasks for a device always build on the Mac.
 
 `core` replaces the library, its Kotlin bindings and the library unit tests load all at once, in `.build/rust-core/android`.
 Each side carries a hash of the core's interface. Gradle's `:core:checkCore` fails a build where they differ, the one
