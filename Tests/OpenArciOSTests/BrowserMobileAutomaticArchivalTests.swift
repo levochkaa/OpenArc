@@ -26,7 +26,7 @@ import UIKit
             let row = try #require(cells.first { $0.accessibilityIdentifier == "browser.settings.archiveInactiveTabs" })
             let content = try #require(row.contentConfiguration as? UIListContentConfiguration)
             #expect(content.secondaryText == nil)
-            let button = try #require(row.accessoryView as? UIButton)
+            let button = try #require(row.accessoryView?.subviews.first as? UIButton)
             #expect(button.showsMenuAsPrimaryAction && button.changesSelectionAsPrimaryAction)
             #expect(button.menu?.options.contains(.singleSelection) == true)
             let choices = button.menu?.children.compactMap { $0 as? UIAction } ?? []

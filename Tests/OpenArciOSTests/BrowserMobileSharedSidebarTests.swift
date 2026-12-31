@@ -109,7 +109,7 @@ extension BrowserMobileUITests {
             try #require(rows.first { $0.accessibilityIdentifier == "browser.settings." + id })
         }
         for id in ["tabLayout", "appLinks"] {
-            let button = try #require(row(id).accessoryView as? UIButton)
+            let button = try #require(row(id).accessoryView?.subviews.first as? UIButton)
             #expect(button.showsMenuAsPrimaryAction && button.changesSelectionAsPrimaryAction)
             let actions = try #require(button.menu?.children.compactMap { $0 as? UIAction })
             #expect(actions.count == 2)

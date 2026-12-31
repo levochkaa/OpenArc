@@ -301,9 +301,13 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             button.menu = picker()
             button.isEnabled = row.isEnabled
             button.accessibilityLabel = row.title
-            button.sizeToFit()
-            button.frame.size.height = 44
-            cell.accessoryView = button
+            // Fitting itself, a button that cuts its title never gets wider than it is: a longer choice stayed cut.
+            let widest = tableView.bounds.width * 0.6
+            button.frame = CGRect(x: 0, y: 0, width: min(button.intrinsicContentSize.width, widest), height: 44)
+            // The cell keeps the place of an accessory it has already, so the button comes in a new one.
+            let holder = UIView(frame: button.frame)
+            holder.addSubview(button)
+            cell.accessoryView = holder
         } else {
             cell.accessoryView = row.toggle
         }
@@ -328,7 +332,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         guard row.isEnabled else { return }
         if row.picker != nil {
             if #available(iOS 17.4,*) {
-                (tableView.cellForRow(at: indexPath)?.accessoryView as? UIButton)?.performPrimaryAction()
+                pickerButtons[row.id]?.performPrimaryAction()
             }
         } else {
             row.action()
