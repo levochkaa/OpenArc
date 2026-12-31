@@ -51,7 +51,7 @@ internal class WindowBack(private val window: BrowserWindow) : WindowView.Overla
         if (canGoBack || isReading) {
             isPulling = true
             pull.snapTo(progress)
-        } else if (tab.id in window.popups) {
+        } else if (tab.openerId != null) {
             window.swipes.back(progress)
         }
     }
@@ -64,7 +64,7 @@ internal class WindowBack(private val window: BrowserWindow) : WindowView.Overla
         when {
             isReading -> workspace.engine.setReading(tab.pageId, false)
             canGoBack -> workspace.goBack()
-            tab.id in window.popups -> window.swipes.commitBack()
+            tab.openerId != null -> window.swipes.commitBack()
             tab.id in window.fromApps -> {
                 // The other app is what Back leads to.
                 workspace.closeTab(tab.id)
@@ -79,7 +79,7 @@ internal class WindowBack(private val window: BrowserWindow) : WindowView.Overla
     fun update() {
         val tab = window.tab
         val leavesApp = window.opensHome && !window.hasSomethingOpen && !canGoBack && !isReading &&
-            (tab == null || tab.id !in window.popups && tab.id !in window.fromApps)
+            (tab == null || tab.openerId == null && tab.id !in window.fromApps)
         val wanted = if (leavesApp) null else this
         if (window.view.shellBack !== wanted) window.view.shellBack = wanted
     }

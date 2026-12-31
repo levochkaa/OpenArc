@@ -4380,6 +4380,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let pinIndex: Int?
         /// The tab that showed once it closed.
         let revealedID: String
+        /// The tab it was opened from.
+        let openerID: String?
     }
 
     @MainActor fileprivate final class BarSwipe {
@@ -4594,8 +4596,9 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         else { return nil }
         if edges == .left {
             let tabs = workspace.switcherTabs
+            let hasOpener = tabs.contains { $0.id == tab.openerID }
             guard !tab.state.canGoBack, let index = tabs.firstIndex(where: { $0.id == tab.id }),
-                  Self.leftEdgeCloses(index: index, count: tabs.count)
+                  hasOpener || Self.leftEdgeCloses(index: index, count: tabs.count)
             else { return nil }
             return .close
         }
@@ -4850,6 +4853,11 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let target: String? =
             if case .reopen(let closed)? = edge {
                 closed.archiveID
+            } else if case .close? = edge, let index,
+                      let opener = tabs.first(where: { $0.id == tabs[index].openerID })
+            {
+                // A tab a page opened leads back to that page's.
+                opener.id
             } else if kind == .up, workspace.isTabPinned(id: current) {
                 // A pinned tab has the newest ones after it: the stack's front card is one of them.
                 tabs.last { $0.id != current }?.id
@@ -5048,6 +5056,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
                 workspace.selectTabInPlace(id: toID)
             }
             let pinIndex = workspace.pinIndex(id: swipe.fromID)
+            let openerID = workspace.tabs.first { $0.id == swipe.fromID }?.openerID
             // Closing the tab takes its picture.
             let picture = thumbnails.image(for: swipe.fromID)
             if let archiveID = workspace.closeTab(id: swipe.fromID) {
@@ -5055,13 +5064,17 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
                     thumbnails.store(image, for: archiveID, persist: false)
                 }
                 if let toID = swipe.toID {
-                    edgeClosedTabs.append(EdgeClosedTab(archiveID: archiveID, pinIndex: pinIndex, revealedID: toID))
+                    edgeClosedTabs.append(EdgeClosedTab(
+                        archiveID: archiveID, pinIndex: pinIndex, revealedID: toID, openerID: openerID,
+                    ))
                 }
             }
             return swipe.toID
         case .reopen(let closed):
             edgeClosedTabs.removeAll { $0.archiveID == closed.archiveID }
-            guard let restoredID = workspace.restoreArchivedTab(id: closed.archiveID, pinIndex: closed.pinIndex)
+            guard let restoredID = workspace.restoreArchivedTab(
+                id: closed.archiveID, pinIndex: closed.pinIndex, openerID: closed.openerID,
+            )
             else { return nil }
             if let image = thumbnails.image(for: closed.archiveID) {
                 thumbnails.store(image, for: restoredID)

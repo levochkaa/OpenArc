@@ -39,6 +39,7 @@ import WebKit
         try engine.onEvent?(.openInNewTab(#require(URL(string: "https://example.com/linked")), inBackground: true))
         let linked = try #require(workspace.tabs.last)
         #expect(linked.isPrivate && workspace.selectedTabID == secret.id)
+        #expect(linked.openerID == nil, "The person chooses when to go to a tab opened behind the page")
         #expect(backgroundOpens == 1, "The tab stack hears of a tab joining it behind the page")
         var pageOpens = 0
         workspace.onPageOpensTab = { pageOpens += 1 }
@@ -96,6 +97,7 @@ import WebKit
         let popup = try #require(workspace.selectedTab)
         #expect(popup.urlString == popupURL.absoluteString)
         #expect(popup.isPrivate && popup.runtimeID == "popup")
+        #expect(popup.openerID == secret.id)
 
         // A change from elsewhere keeps the private tabs and their pages.
         #expect(f.document.renameTab(id: "b", title: "Renamed"))

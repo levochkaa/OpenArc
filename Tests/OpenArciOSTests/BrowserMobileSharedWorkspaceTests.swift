@@ -118,6 +118,8 @@ import UIKit
         let popup = try #require(first.workspace.tabs.first { $0.runtimeID == popupRuntime })
         #expect(first.workspace.selectedTabID == popup.id)
         #expect(selectedWhenOpening == "a", "The opening page still shows when the phone hears of it")
+        #expect(popup.openerID == "a", "Closed from the edge, it leads back to the page it came from")
+        #expect(second.workspace.tabs.first { $0.id == popup.id }?.openerID == nil)
         #expect(first.engine.created.count == created, "WebKit already supplied the popup runtime")
         #expect(f.document.mobileTabs.map(\.id).filter { $0 == popup.id }.count == 1)
         let otherPopup = try #require(second.workspace.tabs.first { $0.id == popup.id })

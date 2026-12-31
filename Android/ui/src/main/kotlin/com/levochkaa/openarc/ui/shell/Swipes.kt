@@ -14,7 +14,7 @@ import kotlin.math.sign
 
 /**
  * What a finger on the bar and the system's Back do between tabs: along the bar to the neighbour, up from the tab stack
- * to the tab before, up elsewhere to search. Back closes a tab a page opened, the way a swipe along the bar goes.
+ * to the tab before, up elsewhere to search. Back closes a tab a page opened and shows that page's.
  */
 internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
     /** A tab Back closed, by its archive entry, and the one that showed after it. */
@@ -170,7 +170,8 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         val current = state.selectedTab ?: return false
         val tabs = state.switcherTabs
         val index = tabs.indexOfFirst { it.id == current.id }
-        val target = if (index < 0) null else tabs.getOrNull(index - direction)
+        val opener = if (kind == TabSwipe.Kind.BACK) tabs.firstOrNull { it.id == current.openerId } else null
+        val target = opener ?: if (index < 0) null else tabs.getOrNull(index - direction)
         // Past the last tab, the way forward brings back the one Back closed.
         reopened = closed.lastOrNull()?.takeIf {
             kind == TabSwipe.Kind.SIDEWAYS && direction < 0 && target == null && it.revealedId == current.id
@@ -218,7 +219,7 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
     private fun select(): String? {
         reopened?.let { back ->
             closed.remove(back)
-            if (!workspace.restoreArchived(back.archiveId)) return null
+            if (!workspace.restoreArchived(back.archiveId, openerId = back.revealedId)) return null
             return workspace.state.value.selectedTabId?.also { id ->
                 thumbnails.image(back.archiveId)?.let { thumbnails.store(id, it, persists = true) }
             }
@@ -315,7 +316,7 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
 
     // Back
 
-    /** Follows the system's Back, which is about to close the tab and show the one before it. */
+    /** Follows the system's Back, which is about to close the tab and show the one it was opened from. */
     fun back(progress: Float) {
         if (swipe == null && !beginSwipe(TabSwipe.Kind.BACK, 1)) return
         swipe?.takeIf { kind == TabSwipe.Kind.BACK }?.move(0f, 0f, progress * window.view.width * BACK_REACH, 0f)

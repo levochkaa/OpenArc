@@ -316,6 +316,40 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `a tab a page opened remembers the page's tab, not the one beside it`() {
+        val (workspace, engine) = process.window()
+        workspace.submit("https://one.example/")
+        val opener = workspace.current
+        workspace.submitInNewTab("https://two.example/")
+        assertNull("the person opened it", workspace.current.openerId)
+        workspace.selectTabInPlace(opener.id)
+
+        engine.openPopup("behind", "https://behind.example/", opener.pageId, inBackground = true)
+        assertNull(workspace.state.value.tabs.single { it.pageId == "behind" }.openerId)
+        engine.openPopup("picture", "https://picture.example/", opener.pageId)
+        assertEquals("picture", workspace.current.pageId)
+        assertEquals(opener.id, workspace.current.openerId)
+        engine.listener?.onState("picture", PageState(url = "https://picture.example/next"))
+        assertEquals("it stays as the page goes on", opener.id, workspace.current.openerId)
+
+        // Brought back after Back closed it, it leads there again.
+        workspace.selectTabInPlace(opener.id)
+        val picture = workspace.state.value.tabs.single { it.pageId == "picture" }
+        val archived = checkNotNull(workspace.closeTab(picture.id))
+        assertTrue(workspace.restoreArchived(archived, openerId = opener.id))
+        assertEquals(opener.id, workspace.current.openerId)
+
+        workspace.selectTabInPlace(opener.id)
+        workspace.openLink("https://link.example/", inBackground = false)
+        assertEquals(opener.id, workspace.current.openerId)
+
+        workspace.submitInNewTab("https://private.example/", isPrivate = true)
+        val private = workspace.current
+        engine.openPopup("private", "https://sign.example/", private.pageId)
+        assertEquals(private.id, workspace.current.openerId)
+    }
+
+    @Test
     fun `an extension's way to the browser's page of extensions leads to Settings`() {
         val (workspace, engine) = process.window()
         val shown = mutableListOf<String?>()

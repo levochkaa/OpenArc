@@ -17147,6 +17147,35 @@
       "note": "A posted drag does not fire the screen-edge recognizer: play the edge swipes with a multi-touch synthesizer on an iOS 27 simulator or on a device"
     },
     {
+      "id": "ios-page-opened-tab-goes-back-to-its-page",
+      "area": "ios",
+      "title": "Back in a tab a page opened closes it and shows the page it came from, whatever tab is beside it",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": [
+        "Two tabs: page A with a link that opens a new tab, then page B; page A in front, reached by a swipe along the bar"
+      ],
+      "steps": [
+        {"do": "tap", "target": "the link on page A", "detail": "a dark page that runs no scripts, as a picture GitHub serves"},
+        {"do": "swipe", "target": "the new tab, from the left screen edge", "detail": "past the middle of the screen"}
+      ],
+      "expect": [
+        "The card that comes in from the left is page A's, not page B's",
+        "The new tab closes, page A shows and the tab count is two again",
+        "On Android the strip under the status bar keeps its dark color while the page is a card"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-page-opened-tab-goes-back-to-its-page.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-page-opened-tab-goes-back-to-its-page.ui"],
+        "android": ["script/regression/journeys/mobile/ios-page-opened-tab-goes-back-to-its-page.ui"]
+      },
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"},
+      "note": "The file asserts the tab and the count; the strip's color has a unit test (`ColorsTest.kt`), since apksim draws no status bar over the app"
+    },
+    {
       "id": "ios-bar-controls-open-their-panels",
       "area": "ios",
       "title": "The bottom bar's three controls sit in their places and open the switcher, search and the page menu",

@@ -18,6 +18,8 @@ struct BrowserMobileTab: Identifiable, Equatable {
     /// A private tab lives only in this window's memory: it is never saved,
     /// synced or archived, and its page keeps website data in memory only.
     var isPrivate = false
+    /// The tab on screen as a page, or a link on it, opened this one: closed by a swipe from the edge, it leads there.
+    var openerID: String?
 
     /// No page is open in it, nor on its way as in a popup that just opened.
     var isBlank: Bool { urlString == "about:blank" && !state.isOpeningPopup }
@@ -394,6 +396,8 @@ struct BrowserMobileClosedTabs {
             return
         }
         if inBackground { onTabOpensInBackground?() }
+        let openerID = selectedTabID
+        defer { rememberOpener(openerID) }
         // A link from a private page stays private.
         if selectedTab?.isPrivate == true || privacy.shouldOpenPrivately(url) {
             insertPrivateTab(url: url, selects: !inBackground)
@@ -460,12 +464,13 @@ struct BrowserMobileClosedTabs {
     }
 
     /// Opens an archived tab again as a new mobile tab, pinned at `pinIndex` if it was pinned.
-    @discardableResult func restoreArchivedTab(id: String, pinIndex: Int? = nil) -> String? {
+    @discardableResult func restoreArchivedTab(id: String, pinIndex: Int? = nil, openerID: String? = nil) -> String? {
         guard canRestoreArchivedTab,
               let restoredID = profileDocument?.restoreArchivedMobileTab(archiveID: id)
         else { return nil }
         if let pinIndex { tabPins.pin(restoredID, isPrivate: false, at: pinIndex) }
         selectTab(id: restoredID)
+        if let openerID { rememberOpener(openerID) }
         return restoredID
     }
 
@@ -1453,6 +1458,12 @@ struct BrowserMobileClosedTabs {
         notify()
     }
 
+    /// The tab a page just opened in front remembers the one on screen before it.
+    private func rememberOpener(_ openerID: String?) {
+        guard selectedTabID != openerID, let index = tabs.firstIndex(where: { $0.id == selectedTabID }) else { return }
+        tabs[index].openerID = openerID
+    }
+
     private func adoptPopup(runtimeID: String, url: URL?) {
         guard !tabs.contains(where: { $0.runtimeID == runtimeID }) else { return }
         guard canEdit else { engine.closeTab(id: runtimeID)
@@ -1468,6 +1479,8 @@ struct BrowserMobileClosedTabs {
             return
         }
         onPageOpensTab?()
+        let openerID = selectedTabID
+        defer { rememberOpener(openerID) }
         // The page that opened the popup can write into it until its own page
         // arrives, so the tab neither shows nor saves the address before that.
         let state = BrowserMobilePageState(url: Self.blankURL, isOpeningPopup: url != Self.blankURL)

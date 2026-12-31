@@ -27,6 +27,8 @@ data class Tab(
     val name: String? = null,
     /** Kept at the start of the switcher, and open when the others close. */
     val isPinned: Boolean = false,
+    /** The tab on screen as a page, or a link on it, opened this one: Back past the first page closes it and leads there. */
+    val openerId: String? = null,
 ) {
     /** Shows no page: one a site opened empty and wrote into is a page all the same. */
     val isBlank: Boolean get() = url == BLANK_URL && !page.isScripted
@@ -332,7 +334,7 @@ interface Workspace : PageRequests {
     /** Throws [ArchiveException] with a text to show. */
     suspend fun loadArchive(query: String, cursor: String? = null): ArchivePage
 
-    fun restoreArchived(id: String): Boolean
+    fun restoreArchived(id: String, openerId: String? = null): Boolean
 
     suspend fun deleteArchived(id: String): Boolean
 

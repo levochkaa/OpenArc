@@ -281,7 +281,6 @@ class BrowserWindow(
         chooseSites()
         workspace.listener = object : Workspace.Listener {
             override fun onPageOpensTab() {
-                opensPopup = true
                 val tab = tab ?: return
                 if (mode == Mode.BROWSING && canAct && !panels.isOpen && showsWebPage) picture(tab) { taken ->
                     taken?.let { keep(tab, it) }
@@ -386,10 +385,8 @@ class BrowserWindow(
     private var showsSessionError = false
     private var shownErrorCount = workspace.state.value.navigationErrorCount
     private var didOpenSearch = false
-    private var opensPopup = false
 
-    /** Tabs a page or another app opened: Back past their first page closes them. */
-    internal val popups = HashSet<String>()
+    /** Tabs another app opened: Back past their first page closes them. */
     internal val fromApps = HashSet<String>()
 
     /** Brings the window up to date. Safe to call at any time; the state's own changes do it too. */
@@ -399,8 +396,6 @@ class BrowserWindow(
         if (renderedId != tab?.id) {
             renderedId = tab?.id
             wasLoading = false
-            if (opensPopup) tab?.let { popups += it.id }
-            opensPopup = false
             swipes.uncover()
             refresh.reset()
             motion.reset()

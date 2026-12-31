@@ -282,7 +282,7 @@ class BrowserWorkspace internal constructor(
         } else {
             // It opens at the new address when this window shows it.
             closePage(entry)
-            entry.tab = newTab(entry.id, entry.tab.url).copy(title = entry.tab.title)
+            entry.tab = newTab(entry.id, entry.tab.url).copy(title = entry.tab.title, openerId = entry.tab.openerId)
         }
     }
 
@@ -542,11 +542,26 @@ class BrowserWorkspace internal constructor(
         if (inBackground) listener?.onTabOpensInBackground() else listener?.onPageOpensTab()
         // A link from a private page stays private.
         val private = isPrivate || selected?.tab?.isPrivate == true || TabAddress.isWeb(url) && opensPrivately(url)
-        when {
-            private -> openPrivateTab(url, selects = !inBackground)
-            inBackground -> document?.createTab(url)
-            else -> openTab(url)
+        openFromPage {
+            when {
+                private -> openPrivateTab(url, selects = !inBackground)
+                inBackground -> document?.createTab(url)
+                else -> openTab(url)
+            }
         }
+    }
+
+    /** The tab [open] selects remembers the one on screen before it. */
+    private fun openFromPage(open: () -> Unit) {
+        val openerId = selectedTabId
+        open()
+        if (selectedTabId != openerId) setOpener(openerId)
+    }
+
+    private fun setOpener(id: String?) {
+        val entry = selected ?: return
+        entry.tab = entry.tab.copy(openerId = id)
+        publish()
     }
 
     override fun openLinkFromAnotherApp(url: String) {
@@ -755,14 +770,20 @@ class BrowserWorkspace internal constructor(
                 return
             }
             if (inBackground) listener?.onTabOpensInBackground() else listener?.onPageOpensTab()
-            if (engine.isPrivate(pageId)) return openPrivateTab(address, selects = !inBackground, pageId = pageId)
+            openFromPage {
+                if (engine.isPrivate(pageId)) openPrivateTab(address, selects = !inBackground, pageId = pageId)
+                else adopt(pageId, address, selects = !inBackground)
+            }
+        }
+
+        private fun adopt(pageId: String, address: String, selects: Boolean) {
             popupPageId = pageId
             val id = try {
                 document?.createTab(address)
             } finally {
                 popupPageId = null
             }
-            if (id == null) engine.close(pageId) else if (!inBackground) select(id)
+            if (id == null) engine.close(pageId) else if (selects) select(id)
         }
 
         override fun onDialog(dialog: PageDialog) {
@@ -1012,10 +1033,11 @@ class BrowserWorkspace internal constructor(
             ?: if (TabAddress.isChat(url)) CHAT_TITLE else Uri.parse(url).host ?: url
     }
 
-    override fun restoreArchived(id: String): Boolean {
-        val tabId = if (canEdit) document?.restoreArchivedTab(id) else null
-        tabId?.let(::select)
-        return tabId != null
+    override fun restoreArchived(id: String, openerId: String?): Boolean {
+        val tabId = (if (canEdit) document?.restoreArchivedTab(id) else null) ?: return false
+        select(tabId)
+        if (openerId != null) setOpener(openerId)
+        return true
     }
 
     override suspend fun deleteArchived(id: String): Boolean = canEdit && document?.deleteArchived(id) == true
