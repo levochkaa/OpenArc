@@ -19,7 +19,6 @@ import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
-import androidx.core.graphics.withSave
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -214,10 +213,9 @@ class GlassView(context: Context) : FrameLayout(context) {
         private set
 
     /** What is behind, small and blurred, and the pane that bends it. */
-    private val node = RenderNode("glass")
+    private val small = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SmallPicture() else null
     private val lens = RenderNode("lens")
     private var hasEffect = false
-    private var shrink = SHRINK
     private var effectSize = 0L
     private var effectHasLens = false
     private val tint = Paint()
@@ -341,54 +339,42 @@ class GlassView(context: Context) : FrameLayout(context) {
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun drawNode(canvas: Canvas, source: GlassBackdrop, withLens: Boolean): Boolean {
+        val small = small ?: return false
         val bends = withLens && style.lens > 0f
         val size = width.toLong() shl 32 or height.toLong()
         if (!hasEffect || effectSize != size || effectHasLens != bends) {
             hasEffect = true
             effectSize = size
             effectHasLens = bends
-            val blur = dp(if (bends) style.lensBlur else style.blur * (1 - clarity))
-            shrink = if (bends) LENS_SHRINK else shrinkUnder(blur)
-            node.setRenderEffect(makeBlur(blur))
+            small.setBlur(dp(if (bends) style.lensBlur else style.blur * (1 - clarity)), ::makeBlur)
             if (bends && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 rect.set(0f, 0f, width.toFloat(), height.toFloat())
                 lens.setRenderEffect(GlassLens.effect(rect, topRadius, dp(style.lens), light = 0.12f))
             }
         }
-        node.setPosition(0, 0, ceil(width / shrink).toInt(), ceil(height / shrink).toInt())
         getLocationInWindow(here)
         source.getLocationInWindow(there)
-        val recording = node.beginRecording()
-        val isDrawn = try {
+        val isDrawn = small.record(width, height) { recording ->
             recording.drawColor(Palette.of(context).background)
-            recording.scale(1 / shrink, 1 / shrink)
             recording.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
             source.drawNode(recording)
-        } finally {
-            node.endRecording()
         }
         if (!isDrawn) return false
-        node.alpha = if (bends) 1f else paneAlpha
+        small.alpha = if (bends) 1f else paneAlpha
         if (bends) {
             lens.setPosition(0, 0, width, height)
             lens.alpha = paneAlpha
-            lens.beginRecording().drawBlurred()
+            small.draw(lens.beginRecording())
             lens.endRecording()
             canvas.drawRenderNode(lens)
         } else {
-            canvas.drawBlurred()
+            small.draw(canvas)
         }
         return true
     }
 
-    private fun Canvas.drawBlurred() = withSave {
-        scale(shrink, shrink)
-        drawRenderNode(node)
-    }
-
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun makeBlur(size: Float): RenderEffect {
-        val radius = size / shrink
+    private fun makeBlur(radius: Float): RenderEffect {
         val tone = style.tone
         if (tone != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val effect = tone.effect(clarity)
@@ -404,9 +390,6 @@ class GlassView(context: Context) : FrameLayout(context) {
         val blur = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.MIRROR)
         return RenderEffect.createColorFilterEffect(colors, blur)
     }
-
-    /** A blur that has weakened no longer hides that it works on a smaller picture. */
-    private fun shrinkUnder(blur: Float): Float = if (blur >= SHRINK * 2) SHRINK else if (blur >= 4) 2f else 1f
 
     /** For Android 11 and older, and for a picture of the window: an eighth of the size, blurred on the processor. */
     private fun drawPicture(canvas: Canvas, source: GlassBackdrop, alpha: Float): Boolean {
@@ -434,12 +417,6 @@ class GlassView(context: Context) : FrameLayout(context) {
 
     private companion object {
         const val PICTURE_SCALE = 8
-
-        /** A strong blur works on a quarter of the size: nothing sharp is left to lose, and most of the work goes. */
-        const val SHRINK = 4f
-
-        /** Half the size is a plain average of four pixels, so under a weak blur a page still scrolls without a shimmer. */
-        const val LENS_SHRINK = 2f
 
         /** The last part of [clarity], on which a pane that cannot clear fades. */
         const val FADE = 0.125f

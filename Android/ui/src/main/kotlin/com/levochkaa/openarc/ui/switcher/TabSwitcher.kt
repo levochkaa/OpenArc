@@ -33,6 +33,7 @@ import com.levochkaa.openarc.ui.kit.Curves
 import com.levochkaa.openarc.ui.kit.GlassLevel
 import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.Motion
+import com.levochkaa.openarc.ui.kit.SmallPicture
 import com.levochkaa.openarc.ui.kit.Spring
 import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.WindowEdges
@@ -112,7 +113,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     /** The cards as one picture, for the blur and the growth behind a page. */
     private val base = RenderNode("tabs")
-    private val blurred = RenderNode("blurred tabs")
+    private val blurred = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SmallPicture() else null
     private var isBaseOld = true
     private val topShade = Paint()
     private var topShadeHeight = 0f
@@ -1295,21 +1296,16 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             drawCards(recording)
             base.endRecording()
         }
-        // Blurred at a quarter of the size, which a wide blur does not show. A narrow one fades in over the sharp cards.
+        // A narrow blur fades in over the sharp cards.
+        val blurred = blurred ?: return
         val radius = 24 * density * blur
-        val shown = max(radius, SHRINK * 3) / SHRINK
-        blurred.setPosition(0, 0, ceil(width / SHRINK).toInt(), ceil(height / SHRINK).toInt())
-        blurred.setRenderEffect(RenderEffect.createBlurEffect(shown, shown, Shader.TileMode.CLAMP))
-        blurred.alpha = min(radius / (SHRINK * 3), 1f)
-        val small = blurred.beginRecording()
-        small.scale(1 / SHRINK, 1 / SHRINK)
-        small.drawRenderNode(base)
-        blurred.endRecording()
+        blurred.setBlur(max(radius, NARROW)) { RenderEffect.createBlurEffect(it, it, Shader.TileMode.CLAMP) }
+        blurred.alpha = min(radius / NARROW, 1f)
+        blurred.record(width, height) { it.drawRenderNode(base).let { true } }
         canvas.withSave {
             if (baseScale != 1f) scale(baseScale, baseScale, baseX, baseY)
             if (blurred.alpha < 1) drawRenderNode(base)
-            scale(SHRINK, SHRINK)
-            drawRenderNode(blurred)
+            blurred.draw(this)
         }
     }
 
@@ -1488,7 +1484,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         /** How far beyond the grid's edges pictures are read, in the window's height. */
         const val AHEAD = 0.75f
 
-        /** The blurred cards are this many times smaller than the window. */
-        const val SHRINK = 4f
+        /** The narrowest blur of the cards, in pixels. */
+        const val NARROW = 12f
     }
 }
