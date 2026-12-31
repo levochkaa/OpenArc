@@ -14,7 +14,7 @@
 - Apabila sijil tapak tidak sah, halaman ralat menyatakan tapak itu, sebabnya dan pengeluar sijil.
 - Tambah tiket dan pas dari laman web ke Apple Wallet.
 - Halaman menatal dengan lebih lancar.
-- Apabila “Lebar Penuh” dihidupkan, halaman sampai ke tepi di sebelah kamera iPhone Duo.
+- Pada iPhone Duo, halaman kini memenuhi seluruh skrin. Untuk mematikannya: Tetapan ▸ Lebar Penuh.
 - Butang pemain video laman bertindak balas di tempat anda mengetik dalam skrin penuh.
 - Tetapan tapak dan sambungan dibuka terus dalam menu halaman.
 - Semat halaman pada folder dalam mana-mana Ruang.

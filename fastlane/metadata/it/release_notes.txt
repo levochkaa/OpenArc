@@ -14,7 +14,7 @@
 - Quando il certificato di un sito non è valido, la pagina di errore indica il sito, il motivo e chi ha emesso il certificato.
 - Aggiungi biglietti e tessere dai siti web ad Apple Wallet.
 - Le pagine scorrono in modo più fluido.
-- Con “Larghezza completa” attivo, le pagine arrivano fino al bordo accanto alla fotocamera di iPhone Duo.
+- Su iPhone Duo le pagine ora occupano tutto lo schermo. Per disattivare: Impostazioni ▸ Larghezza completa.
 - I pulsanti del lettore video di un sito rispondono dove tocchi a schermo intero.
 - Le impostazioni del sito e le estensioni si aprono direttamente nel menu della pagina.
 - Fissa una pagina in una cartella di qualsiasi spazio.

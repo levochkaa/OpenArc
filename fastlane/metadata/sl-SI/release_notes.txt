@@ -14,7 +14,7 @@
 - Ko potrdilo spletnega mesta ni veljavno, stran z napako navede mesto, razlog in izdajatelja potrdila.
 - Dodajte vstopnice in kartice s spletnih mest v Apple Wallet.
 - Strani se pomikajo bolj tekoče.
-- Ko je vklopljena možnost »Polna širina«, strani segajo do roba ob kameri iPhona Duo.
+- Na iPhonu Duo strani zdaj zapolnijo ves zaslon. Za izklop: Nastavitve ▸ Polna širina.
 - Gumbi videopredvajalnika spletnega mesta se na celotnem zaslonu odzivajo tam, kjer tapnete.
 - Nastavitve spletnega mesta in razširitve se odprejo kar v meniju strani.
 - Pripnite stran v mapo v katerem koli prostoru.

@@ -14,7 +14,7 @@
 - När en webbplats certifikat är ogiltigt visar felsidan webbplatsen, orsaken och vem som utfärdat certifikatet.
 - Lägg till biljetter och kort från webbplatser i Apple Wallet.
 - Sidor rullar mjukare.
-- När ”Full bredd” är på når sidorna ända ut till kanten bredvid kameran på iPhone Duo.
+- På iPhone Duo fyller sidor nu hela skärmen. Stäng av det här: Inställningar ▸ Full bredd.
 - Knapparna i en webbplats egen videospelare reagerar där du trycker i helskärm.
 - Webbplatsinställningar och tillägg öppnas direkt i sidmenyn.
 - Fäst en sida i en mapp i valfritt utrymme.

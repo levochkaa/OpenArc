@@ -14,7 +14,7 @@
 - Kun sivuston varmenne ei kelpaa, virhesivu kertoo sivuston, syyn ja varmenteen myöntäjän.
 - Lisää lippuja ja kortteja verkkosivustoilta Apple Walletiin.
 - Sivut vierivät sulavammin.
-- Kun ”Täysleveys” on päällä, sivut ulottuvat iPhone Duon kameran viereiseen reunaan asti.
+- iPhone Duossa sivut täyttävät nyt koko näytön. Poista käytöstä: Asetukset ▸ Täysleveys.
 - Sivuston oman videosoittimen painikkeet reagoivat koko näytön tilassa siihen kohtaan, jota napautat.
 - Sivuston asetukset ja laajennukset avautuvat suoraan sivuvalikossa.
 - Kiinnitä sivu minkä tahansa tilan kansioon.

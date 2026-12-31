@@ -14,7 +14,7 @@
 - Cuando el certificado de un sitio no es válido, la página de error indica el sitio, el motivo y quién emitió el certificado.
 - Agrega boletos y tarjetas de sitios web a Apple Wallet.
 - Las páginas se desplazan con más fluidez.
-- Con “Ancho completo” activado, las páginas llegan hasta el borde junto a la cámara del iPhone Duo.
+- En el iPhone Duo, las páginas ahora ocupan toda la pantalla. Para desactivarlo: Configuración ▸ Ancho completo.
 - Los botones del reproductor de video de un sitio responden donde tocas en pantalla completa.
 - La configuración del sitio y las extensiones se abren directamente en el menú de la página.
 - Fija una página en una carpeta de cualquier espacio.

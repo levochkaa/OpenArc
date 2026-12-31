@@ -14,7 +14,7 @@
 - Als het certificaat van een site ongeldig is, noemt de foutpagina de site, de reden en wie het certificaat heeft uitgegeven.
 - Voeg tickets en passen van websites toe aan Apple Wallet.
 - Pagina’s scrollen vloeiender.
-- Met ‘Volledige breedte’ aan lopen pagina’s door tot de rand naast de camera van iPhone Duo.
+- Op iPhone Duo vullen pagina’s nu het hele scherm. Uitzetten: Instellingen ▸ Volledige breedte.
 - Knoppen van de eigen videospeler van een site reageren in volledig scherm waar je tikt.
 - Site-instellingen en extensies openen direct in het paginamenu.
 - Zet een pagina vast in een map in elke ruimte.

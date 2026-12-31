@@ -14,7 +14,7 @@
 - Bir sitenin sertifikası geçersiz olduğunda hata sayfası siteyi, nedeni ve sertifikayı vereni gösterir.
 - Web sitelerindeki biletleri ve kartları Apple Wallet’a ekleyin.
 - Sayfalar daha akıcı kayar.
-- “Tam Genişlik” açıkken sayfalar iPhone Duo kamerasının yanındaki kenara kadar uzanır.
+- iPhone Duo’da sayfalar artık tüm ekranı kaplıyor. Kapatmak için: Ayarlar ▸ Tam Genişlik.
 - Sitenin kendi video oynatıcısındaki düğmeler tam ekranda dokunduğunuz yerde yanıt verir.
 - Site ayarları ve uzantılar doğrudan sayfa menüsünde açılır.
 - Bir sayfayı istediğiniz Alandaki bir klasöre sabitleyin.

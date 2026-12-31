@@ -14,7 +14,7 @@
 - Keď certifikát webu nie je platný, chybová stránka uvádza web, dôvod a vydavateľa certifikátu.
 - Pridávajte vstupenky a karty z webov do Apple Wallet.
 - Stránky sa posúvajú plynulejšie.
-- So zapnutou voľbou „Celá šírka“ siaha stránka až k okraju vedľa fotoaparátu iPhonu Duo.
+- Na iPhone Duo teraz stránky zaberajú celú obrazovku. Vypnúť to môžete tu: Nastavenia ▸ Celá šírka.
 - Tlačidlá videoprehrávača webu na celej obrazovke reagujú tam, kde klepnete.
 - Nastavenia webu a rozšírenia sa otvárajú priamo v ponuke stránky.
 - Pripnite stránku do priečinka v ktoromkoľvek priestore.

@@ -14,7 +14,7 @@
 - Când certificatul unui site nu este valid, pagina de eroare indică site-ul, motivul și cine a emis certificatul.
 - Adăugați bilete și carduri de pe site-uri în Apple Wallet.
 - Paginile se derulează mai fluid.
-- Cu „Lățime completă” activat, paginile ajung până la marginea de lângă camera iPhone-ului Duo.
+- Pe iPhone Duo, paginile ocupă acum tot ecranul. Pentru a dezactiva: Setări ▸ Lățime completă.
 - Butoanele playerului video al unui site răspund acolo unde atingi, pe ecran complet.
 - Setările site-ului și extensiile se deschid direct în meniul paginii.
 - Fixați o pagină într-un dosar din orice spațiu.

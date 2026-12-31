@@ -14,7 +14,7 @@
 - Ha egy webhely tanúsítványa érvénytelen, a hibaoldal megnevezi a webhelyet, az okot és a tanúsítvány kiállítóját.
 - Adjon hozzá jegyeket és kártyákat webhelyekről az Apple Wallethez.
 - Az oldalak simábban görgethetők.
-- Ha a „Teljes szélesség” be van kapcsolva, az oldalak az iPhone Duo kamerája melletti szélig érnek.
+- iPhone Duón az oldalak mostantól a teljes képernyőt kitöltik. Kikapcsolás: Beállítások ▸ Teljes szélesség.
 - A webhely saját videólejátszójának gombjai teljes képernyőn ott reagálnak, ahol megkoppintod őket.
 - A webhelybeállítások és a bővítmények közvetlenül az oldal menüjében nyílnak meg.
 - Rögzítsen egy oldalt bármelyik tér mappájában.

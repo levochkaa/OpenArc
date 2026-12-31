@@ -14,7 +14,7 @@
 - Når sertifikatet til et nettsted er ugyldig, viser feilsiden nettstedet, årsaken og hvem som utstedte sertifikatet.
 - Legg til billetter og kort fra nettsteder i Apple Wallet.
 - Sider ruller jevnere.
-- Når «Full bredde» er på, når sidene helt ut til kanten ved siden av kameraet på iPhone Duo.
+- På iPhone Duo fyller sidene nå hele skjermen. Slå av dette her: Innstillinger ▸ Full bredde.
 - Knappene i nettstedets egen videospiller reagerer der du trykker, i fullskjerm.
 - Nettstedsinnstillinger og utvidelser åpnes rett i sidemenyen.
 - Fest en side i en mappe i hvilket som helst Space.

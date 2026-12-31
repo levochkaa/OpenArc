@@ -14,7 +14,7 @@
 - Quan el certificat d’un lloc web no és vàlid, la pàgina d’error indica el lloc, el motiu i qui ha emès el certificat.
 - Afegiu entrades i targetes dels llocs web a l’Apple Wallet.
 - Les pàgines es desplacen amb més fluïdesa.
-- Amb «Amplada completa» activat, les pàgines arriben fins a la vora del costat de la càmera de l’iPhone Duo.
+- A l’iPhone Duo, les pàgines ara ocupen tota la pantalla. Per desactivar-ho: Configuració ▸ Amplada completa.
 - Els botons del reproductor de vídeo del lloc responen on toqueu a pantalla completa.
 - La configuració del lloc i les extensions s'obren directament al menú de la pàgina.
 - Fixeu una pàgina en una carpeta de qualsevol espai.

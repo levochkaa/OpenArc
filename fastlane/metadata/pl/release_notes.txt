@@ -14,7 +14,7 @@
 - Gdy certyfikat witryny jest nieprawidłowy, strona błędu podaje witrynę, przyczynę i wystawcę certyfikatu.
 - Dodawaj bilety i karty z witryn do Apple Wallet.
 - Strony przewijają się płynniej.
-- Po włączeniu opcji „Pełna szerokość” strony sięgają krawędzi obok aparatu iPhone’a Duo.
+- Na iPhonie Duo strony wypełniają teraz cały ekran. Aby to wyłączyć: Ustawienia ▸ Pełna szerokość.
 - Przyciski odtwarzacza wideo witryny reagują na pełnym ekranie tam, gdzie stukasz.
 - Ustawienia witryny i rozszerzenia otwierają się bezpośrednio w menu strony.
 - Przypnij stronę do folderu w dowolnej przestrzeni.

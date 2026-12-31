@@ -14,7 +14,7 @@
 - When a site’s certificate is not valid, the error page names the site, the reason and who issued the certificate.
 - Add tickets and passes from websites to Apple Wallet.
 - Pages scroll more smoothly.
-- With Full Width on, pages reach the edge beside iPhone Duo’s camera.
+- On iPhone Duo, pages now fill the whole screen. To turn this off: Settings ▸ Full Width.
 - Buttons of a site’s own video player answer where you tap in full screen.
 - Site settings and extensions open right in the page menu.
 - Pin a page to a folder in any Space.

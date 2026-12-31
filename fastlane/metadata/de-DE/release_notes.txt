@@ -14,7 +14,7 @@
 - Wenn das Zertifikat einer Website ungültig ist, nennt die Fehlerseite die Website, den Grund und den Aussteller des Zertifikats.
 - Fügen Sie Tickets und Karten von Websites zu Apple Wallet hinzu.
 - Seiten scrollen flüssiger.
-- Ist „Volle Breite“ eingeschaltet, reichen Seiten bis an den Rand neben der Kamera des iPhone Duo.
+- Auf dem iPhone Duo füllen Seiten jetzt den ganzen Bildschirm. Ausschalten: Einstellungen ▸ Volle Breite.
 - Tasten im Videoplayer einer Website reagieren im Vollbild dort, wo du tippst.
 - Website-Einstellungen und Erweiterungen öffnen sich direkt im Seitenmenü.
 - Heften Sie eine Seite an einen Ordner in einem beliebigen Space an.

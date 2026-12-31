@@ -14,7 +14,7 @@
 - Khi chứng chỉ của trang web không hợp lệ, trang lỗi cho biết trang web, lý do và đơn vị cấp chứng chỉ.
 - Thêm vé và thẻ từ trang web vào Apple Wallet.
 - Trang cuộn mượt hơn.
-- Khi bật “Toàn chiều rộng”, trang hiển thị đến tận mép cạnh camera của iPhone Duo.
+- Trên iPhone Duo, trang giờ chiếm toàn bộ màn hình. Để tắt: Cài đặt ▸ Toàn chiều rộng.
 - Các nút trong trình phát video của trang web phản hồi đúng chỗ bạn chạm khi xem toàn màn hình.
 - Cài đặt trang web và tiện ích mở rộng mở ngay trong menu trang.
 - Ghim trang vào thư mục trong bất kỳ không gian nào.

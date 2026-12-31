@@ -14,7 +14,7 @@
 - Kad certifikat web-lokacije nije valjan, stranica s pogreškom navodi web-lokaciju, razlog i izdavatelja certifikata.
 - Dodajte ulaznice i kartice s web-lokacija u Apple Wallet.
 - Stranice se pomiču glađe.
-- Kad je uključena opcija „Puna širina“, stranice sežu do ruba pokraj kamere uređaja iPhone Duo.
+- Na uređaju iPhone Duo stranice sada ispunjavaju cijeli zaslon. Za isključivanje: Postavke ▸ Puna širina.
 - Gumbi videoplayera web-lokacije na cijelom zaslonu reagiraju ondje gdje dodirnete.
 - Postavke web-mjesta i proširenja otvaraju se izravno u izborniku stranice.
 - Prikvačite stranicu u mapu u bilo kojem prostoru.
