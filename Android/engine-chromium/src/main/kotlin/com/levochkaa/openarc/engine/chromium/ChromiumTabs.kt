@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import com.levochkaa.openarc.engine.PageDisplay
+import com.levochkaa.openarc.engine.chromium.ChromiumPage.Navigation
 import org.chromium.base.supplier.MonotonicObservableSupplier
 import org.chromium.base.supplier.OneshotSupplier
 import org.chromium.blink.mojom.DisplayMode
@@ -159,9 +160,15 @@ internal class ChromiumNavigationHandler(
 ) : ExternalNavigationHandler(delegate) {
     override fun shouldOverrideUrlLoading(params: ExternalNavigationParams): OverrideUrlLoadingResult {
         val url = params.url.spec
-        val isTaken = page()?.takesNavigation(url, params.isMainFrame, params.hasUserGesture(), params.isRendererInitiated)
-            ?: preview()?.refusesNavigation(url) ?: false
-        return if (isTaken) OverrideUrlLoadingResult.forExternalIntent() else OverrideUrlLoadingResult.forNoOverride()
+        val navigation = page()?.navigation(url, params.isMainFrame, params.hasUserGesture(), params.isRendererInitiated)
+            ?: if (preview()?.refusesNavigation(url) == true) Navigation.STAYS else Navigation.LOADS
+        return when (navigation) {
+            Navigation.LOADS -> OverrideUrlLoadingResult.forNoOverride()
+            // Chromium closes the tab after "external intent" when the person has not gone anywhere in it yet, or takes it
+            // back to the page before. A frame inside the page has no such tab of its own.
+            Navigation.STAYS if params.isMainFrame -> OverrideUrlLoadingResult.forAsyncAction()
+            else -> OverrideUrlLoadingResult.forExternalIntent()
+        }
     }
 }
 

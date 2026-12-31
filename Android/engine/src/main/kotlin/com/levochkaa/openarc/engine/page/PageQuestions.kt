@@ -27,6 +27,9 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
 
         /** Loads an address the page brought, as the page's own navigation and not the person's. */
         fun follow(id: String, url: String)
+
+        /** An address for other apps is dealt with and brings no page: an app has it, or it was refused. */
+        fun onNoPageFollows(id: String) = Unit
     }
 
     private class PendingDialog(
@@ -68,6 +71,7 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
         if (!canAsk(pageId)) {
             // A page nobody looks at may leave.
             finish(if (kind == PageDialog.Kind.BeforeUnload) PageDialogResponse.Accept() else PageDialogResponse.Cancel)
+            if (otherAppUrls.isNotEmpty()) owner.onNoPageFollows(pageId)
             return null
         }
         val dialog = PageDialog(UUID.randomUUID().toString(), pageId, origin, message, kind)
@@ -83,7 +87,10 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
     private fun finish(pending: PendingDialog, response: PageDialogResponse) {
         pendingDialog = null
         owner.listener?.onDialogGone(pending.dialog.id)
-        if (response is PageDialogResponse.Accept) openFirst(pending.dialog.pageId, pending.otherAppUrls)
+        if (pending.otherAppUrls.isNotEmpty()) {
+            if (response is PageDialogResponse.Accept) openFirst(pending.dialog.pageId, pending.otherAppUrls)
+            else owner.onNoPageFollows(pending.dialog.pageId)
+        }
         pending.finish(response)
     }
 
@@ -131,16 +138,26 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
             ?.let { answer(it.request.id, PageAuthenticationResponse.Cancel) }
     }
 
-    /** An address no page can show. A web page it brings loads when no app takes the address. */
-    fun openInOtherApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean) {
-        if (!otherApps.isValid(url)) return
-        otherApps.webPage(url)?.let { return owner.follow(pageId, it) }
+    /**
+     * An address no page can show. A web page it brings loads when no app takes the address. True when an app has it
+     * already, not when the person is still being asked.
+     */
+    fun openInOtherApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean): Boolean {
+        if (!otherApps.isValid(url)) {
+            owner.onNoPageFollows(pageId)
+            return false
+        }
+        otherApps.webPage(url)?.let {
+            owner.follow(pageId, it)
+            return false
+        }
         if (otherApps.opensWithoutAsking(url, isUserAction)) return openFirst(pageId, listOf(url))
         pendingDialog?.takeIf { it.dialog.pageId == pageId && it.dialog.kind == PageDialog.Kind.OpenApp }?.let {
             it.otherAppUrls = listOf(it.otherAppUrls.first(), url)
-            return
+            return false
         }
         ask(pageId, PageDialog.Kind.OpenApp, displayOrigin(pageUrl), otherApps.question(url), listOf(url)) {}
+        return false
     }
 
     /** True when a tapped web link went to the app that claims it; the page stays as it is then. */
@@ -152,8 +169,11 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
         return false
     }
 
-    private fun openFirst(pageId: String, urls: List<String>) {
-        if (urls.any(otherApps::open)) return
-        urls.firstNotNullOfOrNull(otherApps::fallback)?.let { owner.follow(pageId, it) }
+    /** True when an app opened. */
+    private fun openFirst(pageId: String, urls: List<String>): Boolean {
+        val isOpened = urls.any(otherApps::open)
+        val page = if (isOpened) null else urls.firstNotNullOfOrNull(otherApps::fallback)
+        if (page != null) owner.follow(pageId, page) else owner.onNoPageFollows(pageId)
+        return isOpened
     }
 }

@@ -31,6 +31,7 @@ class OtherAppsTest {
     private val apps = OtherApps(activity, texts)
     private val dialogs = mutableListOf<PageDialog>()
     private val loaded = mutableListOf<String>()
+    private val left = mutableListOf<String>()
     private var selectedId = "a"
     private var choice = AppLinks.OPEN_APP
     private val offers = mutableListOf<Pair<String, () -> Unit>>()
@@ -46,6 +47,9 @@ class OtherAppsTest {
         override fun isSelected(pageId: String) = pageId == selectedId
         override fun follow(id: String, url: String) {
             loaded += url
+        }
+        override fun onNoPageFollows(id: String) {
+            left += id
         }
     })
 
@@ -114,6 +118,41 @@ class OtherAppsTest {
         questions.openInOtherApp("a", null, "tel:1", isUserAction = false)
         assertEquals("Open in Dialer?", dialogs.last().message)
         assertEquals(2, dialogs.size)
+    }
+
+    @Test
+    fun `a page counts as left only once an app has its address`() {
+        install("Chat", "tg")
+        install("Dialer", "tel")
+        // What t.me does by itself as soon as it has loaded.
+        assertFalse("still asking", questions.openInOtherApp("a", null, "tg:resolve?domain=a", isUserAction = false))
+        assertTrue(left.isEmpty())
+        questions.answer(dialogs.single().id, PageDialogResponse.Accept())
+        assertEquals("tg:resolve?domain=a", started?.dataString)
+        assertEquals(listOf("a"), left)
+        assertTrue(questions.openInOtherApp("a", null, "tel:1", isUserAction = true))
+        assertEquals(listOf("a", "a"), left)
+    }
+
+    @Test
+    fun `a refused address leaves no page behind, one with a page of its own does`() {
+        install("Chat", "tg")
+        questions.openInOtherApp("a", null, "tg:a", isUserAction = true)
+        questions.answer(dialogs.single().id, PageDialogResponse.Cancel)
+        assertEquals(1, left.size)
+        assertFalse(questions.openInOtherApp("a", null, "intent://x#Intent;scheme=file;end", isUserAction = true))
+        assertEquals(2, left.size)
+        selectedId = "b"
+        assertFalse(questions.openInOtherApp("a", null, "tg:a", isUserAction = false))
+        assertEquals("nobody sees the question", 3, left.size)
+        val url = "intent://x#Intent;scheme=game;S.browser_fallback_url=https%3A%2F%2Fg.com%2F;end"
+        assertFalse(questions.openInOtherApp("a", null, url, isUserAction = true))
+        assertEquals(listOf("https://g.com/"), loaded)
+        assertEquals(3, left.size)
+        selectedId = "a"
+        val alert = questions.ask("a", PageDialog.Kind.Alert, "", "Hello") {}
+        questions.answer(checkNotNull(alert), PageDialogResponse.Accept())
+        assertEquals("an alert leads nowhere", 3, left.size)
     }
 
     @Test

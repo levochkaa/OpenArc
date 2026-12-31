@@ -206,8 +206,9 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
         pendingPermissions.values.filter { it.request.pageId == page.id }.forEach { finish(it, emptySet()) }
     }
 
-    fun openInOtherApp(page: WebPage, url: String, isUserAction: Boolean) =
+    fun openInOtherApp(page: WebPage, url: String, isUserAction: Boolean) {
         questions.openInOtherApp(page.id, page.state.url, url, isUserAction)
+    }
 
     // Permissions
 

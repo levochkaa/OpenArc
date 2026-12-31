@@ -123,11 +123,13 @@ internal class ChromiumPage(
 
     fun load(url: String) {
         if (OtherApps.matches(url) && OtherApps.scheme(url) !in OWN_SCHEMES) {
-            return owner.questions.openInOtherApp(id, state.url, url, isUserAction = false)
+            owner.questions.openInOtherApp(id, state.url, url, isUserAction = false)
+            return
         }
         failedUrl = null
         passwordsGiven.clear()
         owner.questions.cancel(id)
+        isAbandoned = false
         update { copy(url = url, title = if (url == this.url) title else "", isScripted = false, isLoading = true, progress = 0f, error = null) }
         val tab = tab
         if (tab != null) {
@@ -148,6 +150,7 @@ internal class ChromiumPage(
     /** Goes where the page itself leads: its address shows once it has loaded, and the site hears who sent the person. */
     fun follow(url: String) {
         val contents = tab?.webContents ?: return load(url)
+        isAbandoned = false
         tab?.loadUrl(LoadUrlParams(url, PageTransition.LINK).apply {
             isRendererInitiated = true
             initiatorOrigin = contents.mainFrame?.lastCommittedOrigin ?: Origin.createOpaqueOrigin()
@@ -324,26 +327,44 @@ internal class ChromiumPage(
         return tab
     }
 
-    /** Whether the browser handles this address in place of the page. [isByPage]: not typed or opened by the browser. */
-    fun takesNavigation(url: String, isMainFrame: Boolean, hasUserGesture: Boolean, isByPage: Boolean): Boolean {
+    /** What becomes of an address a page was about to load. */
+    enum class Navigation {
+        /** The page loads it. */
+        LOADS,
+
+        /** The browser deals with it, and the page stays: it may be under a question or load something else next. */
+        STAYS,
+
+        /** It opened elsewhere. Chromium closes a tab that was there only to lead to it. */
+        LEFT,
+    }
+
+    /** What the browser does with this address in place of the page. [isByPage]: not typed or opened by the browser. */
+    fun navigation(url: String, isMainFrame: Boolean, hasUserGesture: Boolean, isByPage: Boolean): Navigation {
         if (OtherApps.matches(url) && OtherApps.scheme(url) !in OWN_SCHEMES) {
-            val from = if (isByPage) documentUrl ?: state.url else state.url
-            if (isMainFrame || hasUserGesture) owner.questions.openInOtherApp(id, from, url, hasUserGesture)
-            return true
+            val from = when {
+                !isByPage -> state.url
+                isEmpty -> openerUrl ?: state.url
+                else -> documentUrl ?: state.url
+            }
+            val isOpened = (isMainFrame || hasUserGesture) && owner.questions.openInOtherApp(id, from, url, hasUserGesture)
+            return if (isOpened) Navigation.LEFT else Navigation.STAYS
         }
-        if (!isMainFrame) return false
+        if (!isMainFrame) return Navigation.LOADS
         if (OtherApps.scheme(url) == "ftp") {
             // Chromium dropped it and would leave the link without a word.
             owner.view.post { update { copy(error = PageError(PageError.Kind.UNSUPPORTED)) } }
-            return true
+            return Navigation.STAYS
         }
         if (!isPrivate && owner.engine.opensPrivately(url)) {
             owner.view.post { owner.listener?.onOpenInNewTab(url, inBackground = false, isPrivate = true) }
-            return true
+            return Navigation.LEFT
         }
-        if (!isPrivate && owner.questions.openLinkInApp(id, documentUrl, url, hasUserGesture && isByPage, isMainFrame = true)) return true
+        if (!isPrivate && owner.questions.openLinkInApp(id, documentUrl, url, hasUserGesture && isByPage, isMainFrame = true)) {
+            return Navigation.LEFT
+        }
         owner.questions.cancel(id, keepsOpenApp = true)
-        return false
+        return Navigation.LOADS
     }
 
     /** Chrome opens a PDF of this phone under an address of its viewer's; [address] is the way back. */
@@ -361,6 +382,12 @@ internal class ChromiumPage(
     /** Nothing has loaded in its tab yet. */
     val isEmpty: Boolean
         get() = tab?.webContents?.navigationController?.isInitialNavigation == true
+
+    /** Its address went to another app or nowhere, and no other has come since. */
+    var isAbandoned = false
+
+    /** The page whose link opened this one. A question asked before anything has loaded is that page's. */
+    var openerUrl: String? = null
 
     fun findInPdf(isFinding: Boolean) {
         val pdf = pdf ?: return

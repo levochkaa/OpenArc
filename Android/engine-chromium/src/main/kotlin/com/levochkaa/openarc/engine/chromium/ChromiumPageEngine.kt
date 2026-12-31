@@ -81,6 +81,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             override fun follow(id: String, url: String) {
                 view.post { if (!isShutDown) pages[id]?.follow(url) }
             }
+
+            override fun onNoPageFollows(id: String) = closeAbandoned(id)
         },
     )
 
@@ -383,6 +385,17 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         view.post { if (!isShutDown) closeTab(tab, page.isPrivate) }
     }
 
+    /** A link to another app opened a tab of its own, which has nothing to show once the app or the person took the link. */
+    private fun closeAbandoned(id: String) {
+        val page = pages[id] ?: return
+        page.isAbandoned = true
+        // Later, as in `follow`. The person may load something else in it instead.
+        view.post {
+            val tab = page.tab
+            if (!isShutDown && tab != null && page.isAbandoned && page.isEmpty) closeTab(tab, page.isPrivate)
+        }
+    }
+
     private fun forget(page: ChromiumPage) {
         questions.cancel(page.id)
         pages.remove(page.id)
@@ -427,6 +440,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             pages[page.id] = page
             page.attach(tab)
             val opener = pages.values.firstOrNull { it.tab?.id == tab.parentId }
+            page.openerUrl = opener?.let { it.documentUrl ?: it.state.url }
             val report = { address: String? ->
                 listener?.onPopupCreated(page.id, address, opener?.id, inBackground = !markedForSelection)
                 // The window did not know the page yet when it was attached.
