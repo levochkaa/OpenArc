@@ -54,6 +54,15 @@ import AppKit
         )
     }
 
+    static func widestWord(in string: NSAttributedString) -> CGFloat {
+        let text = string.string
+        var widest: CGFloat = 0
+        text.enumerateSubstrings(in: text.startIndex..., options: [.byWords, .substringNotRequired]) { _, range, _, _ in
+            widest = max(widest, string.attributedSubstring(from: NSRange(range, in: text)).size().width)
+        }
+        return widest
+    }
+
     static func label(_ text: String, rect: CGRect, size: CGFloat, bold: Bool, color: NSColor) throws {
         let style = NSMutableParagraphStyle()
         style.alignment = .center
@@ -73,6 +82,8 @@ import AppKit
                 options: flags,
             )
             guard bounds.height <= rect.height, bounds.width <= rect.width + 1 else { continue }
+            // A word wider than the line would be cut in two.
+            guard widestWord(in: string) <= rect.width else { continue }
             let y = rect.midY - ceil(bounds.height) / 2
             string.draw(
                 with: CGRect(x: rect.minX, y: y, width: rect.width, height: ceil(bounds.height) + 2),
