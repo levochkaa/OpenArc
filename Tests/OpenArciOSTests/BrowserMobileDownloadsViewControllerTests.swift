@@ -6,6 +6,36 @@ import Testing
 import UIKit
 
 extension BrowserMobileUITests {
+    @Test func anEmptyListsMessageStandsInTheMiddleWithAndWithoutButtons() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        let list = UITableViewController(style: .insetGrouped)
+        window.rootViewController = list
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func messageMiddle() throws -> CGFloat {
+            window.layoutIfNeeded()
+            let background = try #require(list.tableView.backgroundView)
+            background.layoutIfNeeded()
+            var views = [background as UIView]
+            while let view = views.popLast() {
+                if let label = view as? UILabel, label.text == "Nothing" {
+                    return label.convert(label.bounds, to: background).midY / background.bounds.height
+                }
+                views += view.subviews
+            }
+            throw CancellationError()
+        }
+
+        var empty = BrowserEmptyList(text: "Nothing")
+        list.setBrowserEmptyList(empty)
+        #expect(try (0.4...0.6).contains(messageMiddle()))
+        empty.actionTitle = "Add"
+        list.setBrowserEmptyList(empty)
+        #expect(try (0.35...0.55).contains(messageMiddle()))
+        list.setBrowserEmptyList(BrowserEmptyList(text: "Nothing"))
+        #expect(try (0.4...0.6).contains(messageMiddle()))
+    }
+
     @Test func downloadDeleteConfirmationKeepsCapturedIdentityAndCancelDoesNotRemove() async throws {
         var first = downloadUIEntry(status: .completed)
         first.filename = "First saved document.txt"

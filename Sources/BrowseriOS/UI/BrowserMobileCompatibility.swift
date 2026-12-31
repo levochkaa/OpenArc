@@ -108,6 +108,9 @@ private final class BrowserEmptyListButtons: UIStackView {
     }
 
     private var bottom: NSLayoutConstraint?
+    /// Where the message ends: over the buttons, or, without any, at the screen's bottom or the keyboard.
+    private var contentOverButtons: NSLayoutConstraint?
+    private var contentAlone: NSLayoutConstraint?
     private let first = UIButton()
     private let second = UIButton()
 
@@ -165,14 +168,16 @@ private final class BrowserEmptyListButtons: UIStackView {
         let bottom = bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12)
         bottom.priority = .defaultHigh
         self.bottom = bottom
+        contentOverButtons = topAnchor.constraint(equalTo: content.bottomAnchor, constant: 12)
+        contentAlone = content.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
         NSLayoutConstraint.activate([
             width,
             widthAnchor.constraint(lessThanOrEqualToConstant: 440),
             centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            topAnchor.constraint(equalTo: content.bottomAnchor, constant: 12),
             bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -12),
             bottom,
         ])
+        update()
     }
 
     private func update() {
@@ -180,6 +185,10 @@ private final class BrowserEmptyListButtons: UIStackView {
         let hasFirst = message.actionTitle != nil
         first.isHidden = !hasFirst
         second.isHidden = message.secondActionTitle == nil
+        isHidden = first.isHidden && second.isHidden
+        // The one that goes leaves first, or the two fight for a moment.
+        (isHidden ? contentOverButtons : contentAlone)?.isActive = false
+        (isHidden ? contentAlone : contentOverButtons)?.isActive = true
         first.configuration = Self.look(message.actionTitle, isMain: true)
         second.configuration = Self.look(message.secondActionTitle, isMain: !hasFirst)
     }
