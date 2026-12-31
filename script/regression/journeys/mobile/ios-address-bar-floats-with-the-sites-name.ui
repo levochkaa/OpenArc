@@ -15,6 +15,7 @@ ios: click menuitem "Floating with Address"
 android: click button "Floating with Address"
 wait --settled
 click browser.settings.done
+wait browser.settingsList --gone
 wait --settled
 # Not Escape: a simulator that has had a key pressed shows no keyboard to the journeys after this one.
 click browser.tabCard.*
