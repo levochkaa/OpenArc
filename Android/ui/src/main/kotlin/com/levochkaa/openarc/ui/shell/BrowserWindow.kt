@@ -35,6 +35,7 @@ import com.levochkaa.openarc.engine.PageEngine
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PageInsets
 import com.levochkaa.openarc.engine.PageScroll
+import com.levochkaa.openarc.engine.isDark
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Services
 import com.levochkaa.openarc.ui.Shell

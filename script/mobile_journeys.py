@@ -75,12 +75,16 @@ class Pages(QuietHandler):
     """The fixture pages, and what a phone's journeys need of a server besides:
 
     - `/down/<word>/red.html` breaks the connection off until someone has opened `/up/<word>/…`.
+    - `/scriptless/red.html` is the page under a policy that runs no scripts in it, as sites serve a picture by itself.
     - `/v1/auth/…` answers as a sync server that offers every way to sign in and takes no code.
     """
 
     up: ClassVar[set[str]] = set()
+    is_scriptless = False
 
     def do_GET(self) -> None:
+        self.is_scriptless = self.path.startswith("/scriptless/")
+        self.path = self.path.removeprefix("/scriptless")
         if self.path == "/v1/auth/providers":
             return self.answer(200, {"providers": ["apple", "google", "github", "email"]})
         way, _, rest = self.path[1:].partition("/")
@@ -101,6 +105,11 @@ class Pages(QuietHandler):
         if self.path == "/v1/auth/email/start":
             return self.answer(202, {"expiresIn": 600, "resendIn": 30})
         return self.answer(401, {"error": "invalid_code"})
+
+    def end_headers(self) -> None:
+        if self.is_scriptless:
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+        super().end_headers()
 
     def answer(self, status: int, value: dict) -> None:
         body = json.dumps(value).encode()

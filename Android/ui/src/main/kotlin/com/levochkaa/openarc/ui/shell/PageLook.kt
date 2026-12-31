@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
 import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.engine.isDark
+import com.levochkaa.openarc.engine.mainColor
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.hasDarkNavigationIcons
 import com.levochkaa.openarc.ui.kit.hasDarkStatusIcons

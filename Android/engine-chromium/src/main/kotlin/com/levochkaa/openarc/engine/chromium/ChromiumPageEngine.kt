@@ -25,6 +25,7 @@ import com.levochkaa.openarc.engine.PageInsets
 import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageText
+import com.levochkaa.openarc.engine.fillStrip
 import com.levochkaa.openarc.engine.page.PageQuestions
 import com.levochkaa.openarc.engine.page.PageScripts
 import com.levochkaa.openarc.engine.page.PageTools
@@ -791,6 +792,10 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
                 val color = line.toList().groupingBy { it }.eachCount().maxBy { it.value }.key
                 canvas.withClip(0, end, width, bitmap.height) { drawColor(color) }
             }
+        }
+        if (page.state.statusColor == null) {
+            val dp = resources.displayMetrics.density * scale
+            bitmap.fillStrip(top = ((holder.top - source.top) * scale).roundToInt(), depth = (16 * dp).roundToInt())
         }
         return bitmap
     }

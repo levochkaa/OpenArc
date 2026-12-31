@@ -26,6 +26,7 @@ import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PagePermissionRequest
 import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageText
+import com.levochkaa.openarc.engine.fillStrip
 import com.levochkaa.openarc.engine.page.PageQuestions
 import com.levochkaa.openarc.engine.page.PageTools
 import com.levochkaa.openarc.engine.page.displayOrigin
@@ -327,6 +328,10 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
         webView.isVerticalScrollBarEnabled = false
         webView.draw(canvas)
         webView.isVerticalScrollBarEnabled = true
+        if (page.state.statusColor == null) {
+            val dp = view.resources.displayMetrics.density * scale
+            bitmap.fillStrip(top = ((webView.top - source.top) * scale).roundToInt(), depth = (16 * dp).roundToInt())
+        }
         completion(bitmap)
     }
 

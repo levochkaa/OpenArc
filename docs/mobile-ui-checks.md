@@ -58,7 +58,7 @@ script/mobile_journeys.py android --device tablet
 In a file `{site}` is where the fixture pages are served, `{host}` the same without the scheme and `{port}` its port;
 `{run}` is a word of this play alone. A first line `welcome` starts the app as for someone new. Besides the pages the
 server has what only a journey needs (`Pages` in the script): `{site}/down/{run}/red.html` breaks off until someone has
-opened `{site}/up/{run}/…`, and `{site}` answers as a sync server that offers every way to sign in and takes no code.
+opened `{site}/up/{run}/…`, `{site}/scriptless/red.html` runs no scripts, as a picture GitHub serves, and `{site}` answers as a sync server that offers every way to sign in and takes no code.
 iOS shows the field for that server because the script starts it with `--show-sync-server`.
 
 A failure prints the step, the reason and the path of a picture of the screen. To add a journey, write its file, play it

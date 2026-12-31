@@ -22,6 +22,7 @@ import com.levochkaa.openarc.data.webapp.WebAppPages
 import com.levochkaa.openarc.engine.PageDisplay
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PageInsets
+import com.levochkaa.openarc.engine.isDark
 import com.levochkaa.openarc.ui.Messages
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Services
@@ -48,7 +49,6 @@ import com.levochkaa.openarc.ui.shell.PullToRefresh
 import com.levochkaa.openarc.ui.shell.ToastView
 import com.levochkaa.openarc.ui.shell.askIn
 import com.levochkaa.openarc.ui.shell.chooseSites
-import com.levochkaa.openarc.ui.shell.isDark
 import com.levochkaa.openarc.ui.system.Clipboard
 import com.levochkaa.openarc.ui.system.WebAppIcons
 import kotlinx.coroutines.Dispatchers
