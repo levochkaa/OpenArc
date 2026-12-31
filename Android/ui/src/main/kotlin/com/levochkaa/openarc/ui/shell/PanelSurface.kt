@@ -115,6 +115,10 @@ class PanelSurface(
     private val to = PanelState()
     private val progress = SpringValue(1f, ::step)
     private var timed: Animator? = null
+
+    /** Where the panel is opening to on its spring; nothing while it stands, closes or is held. */
+    private var goal = Float.NaN
+    private var onOpen: () -> Unit = {}
     private val glass = GlassView(context).apply { this.backdrop = backdrop }
     private val controls = object : View(context) {
         override fun onDraw(canvas: Canvas) = bar.drawSideControls(canvas)
@@ -253,6 +257,7 @@ class PanelSurface(
     }
 
     private fun stop() {
+        goal = Float.NaN
         progress.stop()
         timed?.cancel()
         timed = null
@@ -269,7 +274,23 @@ class PanelSurface(
         spread = 1f
     }
 
-    fun open(spring: Spring = Spring(0.3f), onEnd: () -> Unit = {}) = go(spring, 0f, onEnd, opened)
+    /**
+     * The keyboard tells its height while search is on its way to the place it was expected to have: that way goes on
+     * untouched, and to another place it turns with the speed it has.
+     */
+    fun open(spring: Spring = Spring(0.3f), onEnd: () -> Unit = {}) {
+        onOpen = onEnd
+        if (goal == restTop) return
+        val speed = if (progress.isRunning && !goal.isNaN()) progress.velocity * (to.top - from.top) else 0f
+        val arrive = {
+            goal = Float.NaN
+            onOpen()
+        }
+        go(spring, speed, arrive) {
+            opened()
+            goal = restTop
+        }
+    }
 
     /** At once, also when it was still on its way. */
     fun stand() = place(opened)
@@ -298,11 +319,13 @@ class PanelSurface(
         run(seconds, curve, onEnd, closed)
     }
 
+    /** [velocity] is downward; one away from where the panel goes counts as none. */
     private fun go(spring: Spring, velocity: Float, onEnd: () -> Unit, change: PanelState.() -> Unit) {
         start(change)
-        val distance = abs(to.top - from.top)
+        val way = to.top - from.top
+        val distance = abs(way)
         progress.snapTo(0f)
-        val pace = if (distance < 1) 0f else spring.withoutOvershoot(-1f, max(velocity, 0f) / distance)
+        val pace = if (distance < 1) 0f else spring.withoutOvershoot(-1f, max(velocity / way, 0f))
         progress.animateTo(1f, spring, velocity = pace, threshold = 0.5f / max(distance, 1000f), onEnd = onEnd)
     }
 
