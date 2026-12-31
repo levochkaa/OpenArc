@@ -257,6 +257,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         for ((index, card) in tabs.withIndex()) {
             if (index == current) continue
             val slot = rank(index)
+            if (!flies(index, slot)) continue
             card.pose.set(stackPose(min(slot, HIDDEN_SLOT - 1)))
             card.start(flight)
             // The stack shows two; the rest come from behind them.
@@ -270,15 +271,22 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         showBar(1f, 0.2f)
     }
 
+    /**
+     * Whether the card moves between the bar's stack and the row: one that shows at either end. The others stay in their
+     * places out of sight. With many tabs, their pictures would push the shown ones out of memory over and over.
+     */
+    private fun flies(index: Int, slot: Int): Boolean = slot < HIDDEN_SLOT || row.isNear(index, position)
+
     private fun flyIntoStack(kept: TabCard, flight: Glide) {
         var slot = tabs.size - 2
         val vanish = Glide.curve(0.12f, delay = 0.1f, onChange = ::changed)
-        for (card in tabs) {
+        for ((index, card) in tabs.withIndex()) {
             if (card === kept) continue
-            card.start(flight, Pose().apply { set(stackPose(min(slot, HIDDEN_SLOT - 1))) })
-            if (slot >= HIDDEN_SLOT) card.vanish = vanish
+            val place = slot--
+            if (!flies(index, place)) continue
+            card.start(flight, Pose().apply { set(stackPose(min(place, HIDDEN_SLOT - 1))) })
+            if (place >= HIDDEN_SLOT) card.vanish = vanish
             card.isFlying = true
-            slot--
         }
         stage?.hideStackCards(front = tabs.size > 1, back = tabs.size > 2)
         showLayer()
@@ -478,7 +486,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     private fun fitPictures() {
         val cardWidth = painter.restingWidth
-        val shown = if (isGrid) (ceil(height * (1 + 2 * AHEAD) / (grid.cardHeight + 50 * density)).toInt() + 1) * grid.columns else 9
+        val shown = if (isGrid) (ceil(height * (1 + 2 * AHEAD) / (grid.cardHeight + 50 * density)).toInt() + 1) * grid.columns else TabRow.NEAR + HIDDEN_SLOT
         thumbnails.fit(min(shown, tabs.size), cardWidth.toInt(), (cardWidth * height / width).toInt())
     }
 
@@ -1370,7 +1378,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         painter.bounds(pose, shown)
         val ahead = if (isGrid) height * AHEAD else width * 0.5f
         if (shown.right < -ahead || shown.left > width + ahead || shown.bottom < -ahead || shown.top > height + ahead) return
-        if (!isGrid && !card.isLeaving && !isAnimating && row.isBuried(tabs.indexOf(card), position)) return
+        if (!isGrid && !card.isLeaving && !card.isFlying && card !== page && row.isBuried(tabs.indexOf(card), position)) return
         val picture = card.live ?: thumbnails.image(card.id)
         if (shown.right < 0 || shown.left > width || shown.bottom < 0 || shown.top > height) return
         painter.draw(

@@ -162,4 +162,22 @@ class TabPlacesTest {
         front.alpha = 0.5f
         assertEquals("the front one fades", 0f, pose.hiddenUnder(front, isRtl = false), 0f)
     }
+
+    @Test
+    fun `few cards are near at once, and every card in sight is one of them`() {
+        for ((width, height) in listOf(360f to 800f, 800f to 360f, 1280f to 800f)) {
+            val row = TabRow(width, height, 24f, 60, 1f)
+            var position = 0f
+            while (position <= 59f) {
+                val near = (0 until 60).filter { row.isNear(it, position) }
+                assertTrue("$near at $position", near.size <= TabRow.NEAR)
+                for (index in 0 until 60) {
+                    row.place(index, position, pose)
+                    val isInSight = pose.right > 0 && pose.left < width && !row.isBuried(index, position)
+                    if (isInSight) assertTrue("card $index at $position, $width wide", index in near)
+                }
+                position += 0.25f
+            }
+        }
+    }
 }

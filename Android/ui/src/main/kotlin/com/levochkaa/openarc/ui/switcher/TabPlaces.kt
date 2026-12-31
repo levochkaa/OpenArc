@@ -142,9 +142,17 @@ class TabRow(private val width: Float, private val height: Float, topInset: Floa
     }
 
     /** Whether the cards over this one hide it. */
-    fun isBuried(index: Int, position: Float): Boolean = index - position < -6
+    fun isBuried(index: Int, position: Float): Boolean = index - position < -OLDER
+
+    /** Whether the row at rest shows this card, or nearly. */
+    fun isNear(index: Int, position: Float): Boolean = index - position in -OLDER.toFloat()..NEWER.toFloat()
 
     companion object {
+        private const val OLDER = 6
+        private const val NEWER = 2
+
+        /** The most cards that are near at once. */
+        const val NEAR = OLDER + 1 + NEWER
         const val RADIUS = 26f
         private const val BUNCH = 1.16f
 
