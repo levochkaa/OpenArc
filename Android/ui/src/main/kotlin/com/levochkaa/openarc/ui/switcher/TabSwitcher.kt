@@ -1009,7 +1009,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     }
 
     /** Two fingers on the page, before anything is open, or on the cards. The numbers are in this view's pixels. */
-    fun beginPinch(x: Float, y: Float) {
+    fun beginPinch(x: Float, y: Float, isDrag: Boolean = false) {
         if (phase == Phase.OPEN) return beginLayoutPinch(x, y)
         start {
             val state = begin() ?: return@start
@@ -1018,8 +1018,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             page = tabs[current].also { it.live = stage?.pagePicture }
             phase = Phase.PINCHING
             stage?.setBarShare(0f, keepsMaterial = true)
-            beginZoom(current, withNeighbors = true)
-            zoom?.track(PagePinch(current, tabs.size, x, y))
+            beginZoom(current, withNeighbors = !isDrag)
+            zoom?.track(PagePinch(current, tabs.size, x, y, isDrag))
         }
     }
 
@@ -1029,12 +1029,26 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         pinch.update(scale, x, y, width.toFloat(), height.toFloat(), density, direction)
     }
 
+    /** One finger takes the page up out of the bar. */
+    fun drag(x: Float, y: Float) {
+        if (phase == Phase.PINCHING) zoom?.pinch?.drag(x, y, width.toFloat(), height.toFloat(), density, direction)
+    }
+
+    fun endDrag(opens: Boolean) {
+        if (pending != null) return closeInstantly()
+        val zoom = zoom
+        if (phase == Phase.PINCHING && zoom != null) letGo(if (opens) null else zoom.index)
+    }
+
     fun endPinch(cancelled: Boolean) {
         // Let go before the first layout.
         if (pending != null) return closeInstantly()
         if (phase != Phase.PINCHING) return
         val pinch = zoom?.pinch ?: return endLayoutPinch(cancelled)
-        val target = pinch.destination(cancelled)
+        letGo(pinch.destination(cancelled))
+    }
+
+    private fun letGo(target: Int?) {
         phase = if (target == null) Phase.OPENING else Phase.LEAVING
         settleZoom(target)
     }

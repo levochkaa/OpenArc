@@ -66,6 +66,7 @@ import com.levochkaa.openarc.ui.onboarding.Onboarding
 import com.levochkaa.openarc.ui.search.FindBar
 import com.levochkaa.openarc.ui.settings.AppIconScreen
 import com.levochkaa.openarc.ui.search.MenuCard
+import com.levochkaa.openarc.ui.search.PageCommands
 import com.levochkaa.openarc.ui.settings.SettingsScreen
 import com.levochkaa.openarc.ui.spaces.AccountScreen
 import com.levochkaa.openarc.ui.spaces.ArchiveScreen
@@ -197,8 +198,6 @@ class BrowserWindow(
             themed { contentDescription = activity.getString(R.string.oa_close) }
         }
         bar = BarView(activity, view.content)
-        // Before the first frame, or the other bar would flash in it.
-        bar.style = BarStyle.of(services.settings.barStyle.value)
         flightLayer = FrameLayout(activity)
         flightCards = CardLayer(activity)
         view.content.setBackgroundColor(BASE)
@@ -261,6 +260,9 @@ class BrowserWindow(
         bar.newTab.setOnClickListener { newTab() }
         bar.tabStack.setOnClickListener { switching.open() }
         bar.more.setOnClickListener { panels.openMenu() }
+        bar.address.setOnClickListener { if (mode == Mode.BROWSING) panels.editAddress() }
+        bar.reload.setOnClickListener { workspace.reloadOrStop() }
+        bar.onHold(bar.address) { menus.showAddress(bar.address) }
         bar.spaces.setOnClickListener { show(ShellScreen.Spaces) }
         bar.settings.setOnClickListener { show(ShellScreen.Settings) }
         bar.onHold(bar.newTab) { if (mode == Mode.BROWSING) startVoice() }
@@ -415,7 +417,9 @@ class BrowserWindow(
         }
         val error = tab?.page?.error
         bar.loadingLine.update(tab?.pageId, tab?.page?.isLoading == true, tab?.page?.progress ?: 0f)
-        bar.more.showsInsecure = error == null && tab?.url?.startsWith("http://", ignoreCase = true) == true
+        val isInsecure = error == null && tab?.url?.startsWith("http://", ignoreCase = true) == true
+        bar.more.showsInsecure = isInsecure
+        bar.setAddress(tab?.url?.let(PageCommands::displayAddress).orEmpty(), isInsecure, tab?.page?.isLoading == true)
         services.favicons.request(state, workspace.engine)
         updateStack()
         updateStage(state, tab)
@@ -661,7 +665,8 @@ class BrowserWindow(
         val bottom = edges.bars.bottom / density
         val gestures = edges.gestures.bottom / density
         bar.isLow = view.height > 0 && view.height / density < BarView.LOW_WINDOW
-        val open = if (bar.isFloating) FloatingBarLayout.height(bottom, gestures) else BarView.height(bottom, gestures, isCollapsed = false, bar.isLow)
+        val floats = bar.isFloating
+        val open = if (floats) FloatingBarLayout.height(bottom, gestures) else BarView.height(bottom, gestures, isCollapsed = false, bar.isLow)
         val height = (open * density).roundToInt()
         if (height != barHeight) {
             barHeight = height
@@ -671,7 +676,10 @@ class BrowserWindow(
         bar.sideInsets = edges.bars.left to edges.bars.right
         val page = pageInsets(edges)
         val hides = services.settings.hidesBottomBar.value
-        val collapsed = (BarView.height(bottom, gestures, isCollapsed = true, hides = hides) * density).roundToInt()
+        val vanishes = hides && !BarView.hasButtons(bottom)
+        val strip = if (bar.hasAddress && !vanishes) FloatingBarLayout.collapsedHeight(bottom) else BarView.height(bottom, gestures, isCollapsed = true, hides = hides)
+        val collapsed = (strip * density).roundToInt()
+        bar.setRoom(bottom, (height - collapsed) / density, vanishes)
         workspace.engine.setInsetRange(page.copy(bottom = collapsed), page.copy(bottom = height))
         motion.setHeights(height, collapsed)
         find.translationY = -edges.keyboard.toFloat()

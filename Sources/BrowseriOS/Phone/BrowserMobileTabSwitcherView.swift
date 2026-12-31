@@ -282,12 +282,15 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         scroller.isScrollEnabled = true
     }
 
-    func beginPageZoom(at index: Int, neighbors: Bool) {
+    /// `followsFinger`: the page goes where fingers take it, over the tabs' blur in either layout.
+    func beginPageZoom(at index: Int, neighbors: Bool, followsFinger: Bool = false) {
         settlingZoom = false
         zoomIndex = index
         zoomLayer.frame = bounds
         zoomLayer.isUserInteractionEnabled = false
-        if neighbors || isGrid, !UIAccessibility.isReduceMotionEnabled, !UIAccessibility.isReduceTransparencyEnabled {
+        if followsFinger || isGrid, !UIAccessibility.isReduceMotionEnabled,
+           !UIAccessibility.isReduceTransparencyEnabled
+        {
             zoomBlur.frame = bounds
             zoomLayer.addSubview(zoomBlur)
             // Scrub the material itself. Cross-fading a fully blurred image

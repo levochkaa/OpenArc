@@ -232,6 +232,14 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         didSet { if collapsedCapsule != oldValue { setNeedsLayout() } }
     }
 
+    /// What the closed field shows in place of the plus.
+    var collapsedTitle: String? {
+        didSet {
+            titleGlyph.text = collapsedTitle
+            plusGlyph.isHidden = collapsedTitle != nil
+        }
+    }
+
     /// Moves the panel while a drag on the suggestions holds it: how far below
     /// its place, negative above; nil when the finger lets go.
     var onPanelPull: ((CGFloat?) -> Void)?
@@ -246,6 +254,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// The page menu's address row, which the field starts as, and how far its text is from its place then.
     private var origin: CGRect?
     private var originShift: CGFloat = 0
+
+    private let titleGlyph = UILabel()
 
     private let fieldBackground = UIView()
     private let plusGlyph = UIImageView(image: UIImage(
@@ -300,8 +310,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// its top and the drag went on to move the panel; nil while it scrolls.
     private var panelPullStart: CGFloat?
 
-    /// The plus that closes with the field.
-    var collapsedGlyph: UIView { plusGlyph }
+    /// The plus or the name that closes with the field.
+    var collapsedGlyph: UIView { collapsedTitle == nil ? plusGlyph : titleGlyph }
 
     /// A drag on the suggestions moves the panel instead of scrolling them.
     var isPullingPanel: Bool { panelPullStart != nil && table.isTracking }
@@ -374,6 +384,12 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         plusGlyph.contentMode = .center
         plusGlyph.alpha = 0
         fieldBackground.addSubview(plusGlyph)
+        titleGlyph.font = BrowserMobileAddressButton.font
+        titleGlyph.textAlignment = .center
+        titleGlyph.lineBreakMode = .byTruncatingMiddle
+        titleGlyph.alpha = 0
+        titleGlyph.isAccessibilityElement = false
+        fieldBackground.addSubview(titleGlyph)
         configureAccessories()
         table.backgroundColor = .clear
         table.separatorStyle = .none
@@ -470,10 +486,16 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let start: CGFloat = selectedSite == nil ? 24 : chip + 18
         field.frame = CGRect(x: start + originShift, y: 0, width: max(fieldEnd - start, 0), height: frame.height)
         let glyphSide = BrowserMobilePhoneBarView.controlHeight
+        var glyphX = isFieldExpanded ? 4 : (frame.width - glyphSide) / 2
+        // Pulled out of its circle it is in the middle of what it has become.
+        if let collapsedCapsule, collapsedCapsule.midX > full.midX + 1, collapsedCapsule.width < glyphSide * 1.5 {
+            glyphX = frame.width - (min(frame.width, frame.height) + glyphSide) / 2
+        }
         plusGlyph.frame = CGRect(
-            x: isFieldExpanded ? 4 : (frame.width - glyphSide) / 2, y: (frame.height - glyphSide) / 2,
-            width: glyphSide, height: glyphSide,
+            x: glyphX, y: (frame.height - glyphSide) / 2, width: glyphSide, height: glyphSide,
         )
+        titleGlyph.bounds = CGRect(x: 0, y: 0, width: max(capsule.width - 88, 20), height: 24)
+        titleGlyph.center = CGPoint(x: frame.width / 2, y: frame.height / 2)
         // From the field's middle down: nothing shows above the field, only
         // around the lower half of its rounded ends.
         suggestionsClip.frame = CGRect(
@@ -545,12 +567,14 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             accessories.alpha = field.alpha
             suggestionsClip.alpha = showsSuggestions ? 1 : 0
             plusGlyph.alpha = expanded ? 0 : 1
+            titleGlyph.alpha = plusGlyph.alpha
             return
         }
         UIView.animate(withDuration: expanded ? 0.12 : 0.2, delay: expanded ? 0 : 0.08, options: [
             .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
         ]) {
             self.plusGlyph.alpha = expanded ? 0 : 1
+            self.titleGlyph.alpha = self.plusGlyph.alpha
         }
         UIView.animate(withDuration: expanded ? 0.2 : 0.1, delay: expanded ? 0.08 : 0, options: [
             .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
@@ -583,7 +607,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let full = CGRect(
             x: ((bounds.width - width) / 2).rounded(), y: Self.fieldTop, width: width, height: Self.fieldHeight,
         )
-        let scale = (field.font?.pointSize ?? 17) / BrowserMobileAddressRow.nameFont.pointSize
+        let scale = (field.font?.pointSize ?? 17) / BrowserMobileAddressButton.font.pointSize
         guard !row.name.isEmpty, let found = field.text?.range(of: row.name), let text = field.text,
               let from = field.position(
                   from: field.beginningOfDocument, offset: text.utf16.distance(
@@ -623,7 +647,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     }
 
     /// A finger lifts the panel out of a floating bar: its rows show as it gets as wide as they are, and what it grew
-    /// out of turns white as the glass turns into the panel's own. The plus stays in its capsule, which
+    /// out of turns white as the glass turns into the panel's own. The plus or the name stays in its capsule, which
     /// widens into the field once the finger lets go.
     func setLift(seat: CGFloat, glass: CGFloat) {
         lift = seat
@@ -633,7 +657,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
         // Quickly, while the glass is still light enough for the one and dark enough for the other.
         let turn = min(max((glass - 0.3) / 0.15, 0), 1)
-        plusGlyph.tintColor = BrowserMobileBackdrop.glyph.resolvedColor(with: bar).mixed(with: .white, by: turn)
+        let color = BrowserMobileBackdrop.glyph.resolvedColor(with: bar).mixed(with: .white, by: turn)
+        plusGlyph.tintColor = color
+        titleGlyph.textColor = color
         fieldBackground.backgroundColor = UIColor(white: 1, alpha: 0.18 * seat)
         fieldBackground.layer.borderColor = UIColor(white: 1, alpha: 0.12 * seat).cgColor
     }
@@ -815,8 +841,12 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     private func liftedCapsule(_ capsule: CGRect, field: CGRect) -> CGRect {
         guard lift > 0 else { return capsule }
-        let width = min(capsule.width, field.width)
-        let seat = CGRect(x: field.midX - width / 2, y: field.minY, width: width, height: field.height)
+        // The plus in a circle at the field's end, the name in a capsule over its middle.
+        let isPlus = capsule.midX > field.midX + 1
+        let width = isPlus ? field.height : min(capsule.width, field.width)
+        let seat = CGRect(
+            x: isPlus ? field.maxX - width : field.midX - width / 2, y: field.minY, width: width, height: field.height,
+        )
         return BrowserMobileFloatingBarLayout.mix(capsule, seat, lift)
     }
 
@@ -1048,6 +1078,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
         if !isFieldExpanded {
             plusGlyph.tintColor = BrowserMobileBackdrop.glyph.resolvedColor(with: bar)
+            titleGlyph.textColor = plusGlyph.tintColor
         }
         if isFieldExpanded {
             fieldBackground.backgroundColor = UIColor(white: 1, alpha: isIncognito ? 0.13 : 0.1)

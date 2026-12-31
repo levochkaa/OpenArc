@@ -215,6 +215,7 @@ class PanelSurface(
         if (isGhost) return
         glass.paneAlpha = if (isLeaving) (spread / LANDING).coerceIn(0f, 1f) else 1f
         bar.landing = 1 - glass.paneAlpha
+        panel.capsuleMiddle?.let { controls.translationY = it - source.height() / 2 }
         invalidate()
     }
 
