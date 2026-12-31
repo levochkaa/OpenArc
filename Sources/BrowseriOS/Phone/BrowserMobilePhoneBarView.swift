@@ -182,6 +182,7 @@ final class BrowserMobilePhoneBarView: UIView {
         super.init(frame: frame)
         accessibilityIdentifier = "browser.phoneBar"
         clipsToBounds = false
+        showEdgeBlur()
         tabStack.accessibilityIdentifier = "browser.showTabs"
         plusButton.accessibilityIdentifier = "browser.newTab"
         plusCapsule.layer.cornerCurve = .continuous
