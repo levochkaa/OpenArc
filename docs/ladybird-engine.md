@@ -385,6 +385,10 @@ program). The host is Linux's (`Ladybird/engine/linux/host_main.cpp`, the same c
   key and the characters `TranslateMessage` makes of it go in as one key event, and AltGr's text as text. An input
   method's composition shows in the page as its marked text (IMM32's `WM_IME_COMPOSITION`, handed to Ladybird's
   input-method calls as its Qt UI does); the input method shows only its candidates, beside the text field's caret.
+  The pages' thread has a hidden top-level window, as Windows gives a thread its input method only with one: before it a
+  Chinese keyboard typed plain letters. The keyboard's language is a thread's own, so the pages and the shell keep one
+  between them (`page_language` here, `PAGE_LANGUAGE` in `Desktop/openarc-native/src/windows.rs`): Windows counts the
+  next language of Win+Space from the shell's window, and without it never came past the first.
   What other apps drag over a page comes through OLE (`RegisterDragDrop`): files, a link (a browser's
   `CFSTR_INETURLW`, or text that is one web address) and plain text. Dropped text the page leaves alone goes into the
   text field under the drop; a link dropped elsewhere opens in the tab. Alt+F4 in a page closes the shell's window.

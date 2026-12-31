@@ -691,6 +691,43 @@ void place_candidates(HWND window)
     ImmReleaseContext(window, context);
 }
 
+// The keyboard's language is each thread's own, and the pages' thread is not the shell's. Win+Space changes the language
+// of the thread with the keyboard, but counts the next one from the window in front, the shell's: while the shell kept
+// its own, every press led to the same language and the others were out of reach. So both keep one language: a page tells
+// the shell's holder of a change (page_language, Desktop/openarc-native/src/windows.rs), as Windows sends a request made
+// of the shell's window back to the thread with the keyboard, and a page that takes the keyboard takes the shell's.
+constexpr UINT page_language = WM_APP + 0x24;
+
+struct ToldLanguage {
+    HKL language { nullptr };
+    std::chrono::steady_clock::time_point at {};
+};
+ToldLanguage s_told_language;
+
+HKL shell_language(HWND window)
+{
+    return GetKeyboardLayout(GetWindowThreadProcessId(GetParent(window), nullptr));
+}
+
+void tell_shell_language(HWND window, HKL language)
+{
+    if (shell_language(window) == language)
+        return;
+    s_told_language = { language, std::chrono::steady_clock::now() };
+    PostMessageW(GetParent(window), page_language, 0, reinterpret_cast<LPARAM>(language));
+}
+
+void take_shell_language(HWND window)
+{
+    auto const own = GetKeyboardLayout(0);
+    auto const shells = shell_language(window);
+    // The shell has not taken this page's change yet: its language is the one before.
+    bool const told = s_told_language.language == own
+        && std::chrono::steady_clock::now() - s_told_language.at < std::chrono::seconds(1);
+    if (shells && shells != own && !told)
+        PostMessageW(window, WM_INPUTLANGCHANGEREQUEST, 0, reinterpret_cast<LPARAM>(shells));
+}
+
 void post_input_method(HWND window, std::wstring const& committed, std::wstring const& preedit)
 {
     Event event;
@@ -978,8 +1015,13 @@ LRESULT CALLBACK page_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         event.type = message == WM_SETFOCUS ? Event::Type::Focused : Event::Type::Unfocused;
         event.window = reinterpret_cast<std::uint64_t>(window);
         post(std::move(event));
+        if (message == WM_SETFOCUS)
+            take_shell_language(window);
         return 0;
     }
+    case WM_INPUTLANGCHANGE:
+        tell_shell_language(window, reinterpret_cast<HKL>(lparam));
+        break;
     case WM_IME_SETCONTEXT:
         // The page shows the composition as its marked text; the input method shows only its candidates.
         lparam &= ~ISC_SHOWUICOMPOSITIONWINDOW;
@@ -1131,6 +1173,11 @@ void thread_main(std::promise<void>* ready)
     control_class.lpszClassName = control_class_name;
     RegisterClassExW(&control_class);
     s_control = CreateWindowExW(0, control_class_name, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, instance, nullptr);
+    // A window never shown, for the thread's input method: Windows makes a thread's IME window with its first top-level
+    // window, and the page windows are children of the shell's. Without one, a Chinese, Japanese or Korean keyboard
+    // typed plain letters into pages.
+    CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, control_class_name, L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,
+        instance, nullptr);
     ready->set_value();
 
     MSG message {};

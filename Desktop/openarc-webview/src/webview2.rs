@@ -20,7 +20,10 @@ use windows::{
             LibraryLoader::GetModuleHandleW,
         },
         UI::{
-            Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT},
+            Input::KeyboardAndMouse::{
+                ACTIVATE_KEYBOARD_LAYOUT_FLAGS, ActivateKeyboardLayout, GetAsyncKeyState, GetFocus, GetKeyState,
+                GetKeyboardLayout, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+            },
             WindowsAndMessaging::*,
         },
     },
@@ -180,6 +183,53 @@ pub fn available() -> bool {
     installed() && register_classes()
 }
 
+/// The host passes the keyboard on to its page.
+const PASS_FOCUS: u32 = WM_APP + 0x25;
+/// The host's timer that waits for the page's language to change, and how often and how many times it looks.
+const LANGUAGE_TIMER: usize = 1;
+const LANGUAGE_LOOK: u32 = 50;
+const LANGUAGE_LOOKS: u32 = 12;
+
+thread_local! {
+    static HAD_KEYBOARD: Cell<bool> = const { Cell::new(false) };
+    static LANGUAGE_LOOKED: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Keys that can switch the keyboard's language with another (Win+Space, Alt+Shift, Ctrl+Shift) went up in a page. Its
+/// language is its own process's thread's, while Windows counts the next one of Win+Space from this thread's, the window's
+/// in front: this thread takes the page's, or each press leads to the same language. WebView2 tells of no change.
+fn follow_language(page: PageId, key: u32) {
+    if ![VK_LWIN, VK_RWIN, VK_SHIFT, VK_MENU, VK_CONTROL].contains(&VIRTUAL_KEY(key as u16)) {
+        return;
+    }
+    if let Some(host) = with_state(|state| state.pages.get(&page).map(|page| page.host)) {
+        LANGUAGE_LOOKED.set(0);
+        // SAFETY: a page's live host window of this thread.
+        unsafe { SetTimer(Some(host), LANGUAGE_TIMER, LANGUAGE_LOOK, None) };
+    }
+}
+
+/// Takes the language of the page with the keyboard, whose thread shares this one's input: whether to look again.
+fn take_page_language(host: HWND) -> bool {
+    // SAFETY: plain queries of this thread's input state and a layout the person has loaded.
+    unsafe {
+        let focus = GetFocus();
+        if focus.is_invalid() {
+            return false;
+        }
+        let language = GetKeyboardLayout(GetWindowThreadProcessId(focus, None));
+        if language != GetKeyboardLayout(0) {
+            // The page had the keyboard before its host kept it.
+            if !HAD_KEYBOARD.get() {
+                let _ = SetFocus(Some(host));
+            }
+            let _ = ActivateKeyboardLayout(language, ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0));
+            return false;
+        }
+    }
+    LANGUAGE_LOOKED.replace(LANGUAGE_LOOKED.get() + 1) < LANGUAGE_LOOKS
+}
+
 unsafe extern "system" fn host_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // As the process exits, Windows destroys the window after the thread's storage is gone: the layer's state is
     // out of reach then, and a panic here could not unwind.
@@ -195,9 +245,30 @@ unsafe extern "system" fn host_procedure(window: HWND, message: u32, wparam: WPA
                 fit(page);
                 LRESULT(0)
             }
+            // At first the host keeps the keyboard for a turn of the message loop, which joins this thread to
+            // Windows' text services: Win+Space overlooks the language changes of a thread outside them (as
+            // `pass_focus` in Desktop/openarc-native/src/windows.rs).
+            WM_SETFOCUS if !HAD_KEYBOARD.get() => {
+                let _ = PostMessageW(Some(window), PASS_FOCUS, WPARAM(0), LPARAM(0));
+                LRESULT(0)
+            }
             WM_SETFOCUS => {
                 let page = GetWindowLongPtrW(window, GWLP_USERDATA) as PageId;
                 focus(page);
+                LRESULT(0)
+            }
+            PASS_FOCUS => {
+                if GetFocus() == window {
+                    // The keyboard of a window in the background joins nothing.
+                    HAD_KEYBOARD.set(GetForegroundWindow() == GetAncestor(window, GA_ROOT));
+                    focus(GetWindowLongPtrW(window, GWLP_USERDATA) as PageId);
+                }
+                LRESULT(0)
+            }
+            WM_TIMER if wparam.0 == LANGUAGE_TIMER => {
+                if !take_page_language(window) {
+                    let _ = KillTimer(Some(window), LANGUAGE_TIMER);
+                }
                 LRESULT(0)
             }
             WM_ERASEBKGND => LRESULT(1),
@@ -1177,11 +1248,12 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
                 let Some(args) = args else { return Ok(()) };
                 let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
                 let _ = args.KeyEventKind(&mut kind);
-                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
-                    return Ok(());
-                }
                 let mut key = 0u32;
                 let _ = args.VirtualKey(&mut key);
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
+                    follow_language(id, key);
+                    return Ok(());
+                }
                 let held = modifiers();
                 let reserved = crate::reserved_key(key as i32, held);
                 if let Some(reserved) = reserved {

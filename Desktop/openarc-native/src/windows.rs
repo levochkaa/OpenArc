@@ -13,13 +13,14 @@ use windows_sys::{
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             HiDpi::GetDpiForWindow,
-            Input::KeyboardAndMouse::{GetKeyState, SetFocus, VK_CONTROL},
+            Input::KeyboardAndMouse::{ActivateKeyboardLayout, GetFocus, GetKeyState, SetFocus, VK_CONTROL},
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GW_CHILD, GWLP_USERDATA, GetAncestor,
-                GetClientRect, GetWindow, GetWindowLongPtrW, HWND_BOTTOM, IDC_ARROW, LoadCursorW, RegisterClassW,
-                SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetParent,
-                SetWindowLongPtrW, SetWindowPos, SystemParametersInfoW, WM_ERASEBKGND, WM_PAINT, WM_SETFOCUS, WM_SIZE,
-                WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_POPUP,
+                GetClientRect, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowThreadProcessId,
+                HWND_BOTTOM, IDC_ARROW, LoadCursorW, PostMessageW, RegisterClassW, SPI_GETCLIENTAREAANIMATION,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongPtrW, SetWindowPos,
+                SystemParametersInfoW, WM_APP, WM_ERASEBKGND, WM_PAINT, WM_SETFOCUS, WM_SIZE, WNDCLASSW, WS_CHILD,
+                WS_CLIPCHILDREN, WS_POPUP,
             },
         },
     },
@@ -27,6 +28,18 @@ use windows_sys::{
 };
 
 const CLASS_NAME: *const u16 = w!("OpenArc.PageHolder");
+
+/// A page in another process tells its holder the keyboard's language changed (`lparam`, its layout), for this thread to
+/// take it too: Windows counts the next language of Win+Space from the window in front, and with this thread's own left
+/// as it was, each press led to the same one (`page_language`, Ladybird/engine/windows/win32_surface.cpp).
+const PAGE_LANGUAGE: u32 = WM_APP + 0x24;
+/// The holder passes the keyboard on to its page.
+const PASS_FOCUS: u32 = WM_APP + 0x25;
+
+thread_local! {
+    /// Whether a window of this thread's that takes text had the keyboard for a turn of the message loop.
+    static HAD_KEYBOARD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 /// Upper frame of a resizable window with the system caption, in logical pixels.
 /// GPUI takes client bounds, so the title bar extends above the requested origin.
@@ -136,6 +149,27 @@ unsafe fn round_corners(holder: HWND) {
     }
 }
 
+/// Gives the keyboard to the holder's page.
+///
+/// At first a page in another process gets it a turn of the message loop later. Windows joins a thread to its text
+/// services once a window of the thread's that takes text has the keyboard (the window itself takes none while a page is
+/// in use), and Win+Space overlooks the language changes of a thread outside them.
+unsafe fn pass_focus(holder: HWND, now: bool) {
+    unsafe {
+        let page = GetWindow(holder, GW_CHILD);
+        if page.is_null() {
+            return;
+        }
+        let own = GetWindowThreadProcessId(holder, std::ptr::null_mut());
+        let elsewhere = GetWindowThreadProcessId(page, std::ptr::null_mut()) != own;
+        if !now && elsewhere && !HAD_KEYBOARD.get() {
+            PostMessageW(holder, PASS_FOCUS, 0, 0);
+        } else {
+            SetFocus(page);
+        }
+    }
+}
+
 unsafe extern "system" fn holder_procedure(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         match message {
@@ -146,10 +180,24 @@ unsafe extern "system" fn holder_procedure(hwnd: HWND, message: u32, wparam: WPA
             }
             // GPUI focuses the holder; the page inside takes the keyboard.
             WM_SETFOCUS => {
-                let child = GetWindow(hwnd, GW_CHILD);
-                if !child.is_null() {
-                    SetFocus(child);
+                pass_focus(hwnd, false);
+                0
+            }
+            PASS_FOCUS => {
+                if GetFocus() == hwnd {
+                    // The keyboard of a window in the background joins nothing.
+                    HAD_KEYBOARD.set(GetForegroundWindow() == GetAncestor(hwnd, GA_ROOT));
+                    pass_focus(hwnd, true);
                 }
+                0
+            }
+            PAGE_LANGUAGE => {
+                // The page had the keyboard before its holder kept it.
+                if !HAD_KEYBOARD.get() {
+                    SetFocus(hwnd);
+                }
+                // Takes only a layout the person has loaded.
+                ActivateKeyboardLayout(lparam as _, 0);
                 0
             }
             WM_ERASEBKGND => 1,
