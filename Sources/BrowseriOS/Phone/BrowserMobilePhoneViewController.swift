@@ -713,33 +713,44 @@ final class BrowserMobilePhoneViewController: UIViewController {
             : zoomSteps.last { $0 < zoom - 0.001 } ?? zoomSteps[0]
     }
 
-    /// A Space with folders opens them under itself; one without pins at once.
+    /// The tab's own pin, which only sorts this device's tabs, then the Spaces. A page in a Space already leaves it;
+    /// a Space with folders opens them under itself, and one without pins at once.
     static func pinMenu(
+        isTabPinned: Bool, isInSpace: Bool,
         spaces: [BrowserSpaceSessionSnapshot], folders: [BrowserPinnedTabFolderSessionSnapshot],
-        pin: @escaping (_ space: String?, _ placement: BrowserTabPlacement, _ folder: String?) -> Void,
+        choose: @escaping (PinChoice) -> Void,
     ) -> UIMenu {
-        let favorite = UIAction(
-            title: String(mobile: "Favorite in App"), image: UIImage(systemName: "iphone"),
-        ) { _ in pin(nil, .app, nil) }
+        let tab = UIAction(
+            title: isTabPinned ? String(mobile: "Unpin Tab") : String(mobile: "Pin Tab"),
+            image: UIImage(systemName: isTabPinned ? "pin.slash" : "pin"),
+        ) { _ in choose(.tab(isPinned: !isTabPinned)) }
+        let tabSection = UIMenu(options: .displayInline, children: [tab])
+        if isInSpace || spaces.isEmpty {
+            let space = UIAction(
+                title: isInSpace ? String(mobile: "Unpin from Space") : String(mobile: "Pin to Space"),
+                image: UIImage(systemName: isInSpace ? "square.stack.fill" : "square.stack"),
+            ) { _ in choose(isInSpace ? .leaveSpace : .offerSpaces) }
+            return UIMenu(children: [tabSection, UIMenu(options: .displayInline, children: [space])])
+        }
         let destinations = spaces.map { space -> UIMenuElement in
             let image = UIImage(systemName: space.systemImageName)
             let own = folders.filter { $0.spaceID == space.id }
             guard !own.isEmpty else {
-                return UIAction(title: space.title, image: image) { _ in pin(space.id, .spacePinned, nil) }
+                return UIAction(title: space.title, image: image) { _ in choose(.space(space.id, folder: nil)) }
             }
             return UIMenu(title: space.title, image: image, children: [
                 UIAction(title: String(mobile: "Pin to Space"), image: UIImage(systemName: "pin")) { _ in
-                    pin(space.id, .spacePinned, nil)
+                    choose(.space(space.id, folder: nil))
                 },
                 UIMenu(options: .displayInline, children: own.map { folder in
                     UIAction(
                         title: own.path(to: folder), image: UIImage(systemName: folder.systemImageName ?? "folder"),
-                    ) { _ in pin(space.id, .spacePinned, folder.id) }
+                    ) { _ in choose(.space(space.id, folder: folder.id)) }
                 }),
             ])
         }
         return UIMenu(children: [
-            UIMenu(options: .displayInline, children: [favorite]),
+            tabSection,
             UIMenu(title: String(mobile: "Pin to Space:"), options: .displayInline, children: destinations),
         ])
     }
@@ -2052,7 +2063,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let isWebPage = shareURL != nil
         let isFile = tab?.fileName != nil
         let document = workspace.profileDocument
-        let isPinned = tab.flatMap { workspace.pinnedSpaceTabID(urlString: $0.urlString) } != nil
+        let isPinned = tab.map {
+            workspace.isTabPinned(id: $0.id) || workspace.pinnedSpaceTabID(urlString: $0.urlString) != nil
+        } == true
         var tiles = [BrowserMobilePagePanel.Tile]()
         tiles.append(.init(
             title: String(mobile: "Find on Page"), symbol: "doc.text.magnifyingglass",
@@ -2076,19 +2089,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
             closePanel()
         })
         tiles.append(.init(
-            title: isPinned ? String(mobile: "Unpin") : String(mobile: "Pin"),
-            symbol: isPinned ? "pin.slash" : "pin", identifier: "browser.pin",
+            title: isPinned ? String(mobile: "Pinned") : String(mobile: "Pin"),
+            symbol: isPinned ? "pin.fill" : "pin", identifier: "browser.pin",
             isEnabled: document?.canEdit == true && tab?.isPrivate == false && isWebPage,
-            menu: isPinned ? nil : pinMenu(),
-        ) { [weak self] in
-            guard let self else { return }
-            if !isPinned, workspace.spaces.isEmpty {
-                closePanel()
-                offerSpaces()
-            } else {
-                togglePin()
-            }
-        })
+            menu: pinMenu(),
+        ) {})
         tiles.append(.init(
             title: String(mobile: "Share"), symbol: "square.and.arrow.up",
             identifier: "browser.share", isEnabled: isWebPage || isFile,
@@ -2190,29 +2195,26 @@ final class BrowserMobilePhoneViewController: UIViewController {
         showToast(String(mobile: "Copied URL"))
     }
 
-    /// Where Pin can put the page: Favorites, a Space, or a folder of one.
-    /// The mobile tab stays.
+    /// Pins the tab on this device, or the page to a Space or a folder of one. The mobile tab stays.
     private func pinMenu() -> UIMenu? {
-        guard let document = workspace.profileDocument, workspace.selectedTab != nil,
-              !workspace.spaces.isEmpty else { return nil }
-        let folders = document.snapshot.pinnedTabFolders ?? []
-        return Self.pinMenu(spaces: workspace.spaces, folders: folders) { [weak self] space, placement, folder in
+        guard let document = workspace.profileDocument, let tab = workspace.selectedTab else { return nil }
+        return Self.pinMenu(
+            isTabPinned: workspace.isTabPinned(id: tab.id),
+            isInSpace: workspace.pinnedSpaceTabID(urlString: tab.urlString) != nil,
+            spaces: workspace.spaces, folders: document.snapshot.pinnedTabFolders ?? [],
+        ) { [weak self] choice in
             guard let self else { return }
-            workspace.pinSelectedTab(spaceID: space, placement: placement, pinnedFolderID: folder)
+            switch choice {
+            case .tab(let isPinned): workspace.setTabPinned(isPinned, id: tab.id)
+            case .space(let id, let folder): workspace.pinTab(id: tab.id, spaceID: id, pinnedFolderID: folder)
+            case .leaveSpace:
+                if let pinned = workspace.pinnedSpaceTabID(urlString: tab.urlString) { document.removeTab(id: pinned) }
+            case .offerSpaces:
+                closePanel()
+                return offerSpaces()
+            }
             updatePagePanel()
         }
-    }
-
-    /// Pins the page to the Space the Spaces picker shows, or removes the
-    /// Space's pinned copy of it.
-    private func togglePin() {
-        guard let document = workspace.profileDocument, let tab = workspace.selectedTab else { return }
-        if let pinned = workspace.pinnedSpaceTabID(urlString: tab.urlString) {
-            document.removeTab(id: pinned)
-        } else {
-            workspace.pinSelectedTab()
-        }
-        updatePagePanel()
     }
 
     /// With no Space to pin to, says what brings one and offers to do it.
@@ -5543,6 +5545,14 @@ private final class BrowserMobileKeyboardTracker: UIView {
 // MARK: - Download question
 
 extension BrowserMobilePhoneViewController {
+    /// What the Pin menu offers.
+    enum PinChoice: Equatable {
+        case tab(isPinned: Bool)
+        case space(String, folder: String?)
+        case leaveSpace
+        case offerSpaces
+    }
+
     enum DownloadChoice: Equatable { case download, copyLink(URL), cancel }
 
     /// The system alert naming the file and where it comes from. Download is

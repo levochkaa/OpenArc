@@ -17933,14 +17933,16 @@
           "detail": "0.6 s; read the rows of Space Home; close the sheet"
         },
         {"do": "tap", "target": "Page Menu chevron at the right of the bottom bar (`browser.pageMenu`)", "detail": ""},
-        {"do": "tap", "target": "Unpin tile (`browser.pin`)", "detail": ""}
+        {"do": "tap", "target": "Pinned tile (`browser.pin`)", "detail": "choose Unpin from Space"},
+        {"do": "tap", "target": "Pin tile (`browser.pin`)", "detail": "choose Pin Tab, then look at Space Home again"}
       ],
       "expect": [
-        "The menu reads, top to bottom: Favorite in App; Pin to Space: with Work, Home and Play and their icons; the order is the same when the menu opens upward",
+        "The menu reads, top to bottom: Pin Tab; Pin to Space: with Work, Home and Play and their icons; the order is the same when the menu opens upward",
         "Work, which has a folder, opens a submenu with Pin to Space and Docs; Home and Play, which have none, pin at once",
         "After the choice Space Home has exactly one pinned row for the page",
-        "The mobile tab is still open and the tile reads Unpin",
-        "Unpin removes that pinned copy and the tile reads Pin again"
+        "The mobile tab is still open and the tile reads Pinned",
+        "Unpin from Space removes that pinned copy and the tile reads Pin again",
+        "Pin Tab moves the tab to the start of the tab switcher and adds the page to no Space"
       ],
       "needs": ["device"],
       "sources": ["ios-038"],

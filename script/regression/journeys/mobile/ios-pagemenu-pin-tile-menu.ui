@@ -20,16 +20,16 @@ wait row "Docs"
 ios: click browser.spaces.close
 android: click browser.spaces.done
 
-# From the top: a favorite, then the Spaces in their order.
+# From the top: the tab's own pin, then the Spaces in their order.
 click browser.pageMenu
 click browser.pin
-measure top "Favorite in App" top "Pin to Space:" --is 20..120
+measure top "Pin Tab" top "Pin to Space:" --is 20..120
 measure top "Pin to Space:" top "Home" --is 20..120
 measure top "Home" top "Work" --is 20..120
 
 # A Space without folders takes the page at once; the tab stays.
 click "Home"
-expect browser.pin --value Unpin
+expect browser.pin --value Pinned
 click browser.dismissPanel
 expect browser.showTabs --value 1
 expect browser.page --value "{site}/mobile.html"
@@ -44,6 +44,23 @@ android: click browser.spaces.done
 
 click browser.pageMenu
 click browser.pin
+click "Unpin from Space"
+expect browser.pin --value Pin
+
+# The tab's own pin stays on this device: no Space gets the page.
+click browser.pin
+click "Pin Tab"
+expect browser.pin --value Pinned
+click browser.dismissPanel
+rclick browser.showTabs
+expect browser.spaces --value Home
+expect row "Mobile Page" --gone
+ios: click browser.spaces.close
+android: click browser.spaces.done
+click browser.pageMenu
+click browser.pin
+expect "Pin to Space:"
+click "Unpin Tab"
 expect browser.pin --value Pin
 
 # One with folders asks where.
@@ -51,7 +68,7 @@ click browser.pin
 click "Work"
 expect "Docs"
 click "Docs"
-expect browser.pin --value Unpin
+expect browser.pin --value Pinned
 click browser.dismissPanel
 rclick browser.showTabs
 expect row "Mobile Page" --gone

@@ -48,7 +48,7 @@ The coordinator reads the history from cursor zero once, at the newest version t
 - On startup and after sync, compare the local list against this installation’s published entries, including pending writes. Queue missing or changed records and remove closed ones. Leave other installations alone. Private and blank tabs stay local.
 - On upgrade, keep the previously shared tabs already saved on this device. Each device starts with its own copy. Ignore device-scoped rows imported by older versions. An old client still reads all v7 records into one list, so update all mobile devices together.
 
-The Space snapshot still syncs on v4 and feeds the Spaces sheet. Tapping a Space tab opens its address as a mobile tab, or selects the mobile tab already showing it; the Space keeps its tab. Pin in the page menu adds the page to a Space as a pinned tab or Favorite and leaves the mobile tab. A fresh mobile profile creates no Space. Updating from a version that showed Space tabs starts the mobile list empty, with one blank tab.
+The Space snapshot still syncs on v4 and feeds the Spaces sheet. Tapping a Space tab opens its address as a mobile tab, or selects the mobile tab already showing it; the Space keeps its tab. Pin to Space in the page menu adds the page to a Space as a pinned tab and leaves the mobile tab; Pin Tab there and in the tab switcher only sorts this device's tabs and does not sync. A fresh mobile profile creates no Space. Updating from a version that showed Space tabs starts the mobile list empty, with one blank tab.
 
 ### Computers
 

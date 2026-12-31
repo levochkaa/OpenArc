@@ -196,7 +196,7 @@ import UIKit
             .init(url: URL(string: "https://example.com/pin"), title: "Pinned page"),
         ))
         #expect(scene.workspace.pinnedSpaceTabID(urlString: "https://example.com/pin") == nil)
-        let pinned = try #require(scene.workspace.pinSelectedTab(spaceID: "space"))
+        let pinned = try #require(scene.workspace.pinTab(id: id, spaceID: "space"))
         #expect(f.document.snapshot.tabs.first { $0.id == pinned }?.pageTitle == "Pinned page")
         #expect(scene.workspace.pinnedSpaceTabID(urlString: "https://example.com/pin") == pinned)
         #expect(f.document.snapshot.tabs.first { $0.id == pinned }?.spaceID == "space")

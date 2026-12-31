@@ -80,7 +80,14 @@ internal class PageCommands private constructor(private val context: Context, pr
         return true
     }
 
-    val isPinned: Boolean get() = page?.let { workspace.pinnedPageId(it.url) } != null
+    /** The page's copy in a Space. */
+    private val spacePageId: String? get() = page?.let { workspace.pinnedPageId(it.url) }
+
+    private val tabPinTitle get() = context.getString(if (tab?.isPinned == true) R.string.oa_unpin_tab else R.string.oa_pin_tab)
+    private val spacePinTitle get() = context.getString(if (spacePageId != null) R.string.oa_unpin_from_space else R.string.oa_pin_to_space_2)
+
+    /** On this device or in a Space. */
+    val isPinned: Boolean get() = tab?.isPinned == true || spacePageId != null
 
     val canTranslate: Boolean get() = shell.services.ai.translator.engine.languages.isNotEmpty()
 
@@ -132,20 +139,37 @@ internal class PageCommands private constructor(private val context: Context, pr
         shell.share(page.url, page.title, anchor)
     }
 
-    fun unpin() {
-        page?.let { workspace.pinnedPageId(it.url) }?.let(workspace::removePage)
+    fun toggleTabPin() {
+        tab?.let { workspace.setTabPinned(it.id, !it.isPinned) }
     }
 
-    /** Favorites and the Spaces. A Space with folders opens them in place of the menu; one without pins at once. */
+    fun toggleSpacePin() {
+        val copy = spacePageId
+        if (copy != null) {
+            workspace.removePage(copy)
+        } else if (!explainsPin()) {
+            (state.selectedSpaceId ?: state.spaces.firstOrNull()?.id)?.let { workspace.pin(PinTarget.Pinned(it)) }
+        }
+    }
+
+    /**
+     * The tab's own pin, which only sorts this device's tabs, then the Spaces. A page in a Space already leaves it.
+     * A Space with folders opens them in place of the menu; one without pins at once.
+     */
     fun pinMenu(onPinned: () -> Unit): List<MenuItem> {
-        if (state.spaces.isEmpty()) return emptyList()
-        fun item(title: String, symbol: String, target: PinTarget) = MenuItem(title, symbol) {
-            workspace.pin(target)
+        fun item(title: String, symbol: String, run: () -> Unit) = MenuItem(title, symbol) {
+            run()
             onPinned()
         }
+        fun item(title: String, symbol: String, target: PinTarget) = item(title, symbol) { workspace.pin(target) }
         return buildList {
-            add(item(context.getString(R.string.oa_favorite_in_app), "iphone", PinTarget.Favorites))
+            val isTabPinned = tab?.isPinned == true
+            add(item(tabPinTitle, if (isTabPinned) "pin.slash" else "pin", ::toggleTabPin))
             add(MenuItem.divider())
+            if (spacePageId != null || state.spaces.isEmpty()) {
+                add(item(spacePinTitle, "square.stack", ::toggleSpacePin))
+                return@buildList
+            }
             add(MenuItem.heading(context.getString(R.string.oa_pin_to_space)))
             for (space in state.spaces) {
                 val folders = workspace.folders(space.id)
@@ -291,16 +315,15 @@ internal class PageCommands private constructor(private val context: Context, pr
             }
             add(Command(text(R.string.oa_share), "square.and.arrow.up") { share(it) })
             if (isWeb) add(Command(text(R.string.oa_copy_link), "link") { copyLink() })
-            if (isPinned) {
-                add(Command(text(R.string.oa_unpin), "pin.slash") {
-                    unpin()
+            if (canPin) {
+                add(Command(tabPinTitle, if (tab?.isPinned == true) "pin.slash" else "pin") {
+                    toggleTabPin()
                     shell.showPage()
                 })
-            } else if (canPin) {
-                add(Command(text(R.string.oa_pin), "pin") {
-                    if (explainsPin()) return@Command
-                    (state.selectedSpaceId ?: state.spaces.firstOrNull()?.id)?.let { workspace.pin(PinTarget.Pinned(it)) }
+                add(Command(spacePinTitle, "square.stack") {
+                    // Before it: with no Space it leaves a notice over the page.
                     shell.showPage()
+                    toggleSpacePin()
                 })
             }
             if (!isPdf && isWeb) {

@@ -311,7 +311,7 @@ interface Workspace : PageRequests {
     /** Adds the selected page as a copy; the tab stays. */
     fun pin(target: PinTarget): Boolean
 
-    /** The sidebar page showing this address, which Unpin removes. */
+    /** The page pinned in any Space at this address. Favorites are the computer's own. */
     fun pinnedPageId(url: String): String?
 
     /** [pin] for a tab of the switcher, which stays where it is. */

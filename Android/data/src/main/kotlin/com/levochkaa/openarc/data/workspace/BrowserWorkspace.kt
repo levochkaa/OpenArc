@@ -954,7 +954,7 @@ class BrowserWorkspace internal constructor(
     }
 
     override fun pinnedPageId(url: String): String? =
-        document?.snapshot?.tabs?.firstOrNull { it.placement != CoreTabPlacement.TEMPORARY && it.urlString == url }?.id
+        document?.snapshot?.tabs?.firstOrNull { it.placement == CoreTabPlacement.SPACE_PINNED && it.urlString == url }?.id
 
     override fun pinnedPageId(url: String, spaceId: String): String? =
         document?.snapshot?.tabs?.firstOrNull { it.placement == CoreTabPlacement.SPACE_PINNED && it.spaceId == spaceId && it.urlString == url }?.id

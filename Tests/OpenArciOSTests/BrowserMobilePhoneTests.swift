@@ -1570,8 +1570,8 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
     #expect(engine.sharedPage(id: "gone", url: address) == nil)
 }
 
-/// A Space with folders opens a submenu with itself and them; a Space without folders is a plain button.
-@MainActor @Test func thePinMenuOpensFoldersUnderTheirSpace() throws {
+/// The tab's own pin comes first. A Space with folders opens a submenu with itself and them; one without is a button.
+@MainActor @Test func thePinMenuPinsTheTabOrOpensFoldersUnderTheirSpace() throws {
     let spaces = [
         BrowserSpaceSessionSnapshot(id: "work", title: "Work", systemImageName: "briefcase"),
         BrowserSpaceSessionSnapshot(id: "home", title: "Home", systemImageName: "house"),
@@ -1580,22 +1580,39 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
         BrowserPinnedTabFolderSessionSnapshot(id: "docs", spaceID: "work", title: "Docs"),
         BrowserPinnedTabFolderSessionSnapshot(id: "old", spaceID: "work", parentFolderID: "docs", title: "Old"),
     ]
-    var pinned = [String]()
-    let menu = BrowserMobilePhoneViewController.pinMenu(spaces: spaces, folders: folders) { space, placement, folder in
-        pinned.append("\(space ?? "-") \(placement == .app ? "favorite" : "pinned") \(folder ?? "-")")
+    var chosen = [BrowserMobilePhoneViewController.PinChoice]()
+    func sections(
+        isTabPinned: Bool = false, isInSpace: Bool = false, spaces: [BrowserSpaceSessionSnapshot],
+    ) throws -> [[UIMenuElement]] {
+        try BrowserMobilePhoneViewController.pinMenu(
+            isTabPinned: isTabPinned, isInSpace: isInSpace, spaces: spaces, folders: folders,
+        ) { chosen.append($0) }.children.map { try #require($0 as? UIMenu).children }
     }
     func press(_ element: UIMenuElement?) throws {
         try #require(element as? UIAction).performWithSender(nil, target: nil)
     }
-    #expect(menu.children.count == 2)
-    try press((menu.children[0] as? UIMenu)?.children.first)
-    let places = try #require(menu.children[1] as? UIMenu).children
-    #expect(places.map(\.title) == ["Work", "Home"])
-    let work = try #require(places[0] as? UIMenu).children
+    let menu = try sections(spaces: spaces)
+    #expect(menu.count == 2)
+    #expect(menu[0].map(\.title) == ["Pin Tab"])
+    try press(menu[0].first)
+    #expect(menu[1].map(\.title) == ["Work", "Home"])
+    let work = try #require(menu[1][0] as? UIMenu).children
     try press(work.first)
     let inside = try #require(work.last as? UIMenu).children
     #expect(inside.map(\.title) == ["Docs", "Docs / Old"])
     try press(inside.last)
-    try press(places[1])
-    #expect(pinned == ["- favorite -", "work pinned -", "work pinned old", "home pinned -"])
+    try press(menu[1][1])
+    #expect(chosen == [
+        .tab(isPinned: true), .space("work", folder: nil), .space("work", folder: "old"), .space("home", folder: nil),
+    ])
+
+    chosen = []
+    let pinned = try sections(isTabPinned: true, isInSpace: true, spaces: spaces)
+    #expect(pinned.map { $0.map(\.title) } == [["Unpin Tab"], ["Unpin from Space"]])
+    try press(pinned[0].first)
+    try press(pinned[1].first)
+    let none = try sections(spaces: [])
+    #expect(none.map { $0.map(\.title) } == [["Pin Tab"], ["Pin to Space"]])
+    try press(none[1].first)
+    #expect(chosen == [.tab(isPinned: false), .leaveSpace, .offerSpaces])
 }

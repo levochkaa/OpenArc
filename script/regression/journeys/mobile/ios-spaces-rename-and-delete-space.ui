@@ -13,7 +13,7 @@ android: click browser.spaces.done
 click browser.pageMenu
 click browser.pin
 click "Work"
-expect button "Unpin"
+expect browser.pin --value Pinned
 click browser.dismissPanel
 click browser.newTab
 fill browser.searchField {site}/green.html
@@ -21,11 +21,14 @@ press Enter
 wait --url green.html
 click browser.pageMenu
 click browser.pin
-click "Favorite in App"
+click "Work"
 click browser.dismissPanel
 
 rclick browser.showTabs
 expect row "Red"
+# A Favorite is in every Space and outlives this one.
+rclick row "Green"
+click "Add to Favorites"
 expect row "Green"
 # The only Space cannot go.
 click browser.spaces

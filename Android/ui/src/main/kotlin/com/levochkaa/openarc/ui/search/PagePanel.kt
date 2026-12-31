@@ -111,14 +111,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private val reader = Tile(R.string.oa_reader_mode, "doc.plaintext") {
         if (commands.isPdf) commands.savePdf() else commands.toggleReader()
     }
-    private val pin = Tile(R.string.oa_pin, "pin") { tile ->
-        if (commands.isPinned) {
-            commands.unpin()
-            update()
-        } else if (!commands.explainsPin()) {
-            Menus.show(tile, commands.pinMenu(::update), isDark = ink.isDark)
-        }
-    }
+    private val pin = Tile(R.string.oa_pin, "pin") { Menus.show(it, commands.pinMenu(::update), isDark = ink.isDark) }
     private val share = Tile(R.string.oa_share, "square.and.arrow.up") { commands.share(it) }
     private val tiles = listOf(find, reader, pin, share)
 
@@ -340,7 +333,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             page?.page?.isReading == true -> reader.set(R.string.oa_hide_reader_mode, "doc.plaintext.fill")
             else -> reader.set(R.string.oa_reader_mode, "doc.plaintext")
         }
-        pin.set(if (commands.isPinned) R.string.oa_unpin else R.string.oa_pin, if (commands.isPinned) "pin.slash" else "pin")
+        pin.set(if (commands.isPinned) R.string.oa_pinned else R.string.oa_pin, if (commands.isPinned) "pin.fill" else "pin")
         pin.setOn(commands.canPin)
         displayCard.setOn(page != null)
         summaryCard.isVisible = !isPdf

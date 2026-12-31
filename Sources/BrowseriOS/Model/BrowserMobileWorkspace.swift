@@ -298,24 +298,15 @@ struct BrowserMobileClosedTabs {
         engine.onPopupCreated = { [weak self] runtimeID, url in self?.adoptPopup(runtimeID: runtimeID, url: url) }
     }
 
-    /// A Favorite or pinned Space tab with this address, which Pin added or a computer holds.
+    /// The tab pinned in a Space at this address. Favorites are the computer's own.
     func pinnedSpaceTabID(urlString: String) -> String? {
-        profileDocument?.snapshot.tabs.first { $0.placement != .temporary && $0.urlString == urlString }?.id
+        profileDocument?.snapshot.tabs.first { $0.placement == .spacePinned && $0.urlString == urlString }?.id
     }
 
-    /// Adds the selected page to a Space, as a Favorite or a pinned tab. The
-    /// mobile tab stays where it is.
-    @discardableResult func pinSelectedTab(
-        spaceID: String? = nil, placement: BrowserTabPlacement = .spacePinned, pinnedFolderID: String? = nil,
-    ) -> String? {
-        guard let selectedTabID else { return nil }
-        return pinTab(id: selectedTabID, spaceID: spaceID, placement: placement, pinnedFolderID: pinnedFolderID)
-    }
-
+    /// Adds the tab's page to a Space as a pinned tab. The mobile tab stays where it is.
     @discardableResult func pinTab(
         id: String,
         spaceID: String? = nil,
-        placement: BrowserTabPlacement = .spacePinned,
         pinnedFolderID: String? = nil,
     ) -> String? {
         // A file is only on this device, so no Space holds it.
@@ -323,7 +314,7 @@ struct BrowserMobileClosedTabs {
               BrowserMobileSession.tabURL(tab.urlString) != nil, tab.urlString != "about:blank", tab.fileName == nil,
               let space = spaceID ?? selectedSpaceID ?? spaces.first?.id,
               let id = profileDocument.createTab(
-                  urlString: tab.urlString, spaceID: space, placement: placement, pinnedFolderID: pinnedFolderID,
+                  urlString: tab.urlString, spaceID: space, placement: .spacePinned, pinnedFolderID: pinnedFolderID,
               ) else { return nil }
         if !tab.title.isEmpty {
             profileDocument.setPageTitle(tabID: id, title: tab.title)

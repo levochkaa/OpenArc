@@ -25,7 +25,7 @@ click browser.pageMenu
 click browser.pin
 click "Work"
 click "Docs / Deep"
-wait button "Unpin"
+wait button "Pinned"
 click browser.dismissPanel
 rclick browser.showTabs
 measure bottom row "Docs" top row "Deep" --is 0
