@@ -723,8 +723,8 @@ message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or u
 | Window: sidebar, Spaces, tabs, folders, address row, command bar | done | done | done |
 | Session from and to the profile database | done | done | done |
 | Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
-| IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
-| IME into Chrome engine pages | Chrome's own | done (Chrome's text services: the emoji panel inserts at the caret, `windows_check.py`'s `ime-*`; no input method with a composition is installed to check one) | done (Chrome's GTK input method: ibus pinyin marked, committed, its candidates told the caret; `linux_check.py`'s `ime-*`) |
+| IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | done (Microsoft Pinyin checked: composition, candidates at the caret) | done (XIM; ibus pinyin checked) |
+| IME into Chrome engine pages | Chrome's own | done (Chrome's text services: the emoji panel inserts at the caret, `windows_check.py`'s `ime-*`; Microsoft Pinyin composes in the field, with `child-page-input-method.patch`) | done (Chrome's GTK input method: ibus pinyin marked, committed, its candidates told the caret; `linux_check.py`'s `ime-*`) |
 | Chrome engine (`ChromeMain`) under the shell | done | done (hidden browser; extensions, passwords, permissions, downloads, find, `window.opener`, sandbox, the built-in blocker, sign-in and app-link hand-over, element fullscreen, mini players checked) | done (the same, `linux_check.py`) |
 | WebKit or the system's web view alone, on GPUI's own loop | done (WKWebView, as the Mac app's WebKit tabs; `--openarc-engine=webkit`) | WebView2 x64 verified in standalone window with navigation, text selection, and Find | done (WebKitGTK, Ladybird beside it; a bundle without the Chrome engine) |
 | Site engine rules (`browser.settings.siteEngines`) | Supported | x64 with ChromeMain, switched to WebView2 and back in regular window | x64 with ChromeMain, switched to WebKitGTK and back under Xvfb |

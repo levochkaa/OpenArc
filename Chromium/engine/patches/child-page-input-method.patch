@@ -1,0 +1,24 @@
+OpenArc's Chrome engine on Windows: an input method's composition shows in the page.
+
+A page's widget is a child window of the shell's. Its page can take Chrome's focus, and become the text input client,
+while the keyboard is still another window's: InputMethodWinTSF then leaves Windows' text services without the client,
+and the focus that follows never handed it over. Pinyin composed in a window of its own at the screen's top left corner
+and the page got only the committed characters.
+
+diff --git a/ui/base/ime/win/input_method_win_tsf.cc b/ui/base/ime/win/input_method_win_tsf.cc
+index 02b6fbc1d5..14af9879ac 100644
+--- a/ui/base/ime/win/input_method_win_tsf.cc
++++ b/ui/base/ime/win/input_method_win_tsf.cc
+@@ -71,6 +71,12 @@ void InputMethodWinTSF::OnFocus() {
+       ui::TSFBridge::GetInstance()->GetThreadManager().Get());
+   ui::TSFBridge::GetInstance()->SetImeKeyEventDispatcher(
+       InputMethodBase::ime_key_event_dispatcher());
++  // OpenArc: a page's window, a child of the shell's, can get its text input
++  // client before the keyboard. The bridge took no client then, and input
++  // methods composed in a window of their own at the screen's corner.
++  if (TextInputClient* client = GetTextInputClient()) {
++    OnDidChangeFocusedClient(nullptr, client);
++  }
+ }
+ 
+ void InputMethodWinTSF::OnBlur() {
