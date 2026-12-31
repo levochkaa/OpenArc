@@ -1,8 +1,10 @@
 package com.levochkaa.openarc.ui.shell
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.view.View
 import com.levochkaa.openarc.ui.kit.Curves
+import com.levochkaa.openarc.ui.kit.Palette
 import com.levochkaa.openarc.ui.kit.Spring
 import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.animate
@@ -26,6 +28,23 @@ internal class Flights(private val window: BrowserWindow) {
     private var turn = 0
     private val rise = SpringValue(0f) { stage.setCard(1f, y = it) }
     private val growth = SpringValue(1f) { stage.setCard(it, radius = view.dp(40f) * ((1 - it) / (1 - SMALL)).coerceIn(0f, 1f)) }
+
+    private class Preview(val picture: Bitmap?, val isWhole: Boolean)
+
+    private var preview: Preview? = null
+
+    /**
+     * Runs [open], whose new tab takes the page of a link's preview, [picture] its last frame. The engine draws that page
+     * a third of a second later; until then the picture stands in for it when it [isWhole], as large as the page.
+     */
+    fun handOver(picture: Bitmap?, isWhole: Boolean, open: () -> Unit) {
+        preview = Preview(picture, isWhole)
+        try {
+            open()
+        } finally {
+            preview = null
+        }
+    }
 
     private fun begin(): Int {
         count++
@@ -64,12 +83,41 @@ internal class Flights(private val window: BrowserWindow) {
             window.flightCards.remove(card)
             window.bar.tabStack.hide(front = false, back = false)
         }
-        stage.dim = 1f
-        animate(0.375f, Curves.cubic(0.15f, 0.75f, 0.45f, 1f)) { if (mine == turn) stage.dim = 1 - it }
         rise.stop()
+        stage.dim = 1f
+        val clear = { animate(0.375f, Curves.cubic(0.15f, 0.75f, 0.45f, 1f)) { if (mine == turn) stage.dim = 1 - it } }
+        val preview = preview
+        stage.coverAlpha = 0f
+        if (preview?.picture != null && !preview.isWhole) {
+            // The page is laid out anew, so it stays in the dark until the engine shows it.
+            whenDrawn(mine) { clear() }
+        } else {
+            clear()
+            preview?.let { uncover(it, mine) }
+        }
         growth.snapTo(SMALL)
         // The new page is put in on this pass; it grows from the next.
         view.postOnAnimation { growth.animateTo(1f, Spring(0.42f), threshold = 0.0005f, onEnd = ::end) }
+    }
+
+    private fun uncover(preview: Preview, mine: Int) {
+        stage.cover(preview.picture, Palette.of(view.context).background)
+        whenDrawn(mine) { animate(0.15f, Curves.easeInOut) { if (mine == turn) stage.coverAlpha = 1 - it } }
+    }
+
+    /** Calls [action] once the engine shows the new page, or another tab is chosen. */
+    private fun whenDrawn(mine: Int, action: () -> Unit) {
+        val end = SystemClock.uptimeMillis() + DRAWING_TIME
+        var id: String? = null
+        fun check() {
+            if (mine != turn) return
+            val tab = window.tab
+            if (id == null) id = tab?.id
+            val isOver = tab == null || tab.id != id || SystemClock.uptimeMillis() > end
+            if (isOver || window.workspace.engine.hasDrawn(tab.pageId)) action() else view.postOnAnimation(::check)
+        }
+        // The tab opens on this pass.
+        view.postOnAnimation(::check)
     }
 
     /**
@@ -92,6 +140,7 @@ internal class Flights(private val window: BrowserWindow) {
         val isDimmed = stage.dim
         hidesPage = true
         stage.dim = 0f
+        stage.coverAlpha = 0f
         rise.stop()
         growth.stop()
         stage.setCard(1f)
@@ -126,6 +175,9 @@ internal class Flights(private val window: BrowserWindow) {
     }
 
     private companion object {
+        /** The longest a page may take to draw before it shows as it is, in milliseconds. */
+        const val DRAWING_TIME = 1000L
+
         /** What a page that opened over another one grows from. */
         const val SMALL = 0.78f
     }

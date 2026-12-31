@@ -29,8 +29,11 @@ internal class PageMenus(private val window: BrowserWindow) {
         val isPrivate = window.tab?.isPrivate == true
         val link = hit.linkUrl
         val preview = link?.takeIf(::isWeb)?.let(workspace.engine::previewLink)
+        val card = preview?.let {
+            MenuPreview(it.view, text(R.string.oa_open_link), window.stage.pageSize, onClick = { workspace.submit(link) }, onGone = it::close)
+        }
         val items = buildList {
-            link?.let { addLink(it, isPrivate, preview) }
+            link?.let { addLink(it, isPrivate, preview, card) }
             hit.imageUrl?.let {
                 if (isNotEmpty()) add(MenuItem.divider())
                 addImage(it, hit.copyImage, isPrivate)
@@ -41,9 +44,6 @@ internal class PageMenus(private val window: BrowserWindow) {
         val x = hit.x.toFloat()
         val y = hit.y.toFloat()
         val reach = window.view.dp(12f)
-        val card = preview?.let {
-            MenuPreview(it.view, text(R.string.oa_open_link), onClick = { workspace.submit(link) }, onGone = it::close)
-        }
         Menus.show(activity, RectF(x - reach, y - reach, x + reach, y + reach), items, preview = card)
     }
 
@@ -59,7 +59,7 @@ internal class PageMenus(private val window: BrowserWindow) {
         Menus.show(anchor, items, lifts = true) { window.bar.holdsAddress = false }
     }
 
-    private fun MutableList<MenuItem>.addLink(url: String, isPrivate: Boolean, preview: LinkPreview?) {
+    private fun MutableList<MenuItem>.addLink(url: String, isPrivate: Boolean, preview: LinkPreview?, card: MenuPreview?) {
         // The address is what tells the person where the link goes.
         add(MenuItem.heading(menuTitle(url)))
         if (!isWeb(url)) {
@@ -69,7 +69,8 @@ internal class PageMenus(private val window: BrowserWindow) {
         add(MenuItem(text(R.string.oa_open_link), "arrow.up.right") { workspace.submit(url) })
         add(MenuItem(text(R.string.oa_open_in_new_tab), "plus.square.on.square") {
             val open = { workspace.openLink(url, inBackground = false, isPrivate) }
-            preview?.keep(open) ?: open()
+            card?.leavesFirst = true
+            if (preview == null) open() else window.flights.handOver(preview.picture(), card?.isWhole == true) { preview.keep(open) }
         })
         add(MenuItem(text(R.string.oa_open_in_background_tab), "square.on.square") {
             workspace.openLink(url, inBackground = true, isPrivate)

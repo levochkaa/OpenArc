@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.text.InputType
 import android.text.Layout
+import android.util.Size
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -51,8 +52,24 @@ class MenuItem(
 /** How dark the page gets around what a menu is about, of 255. */
 private const val SHADE = 56
 
-/** What a menu is about, live above it or beside it. A tap closes the menu and calls [onClick]; [onGone] ends the view. */
-class MenuPreview(val view: View, val label: CharSequence, val onClick: () -> Unit, val onGone: () -> Unit)
+/**
+ * What a menu is about, live above it or beside it. A tap closes the menu and calls [onClick]; [onGone] ends the view.
+ * In a card hardly narrower than the [page] of the window it is laid out as large as that page and shown a little
+ * smaller, cut off below, so it looks the same once it is the page.
+ */
+class MenuPreview(val view: View, val label: CharSequence, val page: Size, val onClick: () -> Unit, val onGone: () -> Unit) {
+    /** The view is as large as the page in the window. */
+    var isWhole = false
+        internal set
+
+    /** The page goes on elsewhere, so the card is gone before the rest of the menu. */
+    var leavesFirst = false
+
+    internal companion object {
+        /** A card this much of the page's width or more shows the page as the window will. */
+        const val NEARLY_WHOLE = 0.8f
+    }
+}
 
 /** A glass menu growing out of the control it belongs to, inside the window. What [show] returns closes it. */
 object Menus {
@@ -146,7 +163,7 @@ private class MenuOverlay(
         card?.run {
             scaleX = lerp(0.6f, 1f, it)
             scaleY = lerp(0.6f, 1f, it)
-            alpha = (it * 2).coerceIn(0f, 1f)
+            alpha = (if (preview?.leavesFirst == true) it * 3 - 2 else it * 2).coerceIn(0f, 1f)
         }
     }
 
@@ -324,7 +341,7 @@ private class MenuOverlay(
         preview?.onGone?.invoke()
     }
 
-    private inner class CardView(context: Context, preview: MenuPreview) : FrameLayout(context) {
+    private inner class CardView(context: Context, private val preview: MenuPreview) : FrameLayout(context) {
         init {
             roundCorners(dp(18f))
             elevation = dp(12f)
@@ -337,6 +354,26 @@ private class MenuOverlay(
                 preview.onClick()
             }
         }
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            super.onMeasure(widthSpec, heightSpec)
+            val share = measuredWidth / preview.page.width.coerceAtLeast(1).toFloat()
+            preview.isWhole = isVisible && share in MenuPreview.NEARLY_WHOLE..1f
+            val scale = if (preview.isWhole) share else 1f
+            preview.view.run {
+                pivotX = 0f
+                pivotY = 0f
+                scaleX = scale
+                scaleY = scale
+                if (preview.isWhole) measure(
+                    MeasureSpec.makeMeasureSpec(preview.page.width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(preview.page.height, MeasureSpec.EXACTLY),
+                )
+            }
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) =
+            preview.view.run { layout(0, 0, measuredWidth, measuredHeight) }
 
         override fun onInterceptTouchEvent(event: MotionEvent) = true
     }

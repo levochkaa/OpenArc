@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.engine.chromium
 
 import android.animation.ObjectAnimator
+import android.graphics.Bitmap
 import android.view.View
 import android.view.ViewGroup
 import com.levochkaa.openarc.bridge.PageBridge
@@ -40,6 +41,7 @@ internal class ChromiumLinkPreview private constructor(
 
     /** The page's document arrived and is not an error. */
     private var hasDocument = false
+    private var hasPainted = false
     private var isOver = false
 
     private val observer = object : WebContentsObserver(contents) {
@@ -48,6 +50,7 @@ internal class ChromiumLinkPreview private constructor(
         }
 
         override fun didFirstVisuallyNonEmptyPaint() {
+            hasPainted = true
             // The view hands its opacity to the one with the picture, which only a call of `setAlpha` reaches.
             picture?.let { ObjectAnimator.ofFloat(it.view, View.ALPHA, HIDDEN, 1f).setDuration(150).start() }
         }
@@ -94,6 +97,11 @@ internal class ChromiumLinkPreview private constructor(
     /** Whether the preview goes nowhere from here: to another app, or to a site that opens in a private tab only. */
     fun refusesNavigation(url: String): Boolean =
         OtherApps.matches(url) || !isPrivate && owner.engine.opensPrivately(url)
+
+    override fun picture(): Bitmap? {
+        if (!hasDocument || !hasPainted) return null
+        return (picture?.view as? ViewGroup)?.let(TextureSurfaceManager::find)?.takeIf { it.isAvailable }?.bitmap
+    }
 
     override fun keep(open: () -> Unit) = owner.keepPreview(this, open)
 

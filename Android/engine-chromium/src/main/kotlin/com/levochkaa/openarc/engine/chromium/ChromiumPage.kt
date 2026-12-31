@@ -203,7 +203,13 @@ internal class ChromiumPage(
 
     /** Takes the tab of a link's preview. False when the page has to load. */
     fun adopt(preview: ChromiumLinkPreview): Boolean {
-        val made = owner.makeTab(this) { preview.join() } ?: return false
+        // Chromium shows the tab as it joins the others.
+        isMovingIn = true
+        val made = owner.makeTab(this) { preview.join() }
+        if (made == null) {
+            isMovingIn = false
+            return false
+        }
         documentUrl = made.url.spec
         update { copy(isLoading = made.isLoading, progress = made.progress) }
         applyTextZoom()
@@ -264,7 +270,17 @@ internal class ChromiumPage(
         isAsleep = PageBridge.sleep(contents)
     }
 
+    /**
+     * A preview's page is in the window, but Chromium shows its bare background until the page has drawn in the new size.
+     */
+    var isMovingIn = false
+        private set
+
     fun onShown() {
+        // The frame it speaks of is with the compositor; the next one on the screen has the page.
+        if (isMovingIn) tab?.webContents?.mainFrame?.insertVisualStateCallback {
+            owner.view.afterNextFrame { isMovingIn = false }
+        }
         if (isCrashed) {
             isCrashed = false
             reload()

@@ -2,9 +2,14 @@ package com.levochkaa.openarc.ui.shell
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
+import android.util.Size
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -28,6 +33,7 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
     private val leftBand = View(context)
     private val rightBand = View(context)
     private val floor = View(context).apply { visibility = GONE }
+    private val cover = PageCover(context).apply { visibility = GONE }
     private val dimming = View(context).apply {
         setBackgroundColor(Color.BLACK)
         alpha = 0f
@@ -40,8 +46,8 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
     private var radius = 0f
 
     init {
-        for (view in listOf(page, floor, statusBand, leftBand, rightBand, refresh, chats, loadError, notice, dimming)) addView(view, frame())
-        for (view in listOf(floor, statusBand, leftBand, rightBand, refresh, dimming)) {
+        for (view in listOf(page, cover, floor, statusBand, leftBand, rightBand, refresh, chats, loadError, notice, dimming)) addView(view, frame())
+        for (view in listOf(cover, floor, statusBand, leftBand, rightBand, refresh, dimming)) {
             view.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         outlineProvider = object : ViewOutlineProvider() {
@@ -56,6 +62,29 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
             dimming.alpha = value
             dimming.visibility = if (value > 0f) VISIBLE else GONE
         }
+
+    /** How much [cover]'s picture hides of the page. */
+    var coverAlpha: Float
+        get() = if (cover.visibility == VISIBLE) cover.alpha else 0f
+        set(value) {
+            cover.alpha = value
+            if (value > 0f) return
+            cover.visibility = GONE
+            cover.show(null, 0)
+        }
+
+    /**
+     * Puts [picture], of the page about to show, over [blank] in its place until the engine has drawn it. A page that has
+     * not drawn anywhere yet has none.
+     */
+    fun cover(picture: Bitmap?, blank: Int) {
+        cover.show(picture, blank)
+        cover.alpha = 1f
+        cover.visibility = VISIBLE
+    }
+
+    /** Between the bands at the sides and under the one at the top. */
+    val pageSize: Size get() = Size(width - insets.left - insets.right, height - insets.top)
 
     var showsPage = false
         set(value) {
@@ -97,6 +126,7 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
         val height = bottom - top
         statusBand.layout(0, 0, width, insets.top)
         floor.layout(0, height - floorHeight, width, height)
+        cover.layout(insets.left, insets.top, width - insets.right, height)
         leftBand.layout(0, 0, insets.left, height)
         rightBand.layout(width - insets.right, 0, width, height)
     }
@@ -192,4 +222,25 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
     private fun span(event: MotionEvent) = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
 
     val isWhole: Boolean get() = scaleX == 1f && translationX == 0f && translationY == 0f
+}
+
+/** A page's picture as wide as this view, over a plain color. */
+private class PageCover(context: Context) : View(context) {
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val area = RectF()
+    private var color = 0
+    private var picture: Bitmap? = null
+
+    fun show(picture: Bitmap?, color: Int) {
+        this.picture = picture
+        this.color = color
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(color)
+        val picture = picture ?: return
+        area.set(0f, 0f, width.toFloat(), picture.height * width.toFloat() / picture.width)
+        canvas.drawBitmap(picture, null, area, paint)
+    }
 }

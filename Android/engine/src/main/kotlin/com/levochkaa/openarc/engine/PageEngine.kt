@@ -116,6 +116,9 @@ interface PageEngine {
     /** A picture of the page as it last drew, scaled to [width] pixels; null without one. */
     fun snapshot(id: String, area: Rect?, width: Int, completion: (Bitmap?) -> Unit)
 
+    /** Whether the page has drawn since it was selected; until then the view may show the one before it, or nothing. */
+    fun hasDrawn(id: String): Boolean = true
+
     /** The icons the loaded page declares, best first. */
     fun iconUrls(id: String, completion: (List<String>) -> Unit)
 
@@ -209,6 +212,9 @@ enum class PageDisplay { BROWSER, STANDALONE, FULLSCREEN }
 interface LinkPreview {
     /** Transparent until the page has something to show. */
     val view: View
+
+    /** The page as it shows now; null before it has drawn, and when a tab would not take it. */
+    fun picture(): Bitmap?
 
     /** Runs [open], which opens the link in a tab; that tab takes this page instead of loading it again. */
     fun keep(open: () -> Unit)

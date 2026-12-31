@@ -131,6 +131,8 @@ internal class TextureSurfaceManager(parent: ViewGroup, private val client: Comp
         private var drawnAt = 0L
         private var frames = 0
 
+        var onFrame: (() -> Unit)? = null
+
         /** Another page is to show: until it draws, the texture holds the last one. */
         fun changePage() {
             changedAt = SystemClock.uptimeMillis()
@@ -141,6 +143,8 @@ internal class TextureSurfaceManager(parent: ViewGroup, private val client: Comp
             isPictureOld = true
             drawnAt = SystemClock.uptimeMillis()
             frames++
+            onFrame?.invoke()
+            onFrame = null
         }
 
         /** The first frame may have been on its way before the page changed; the only one after a while is the new page's. */
@@ -181,7 +185,15 @@ internal class TextureSurfaceManager(parent: ViewGroup, private val client: Comp
 
         /** What the page in [parent] last drew, or null before its first frame. */
         fun snapshot(parent: ViewGroup, width: Int, height: Int): Bitmap? =
-            find(parent)?.takeIf { it.isAvailable && (it.parent as? PageFrame)?.showsPage == true }?.getBitmap(width, height)
+            find(parent)?.takeIf { it.isAvailable && hasDrawn(parent) }?.getBitmap(width, height)
+
+        /** Whether what [parent] shows is the page chosen last. */
+        fun hasDrawn(parent: ViewGroup): Boolean = (find(parent)?.parent as? PageFrame)?.showsPage == true
+
+        /** Runs [action] once the page in [parent] draws again. */
+        fun afterNextFrame(parent: ViewGroup, action: () -> Unit) {
+            (find(parent)?.parent as? PageFrame)?.onFrame = action
+        }
 
         /** Another page is to show in [parent]. */
         fun changePage(parent: ViewGroup) {

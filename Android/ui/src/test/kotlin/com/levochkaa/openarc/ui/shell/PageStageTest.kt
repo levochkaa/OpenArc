@@ -1,18 +1,25 @@
 package com.levochkaa.openarc.ui.shell
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.MotionEvent.PointerCoords
 import android.view.MotionEvent.PointerProperties
 import android.view.View
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PageStageTest {
     private val page = Page(ApplicationProvider.getApplicationContext())
     private var pageLeavesFingers = false
@@ -30,8 +37,15 @@ class PageStageTest {
 
             override fun end(isCancelled: Boolean) = Unit
         }
-        measure(exactly(1080), exactly(2400))
-        layout(0, 0, 1080, 2400)
+    }
+
+    init {
+        layOut()
+    }
+
+    private fun layOut() {
+        stage.measure(exactly(1080), exactly(2400))
+        stage.layout(0, 0, 1080, 2400)
     }
 
     @Test
@@ -61,6 +75,22 @@ class PageStageTest {
         for (span in listOf(500f, 300f, 100f)) touch(MotionEvent.ACTION_MOVE, span)
         assertNull(scale)
     }
+
+    @Test
+    fun `a picture stands in for a page not drawn yet, under the status bar`() {
+        stage.setInsets(left = 0, top = 100, right = 0, middle = Rect())
+        val picture = createBitmap(stage.pageSize.width, stage.pageSize.height).apply { eraseColor(Color.RED) }
+        stage.cover(picture, blank = Color.GREEN)
+        layOut()
+        assertEquals(listOf(Color.RED, Color.RED), draw().run { listOf(getPixel(540, 101), getPixel(540, 2399)) })
+        assertNotEquals(Color.RED, draw().getPixel(540, 99))
+        stage.cover(null, blank = Color.GREEN)
+        assertEquals(Color.GREEN, draw().getPixel(540, 600))
+        stage.coverAlpha = 0f
+        assertEquals(Color.TRANSPARENT, draw().getPixel(540, 600))
+    }
+
+    private fun draw() = createBitmap(1080, 2400).also { stage.draw(Canvas(it)) }
 
     private fun press(span: Float) {
         touch(MotionEvent.ACTION_DOWN, span, fingers = 1)

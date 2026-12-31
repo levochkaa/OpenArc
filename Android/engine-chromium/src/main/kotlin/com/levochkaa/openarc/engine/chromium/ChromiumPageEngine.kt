@@ -625,6 +625,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         completion(if (page == null || !isSelected(page) || page.state.error != null) null else view.snapshot(area, width, page))
     }
 
+    override fun hasDrawn(id: String): Boolean = pages[id]?.let { isSelected(it) && !it.isMovingIn } == true && view.hasDrawn
+
     override fun print(id: String) {
         val page = pages[id] ?: return
         page.pdf?.let { pdf -> return pdf.uri?.let { PdfPrinting(activity, it, pdf.title).start() } ?: Unit }
@@ -765,6 +767,12 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
 
     private fun params() = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
         if (!isFullscreen) setMargins(insets.left, insets.top, insets.right, 0)
+    }
+
+    internal val hasDrawn: Boolean get() = holder?.let(TextureSurfaceManager::hasDrawn) == true
+
+    internal fun afterNextFrame(action: () -> Unit) {
+        holder?.let { TextureSurfaceManager.afterNextFrame(it, action) }
     }
 
     internal fun snapshot(area: Rect?, width: Int, page: ChromiumPage): Bitmap? {
