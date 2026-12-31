@@ -3838,7 +3838,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Opens a sheet of its own; closing it, or the back swipe, leads back to the menu.
     private func presentOverPageMenu(_ controller: UIViewController) {
         guard presentedViewController == nil else { return }
-        present(BrowserMobilePageMenuSheet(rootViewController: controller), animated: true)
+        let sheet = BrowserMobilePageMenuSheet(rootViewController: controller)
+        // On iPad the second of two quick taps lands beside the sheet, and would close it as it comes up.
+        sheet.isModalInPresentation = true
+        present(sheet, animated: true) { [weak sheet] in sheet?.isModalInPresentation = false }
     }
 
     /// Shows the tab a sheet opened, over the switcher or the page menu the sheet came from.
