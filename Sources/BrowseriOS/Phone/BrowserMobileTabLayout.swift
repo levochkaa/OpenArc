@@ -30,16 +30,18 @@ enum BrowserMobileTabLayout: String, CaseIterable {
 
     private static let key = "BrowserMobileSettings.tabLayout"
 
-    /// iPhone Duo's pages take the whole screen, under the status bar too.
-    static var isFullWidth: Bool {
-        isDuo && UserDefaults.standard.bool(forKey: fullWidthKey)
-    }
+    /// iPhone Duo's pages take the whole screen, under the status bar too, until the person turns it off.
+    static var isFullWidth: Bool { isDuo && fullWidth() }
 
     var title: String {
         switch self {
         case .cards: String(mobile: "Tab Cards")
         case .grid: String(mobile: "Grid")
         }
+    }
+
+    static func fullWidth(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: fullWidthKey) as? Bool ?? true
     }
 
     /// Scrolling down takes the bar off the screen, with no strip left over the home indicator. With VoiceOver or

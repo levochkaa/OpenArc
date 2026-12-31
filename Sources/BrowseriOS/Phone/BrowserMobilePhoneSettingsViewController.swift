@@ -483,6 +483,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                 symbol: "arrow.left.and.right",
                 color: .systemTeal,
                 key: BrowserMobileTabLayout.fullWidthKey,
+                isOn: BrowserMobileTabLayout.fullWidth(defaults),
             ),
         ]
     }

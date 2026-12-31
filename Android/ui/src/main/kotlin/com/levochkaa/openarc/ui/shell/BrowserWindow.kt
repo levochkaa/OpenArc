@@ -653,7 +653,7 @@ class BrowserWindow(
 
     private val isFoldable = activity.isFoldable
 
-    /** The page reaches under the system's bars, by the person's choice on a foldable. */
+    /** The page reaches under the system's bars on a foldable, until the person turns that off. */
     private val isFullWidth: Boolean get() = isFoldable && services.settings.fullWidth.value
 
     private fun edgesChanged(edges: WindowEdges) {
