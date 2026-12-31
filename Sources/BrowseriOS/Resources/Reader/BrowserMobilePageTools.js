@@ -287,13 +287,75 @@
     return false;
   }
 
+  // The bar at the bottom turns light or dark with the section of the page under it, which may differ from the page's
+  // own background. A photo there does not count: the section it lies in does.
+
+  /// How far above the viewport's bottom edge the bar's middle is. WebKit's viewport ends where the bar begins, and
+  /// nothing past its edge can be asked for.
+  tools.barMiddle = 2;
+
+  /// Anything lower than this is a button or a row and not a section.
+  const LOWEST_SECTION = 120;
+  const PICTURES = ["IMG", "VIDEO", "CANVAS", "svg"];
+
+  /// The color of the section at a height of the viewport, with what dims it, or null where nothing has a color.
+  function sectionColor(y) {
+    const width = window.innerWidth;
+    const layers = [];
+    let picture = 0;
+    for (const element of document.elementsFromPoint(width / 2, y)) {
+      const rect = element.getBoundingClientRect();
+      const area = rect.width * rect.height;
+      if (PICTURES.includes(element.tagName)) {
+        picture = Math.max(picture, area);
+        continue;
+      }
+      const isPage = element === document.body || element === document.documentElement;
+      if (!isPage) {
+        if (rect.left > width * 0.1 || rect.right < width * 0.9) continue;
+        // The color a site shows until its photo loads.
+        if (picture > area * 0.6) continue;
+      }
+      const color = visibleRGBA(getComputedStyle(element).backgroundColor);
+      if (!color || !isPage && rect.height < LOWEST_SECTION && !isHeld(element)) continue;
+      if (color[3] < 0.99) {
+        layers.push(color);
+        continue;
+      }
+      return layers.reduceRight(
+        (under, over) => under.map((value, index) => Math.round(over[index] * over[3] + value * (1 - over[3]))),
+        color.slice(0, 3),
+      );
+    }
+    return null;
+  }
+
+  function isHeld(element) {
+    for (let node = element; node && node !== document.body; node = node.parentElement) {
+      if (["fixed", "sticky"].includes(getComputedStyle(node).position)) return true;
+    }
+    return false;
+  }
+
+  /// The section under the bar. A narrow gap between two cards does not turn it.
+  function bottomColor() {
+    if (!window.innerWidth || !document.elementsFromPoint) return null;
+    const middle = window.innerHeight - tools.barMiddle;
+    const [low, center, high] = [0, 20, 40].map((up) => sectionColor(middle - up));
+    return String(low) === String(high) ? low : String(center) === String(high) ? center : low;
+  }
+
   let lastTop;
+  let lastSection;
+  let sectionTime = 0;
   let lastBottom;
   let frame = 0;
   let settle = 0;
 
-  function sendTopColor() {
+  /// `time` is a frame's; without it the page has settled.
+  function sendTopColor(time) {
     frame = 0;
+    sendBottomColor(time);
     const bottom = hasPinnedBottom();
     if (bottom !== lastBottom) post({ hasPinnedBottom: bottom });
     lastBottom = bottom;
@@ -304,20 +366,36 @@
     post({ topColor: color });
   }
 
+  function sendBottomColor(time) {
+    // A scroll asks ten times a second.
+    if (time !== undefined && time - sectionTime < 100) return;
+    sectionTime = time === undefined ? 0 : time;
+    const color = bottomColor();
+    const key = color ? color.join(",") : "";
+    if (key === lastSection) return;
+    lastSection = key;
+    post({ bottomColor: color });
+  }
+
   /// Once per frame, and again once a scroll or a header's animation settles.
   function scheduleTopColor() {
     if (!frame) frame = requestAnimationFrame(sendTopColor);
     clearTimeout(settle);
-    settle = setTimeout(sendTopColor, 250);
+    settle = setTimeout(() => sendTopColor(), 250);
   }
 
   /// Adaptive Dark Mode changed the page's colors.
   tools.refreshTopColor = () => {
     lastTop = undefined;
+    lastSection = undefined;
     scheduleTopColor();
   };
 
   window.addEventListener("scroll", scheduleTopColor, { passive: true });
+  // A page may scroll a part of itself, and turn dark or show another part after a tap.
+  document.addEventListener("scroll", scheduleTopColor, { passive: true, capture: true });
+  document.addEventListener("click", () => setTimeout(scheduleTopColor, 50), { passive: true, capture: true });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", scheduleTopColor);
   window.addEventListener("resize", scheduleTopColor);
   window.addEventListener("load", scheduleTopColor);
   document.addEventListener("transitionend", scheduleTopColor, true);
@@ -325,6 +403,7 @@
   // A page restored from the back-forward cache starts over in the app.
   window.addEventListener("pageshow", () => {
     lastTop = undefined;
+    lastSection = undefined;
     lastBottom = undefined;
     scheduleTopColor();
   });

@@ -414,6 +414,41 @@ import WebKit
         }
     }
 
+    /// The bar goes by the section under it: not by the page's own background, a photo, or a gap between cards.
+    @Test func sectionUnderTheBarGivesItsColor() async throws {
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        defer { fixture.stop() }
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        try engine.createTab(id: "one", url: fixture.url(path: "sections"))
+        engine.selectTab(id: "one")
+        func shows(_ color: [Int]) async -> Bool {
+            await eventually { recorder.states["one"]?.barColor.map(rgb) == color }
+        }
+        let page = try #require(engine.webView(for: "one"))
+        func run(_ script: String) async throws { _ = try await page.evaluateJavaScript(script + "; 0") }
+        #expect(await eventually { recorder.finished("one", title: "Sections") })
+        #expect(await shows([255, 255, 255]), "The white body, not the blue root")
+        try await run("scrollTo(0, 1600)")
+        #expect(await shows([16, 17, 20]), "The dark section")
+        try await run("scrollTo(0, 3200)")
+        #expect(await shows([255, 255, 255]), "A dark photo on the white page")
+        try await run("scrollTo(0, 4800)")
+        #expect(await shows([240, 240, 240]), "A light card")
+        try await run(
+            "document.querySelectorAll('article').forEach((card) => card.style.background = '#000'); document.body.click()",
+        )
+        #expect(await shows([0, 0, 0]), "The cards turned dark after a tap")
+    }
+
     /// A page that asks for the whole screen (Google's results) rests below
     /// the status bar and ends above the browser's bar like any other.
     @Test(arguments: ["cover", "tall"]) func aPageRestsBetweenTheStatusBarAndTheBar(path: String) async throws {
@@ -1205,6 +1240,19 @@ private func headerPageHTML(
     """
 }
 
+/// Four tall sections: the page's own white, a dark one, a dark photo, and cards with narrow gaps over a dark one.
+private let sectionsPageHTML = """
+<html><head><title>Sections</title><meta name="viewport" content="width=device-width"><style>
+html { background: #14208c; } body { margin: 0; background: #fff; }
+section { height: 1600px; } .dark { background: #101114; }
+img { display: block; width: 100%; height: 1600px; background: #000; }
+article { height: 300px; margin-bottom: 12px; background: #f0f0f0; }
+</style></head><body><section></section><section class="dark"></section>
+<section><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></section>
+<section class="dark"><article></article><article></article><article></article><article></article></section>
+</body></html>
+"""
+
 /// A light page with a light theme-color and a light header pinned to its top edge.
 private let lightPageHTML = """
 <html><head><title>Light</title><meta name="viewport" content="width=device-width">
@@ -1288,6 +1336,7 @@ private let mobileArticleHTML = """
                         case "/agent": "<html><head><script>document.title = navigator.userAgent</script></head></html>"
                         case "/article": mobileArticleHTML
                         case "/light": lightPageHTML
+                        case "/sections": sectionsPageHTML
                         case "/pinned": headerPageHTML(title: "Pinned", position: "fixed")
                         case "/translucent":
                             headerPageHTML(title: "Translucent", position: "fixed", color: "rgba(0, 0, 0, 0.9)")

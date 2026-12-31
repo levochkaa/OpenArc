@@ -19407,21 +19407,24 @@
     {
       "id": "ios-floating-bar-takes-the-pages-background-not-a-photo",
       "area": "ios",
-      "title": "The floating bar turns light or dark with the page's background, not with a photo that lies under it",
+      "title": "The floating bar turns light or dark with the page's section under it, not with a photo that lies there",
       "platforms": ["ios", "android"],
       "priority": "p2",
       "preconditions": [
         "Settings, Address Bar on Floating; dark appearance",
-        "A fixture page with a dark background and a white block that reaches under the bar",
-        "A fixture page with a white background"
+        "A fixture page with a dark background and a white photo that reaches under the bar",
+        "A fixture page with a white background",
+        "A fixture page with a blue root, a white body and a dark section lower down"
       ],
       "steps": [
         {"do": "type", "target": "search field, after a tap on New Tab", "detail": "the dark page's address, then Go; capture the bar once the page rests"},
-        {"do": "type", "target": "search field, after a tap on New Tab", "detail": "the white page's address, then Go; capture the bar once the page rests"}
+        {"do": "type", "target": "search field, after a tap on New Tab", "detail": "the white page's address, then Go; capture the bar once the page rests"},
+        {"do": "type", "target": "search field, after a tap on New Tab", "detail": "in light appearance, the page with sections; capture the bar, then scroll to the dark section and capture it again"}
       ],
       "expect": [
-        "Over the white block of the dark page the glass stays dark and New Tab's plus white",
-        "On the white page the glass is light and the plus dark"
+        "Over the white photo of the dark page the glass stays dark and New Tab's plus white",
+        "On the white page the glass is light and the plus dark",
+        "Over the white section the glass is light, over the dark one dark"
       ],
       "needs": ["screenshot"],
       "sources": [],

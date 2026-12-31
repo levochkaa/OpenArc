@@ -130,9 +130,13 @@ class PageScripts(
   let last = "";
   let timer = 0;
   let wasDarkened = isDarkened();
-  // The page tools read the header at the page's top from the same computed styles.
-  reported = (message) =>
-    "topColor" in message && isDarkened() ? { topColor: darkened(message.topColor) } : message;
+  // The page tools read the header at the page's top and the section under the bar from the same computed styles.
+  reported = (message) => {
+    const name = ["topColor", "bottomColor"].find((name) => name in message);
+    return name && isDarkened() ? { [name]: darkened(message[name]) } : message;
+  };
+  // The page lies under the bar here.
+  window.__openArcPageTools.barMiddle = 44;
   function send() {
     timer = 0;
     const colors = { themeColor: themeColor(), backgroundColor: background() };

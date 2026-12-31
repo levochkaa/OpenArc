@@ -5,7 +5,7 @@ a person takes to see it, and the result that must show. A journey is played wit
 pointer, real keys, a finger) on every platform it applies to. A fix is done when its journey passes there; a check
 that calls the handler and reads the model back does not count for a journey that needs the pointer.
 
-The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 427 journeys that cover 833
+The plan is [`script/regression/journeys.json`](../script/regression/journeys.json): 428 journeys that cover 833
 reports from April to December 2026. Its fields, the validator and the naming of check steps are in
 [`script/regression/README.md`](../script/regression/README.md). This page has the coverage, the first-priority list,
 what today's checks cannot see, and the order in which to automate.
@@ -175,9 +175,9 @@ table and the next).
 | `l10n` | 3 | 0/3/0 | 0/3/0 | 0/3/0 | 0/1/0 | 0/1/0 | 0/1/0 |  |
 | `perf` | 6 | 0/5/1 | 0/4/1 | 0/4/1 |  |  |  |  |
 | `crash` | 12 | 1/7/4 | 0/9/3 | 1/8/3 |  |  |  |  |
-| `ios` | 61 | 0/1/0 | 0/1/0 | 0/1/0 | 14/40/6 | 13/36/1 | 15/29/0 |  |
+| `ios` | 62 | 0/1/0 | 0/1/0 | 0/1/0 | 15/40/6 | 13/36/1 | 16/29/0 |  |
 | `web` | 8 |  |  |  |  |  |  | 2/3/3 |
-| **all** | 427 | 65/261/31 | 49/254/37 | 67/232/38 | 14/47/8 | 13/43/3 | 15/33/0 | 5/5/3 |
+| **all** | 428 | 65/261/31 | 49/254/37 | 67/232/38 | 15/47/8 | 13/43/3 | 16/33/0 | 5/5/3 |
 
 Read with the classes below: 37 of 340 journeys have no check on Windows, 38 of 337 on Linux and 31 of 357 on the
 Mac. Most of the others are `partly`: their file shows that the interface does the right thing with a click given

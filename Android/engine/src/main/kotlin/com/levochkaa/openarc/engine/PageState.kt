@@ -14,10 +14,12 @@ data class PageState(
     val error: PageError? = null,
     /** The color the page asks the browser's chrome to take (`theme-color`). */
     val themeColor: Int? = null,
-    /** The page's own background, which decides whether the bar around it is light or dark. */
+    /** The page's own background. */
     val backgroundColor: Int? = null,
     /** The background of a header the page pins to its top edge, while it is there. */
     val topColor: Int? = null,
+    /** The background of the section under the bar, whatever photo lies on it. */
+    val bottomColor: Int? = null,
     /** The page keeps its size: two fingers on it are the page's own. */
     val forbidsZoom: Boolean = false,
     /** The page has no use of its own for the two fingers on it now. Only from an engine that asks the page. */
@@ -37,6 +39,9 @@ data class PageState(
 ) {
     /** The color of the status bar above the page. */
     val statusColor: Int? get() = topColor ?: themeColor ?: backgroundColor
+
+    /** The color that decides whether the bar is light or dark. */
+    val barColor: Int? get() = bottomColor ?: backgroundColor
 }
 
 /** Why the page did not load. The browser has words for every kind; [detail] tells more about [Kind.CERTIFICATE] and [Kind.OTHER]. */

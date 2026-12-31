@@ -1083,6 +1083,10 @@ import WebKit
             record.state.isReading = false
             record.state.isTranslated = false
         }
+        if body.keys.contains("bottomColor") {
+            guard message.frameInfo.isMainFrame, record.allowsPageMetadata, !record.awaitsDarkColors else { return }
+            record.state.bottomColor = Self.color(rgb: body["bottomColor"])
+        }
         if body.keys.contains("topColor") {
             // Only the page now shown reports; an earlier document's color went with its commit.
             guard message.frameInfo.isMainFrame, record.allowsPageMetadata, !record.awaitsDarkColors else { return }
@@ -2049,6 +2053,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         // script reports, so the bar above does not flash the theme color.
         if webView.url == nil || webView.url != record.committedURL {
             record.state.topColor = nil
+            record.state.bottomColor = nil
         }
         record.committedURL = webView.url
         record.awaitsDarkColors = !Self.adaptiveDarkModeSource.isEmpty

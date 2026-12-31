@@ -21,12 +21,13 @@ struct BrowserMobilePageState: Equatable {
     var errorDetails: String?
     /// The color the page asks the browser's chrome to take (`theme-color`).
     var themeColor: UIColor?
-    /// The page's own background color, which decides whether the bar
-    /// around it is light or dark.
+    /// The page's own background color.
     var backgroundColor: UIColor?
     /// The background of a header the page pins to its top edge, a fixed
     /// or sticky element, while it is there.
     var topColor: UIColor?
+    /// The background of the section under the bar, whatever photo lies on it.
+    var bottomColor: UIColor?
     /// The loaded page reads like an article, so Reader Mode can show it.
     var canRead = false
     /// Reader Mode shows the page's article in place of the page.
@@ -39,6 +40,9 @@ struct BrowserMobilePageState: Equatable {
 
     /// The color of the status bar above the page.
     var statusColor: UIColor? { topColor ?? themeColor ?? backgroundColor }
+
+    /// The color that decides whether the bar is light or dark.
+    var barColor: UIColor? { bottomColor ?? backgroundColor }
 }
 
 // MARK: - BrowserMobilePageText

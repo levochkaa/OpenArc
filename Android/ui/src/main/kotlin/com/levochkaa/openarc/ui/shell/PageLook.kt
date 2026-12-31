@@ -87,8 +87,8 @@ internal class PageLook(private val window: BrowserWindow) {
             }
             if (wait <= 0) settlingId = null
         }
-        // The page's background decides, not a photo that happens to lie under the bar.
-        tab.page.backgroundColor?.let { return bar.setDark(isDark(it)) }
+        // The section under the bar decides, not a photo that happens to lie there.
+        tab.page.barColor?.let { return bar.setDark(isDark(it)) }
         if (sampledId == tab.id) bar.setDark(sampledDark)
         if (isSampling) return
         isSampling = true
@@ -99,7 +99,7 @@ internal class PageLook(private val window: BrowserWindow) {
         isSampling = false
         val tab = window.tab ?: return
         if (window.mode == BrowserWindow.Mode.SWITCHER || !window.showsWebPage) return
-        if (tab.page.backgroundColor != null) return
+        if (tab.page.barColor != null) return
         if (tab.page.isPdf && looks < LOOKS.size) {
             isSampling = true
             bar.postDelayed(sampling, LOOKS[looks++])
@@ -129,7 +129,7 @@ internal class PageLook(private val window: BrowserWindow) {
 
     /** Turns the bar with the way to a tab instead of after it. */
     fun match(tabId: String, usesPicture: Boolean) {
-        val background = window.workspace.state.value.tabs.firstOrNull { it.id == tabId }?.page?.backgroundColor
+        val background = window.workspace.state.value.tabs.firstOrNull { it.id == tabId }?.page?.barColor
         val dark = (if (usesPicture) null else background?.let(::isDark)) ?: isBottomDark(tabId) ?: background?.let(::isDark)
         dark?.let(bar::setDark)
     }

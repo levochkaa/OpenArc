@@ -762,7 +762,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Whether a page's background is dark; nil before it reports one.
     private static func isDark(_ state: BrowserMobilePageState) -> Bool? {
-        state.backgroundColor.flatMap(BrowserMobileBackdrop.luminance(of:)).map(BrowserMobileBackdrop.isDark)
+        state.barColor.flatMap(BrowserMobileBackdrop.luminance(of:)).map(BrowserMobileBackdrop.isDark)
     }
 
     func render() {
@@ -1074,7 +1074,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
             if wait <= 0 { settlingTab = nil }
         }
-        // The page's background decides, not a photo that happens to lie under the bar.
+        // The section under the bar decides, not a photo that happens to lie there.
         if let dark = Self.isDark(tab.state) {
             setBackdropDark(dark)
             return

@@ -38,7 +38,7 @@ class PageTools(
         dropRequests(pageId)
         onChange(pageId) {
             copy(
-                topColor = topColor.takeIf { isSameAddress },
+                topColor = topColor.takeIf { isSameAddress }, bottomColor = bottomColor.takeIf { isSameAddress },
                 canRead = false, isReading = false, isTranslated = false, isPlayingAudio = false,
             )
         }
@@ -65,6 +65,7 @@ class PageTools(
         }
         if (body.opt("reader") == false) onReading(pageId, false)
         if (body.has("topColor")) onChange(pageId) { copy(topColor = color(body.opt("topColor"))) }
+        if (body.has("bottomColor")) onChange(pageId) { copy(bottomColor = color(body.opt("bottomColor"))) }
         if (body.has("backgroundColor")) {
             onChange(pageId) {
                 copy(

@@ -500,7 +500,7 @@ internal class ChromiumPage(
 
     private fun updateNavigation(tab: Tab) = update {
         val url = failedUrl ?: address(tab.url.spec) ?: if (isPopup) BLANK else this.url
-        val page = if (pdf == null) this else copy(themeColor = null, backgroundColor = null, topColor = null, forbidsZoom = false)
+        val page = if (pdf == null) this else copy(themeColor = null, backgroundColor = null, topColor = null, bottomColor = null, forbidsZoom = false)
         page.copy(
             url = url,
             isScripted = url == BLANK && (isPopup || documentUrl == BLANK),
