@@ -62,9 +62,9 @@ data class GlassStyle(
             tone = GlassTone(0.0683f, 0.9285f, -1.2653f, 0.6104f, chroma = 0.5f),
         )
 
-        /** The page menu keeps the bar's color, and its text reads over any picture. */
-        val menuLight = GlassStyle(0xDBF8F8F8.toInt(), solid = 0xFFF6F6F6.toInt(), blur = 20f)
-        val menuDark = GlassStyle(0xDB161616.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 20f)
+        /** The page menu keeps the bar's color, as thin as lets its titles read over a picture of the opposite brightness. */
+        val menuLight = GlassStyle(0xB3F8F8F8.toInt(), solid = 0xFFF6F6F6.toInt(), blur = 24f)
+        val menuDark = GlassStyle(0x99161616.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 24f)
 
         /** Floating controls. */
         val floatingLight = GlassStyle(
