@@ -197,6 +197,17 @@ pub fn merged(files: Vec<TrayEntry>, canceled: Vec<TrayEntry>, running: Vec<Tray
     all.into_iter().skip(skip).collect()
 }
 
+/// The rows' ids, by their files. Two canceled downloads of one file have the same path, and rows with one id share
+/// their hover: each draw would take it from the one under the pointer and give it back, without end.
+fn row_ids(entries: &[TrayEntry]) -> Vec<String> {
+    let id = |(index, entry): (usize, &TrayEntry)| {
+        let before = entries[..index].iter().filter(|other| other.path == entry.path).count();
+        let id = format!("browser.sidebar.downloads-tray.{}", entry.path.display());
+        if before == 0 { id } else { format!("{id}#{}", before + 1) }
+    };
+    entries.iter().enumerate().map(id).collect()
+}
+
 /// "42 minutes ago", as `RelativeDateTimeFormatter` says it.
 pub fn relative_date(date: SystemTime, now: SystemTime) -> String {
     let (seconds, past) = match now.duration_since(date) {
@@ -480,11 +491,12 @@ impl BrowserWindow {
                 this.library_tray.tray_hovered = *hovered;
                 this.schedule_library_tray(cx);
             }));
-        for (index, entry) in entries.into_iter().enumerate() {
+        let ids = row_ids(&entries);
+        for (index, (entry, id)) in entries.into_iter().zip(ids).enumerate() {
             let y = index as f32 * ROW_HEIGHT;
             let offset = entrance_offset(y + ROW_HEIGHT / 2., height, entrance, spread);
-            tray =
-                tray.child(self.render_tray_row(entry, y + offset, entrance.clamp(0., 1.), width, theme, window, cx));
+            let opacity = entrance.clamp(0., 1.);
+            tray = tray.child(self.render_tray_row(id.into(), entry, y + offset, opacity, width, theme, window, cx));
         }
         Some(tray.into_any_element())
     }
@@ -492,6 +504,7 @@ impl BrowserWindow {
     #[allow(clippy::too_many_arguments)]
     fn render_tray_row(
         &mut self,
+        id: SharedString,
         entry: TrayEntry,
         y: f32,
         opacity: f32,
@@ -500,7 +513,6 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let id: SharedString = format!("browser.sidebar.downloads-tray.{}", entry.path.display()).into();
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && crate::agent::shows_hover(window);
         let running = entry.progress.is_some() && !entry.canceled;
         let thumbnail = entry.is_file().then(|| {
@@ -923,6 +935,15 @@ mod tests {
         let merged = merged(files, vec![entry("x", 5)], running);
         let names: Vec<&str> = merged.iter().map(|entry| entry.title.as_str()).collect();
         assert_eq!(names, ["b", "d", "x", "c"]);
+    }
+
+    #[test]
+    fn two_canceled_downloads_of_one_file_are_two_rows() {
+        let canceled = |seconds| TrayEntry { canceled: true, ..entry("a", seconds) };
+        let ids = row_ids(&[canceled(1), entry("b", 2), canceled(3)]);
+        assert_eq!(ids[0], "browser.sidebar.downloads-tray./d/a");
+        assert_eq!(ids[2], "browser.sidebar.downloads-tray./d/a#2");
+        assert!(ids[1].ends_with("/d/b"));
     }
 
     #[test]
