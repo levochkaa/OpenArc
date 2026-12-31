@@ -3166,9 +3166,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             pageContainer.isHidden = true
             view.layoutIfNeeded()
             switcher.layoutIfNeeded()
-            switcher.beginPageZoom(
-                at: currentIndex, neighbors: pinchCenter != nil && !isDrag, followsFinger: pinchCenter != nil,
-            )
+            switcher.beginPageZoom(at: currentIndex, followsFinger: pinchCenter != nil)
             switcher.updatePageZoom(0)
             if let pinchCenter {
                 // It leaves the way it looks, and takes the switcher's look out of sight. A quick pinch is over by
@@ -3485,7 +3483,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard let switcher, mode == .switcher, !isAnimatingSwitcher, let card = switcher.card(for: id) else { return }
         isAnimatingSwitcher = true
         if switcher.isGrid, let index = switcher.entries.firstIndex(where: { $0.id == id }) {
-            switcher.beginPageZoom(at: index, neighbors: false)
+            switcher.beginPageZoom(at: index)
             switcher.placeZoomInSelector()
             settlePageZoom(switcher, from: index, to: index)
             return

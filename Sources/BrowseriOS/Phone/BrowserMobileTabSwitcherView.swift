@@ -285,8 +285,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         scroller.isScrollEnabled = true
     }
 
-    /// `followsFinger`: the page goes where fingers take it, over the tabs' blur in either layout.
-    func beginPageZoom(at index: Int, neighbors: Bool, followsFinger: Bool = false) {
+    /// `followsFinger`: the page goes where fingers take it, over the tabs' blur in either layout. Its neighbors come
+    /// along: the row's next card lies over the page at rest and has to get there on the way.
+    func beginPageZoom(at index: Int, followsFinger: Bool = false) {
         settlingZoom = false
         zoomIndex = index
         zoomLayer.frame = bounds
@@ -306,7 +307,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             blurAnimator = blur
         }
         addSubview(zoomLayer)
-        for i in entries.indices where i == index || (neighbors && abs(i - index) == 1) {
+        for i in entries.indices where i == index || (followsFinger && abs(i - index) == 1) {
             let entry = entries[i]
             guard let source = cards[entry.id] else { continue }
             let copy = source.previewCopy(movingLivePicture: true)
@@ -692,7 +693,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         UIView.animate(withDuration: 0.06) { next.copy.alpha = 1 }
     }
 
-    /// A neighbor beside the page is not also among the cards behind it. The page under two fingers is on top of
+    /// A neighbor beside the page is not also among the cards behind it. The page under the fingers is on top of
     /// all, so the row's next card, which lies over it at rest, stands aside.
     private func makeRoom(neighbors: CGFloat) {
         for (index, pair) in zoomCards where index != zoomIndex { pair.source.alpha = 1 - neighbors }

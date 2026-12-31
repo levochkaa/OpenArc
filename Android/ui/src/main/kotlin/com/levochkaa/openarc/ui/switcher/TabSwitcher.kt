@@ -1028,7 +1028,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             page = tabs[current].also { it.live = stage?.pagePicture }
             phase = Phase.PINCHING
             stage?.setBarShare(0f, keepsMaterial = true)
-            beginZoom(current, withNeighbors = !isDrag)
+            beginZoom(current, withNeighbors = true)
             zoom?.track(PagePinch(current, tabs.size, x, y, isDrag))
         }
     }
@@ -1106,7 +1106,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     // The page over the cards
 
-    /** The page and, in a pinch, its neighbors, over the cards. */
+    /** The page and, while fingers hold it, its neighbors, over the cards. */
     private inner class Zoom(val index: Int, val withNeighbors: Boolean) {
         val motion = PageZoom()
         val poses = Array(3) { Pose() }
@@ -1124,6 +1124,14 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         private var aside = 0f
         private var asideFrom = 0f
 
+        /**
+         * How far the next card of the row has come to the front, 0 to 1. Among the others it loses its title meanwhile:
+         * two icons over each other are brighter than the one left at the end.
+         */
+        private val nextShare: Float
+            get() = if (isGrid || !withNeighbors || !isOpening || motion.neighbors > 0f) 0f else (5 * (settling?.share ?: 1f)).coerceIn(0f, 1f)
+        private var nextCaption = 1f
+
         /** The card [side] places from the page, -1 to 1. One that never came in is only among the others. */
         fun card(side: Int): TabCard? = when {
             side == 0 -> tabs.getOrNull(index)
@@ -1140,7 +1148,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
         /**
          * A neighbor beside the page is not also among the cards behind it. In the row the next card lies over this one,
-         * but the page under two fingers is on top of all: the next card stands aside, and slides over it at the end.
+         * but the page under the fingers is on top of all: the next card stands aside, and slides over it at the end.
          */
         fun makeRoom(index: Int, pose: Pose) {
             if (!withNeighbors || abs(index - this.index) != 1) return
@@ -1148,14 +1156,17 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             if (isGrid || index < this.index) return
             aside = if (isOpening) asideFrom * (1 - (settling?.share ?: 1f)) else pose.clearanceFrom(poses[1], 8 * density, painter.isRtl)
             pose.x += aside * direction
+            nextCaption = pose.caption
+            pose.caption *= 1 - nextShare
         }
 
         /** The next card of the row comes to the front before it slides over the page, and out of the blur as it does. */
         fun drawNext(canvas: Canvas) {
-            if (isGrid || !withNeighbors || !isOpening || motion.neighbors > 0f) return
+            if (nextShare == 0f) return
             val next = tabs.getOrNull(index + 1) ?: return
             scratch.set(next.pose)
-            scratch.alpha *= (5 * (settling?.share ?: 1f)).coerceIn(0f, 1f)
+            scratch.alpha *= nextShare
+            scratch.caption = nextCaption
             draw(canvas, next, scratch)
         }
 

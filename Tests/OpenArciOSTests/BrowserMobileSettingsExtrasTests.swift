@@ -336,7 +336,7 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(right.frame.maxX == size.width - 84 - 12)
     #expect(right.frame.maxY == 267)
     let before = right.frame
-    switcher.beginPageZoom(at: 2, neighbors: false)
+    switcher.beginPageZoom(at: 2)
     switcher.placeZoomInSelector()
     switcher.endPageZoom()
     #expect(right.frame == before)
@@ -353,7 +353,7 @@ private func scratchDefaults() throws -> UserDefaults {
     let next = try #require(switcher.card(for: "2"))
     let rest = next.frame
     #expect(rest.minX < current.frame.maxX)
-    switcher.beginPageZoom(at: 1, neighbors: true)
+    switcher.beginPageZoom(at: 1, followsFinger: true)
     for progress in [0, 0.3, 0.6, 1] {
         switcher.updatePageZoom(progress, shift: 0.2)
         let held = page.convert(page.bounds, to: switcher)
@@ -481,7 +481,7 @@ private func scratchDefaults() throws -> UserDefaults {
         let destination = tile.frame
         let page = UIView(frame: switcher.bounds)
         switcher.setLivePicture(page, for: "5")
-        switcher.beginPageZoom(at: 5, neighbors: false)
+        switcher.beginPageZoom(at: 5)
         switcher.updatePageZoom(0)
         #expect(page.isDescendant(of: switcher))
         #expect(!page.isDescendant(of: tile))
@@ -600,7 +600,7 @@ private func scratchDefaults() throws -> UserDefaults {
     for (index, page) in pages.enumerated() {
         switcher.setLivePicture(page, for: String(index))
     }
-    switcher.beginPageZoom(at: 1, neighbors: true)
+    switcher.beginPageZoom(at: 1, followsFinger: true)
     for reveal: CGFloat in [0, 0.3, 0.5, 1] {
         switcher.updatePageZoom(0.46, shift: 0.07, neighbors: reveal, verticalOffset: 20)
         let frames = pages.map { $0.convert($0.bounds, to: switcher) }
@@ -626,7 +626,7 @@ private func scratchDefaults() throws -> UserDefaults {
     switcher.setLivePicture(other, for: "0")
     let tile = try #require(switcher.card(for: "1"))
     let neighbor = try #require(switcher.card(for: "0"))
-    switcher.beginPageZoom(at: 1, neighbors: true)
+    switcher.beginPageZoom(at: 1, followsFinger: true)
     var motion = BrowserMobileTabPinch(origin: .page(index: 1, count: 2), start: CGPoint(x: 425, y: 516))
     for x in [650, 1090, 425] {
         let point = CGPoint(x: x, y: 554)
