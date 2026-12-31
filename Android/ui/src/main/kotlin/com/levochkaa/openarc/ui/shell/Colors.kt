@@ -21,7 +21,7 @@ internal fun mix(from: Int, to: Int, share: Float): Int = when {
     )
 }
 
-/** The colors turn to [other]'s; the rest stays, for a changed blur makes the glass's effect again. */
+/** The fill turns to [other]'s. The rest stays: a changed blur makes the glass's effect again, and who draws a rim mixes it. */
 internal fun GlassStyle.toward(other: GlassStyle, share: Float): GlassStyle = copy(
     tint = mix(tint, other.tint, share), bottomTint = mix(bottomTint, other.bottomTint, share), solid = mix(solid, other.solid, share),
 )

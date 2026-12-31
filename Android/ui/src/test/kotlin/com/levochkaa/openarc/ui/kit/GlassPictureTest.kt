@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /** What glass keeps from frame to frame must not show: a used pane draws like a new one. */
 @RunWith(RobolectricTestRunner::class)
@@ -111,5 +112,15 @@ class GlassPictureTest {
         }
         assertFalse(drawn[0].sameAs(drawn[1]))
         assertTrue(drawn[0].sameAs(drawn[5]))
+    }
+
+    @Test
+    fun `floating glass shows on a page of its own color, light or dark`() {
+        fun edge(style: GlassStyle, page: Int): Int {
+            val picture = pane().picture(300, 100, style, page, page)
+            return (0..3).maxOf { abs(Color.red(picture.getPixel(150, it)) - Color.red(page)) }
+        }
+        assertTrue(edge(GlassStyle.floatingLight, Color.WHITE) >= 24)
+        assertTrue(edge(GlassStyle.floatingDark, Color.BLACK) in 24..90)
     }
 }

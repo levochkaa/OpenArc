@@ -6,6 +6,7 @@ import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
@@ -41,6 +42,8 @@ data class GlassStyle(
     val lens: Float = 0f,
     /** The light on the edge where it faces up. It is dim along the sides and weaker again at the bottom. */
     val edge: Int = Color.TRANSPARENT,
+    /** The thin line all around, outside [edge]: it parts the glass from a page of its own color. */
+    val outline: Int = Color.TRANSPARENT,
     /** In place of the tint and [saturation], for a flat pane. */
     val tone: GlassTone? = null,
 ) {
@@ -64,10 +67,14 @@ data class GlassStyle(
         val menuDark = GlassStyle(0xDB161616.toInt(), solid = 0xFF1C1C1E.toInt(), blur = 20f)
 
         /** Floating controls. */
-        val floatingLight =
-            GlassStyle(0xB8FAFAFA.toInt(), solid = 0xFFF8F8F8.toInt(), saturation = 2.4f, lens = 12f, edge = 0xE6FFFFFF.toInt())
-        val floatingDark =
-            GlassStyle(0xB8262628.toInt(), solid = 0xFF2C2C2E.toInt(), saturation = 2.4f, lens = 12f, edge = 0x5CFFFFFF)
+        val floatingLight = GlassStyle(
+            0xB8F4F4F6.toInt(), solid = 0xFFF4F4F6.toInt(), saturation = 2.4f, lens = 12f,
+            edge = 0xE6FFFFFF.toInt(), outline = 0x26000000,
+        )
+        val floatingDark = GlassStyle(
+            0xB8262628.toInt(), solid = 0xFF2C2C2E.toInt(), saturation = 2.4f, lens = 12f,
+            edge = 0x29FFFFFF, outline = 0x40000000,
+        )
 
         fun floating(isDark: Boolean) = if (isDark) floatingDark else floatingLight
 
@@ -173,7 +180,6 @@ class GlassView(context: Context) : FrameLayout(context) {
             if (field == value) return
             field = value
             hasEffect = false
-            edge.shader = null
             invalidate()
         }
 
@@ -226,7 +232,7 @@ class GlassView(context: Context) : FrameLayout(context) {
     private var tintEnd = 0f
     private var tintTop = 0
     private var tintBottom = 0
-    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val rim = GlassRim(resources.displayMetrics.density)
     private val shape = Path()
     private val rect = RectF()
     private val here = IntArray(2)
@@ -269,11 +275,6 @@ class GlassView(context: Context) : FrameLayout(context) {
         invalidate()
     }
 
-    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
-        super.onSizeChanged(width, height, oldWidth, oldHeight)
-        edge.shader = null
-    }
-
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         backdrop?.add(this)
@@ -312,12 +313,8 @@ class GlassView(context: Context) : FrameLayout(context) {
             canvas, if (blurred) style.tint else style.solid, if (blurred) style.bottomTint else style.solid, tintAlpha,
         )
         if (style.edge != Color.TRANSPARENT) {
-            edge.strokeWidth = max(1f, dp(0.7f))
-            if (edge.shader == null) edge.shader = edgeLight(height.toFloat(), style.edge)
-            edge.alpha = (255 * paneAlpha).roundToInt()
-            val inset = edge.strokeWidth / 2
-            rect.set(inset, inset, width - inset, height - inset)
-            canvas.drawRoundRect(rect, topRadius, topRadius, edge)
+            rect.set(0f, 0f, width.toFloat(), height.toFloat())
+            rim.draw(canvas, rect, topRadius, style.edge, style.outline, paneAlpha)
         }
     }
 
@@ -421,6 +418,43 @@ class GlassView(context: Context) : FrameLayout(context) {
         /** The last part of [clarity], on which a pane that cannot clear fades. */
         const val FADE = 0.125f
     }
+}
+
+/** The edge of a glass pane: a thin line around it and the light inside that line. */
+internal class GlassRim(density: Float) {
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = max(1f, 0.5f * density)
+    }
+    private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = max(1f, 0.7f * density)
+    }
+    private val rect = RectF()
+    private var lightHeight = -1f
+    private var lightColor = 0
+
+    fun draw(canvas: Canvas, bounds: RectF, radius: Float, edge: Int, outline: Int, alpha: Float) {
+        if (lightHeight != bounds.height() || lightColor != edge) {
+            lightHeight = bounds.height()
+            lightColor = edge
+            light.shader = edgeLight(lightHeight, edge)
+        }
+        light.shader.setLocalMatrix(matrix.apply { setTranslate(0f, bounds.top) })
+        light.alpha = (255 * alpha).roundToInt()
+        stroke(canvas, bounds, radius, line.strokeWidth + light.strokeWidth / 2, light)
+        line.color = outline
+        line.alpha = (Color.alpha(outline) * alpha).roundToInt()
+        stroke(canvas, bounds, radius, line.strokeWidth / 2, line)
+    }
+
+    private fun stroke(canvas: Canvas, bounds: RectF, radius: Float, inset: Float, paint: Paint) {
+        rect.set(bounds)
+        rect.inset(inset, inset)
+        canvas.drawRoundRect(rect, radius - inset, radius - inset, paint)
+    }
+
+    private val matrix = Matrix()
 }
 
 /** Light from above on the edge of a pane [height] pixels high. */

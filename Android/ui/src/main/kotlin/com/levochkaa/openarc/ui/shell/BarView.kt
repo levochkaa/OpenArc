@@ -93,6 +93,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     internal val glassStyle: GlassStyle
         get() = if (isFloating) shaded(GlassStyle.floatingLight, GlassStyle.floatingDark) else shaded(GlassStyle.barLight, GlassStyle.barDark)
     internal val rimColor: Int get() = shaded(GlassStyle.floatingLight, GlassStyle.floatingDark).edge
+    internal val rimLine: Int get() = shaded(GlassStyle.floatingLight, GlassStyle.floatingDark).outline
 
     var style = BarStyle.DOCKED
         set(value) {
@@ -155,9 +156,10 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     /** Whether it looks dark by now; [isDark] is where it is going. */
     val looksDark: Boolean get() = darkness > 0.5f
 
-    /** Between the light and the dark one, the way the bar is now; so is the light on its edge. */
+    /** Between the light and the dark one, the way the bar is now; so are the light on its edge and its outline. */
     fun shaded(light: GlassStyle, dark: GlassStyle): GlassStyle =
-        light.toward(dark, darkness).copy(edge = mix(light.edge, dark.edge, darkness))
+        light.toward(dark, darkness)
+            .copy(edge = mix(light.edge, dark.edge, darkness), outline = mix(light.outline, dark.outline, darkness))
 
     /** Runs with every step of the way from light to dark and back. */
     var onShade: () -> Unit = {}

@@ -53,6 +53,7 @@ class FloatingBarTest {
         assertEquals(GlassStyle.floatingDark, bar.glassStyle)
         // The rim a panel wears as it closes meets the same edge.
         assertEquals(GlassStyle.floatingDark.edge, bar.rimColor)
+        assertEquals(GlassStyle.floatingDark.outline, bar.rimLine)
         bar.setDark(false, isAnimated = false)
         assertEquals(GlassStyle.floatingLight, bar.glassStyle)
     }

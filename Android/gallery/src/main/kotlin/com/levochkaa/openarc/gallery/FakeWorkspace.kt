@@ -161,7 +161,7 @@ class FakeWorkspace private constructor(private val real: Workspace) : Workspace
     }
 }
 
-/** A site as a picture: its color, its title and lines of text, tall enough to scroll. */
+/** A site as a picture: its color, its title and lines of text, tall enough to scroll. `#dark` in the address turns it black. */
 @SuppressLint("ViewConstructor")
 class FakePage(context: Context, var url: String) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -176,7 +176,8 @@ class FakePage(context: Context, var url: String) : View(context) {
     override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthSpec), dp(3000))
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(Color.WHITE)
+        val isDark = url.endsWith("#dark")
+        canvas.drawColor(if (isDark) Color.BLACK else Color.WHITE)
         paint.color = color
         canvas.drawRect(0f, 0f, width.toFloat(), dp(260f), paint)
         val room = width - dp(40)
@@ -190,7 +191,7 @@ class FakePage(context: Context, var url: String) : View(context) {
                 canvas.drawRoundRect(dp(20f), y, width - dp(20f), y + dp(180f), dp(12f), dp(12f), paint)
                 y += dp(204f)
             } else {
-                y += line(canvas, BODY, 17f, 0xFF333333.toInt(), y, room) + dp(24f)
+                y += line(canvas, BODY, 17f, if (isDark) 0xFFCCCCCC.toInt() else 0xFF333333.toInt(), y, room) + dp(24f)
             }
             index++
         }

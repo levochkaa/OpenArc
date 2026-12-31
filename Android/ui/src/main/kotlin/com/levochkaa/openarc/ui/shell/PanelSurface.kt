@@ -6,7 +6,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
-import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.MotionEvent
@@ -19,6 +18,7 @@ import androidx.core.view.NestedScrollingParent3
 import androidx.core.view.ViewCompat
 import com.levochkaa.openarc.ui.kit.blockTouches
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
+import com.levochkaa.openarc.ui.kit.GlassRim
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import com.levochkaa.openarc.ui.kit.GlassView
 import com.levochkaa.openarc.ui.kit.Motion
@@ -26,7 +26,6 @@ import com.levochkaa.openarc.ui.kit.Spring
 import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.animate
 import com.levochkaa.openarc.ui.kit.dp
-import com.levochkaa.openarc.ui.kit.edgeLight
 import com.levochkaa.openarc.ui.kit.frame
 import com.levochkaa.openarc.ui.kit.lerp
 import kotlin.math.abs
@@ -132,11 +131,8 @@ class PanelSurface(
         }
     private var radius = -1f
     private val shape = Rect()
-    private val rim = RectF()
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = max(1f, dp(0.7f))
-    }
+    private val rimBounds = RectF()
+    private val rim = GlassRim(resources.displayMetrics.density)
 
     /** What the panel's glass looks like now. */
     internal val style: GlassStyle get() = glass.style
@@ -222,12 +218,8 @@ class PanelSurface(
         super.dispatchDraw(canvas)
         val alpha = 1 - state.spread.coerceIn(0f, 1f)
         if (source == null || alpha <= 0f) return
-        val inset = rimPaint.strokeWidth / 2
-        rim.set(shape)
-        rim.inset(inset, inset)
-        rimPaint.shader = edgeLight(rim.height(), bar.rimColor)
-        rimPaint.alpha = (255 * alpha * glass.paneAlpha).roundToInt()
-        canvas.drawRoundRect(rim, radius - inset, radius - inset, rimPaint)
+        rimBounds.set(shape)
+        rim.draw(canvas, rimBounds, radius, bar.rimColor, bar.rimLine, alpha * glass.paneAlpha)
     }
 
     /** The bar turned light or dark under the panel, as when a page that just showed reports its color. */
