@@ -57,16 +57,20 @@ class MenuPreview(val view: View, val label: CharSequence, val onClick: () -> Un
 /** A glass menu growing out of the control it belongs to, inside the window. What [show] returns closes it. */
 object Menus {
     /** With [lifts] the page darkens around the [anchor], a capsule, which stays bright. */
-    fun show(anchor: View, items: List<MenuItem>, lifts: Boolean = false, onDismiss: () -> Unit = {}): () -> Unit {
+    fun show(
+        anchor: View, items: List<MenuItem>, lifts: Boolean = false, isDark: Boolean = anchor.context.isNight,
+        onDismiss: () -> Unit = {},
+    ): () -> Unit {
         val at = IntArray(2)
         anchor.getLocationInWindow(at)
         val area = RectF(at[0].toFloat(), at[1].toFloat(), at[0] + anchor.width * anchor.scaleX, at[1] + anchor.height * anchor.scaleY)
-        return show(anchor.context, area, items, lifts = lifts, onDismiss = onDismiss)
+        return show(anchor.context, area, items, lifts = lifts, isDark = isDark, onDismiss = onDismiss)
     }
 
     /**
      * [area] is in the window, in pixels; a point is an empty one. The menu goes next to it with [isBeside], else below
-     * or above. A tap on the area closes the menu and calls [onAreaClick].
+     * or above. A tap on the area closes the menu and calls [onAreaClick]. Out of a panel with a look of its own the menu
+     * takes that look with [isDark].
      */
     fun show(
         context: Context,
@@ -76,10 +80,12 @@ object Menus {
         onAreaClick: (() -> Unit)? = null,
         preview: MenuPreview? = null,
         lifts: Boolean = false,
+        isDark: Boolean = context.isNight,
         onDismiss: () -> Unit = {},
     ): () -> Unit {
         if (items.isEmpty()) return {}
-        val menu = MenuOverlay(context, area, items, isBeside, onAreaClick, preview, lifts, onDismiss)
+        val look = if (isDark == context.isNight) context else context.withNight(isDark)
+        val menu = MenuOverlay(look, area, items, isBeside, onAreaClick, preview, lifts, onDismiss)
         context.window.show(menu)
         return menu::close
     }
@@ -97,8 +103,8 @@ private class MenuOverlay(
 ) : FrameLayout(context), WindowView.Overlay {
     private val window = context.window
     private val pane = GlassView(context).apply {
-        // A sheet is not in the content, so over one the pane is opaque.
-        if (!window.hasOverlays) backdrop = window.content
+        // A sheet is not in the scene, so over one the pane is opaque.
+        if (!window.hasOverlays) backdrop = window.scene
         setCorners(dp(18f))
         elevation = dp(12f)
         themed { style = GlassStyle.menu(it.isDark) }
@@ -437,8 +443,8 @@ private class AlertOverlay(
 ) : FrameLayout(context), WindowView.Overlay {
     private val window = context.window
     private val pane = GlassView(context).apply {
-        // A sheet is not in the content, so over one the pane is opaque.
-        if (!window.hasOverlays) backdrop = window.content
+        // A sheet is not in the scene, so over one the pane is opaque.
+        if (!window.hasOverlays) backdrop = window.scene
         setCorners(dp(28f))
         elevation = dp(16f)
         themed { style = GlassStyle.menu(it.isDark) }

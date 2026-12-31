@@ -116,7 +116,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             commands.unpin()
             update()
         } else if (!commands.explainsPin()) {
-            Menus.show(tile, commands.pinMenu(::update))
+            Menus.show(tile, commands.pinMenu(::update), isDark = ink.isDark)
         }
     }
     private val share = Tile(R.string.oa_share, "square.and.arrow.up") { commands.share(it) }
@@ -666,7 +666,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             val at = IntArray(2)
             getLocationInWindow(at)
             val end = if (isRtl) at[0] + dp(16f) else at[0] + width - dp(16f)
-            Menus.show(context, RectF(end, at[1].toFloat(), end, at[1] + height.toFloat()), items)
+            Menus.show(context, RectF(end, at[1].toFloat(), end, at[1] + height.toFloat()), items, isDark = ink.isDark)
         }
 
         fun setBadge(text: String, color: Int?) {

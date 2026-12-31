@@ -118,6 +118,9 @@ class WindowView(
         }
     }
 
+    /** The content and the chrome over it, a panel too: what a menu or a question lies on. */
+    internal val scene = GlassBackdrop(context)
+
     /** Lies in [chrome] under a panel; a touch closes that. */
     var catcher: View? = null
     private val overlays = mutableListOf<Overlay>()
@@ -158,8 +161,9 @@ class WindowView(
         addOnUnhandledKeyEventListener { _, event ->
             !hasFocus() && if (overlays.isEmpty()) onKey(event) else closesOverlay(event)
         }
-        addView(content, frame())
-        addView(chrome, frame())
+        scene.addView(content, frame())
+        scene.addView(chrome, frame())
+        addView(scene, frame())
         addView(layer, frame())
         addView(top, frame())
         context.activity.window.decorView.setTag(R.id.kit_window, this)

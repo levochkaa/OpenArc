@@ -36,6 +36,8 @@ reads itself: the manifest, themes, strings, vector icons, and the widget's `Rem
 - Glass is blur, a tint and light from above on the edge. From Android 13 a floating pane also bends what is behind its
   rounded rim (`GlassLens`), over a weak blur that leaves shapes to bend; Android 12 has the blur alone, and older ones a
   small blurred picture.
+- The bar and the panels are glass over the page (`WindowView.content`); menus and questions, over the page and those
+  (`scene`). A menu out of a panel takes the panel's light or dark look (`isDark`), not the system's.
 - iOS points are dp, one to one. Timings and curves are the iOS ones.
 - Geometry comes from the window's size, insets and hinge. No check of a model, maker or "is tablet".
 - Configuration changes do not recreate the activity: views take the new size in `onSizeChanged` and `onConfigurationChanged`.

@@ -455,7 +455,8 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
             archived = archived.filter { it.url != url }
             refresh(completes = false)
         }
-        Menus.show(row, listOf(MenuItem(url.substringAfter("://").removeSuffix("/"), isEnabled = false), remove))
+        // Search is dark in a light system too.
+        Menus.show(row, listOf(MenuItem(url.substringAfter("://").removeSuffix("/"), isEnabled = false), remove), isDark = true)
     }
 
     private fun choose(index: Int) {
