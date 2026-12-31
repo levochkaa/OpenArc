@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.activity.ComponentActivity
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
+import com.levochkaa.openarc.ui.kit.GlassStyle
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,6 +44,17 @@ class FloatingBarTest {
         assertEquals(RectF(28f, 8f, 76f, 56f), layout.leading)
         assertEquals(RectF(157.5f, 8f, 253.5f, 56f), layout.middle)
         assertEquals(RectF(335f, 8f, 383f, 56f), layout.trailing)
+    }
+
+    @Test
+    fun `the light on the glass's edge turns with the bar`() {
+        assertEquals(GlassStyle.floatingLight, bar.glassStyle)
+        bar.setDark(true, isAnimated = false)
+        assertEquals(GlassStyle.floatingDark, bar.glassStyle)
+        // The rim a panel wears as it closes meets the same edge.
+        assertEquals(GlassStyle.floatingDark.edge, bar.rimColor)
+        bar.setDark(false, isAnimated = false)
+        assertEquals(GlassStyle.floatingLight, bar.glassStyle)
     }
 
     @Test
