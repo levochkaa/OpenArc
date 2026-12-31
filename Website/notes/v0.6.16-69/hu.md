@@ -1,0 +1,4 @@
+- Az alsó sáv megjelenítheti a webhely címét: Beállítások ▸ Címsor ▸ Lebegő, címmel.
+- Az összehajtható telefonokon az oldalak mostantól kitöltik a teljes képernyőt. Kikapcsolás: Beállítások ▸ Teljes szélesség.
+- A lapok már nem villognak, amikor megnyit egyet a lapváltóból.
+- Az alsó sáv jobban látszik fehér oldalakon, a színe pedig az oldal hátterét követi.

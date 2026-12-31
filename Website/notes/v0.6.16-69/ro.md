@@ -1,0 +1,4 @@
+- Bara de jos poate afișa adresa site-ului: Setări ▸ Bară de adrese ▸ Flotantă cu adresă.
+- Pe telefoanele pliabile, paginile ocupă acum tot ecranul. Pentru a dezactiva: Setări ▸ Lățime completă.
+- Filele nu mai pâlpâie când deschideți una din comutatorul de file.
+- Bara de jos se vede mai bine pe paginile albe, iar culoarea ei urmează fundalul paginii.

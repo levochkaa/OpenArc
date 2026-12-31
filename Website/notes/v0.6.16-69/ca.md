@@ -1,0 +1,4 @@
+- La barra inferior pot mostrar l’adreça del lloc: Configuració ▸ Barra d’adreces ▸ Flotant amb adreça.
+- Als telèfons plegables, les pàgines ara ocupen tota la pantalla. Per desactivar-ho: Configuració ▸ Amplada completa.
+- Les pestanyes ja no parpellegen quan n’obres una des del selector de pestanyes.
+- La barra inferior es veu millor sobre pàgines blanques i el seu color segueix el fons de la pàgina.

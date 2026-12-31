@@ -1,0 +1,4 @@
+- Det nedre fältet kan visa webbplatsens adress: Inställningar ▸ Adressfält ▸ Flytande med adress.
+- På vikbara telefoner fyller sidor nu hela skärmen. Stäng av det här: Inställningar ▸ Full bredd.
+- Flikar flimrar inte längre när du öppnar en från flikväxlaren.
+- Det nedre fältet syns bättre på vita sidor, och färgen följer sidans bakgrund.

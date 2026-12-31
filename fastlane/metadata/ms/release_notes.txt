@@ -1,4 +1,5 @@
 - Butang bar bawah kini terapung di atas halaman. Untuk melabuhkan bar semula: Tetapan ▸ Bar Alamat ▸ Berlabuh.
+- Bar bawah boleh memaparkan alamat laman: Tetapan ▸ Bar Alamat ▸ Terapung dengan Alamat.
 - Pada tab terakhir, leret bar sekali lagi untuk mencari dalam tab baharu.
 - Anda boleh mematikan Liquid Glass: Tetapan ▸ Liquid Glass.
 - Mencubit peta mengezum peta dan bukannya membuka tab anda.

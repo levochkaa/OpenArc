@@ -1,4 +1,5 @@
 - Die Tasten der unteren Leiste schweben jetzt über der Seite. So docken Sie die Leiste wieder an: Einstellungen ▸ Adressleiste ▸ Angedockt.
+- Die untere Leiste kann die Adresse der Website anzeigen: Einstellungen ▸ Adressleiste ▸ Schwebend mit Adresse.
 - Wischen Sie beim letzten Tab noch einmal über die Leiste, um in einem neuen Tab zu suchen.
 - Liquid Glass lässt sich ausschalten: Einstellungen ▸ Liquid Glass.
 - Mit zwei Fingern auf einer Karte zoomen Sie die Karte, statt die Tabs zu öffnen.

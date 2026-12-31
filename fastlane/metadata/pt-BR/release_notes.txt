@@ -1,4 +1,5 @@
 - Os botões da barra inferior agora flutuam sobre a página. Para fixar a barra de novo: Configurações ▸ Barra de Endereço ▸ Fixa.
+- A barra inferior pode mostrar o endereço do site: Configurações ▸ Barra de Endereço ▸ Flutuante com Endereço.
 - Na última aba, deslize mais uma vez pela barra para buscar em uma nova aba.
 - Você pode desativar o Liquid Glass: Configurações ▸ Liquid Glass.
 - Pinçar um mapa muda o zoom do mapa em vez de abrir suas abas.

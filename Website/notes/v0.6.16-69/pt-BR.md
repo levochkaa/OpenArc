@@ -1,0 +1,4 @@
+- A barra inferior pode mostrar o endereço do site: Configurações ▸ Barra de Endereço ▸ Flutuante com Endereço.
+- Em celulares dobráveis, as páginas agora ocupam a tela inteira. Para desativar: Configurações ▸ Largura total.
+- As guias não piscam mais quando você abre uma no seletor de guias.
+- A barra inferior aparece melhor em páginas brancas, e sua cor acompanha o fundo da página.

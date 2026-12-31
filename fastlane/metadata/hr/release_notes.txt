@@ -1,4 +1,5 @@
 - Gumbi donje trake sada lebde iznad stranice. Za ponovno usidravanje trake: Postavke ▸ Adresna traka ▸ Usidrena.
+- Donja traka može prikazivati adresu web-lokacije: Postavke ▸ Adresna traka ▸ Plutajuća s adresom.
 - Na zadnjoj kartici još jednom povucite po traci za pretraživanje u novoj kartici.
 - Liquid Glass možete isključiti: Postavke ▸ Liquid Glass.
 - Štipanje karte mijenja zumiranje karte umjesto da otvara kartice.

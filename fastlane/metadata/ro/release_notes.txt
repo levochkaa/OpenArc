@@ -1,4 +1,5 @@
 - Butoanele barei de jos plutesc acum deasupra paginii. Pentru a ancora din nou bara: Setări ▸ Bară de adrese ▸ Ancorată.
+- Bara de jos poate afișa adresa site-ului: Setări ▸ Bară de adrese ▸ Flotantă cu adresă.
 - Pe ultima filă, glisați încă o dată pe bară pentru a căuta într-o filă nouă.
 - Puteți dezactiva Liquid Glass: Setări ▸ Liquid Glass.
 - Ciupirea unei hărți schimbă zoomul hărții în loc să deschidă filele.

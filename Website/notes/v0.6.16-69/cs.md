@@ -1,0 +1,4 @@
+- Dolní lišta může ukazovat adresu webu: Nastavení ▸ Adresní řádek ▸ Plovoucí s adresou.
+- Na skládacích telefonech teď stránky vyplní celou obrazovku. Vypnete to takto: Nastavení ▸ Celá šířka.
+- Karty už neblikají, když některou otevřete z přepínače karet.
+- Dolní lišta je na bílých stránkách lépe vidět a její barva se řídí pozadím stránky.

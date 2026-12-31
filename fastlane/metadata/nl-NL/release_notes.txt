@@ -1,4 +1,5 @@
 - De knoppen van de onderste balk zweven nu boven de pagina. Zo zet je de balk weer vast: Instellingen ▸ Adresbalk ▸ Vast.
+- De onderste balk kan het adres van de site tonen: Instellingen ▸ Adresbalk ▸ Zwevend met adres.
 - Veeg op het laatste tabblad nog een keer over de balk om in een nieuw tabblad te zoeken.
 - Je kunt Liquid Glass uitzetten: Instellingen ▸ Liquid Glass.
 - Knijpen op een kaart zoomt de kaart in plaats van je tabbladen te openen.

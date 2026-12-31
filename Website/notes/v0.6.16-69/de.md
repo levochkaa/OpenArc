@@ -1,0 +1,4 @@
+- Die untere Leiste kann die Adresse der Website anzeigen: Einstellungen ▸ Adressleiste ▸ Schwebend mit Adresse.
+- Auf faltbaren Smartphones füllen Seiten jetzt den ganzen Bildschirm. Ausschalten: Einstellungen ▸ Volle Breite.
+- Tabs flackern nicht mehr, wenn Sie einen aus der Tab-Übersicht öffnen.
+- Die untere Leiste ist auf weißen Seiten besser zu sehen und richtet ihre Farbe nach dem Hintergrund der Seite.

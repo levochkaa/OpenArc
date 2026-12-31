@@ -1,4 +1,5 @@
 - Przyciski dolnego paska unoszą się teraz nad stroną. Aby znów zadokować pasek: Ustawienia ▸ Pasek adresu ▸ Zadokowany.
+- Dolny pasek może pokazywać adres witryny: Ustawienia ▸ Pasek adresu ▸ Pływający z adresem.
 - Na ostatniej karcie przesuń palcem po pasku jeszcze raz, aby wyszukać w nowej karcie.
 - Liquid Glass można wyłączyć: Ustawienia ▸ Liquid Glass.
 - Uszczypnięcie mapy zmienia jej powiększenie, zamiast otwierać karty.

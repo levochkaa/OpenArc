@@ -1,0 +1,4 @@
+- Den nederste linjen kan vise nettstedets adresse: Innstillinger ▸ Adresselinje ▸ Flytende med adresse.
+- På brettbare telefoner fyller sidene nå hele skjermen. Slå av dette her: Innstillinger ▸ Full bredde.
+- Faner flimrer ikke lenger når du åpner en fra fanevelgeren.
+- Den nederste linjen er lettere å se på hvite sider, og fargen følger sidens bakgrunn.

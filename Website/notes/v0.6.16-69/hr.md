@@ -1,0 +1,4 @@
+- Donja traka može prikazivati adresu web-lokacije: Postavke ▸ Adresna traka ▸ Plutajuća s adresom.
+- Na preklopnim telefonima stranice sada ispunjavaju cijeli zaslon. Za isključivanje: Postavke ▸ Puna širina.
+- Kartice više ne trepere kada jednu otvorite iz izmjenjivača kartica.
+- Donja traka bolje se vidi na bijelim stranicama, a njezina boja prati pozadinu stranice.

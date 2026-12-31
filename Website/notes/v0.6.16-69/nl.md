@@ -1,0 +1,4 @@
+- De onderste balk kan het adres van de site tonen: Instellingen ▸ Adresbalk ▸ Zwevend met adres.
+- Op opvouwbare telefoons vullen pagina’s nu het hele scherm. Uitzetten: Instellingen ▸ Volledige breedte.
+- Tabbladen flikkeren niet meer als je er een opent vanuit de tabbladwisselaar.
+- De onderste balk is beter te zien op witte pagina’s en de kleur volgt de achtergrond van de pagina.

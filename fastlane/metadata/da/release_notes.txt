@@ -1,4 +1,5 @@
 - Knapperne i bundlinjen svæver nu over siden. Sådan fastgør du linjen igen: Indstillinger ▸ Adresselinje ▸ Fastgjort.
+- Bundlinjen kan vise webstedets adresse: Indstillinger ▸ Adresselinje ▸ Flydende med adresse.
 - På den sidste fane skal du swipe langs linjen en gang til for at søge i en ny fane.
 - Du kan slå Liquid Glass fra: Indstillinger ▸ Liquid Glass.
 - Når du kniber på et kort, zoomes kortet i stedet for at åbne dine faner.

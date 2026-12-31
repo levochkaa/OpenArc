@@ -1,0 +1,4 @@
+- Bundlinjen kan vise webstedets adresse: Indstillinger ▸ Adresselinje ▸ Flydende med adresse.
+- På foldbare telefoner fylder sider nu hele skærmen. Slå det fra her: Indstillinger ▸ Fuld bredde.
+- Faner flimrer ikke længere, når du åbner en fra faneoversigten.
+- Bundlinjen er lettere at se på hvide sider, og dens farve følger sidens baggrund.

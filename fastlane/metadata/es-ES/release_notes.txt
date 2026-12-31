@@ -1,4 +1,5 @@
 - Los botones de la barra inferior ahora flotan sobre la página. Para volver a fijar la barra: Configuración ▸ Barra de direcciones ▸ Fija.
+- La barra inferior puede mostrar la dirección del sitio: Configuración ▸ Barra de direcciones ▸ Flotante con dirección.
 - En la última pestaña, desliza otra vez por la barra para buscar en una pestaña nueva.
 - Puedes desactivar Liquid Glass: Configuración ▸ Liquid Glass.
 - Al pellizcar un mapa, se amplía o reduce el mapa en lugar de abrirse las pestañas.

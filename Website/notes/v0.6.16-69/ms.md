@@ -1,0 +1,4 @@
+- Bar bawah boleh memaparkan alamat laman: Tetapan ▸ Bar Alamat ▸ Terapung dengan Alamat.
+- Pada telefon boleh lipat, halaman kini memenuhi seluruh skrin. Untuk mematikannya: Tetapan ▸ Lebar Penuh.
+- Tab tidak lagi berkelip apabila anda membuka satu daripada penukar tab.
+- Bar bawah lebih mudah dilihat pada halaman putih, dan warnanya mengikut latar belakang halaman.

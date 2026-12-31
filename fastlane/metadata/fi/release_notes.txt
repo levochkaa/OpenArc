@@ -1,4 +1,5 @@
 - Alapalkin painikkeet kelluvat nyt sivun päällä. Näin kiinnität palkin takaisin: Asetukset ▸ Osoitepalkki ▸ Kiinnitetty.
+- Alapalkki voi näyttää sivuston osoitteen: Asetukset ▸ Osoitepalkki ▸ Kelluva, jossa osoite.
 - Pyyhkäise viimeisellä välilehdellä palkkia vielä kerran, niin voit hakea uudessa välilehdessä.
 - Voit poistaa Liquid Glassin käytöstä: Asetukset ▸ Liquid Glass.
 - Kartan nipistäminen zoomaa karttaa eikä avaa välilehtiä.

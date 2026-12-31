@@ -1,0 +1,4 @@
+- Alapalkki voi näyttää sivuston osoitteen: Asetukset ▸ Osoitepalkki ▸ Kelluva, jossa osoite.
+- Taittuvissa puhelimissa sivut täyttävät nyt koko näytön. Poista käytöstä: Asetukset ▸ Täysleveys.
+- Välilehdet eivät enää välky, kun avaat yhden välilehtien valitsimesta.
+- Alapalkki erottuu paremmin valkoisilla sivuilla, ja sen väri seuraa sivun taustaa.

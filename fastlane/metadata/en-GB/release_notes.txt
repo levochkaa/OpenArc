@@ -1,4 +1,5 @@
 - The bottom bar’s buttons now float over the page. To dock the bar again: Settings ▸ Address Bar ▸ Docked.
+- The bottom bar can show the site’s address: Settings ▸ Address Bar ▸ Floating with Address.
 - On the last tab, swipe along the bar once more to search in a new tab.
 - You can turn off Liquid Glass: Settings ▸ Liquid Glass.
 - Pinching a map zooms the map instead of opening your tabs.

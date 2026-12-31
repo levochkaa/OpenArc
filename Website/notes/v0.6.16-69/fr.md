@@ -1,0 +1,4 @@
+- La barre du bas peut afficher l’adresse du site : Paramètres ▸ Barre d’adresse ▸ Flottante avec adresse.
+- Sur les téléphones pliables, les pages occupent désormais tout l’écran. Pour désactiver : Paramètres ▸ Pleine largeur.
+- Les onglets ne clignotent plus quand vous en ouvrez un depuis le sélecteur d’onglets.
+- La barre du bas se voit mieux sur les pages blanches et sa couleur suit l’arrière-plan de la page.

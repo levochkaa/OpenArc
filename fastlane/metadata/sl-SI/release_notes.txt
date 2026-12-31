@@ -1,4 +1,5 @@
 - Gumbi spodnje vrstice zdaj lebdijo nad stranjo. Vrstico znova zasidrate tako: Nastavitve ▸ Naslovna vrstica ▸ Zasidrana.
+- Spodnja vrstica lahko prikazuje naslov spletnega mesta: Nastavitve ▸ Naslovna vrstica ▸ Lebdeča z naslovom.
 - Na zadnjem zavihku še enkrat povlecite po vrstici, da poiščete v novem zavihku.
 - Liquid Glass lahko izklopite: Nastavitve ▸ Liquid Glass.
 - Ščipanje zemljevida spremeni povečavo zemljevida, namesto da bi odprlo zavihke.

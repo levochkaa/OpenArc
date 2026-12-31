@@ -1,4 +1,5 @@
 - Els botons de la barra inferior ara floten sobre la pàgina. Per tornar a ancorar la barra: Configuració ▸ Barra d’adreces ▸ Ancorada.
+- La barra inferior pot mostrar l’adreça del lloc: Configuració ▸ Barra d’adreces ▸ Flotant amb adreça.
 - A l’última pestanya, llisca un cop més per la barra per cercar en una pestanya nova.
 - Pots desactivar Liquid Glass: Configuració ▸ Liquid Glass.
 - En pinçar un mapa, s’amplia o es redueix el mapa en lloc d’obrir-se les pestanyes.

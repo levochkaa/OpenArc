@@ -1,0 +1,4 @@
+- A barra inferior pode mostrar o endereço do site: Definições ▸ Barra de endereço ▸ Flutuante com endereço.
+- Nos telemóveis dobráveis, as páginas ocupam agora todo o ecrã. Para desativar: Definições ▸ Largura total.
+- Os separadores já não piscam quando abre um a partir do seletor de separadores.
+- A barra inferior vê-se melhor em páginas brancas e a sua cor acompanha o fundo da página.

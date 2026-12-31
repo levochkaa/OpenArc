@@ -1,0 +1,4 @@
+- Thanh dưới cùng có thể hiện địa chỉ của trang web: Cài đặt ▸ Thanh địa chỉ ▸ Nổi kèm địa chỉ.
+- Trên điện thoại gập, trang giờ chiếm toàn bộ màn hình. Để tắt: Cài đặt ▸ Toàn chiều rộng.
+- Các tab không còn nhấp nháy khi bạn mở một tab từ trình chuyển tab.
+- Thanh dưới cùng dễ nhìn hơn trên trang trắng và có màu theo nền của trang.

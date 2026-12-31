@@ -1,0 +1,4 @@
+- Bilah bawah dapat menampilkan alamat situs: Pengaturan ▸ Bilah Alamat ▸ Mengambang dengan Alamat.
+- Di ponsel lipat, halaman kini memenuhi seluruh layar. Untuk mematikannya: Pengaturan ▸ Lebar Penuh.
+- Tab tidak lagi berkedip saat Anda membuka salah satunya dari pengalih tab.
+- Bilah bawah lebih mudah terlihat di halaman putih, dan warnanya mengikuti latar belakang halaman.

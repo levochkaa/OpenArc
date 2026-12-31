@@ -1,4 +1,5 @@
 - Les boutons de la barre du bas flottent maintenant au-dessus de la page. Pour ancrer à nouveau la barre : Paramètres ▸ Barre d’adresse ▸ Ancrée.
+- La barre du bas peut afficher l’adresse du site : Paramètres ▸ Barre d’adresse ▸ Flottante avec adresse.
 - Sur le dernier onglet, balayez encore une fois la barre pour chercher dans un nouvel onglet.
 - Vous pouvez désactiver Liquid Glass : Paramètres ▸ Liquid Glass.
 - Pincer une carte zoome sur la carte au lieu d’ouvrir vos onglets.

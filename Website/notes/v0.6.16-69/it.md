@@ -1,0 +1,4 @@
+- La barra inferiore può mostrare l’indirizzo del sito: Impostazioni ▸ Barra degli indirizzi ▸ Fluttuante con indirizzo.
+- Sui telefoni pieghevoli le pagine ora occupano tutto lo schermo. Per disattivare: Impostazioni ▸ Larghezza completa.
+- Le schede non sfarfallano più quando ne apri una dal selettore delle schede.
+- La barra inferiore si vede meglio sulle pagine bianche e il suo colore segue lo sfondo della pagina.

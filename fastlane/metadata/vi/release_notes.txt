@@ -1,4 +1,5 @@
 - Các nút của thanh dưới cùng giờ nổi trên trang. Để gắn cố định lại thanh: Cài đặt ▸ Thanh địa chỉ ▸ Gắn cố định.
+- Thanh dưới cùng có thể hiện địa chỉ của trang web: Cài đặt ▸ Thanh địa chỉ ▸ Nổi kèm địa chỉ.
 - Ở tab cuối cùng, vuốt dọc thanh thêm một lần để tìm kiếm trong tab mới.
 - Bạn có thể tắt Liquid Glass: Cài đặt ▸ Liquid Glass.
 - Chụm ngón tay trên bản đồ sẽ thu phóng bản đồ thay vì mở các tab.

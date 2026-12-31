@@ -1,0 +1,4 @@
+- Dolny pasek może pokazywać adres witryny: Ustawienia ▸ Pasek adresu ▸ Pływający z adresem.
+- Na składanych telefonach strony wypełniają teraz cały ekran. Aby to wyłączyć: Ustawienia ▸ Pełna szerokość.
+- Karty nie migoczą już, gdy otwierasz jedną z nich z przełącznika kart.
+- Dolny pasek lepiej widać na białych stronach, a jego kolor dopasowuje się do tła strony.

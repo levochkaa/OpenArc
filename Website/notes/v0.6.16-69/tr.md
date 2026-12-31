@@ -1,0 +1,4 @@
+- Alt çubuk sitenin adresini gösterebilir: Ayarlar ▸ Adres Çubuğu ▸ Adresli Yüzen.
+- Katlanabilir telefonlarda sayfalar artık tüm ekranı kaplıyor. Kapatmak için: Ayarlar ▸ Tam Genişlik.
+- Sekme değiştiriciden bir sekme açtığınızda sekmeler artık titremiyor.
+- Alt çubuk beyaz sayfalarda daha iyi görünüyor ve rengi sayfanın arka planına uyuyor.

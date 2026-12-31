@@ -1,0 +1,4 @@
+- The bottom bar can show the site’s address: Settings ▸ Address Bar ▸ Floating with Address.
+- On foldable phones, pages now fill the whole screen. To turn this off: Settings ▸ Full Width.
+- Tabs no longer flicker when you open one from the tab switcher.
+- The bottom bar is easier to see on white pages, and its color follows the page’s background.

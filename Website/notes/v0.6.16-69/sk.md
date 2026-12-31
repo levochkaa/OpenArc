@@ -1,0 +1,4 @@
+- Dolná lišta môže zobrazovať adresu webu: Nastavenia ▸ Panel s adresou ▸ Plávajúci s adresou.
+- Na skladacích telefónoch teraz stránky zaberajú celú obrazovku. Vypnúť to môžete tu: Nastavenia ▸ Celá šírka.
+- Karty už neblikajú, keď niektorú otvoríte z prepínača kariet.
+- Dolnú lištu lepšie vidieť na bielych stránkach a jej farba sa riadi pozadím stránky.

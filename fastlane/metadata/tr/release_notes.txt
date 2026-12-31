@@ -1,4 +1,5 @@
 - Alt çubuğun düğmeleri artık sayfanın üzerinde yüzüyor. Çubuğu yeniden sabitlemek için: Ayarlar ▸ Adres Çubuğu ▸ Sabit.
+- Alt çubuk sitenin adresini gösterebilir: Ayarlar ▸ Adres Çubuğu ▸ Adresli Yüzen.
 - Son sekmede çubuğu bir kez daha kaydırarak yeni sekmede arama yapın.
 - Liquid Glass’ı kapatabilirsiniz: Ayarlar ▸ Liquid Glass.
 - Haritada iki parmağı kıstırmak sekmeleri açmak yerine haritayı yakınlaştırır veya uzaklaştırır.

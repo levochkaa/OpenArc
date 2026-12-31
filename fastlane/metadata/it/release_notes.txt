@@ -1,4 +1,5 @@
 - I pulsanti della barra inferiore ora fluttuano sopra la pagina. Per ancorare di nuovo la barra: Impostazioni ▸ Barra degli indirizzi ▸ Ancorata.
+- La barra inferiore può mostrare l’indirizzo del sito: Impostazioni ▸ Barra degli indirizzi ▸ Fluttuante con indirizzo.
 - Nell’ultimo pannello, scorri ancora una volta sulla barra per cercare in un nuovo pannello.
 - Puoi disattivare Liquid Glass: Impostazioni ▸ Liquid Glass.
 - Pizzicando una mappa si ingrandisce o riduce la mappa invece di aprire i pannelli.

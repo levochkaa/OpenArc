@@ -1,0 +1,4 @@
+- Spodnja vrstica lahko prikazuje naslov spletnega mesta: Nastavitve ▸ Naslovna vrstica ▸ Lebdeča z naslovom.
+- Na zložljivih telefonih strani zdaj zapolnijo ves zaslon. To izklopite tako: Nastavitve ▸ Polna širina.
+- Zavihki ne utripajo več, ko enega odprete iz preklopnika zavihkov.
+- Spodnja vrstica je bolje vidna na belih straneh, njena barva pa sledi ozadju strani.

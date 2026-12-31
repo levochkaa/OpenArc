@@ -1,4 +1,5 @@
 - Tlačidlá dolnej lišty sa teraz vznášajú nad stránkou. Lištu znova ukotvíte takto: Nastavenia ▸ Panel s adresou ▸ Ukotvený.
+- Dolná lišta môže zobrazovať adresu webu: Nastavenia ▸ Panel s adresou ▸ Plávajúci s adresou.
 - Na poslednom paneli potiahnite po lište ešte raz a môžete hľadať v novom paneli.
 - Liquid Glass môžete vypnúť: Nastavenia ▸ Liquid Glass.
 - Zovretie prstov na mape mení priblíženie mapy namiesto otvorenia panelov.

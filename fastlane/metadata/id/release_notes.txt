@@ -1,4 +1,5 @@
 - Tombol bilah bawah kini mengambang di atas halaman. Untuk menempelkan bilah lagi: Pengaturan ▸ Bilah Alamat ▸ Menempel.
+- Bilah bawah dapat menampilkan alamat situs: Pengaturan ▸ Bilah Alamat ▸ Mengambang dengan Alamat.
 - Di tab terakhir, usap bilah sekali lagi untuk mencari di tab baru.
 - Anda dapat mematikan Liquid Glass: Pengaturan ▸ Liquid Glass.
 - Mencubit peta memperbesar atau memperkecil peta, bukan membuka tab Anda.

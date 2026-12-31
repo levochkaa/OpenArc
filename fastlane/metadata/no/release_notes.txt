@@ -1,4 +1,5 @@
 - Knappene i den nederste linjen svever nå over siden. Slik fester du linjen igjen: Innstillinger ▸ Adresselinje ▸ Festet.
+- Den nederste linjen kan vise nettstedets adresse: Innstillinger ▸ Adresselinje ▸ Flytende med adresse.
 - På den siste fanen sveiper du langs linjen én gang til for å søke i en ny fane.
 - Du kan slå av Liquid Glass: Innstillinger ▸ Liquid Glass.
 - Når du kniper på et kart, zoomes kartet i stedet for at fanene åpnes.

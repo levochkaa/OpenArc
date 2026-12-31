@@ -1,4 +1,5 @@
 - Az alsó sáv gombjai mostantól az oldal felett lebegnek. A sáv újbóli rögzítése: Beállítások ▸ Címsor ▸ Rögzített.
+- Az alsó sáv megjelenítheti a webhely címét: Beállítások ▸ Címsor ▸ Lebegő, címmel.
 - Az utolsó lapon csúsztasson még egyszer a sávon, ha új lapon szeretne keresni.
 - A Liquid Glass kikapcsolható: Beállítások ▸ Liquid Glass.
 - Ha két ujját összehúzza egy térképen, a térkép nagyítása változik, és nem a lapok nyílnak meg.

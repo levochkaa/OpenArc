@@ -1,0 +1,4 @@
+- La barra inferior puede mostrar la dirección del sitio: Configuración ▸ Barra de direcciones ▸ Flotante con dirección.
+- En los teléfonos plegables, las páginas ahora ocupan toda la pantalla. Para desactivarlo: Configuración ▸ Ancho completo.
+- Las pestañas ya no parpadean al abrir una desde el selector de pestañas.
+- La barra inferior se ve mejor sobre páginas blancas y su color sigue el fondo de la página.
