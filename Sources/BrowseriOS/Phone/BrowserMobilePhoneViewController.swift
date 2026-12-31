@@ -3754,7 +3754,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Out of the floating bar a sheet grows from the glass circle that opened it, and folds back into it.
     private func grow(_ sheet: UIViewController, from source: UIView?) {
         guard #available(iOS 26, *), bar.style.isFloating, bar.glass.isLiquid, let source else { return }
-        sheet.preferredTransition = .zoom { _ in source }
+        let options = UIViewController.Transition.ZoomOptions()
+        // Its own way to put the sheet away, a swipe to the side too, would win over the swipe back on an inner page.
+        options.interactiveDismissShouldBegin = { [weak sheet] context in
+            guard context.willBegin else { return false }
+            guard let stack = sheet as? UINavigationController else { return true }
+            return stack.viewControllers.count < 2 && stack.transitionCoordinator == nil
+                || abs(context.velocity.dy) > abs(context.velocity.dx)
+        }
+        sheet.preferredTransition = .zoom(options: options) { _ in source }
     }
 
     /// Settings over the switcher or the page menu.

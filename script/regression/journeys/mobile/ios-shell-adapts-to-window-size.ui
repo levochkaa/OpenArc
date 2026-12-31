@@ -12,8 +12,9 @@ wait --js "innerWidth > innerHeight"
 expect browser.showTabs
 expect browser.newTab
 expect browser.pageMenu
-measure left screen left browser.showTabs --is 0..120
-measure right browser.pageMenu right screen --is 0..120
+# Together in the middle: the floating bar's row is at most 560 wide.
+measure left browser.showTabs right browser.pageMenu --is 200..570
+measure left screen left browser.showTabs --is 0..500
 measure right browser.showTabs left browser.newTab --is 1..2000
 measure right browser.newTab left browser.pageMenu --is 1..2000
 
@@ -48,7 +49,7 @@ rotate landscape
 expect browser.spaces
 expect browser.newTab
 expect browser.settings
-measure right browser.settings right screen --is 0..120
+measure left browser.spaces right browser.settings --is 200..570
 click button "Teal"
 wait --url teal.html
 measure width browser.page width screen --is 0
