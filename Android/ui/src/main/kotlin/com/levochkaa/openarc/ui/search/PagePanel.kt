@@ -114,6 +114,9 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
     private val pin = Tile(R.string.oa_pin, "pin") { Menus.show(it, commands.pinMenu(::update), isDark = ink.isDark) }
     private val share = Tile(R.string.oa_share, "square.and.arrow.up") { commands.share(it) }
     private val tiles = listOf(find, reader, pin, share)
+    private val tileRow = context.row { gravity = Gravity.TOP }.apply {
+        for (tile in tiles) addView(tile, linear(0, WRAP, 1f))
+    }
 
     private val translate = Row(R.string.oa_translate, "globe.americas.fill") { commands.toggleTranslation() }
     private val zoom = Row(R.string.oa_page_zoom, "textformat.size", null)
@@ -179,15 +182,13 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         zoom.addView(stepper, linear(WRAP, dp(32)).apply { marginEnd = dp(10) })
         // Its two buttons speak for themselves.
         zoom.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        body.addView(context.row { gravity = Gravity.TOP }.apply {
-            for (tile in tiles) addView(tile, linear(0, WRAP, 1f))
-        }, linear().apply { topMargin = dp(8) })
-        body.addView(summaryCard, linear().apply { topMargin = dp(4) })
+        body.addView(tileRow, linear().apply { topMargin = dp(8) })
+        body.addView(summaryCard, linear().apply { topMargin = dp(CARD_GAP) })
         for ((card, expander) in expanders) {
-            body.addView(expander, linear().apply { topMargin = dp(16) })
+            body.addView(expander, linear().apply { topMargin = dp(CARD_GAP) })
             expander.header.setOnClickListener { toggle(card) }
         }
-        body.addView(appCard, linear().apply { topMargin = dp(16) })
+        body.addView(appCard, linear().apply { topMargin = dp(CARD_GAP) })
         scroll.addView(body)
         scroll.isVerticalScrollBarEnabled = false
         scroll.clipToPadding = false
@@ -357,8 +358,17 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         if (listOf(displayCard, blockingCard, permissionsCard).any { it.target == 1f }) showControls()
         if (extensionsCard.target == 1f) showActions()
         displayCard.card.updateLines()
-        // An extension came or went under the open card.
-        if (width > 0 && expanders.values.sumOf { it.targetHeight } != height) onHeightChange?.invoke()
+        // An extension came or went under the open card, or a tile's title took another line.
+        if (width > 0 && (expanders.values.sumOf { it.targetHeight } != height || tileTitlesRewrapped())) onHeightChange?.invoke()
+    }
+
+    private fun tileTitlesRewrapped(): Boolean {
+        if (tileRow.width == 0) return false
+        tileRow.measure(
+            MeasureSpec.makeMeasureSpec(tileRow.width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
+        return tileRow.measuredHeight != tileRow.height
     }
 
     private fun showControls() {
@@ -496,7 +506,6 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(square)
-            // Two lines of room, so the cards below stay put when a title changes.
             addView(label, linear().apply { topMargin = dp(6) })
             asButton()
             setOnClickListener { onClick(square) }
@@ -529,8 +538,6 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
             val side = min(dp(TILE), MeasureSpec.getSize(widthSpec) - dp(8))
             square.layoutParams = linear(side, side)
-            // All four tiles have room for two lines.
-            label.minimumHeight = max(dp(32), (context.sp(12f) * 2.5f).roundToInt() + dp(6))
             super.onMeasure(widthSpec, heightSpec)
         }
 
@@ -916,6 +923,7 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         const val TOP = 16
         const val ROW = 48
         const val TILE = 80
+        const val CARD_GAP = 8
         const val RADIUS = 16f
     }
 }

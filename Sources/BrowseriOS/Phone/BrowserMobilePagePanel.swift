@@ -75,14 +75,16 @@ final class BrowserMobilePagePanel: UIView {
     static let tileSide: CGFloat = 80
     /// Rows inside an open card.
     static let optionHeight: CGFloat = 49
-    static let groupSpacing: CGFloat = 16
+    static let groupSpacing: CGFloat = 8
 
     private static let tileActionIdentifier = UIAction.Identifier("browser.pagePanel.tileAction")
 
     /// Where the scrolling part begins. What is in it is measured from there.
     private static let bodyTop = topInset + rowHeight + 8
     private static let tileTop: CGFloat = 8
-    private static let summaryTop = tileTop + tileSide + 38
+    private static let tileLabelTop = tileTop + tileSide + 6
+    private static let tileLabelHeight: CGFloat = 18
+    private static let summaryTop = tileLabelTop + tileLabelHeight + groupSpacing
 
     var onBack: (() -> Void)?
     var onForward: (() -> Void)?
@@ -303,7 +305,9 @@ final class BrowserMobilePagePanel: UIView {
         for (index, (tile, label)) in zip(tiles, tileLabels).enumerated() {
             let x = inset + CGFloat(index) * (Self.tileSide + spacing)
             tile.frame = CGRect(x: x, y: Self.tileTop, width: Self.tileSide, height: Self.tileSide)
-            label.frame = CGRect(x: x - 8, y: Self.tileTop + Self.tileSide + 6, width: Self.tileSide + 16, height: 18)
+            label.frame = CGRect(
+                x: x - 8, y: Self.tileLabelTop, width: Self.tileSide + 16, height: Self.tileLabelHeight,
+            )
         }
         summaryCard.frame = CGRect(x: inset, y: Self.summaryTop, width: width, height: Self.rowHeight)
         summaryRow.frame = summaryCard.bounds

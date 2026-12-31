@@ -4,7 +4,12 @@ press Enter
 wait --url mobile.html
 click browser.pageMenu
 measure bottom browser.pageMenuPanel bottom screen --is -40..40
-phone: measure height browser.pageMenuPanel --is 480..640
+phone: measure height browser.pageMenuPanel --is 470..560
+# On Android the title under a tile is part of it.
+android: measure bottom browser.share top browser.summarize --is 7..9
+ios: measure bottom browser.share top browser.summarize --is 31..33
+measure bottom browser.summarize top browser.displayOptions --is 7..9
+measure bottom browser.displayOptions top browser.blocking --is 7..9
 expect browser.siteSettings.block.ads --gone
 expect browser.desktopSite --gone
 ios: expect browser.extensionActions.manage --gone
