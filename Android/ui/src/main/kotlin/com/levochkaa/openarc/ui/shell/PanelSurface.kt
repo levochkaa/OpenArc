@@ -67,6 +67,23 @@ class PanelState(
     }
 }
 
+/** How much of the way into the field the plus, and what is beside it in the capsule, takes to be gone. */
+internal const val PLUS_SHARE = 0.3f
+
+/**
+ * A finger that lifts search out of the address's capsule puts a plus in its middle. Nothing there travels: what the
+ * capsule holds is gone by [POINT] of the way, and only then the plus comes in.
+ */
+internal object PlusSwap {
+    const val POINT = 0.35f
+
+    fun isInMiddle(way: Float) = way > POINT
+
+    fun beside(way: Float) = (1 - way / POINT).coerceIn(0f, 1f)
+
+    fun middle(way: Float) = ((way - POINT) / 0.4f).coerceIn(0f, 1f)
+}
+
 /**
  * The glass that rises out of the bar and holds search or the page menu. It keeps one size and only slides, so neither
  * its blur nor its contents lay out while it moves. A finger drags it, or a list in it that has reached its end.
@@ -111,6 +128,7 @@ class PanelSurface(
             field = value
             glass.style = mixed(state.glass)
             radius = -1f
+            controls.invalidate()
         }
     private val from = PanelState()
     private val to = PanelState()
@@ -193,7 +211,9 @@ class PanelSurface(
         panel.setShare(state.share)
         source?.let(::shapeFrom) ?: round(dp(RADIUS) * state.rounding.coerceIn(0f, 1f))
         look()
-        controls.alpha = state.controls.coerceIn(0f, 1f)
+        // The field's text takes the place of a name beside the plus, so that goes with the plus; under a finger the plus does.
+        controls.alpha =
+            (if (bar.panelTakesName) 1 - max(state.share / PLUS_SHARE, state.spread / PlusSwap.POINT) else state.controls).coerceIn(0f, 1f)
         onMove(state)
     }
 

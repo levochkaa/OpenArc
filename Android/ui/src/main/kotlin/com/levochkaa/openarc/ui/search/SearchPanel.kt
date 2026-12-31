@@ -43,6 +43,7 @@ import com.levochkaa.openarc.ui.kit.showKeyboard
 import com.levochkaa.openarc.ui.kit.sp
 import com.levochkaa.openarc.ui.kit.themed
 import com.levochkaa.openarc.ui.shell.BarPanel
+import com.levochkaa.openarc.ui.shell.PLUS_SHARE
 import com.levochkaa.openarc.ui.shell.SearchHost
 import com.levochkaa.openarc.ui.shell.mix
 import kotlin.math.abs
@@ -235,6 +236,10 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
         capsule.isInsecure = isInsecure
     }
 
+    override fun setPlusShift(shift: Float) {
+        capsule.plusShift = shift
+    }
+
     override fun setLift(seat: Float, glass: Float) {
         this.seat = seat
         capsule.setLift(seat, glass)
@@ -273,7 +278,7 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
     override fun setShare(share: Float) {
         this.share = share
         // The plus is gone before the field's text comes in.
-        capsule.setShare(share, plusAlpha = (1 - share / 0.3f).coerceIn(0f, 1f))
+        capsule.setShare(share, plusAlpha = (1 - share / PLUS_SHARE).coerceIn(0f, 1f))
         content.translationX = capsule.frame.left
         content.translationY = capsule.frame.centerY() - capsule.height / 2f
         val row = capsule.origin

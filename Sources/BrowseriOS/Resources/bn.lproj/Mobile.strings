@@ -212,7 +212,9 @@
 "Smaller Text" = "ছোট টেক্সট";
 "App Settings" = "অ্যাপ সেটিংস";
 "Collapse Bottom Bar" = "নিচের বার সঙ্কুচিত করুন";
-"Fully Hide Bottom Bar on Scroll" = "স্ক্রল করার সময় নিচের বার পুরোপুরি লুকান";
+"On Scroll" = "স্ক্রল করার সময়";
+"Collapse" = "সঙ্কুচিত করুন";
+"Hide Completely" = "পুরোপুরি লুকান";
 "Page Zoom" = "পৃষ্ঠার জুম";
 "Request Desktop Site" = "ডেস্কটপ সাইটের অনুরোধ করুন";
 "Request Mobile Site" = "মোবাইল সাইটের অনুরোধ করুন";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "সব স্পেস দেখতে %@ ধরে রাখুন";
 "Sign In with Email" = "ইমেল দিয়ে সাইন ইন করুন";
 "Tab Layout" = "ট্যাবের লেআউট";
-"Address Bar" = "অ্যাড্রেস বার";
+"Bottom Bar" = "নিচের বার";
 "Docked" = "নিচে যুক্ত";
 "Floating" = "ভাসমান";
 "Floating with Address" = "ঠিকানাসহ ভাসমান";

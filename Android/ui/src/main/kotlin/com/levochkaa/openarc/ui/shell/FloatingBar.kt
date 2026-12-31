@@ -23,9 +23,9 @@ import kotlin.math.roundToInt
  * them, or docked to the window's edge.
  */
 enum class BarStyle(val id: String) {
+    DOCKED("docked"),
     FLOATING("floating"),
-    ADDRESS("address"),
-    DOCKED("docked");
+    ADDRESS("address");
 
     companion object {
         fun of(id: String): BarStyle = entries.firstOrNull { it.id == id } ?: FLOATING
@@ -62,21 +62,6 @@ internal class FloatingBarLayout(
         val middle = centerX()
         set(lerp(left + SIDE + GAP, middle - half, share), top, lerp(right - SIDE - GAP, middle + half, share), bottom)
     }
-
-    /**
-     * New Tab pulled by [share] over the place between the circles, and what is left of the address: out of its own
-     * circle over the address, or, [centered], out of the middle to both sides.
-     */
-    fun pulled(share: Float, centered: Boolean): Pulled {
-        if (share <= 0f) return Pulled(address(if (centered) 1f else 0f), trailing)
-        if (centered) return Pulled(address(1f).toward(address(0f), share), trailing)
-        val rest = address(0f)
-        val plus = trailing.toward(RectF(rest.left, rest.top, trailing.right, rest.bottom), share)
-        rest.right = max(plus.left - GAP, rest.left + SIDE / 2)
-        return Pulled(rest, plus)
-    }
-
-    class Pulled(val address: RectF, val trailing: RectF)
 
     /** The small pill with the site's name that scrolling leaves; [drop] is how far down the bar has slid by then. */
     fun mini(titleWidth: Float, bottom: Float, drop: Float, vanishes: Boolean): RectF {
@@ -213,7 +198,8 @@ internal class AddressView(context: Context) : FrameLayout(context) {
         if (shown <= 0f || text.isEmpty()) return
         val scale = lerp(1f, SHRUNK, shrink)
         canvas.withSave {
-            translate(width / 2f + shift, height / 2f)
+            // The view's own size: the canvas may be a panel's.
+            translate(this@AddressView.width / 2f + shift, this@AddressView.height / 2f)
             scale(scale, scale)
             name.drawOnBar(this, text, isInsecure, openWidth, color, shown)
         }

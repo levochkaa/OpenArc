@@ -32,16 +32,14 @@ struct BrowserMobileFloatingBarTests {
         #expect(abs(layout.address.midX - 201) < 0.01)
     }
 
-    @Test func pulledPlusTakesThePlaceOfTheAddress() {
-        let layout = layout(width: 402)
-        let half = layout.pulled(0.5)
-        #expect(half.trailing.maxX == layout.trailing.maxX)
-        #expect(half.address.maxX + Layout.gap == half.trailing.minX)
-        #expect(layout.pulled(1).trailing.minX == layout.address.minX)
-        #expect(layout.pulled(0).trailing == layout.trailing)
-        let buttons = self.layout(width: 402, centersPlus: true).pulled(1)
-        #expect(buttons.address.minX == layout.leading.maxX + Layout.gap)
-        #expect(buttons.address.maxX == layout.trailing.minX - Layout.gap)
+    @Test func pulledPlusFillsTheRowBetweenTheCircles() {
+        let layout = layout(width: 402, centersPlus: true)
+        #expect(layout.pulled(0) == layout.address)
+        #expect(layout.pulled(1).minX == layout.leading.maxX + Layout.gap)
+        #expect(layout.pulled(1).maxX == layout.trailing.minX - Layout.gap)
+        // Beside the address New Tab moves inside its capsule.
+        let address = self.layout(width: 402)
+        #expect(address.pulled(1) == address.address)
     }
 
     @Test func plusOpensSearchPulledFarEnoughOrFlicked() {
@@ -274,7 +272,8 @@ struct BrowserMobileFloatingBarTests {
         let places = controls.map(bar.middle(of:))
         bar.seat()
         #expect(controls.map(bar.middle(of:)) == places)
-        #expect(bar.plusButton.isDescendant(of: bar.glass.trailing))
+        #expect(bar.plusButton.isDescendant(of: bar.glass.address))
+        #expect(bar.moreButton.isDescendant(of: bar.glass.trailing))
         #expect(bar.addressButton.isDescendant(of: bar.glass.address))
         #expect(bar.tabStack.isDescendant(of: bar.glass.leading))
         bar.hideControls(duration: 0)
@@ -283,13 +282,136 @@ struct BrowserMobileFloatingBarTests {
         #expect(!bar.plusButton.isDescendant(of: bar.glass))
     }
 
+    @Test @MainActor func bottomBarPageShowsEachChoiceAndSavesIt() throws {
+        let name = "BrowserMobileFloatingBarTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let page = BrowserMobileBarSettingsViewController(defaults: defaults)
+        page.loadViewIfNeeded()
+        let table = try #require(page.tableView)
+        func isChosen(_ section: Int, row: Int = 0) -> Bool {
+            page.tableView(table, cellForRowAt: IndexPath(row: row, section: section))
+                .accessibilityTraits
+                .contains(.selected)
+        }
+        #expect(table.numberOfSections == 4)
+        #expect(!isChosen(0) && isChosen(1) && !isChosen(2))
+        page.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 2))
+        #expect(BrowserMobileBarStyle.current(defaults) == .address && isChosen(2) && !isChosen(1))
+        #expect(isChosen(3) && !isChosen(3, row: 1))
+        page.tableView(table, didSelectRowAt: IndexPath(row: 1, section: 3))
+        #expect(defaults.bool(forKey: BrowserMobileTabLayout.hidesBarKey) && isChosen(3, row: 1) && !isChosen(3))
+        page.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 3))
+        #expect(!defaults.bool(forKey: BrowserMobileTabLayout.hidesBarKey))
+        page.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
+        #expect(BrowserMobileBarStyle.current(defaults) == .docked)
+    }
+
+    @Test @MainActor func pictureOfABarIsNoBar() {
+        let preview = BrowserMobileBarPreview(frame: CGRect(x: 0, y: 0, width: 360, height: 108))
+        preview.show(.address)
+        preview.layoutIfNeeded()
+        #expect(preview.hitTest(CGPoint(x: 180, y: 80), with: nil) == nil)
+        #expect(preview.accessibilityElementsHidden)
+        #expect(preview.bar.accessibilityIdentifier == nil && preview.bar.plusButton.accessibilityIdentifier == nil)
+        #expect(preview.bar.frame.maxY == 108 && preview.bar.moreButton.center == preview.bar.glass.trailing.center)
+    }
+
+    @Test @MainActor func pictureOfAScrolledPageShowsWhatIsLeftOfTheBar() {
+        let preview = BrowserMobileBarPreview(frame: CGRect(x: 0, y: 0, width: 360, height: 108))
+        for style in BrowserMobileBarStyle.allCases {
+            preview.show(style, scrolled: .collapsed)
+            preview.layoutIfNeeded()
+            #expect(!preview.bar.isHidden && preview.bar.isCollapsed && preview.bar.plusButton.alpha == 0)
+            #expect(preview.bar.frame.minY == (style == .address ? 24 : 74))
+            preview.show(style, scrolled: .hidden)
+            #expect(preview.bar.isHidden && preview.bar.edgeBlur.isHidden)
+            // The cell is another bar's next.
+            preview.show(style)
+            preview.layoutIfNeeded()
+            #expect(!preview.bar.isHidden && preview.bar.plusButton.alpha == 1 && preview.bar.frame.maxY == 108)
+        }
+    }
+
+    @Test @MainActor func plusStandsInTheAddressAndTheMenuInItsCircle() {
+        let bar = floatingBar()
+        #expect(bar.plusButton.center.x == bar.glass.address.frame.maxX - 24)
+        #expect(bar.moreButton.center == bar.glass.trailing.center)
+        #expect(bar.reloadButton.center.x < bar.addressButton.center.x)
+        bar.seat()
+        #expect(bar.plusButton.isDescendant(of: bar.glass.address))
+        #expect(bar.moreButton.isDescendant(of: bar.glass.trailing))
+        // Over the switcher the bar is as ever.
+        bar.setShowsSwitcherControls(true)
+        #expect(bar.plusButton.center.x == 201 && bar.plusButton.alpha == 1 && bar.moreButton.alpha == 0)
+    }
+
+    @Test @MainActor func plusInTheAddressGoesToTheMiddleAndPushesTheNameOut() {
+        let bar = floatingBar()
+        bar.layoutIfNeeded()
+        let end = bar.plusButton.center.x
+        bar.panelSource = .newTab
+        // It is there as letting go starts to open search.
+        #expect(bar.pullTravel == BrowserMobilePhoneViewController.pullReach(width: 402))
+        bar.pullPlus(0.5)
+        bar.slideAddress(bar.pushedName, neighbor: "")
+        #expect(bar.plusButton.center.x == (end + 201) / 2 && bar.plusButton.alpha == 1)
+        #expect(bar.addressButton.slide < 0 && bar.reloadButton.alpha == 0 && bar.moreButton.alpha == 1)
+        bar.pullPlus(1)
+        #expect(bar.plusButton.center.x == 201 && bar.plusShift == 0)
+        #expect(bar.panelFrame == bar.glass.address.frame)
+        bar.endPull()
+        #expect(bar.plusButton.center.x == end && bar.plusShift == end - 201)
+        bar.slideAddress(-0.5, neighbor: "example.org")
+        #expect(bar.plusButton.alpha == 0)
+    }
+
+    @Test @MainActor func plusInTheAddressRidesHomeWithItsPanel() {
+        let bar = floatingBar()
+        bar.layoutIfNeeded()
+        bar.panelSource = .newTab
+        let home = bar.plusButton.center
+        bar.hideControls(duration: 0)
+        #expect(bar.addressButton.alpha == 0 && bar.moreButton.alpha == 0)
+        bar.ride(from: CGPoint(x: 40, y: -300))
+        #expect(bar.plusButton.center == CGPoint(x: 40, y: -300))
+        bar.land()
+        bar.restoreControls()
+        #expect(bar.plusButton.center == home && bar.addressButton.alpha == 1 && bar.moreButton.alpha == 1)
+    }
+
+    /// Search has Reload, and New Tab beside an address it grew out of, and they come home from where they are on it.
+    @Test(arguments: [BrowserMobilePhoneBarView.PanelSource.address, .newTab])
+    @MainActor func whatIsBesideRidesHomeWithSearch(source: BrowserMobilePhoneBarView.PanelSource) throws {
+        let bar = floatingBar()
+        bar.layoutIfNeeded()
+        bar.panelSource = source
+        let (reload, plus) = (bar.reloadButton.center, bar.plusButton.center)
+        #expect(bar.besidePanel.count == (source == .address ? 2 : 1))
+        #expect(try #require(bar.besidePanel.first).shift == reload.x - bar.panelFrame.midX)
+        bar.hideControls(duration: 0)
+        // Search's field is twice as wide and 300 points up.
+        let middle = CGPoint(x: bar.panelFrame.midX, y: bar.panelFrame.midY - 300)
+        bar.ride(from: CGPoint(x: middle.x + bar.plusShift * 2, y: middle.y), spread: 2)
+        #expect(abs(bar.reloadButton.center.x - (middle.x + (reload.x - middle.x) * 2)) < 0.01)
+        #expect(abs(bar.plusButton.center.x - (middle.x + (plus.x - middle.x) * 2)) < 0.01)
+        #expect(bar.reloadButton.center.y == reload.y - 300 && bar.plusButton.center.y == plus.y - 300)
+        bar.land()
+        bar.restoreControls()
+        #expect(bar.reloadButton.center == reload && bar.plusButton.center == plus)
+        // A pull has pushed it all out.
+        bar.pullPlus(0.5)
+        #expect(bar.besidePanel.isEmpty)
+    }
+
     @Test(arguments: [false, true]) @MainActor func plusLeavesWithItsGlassAsScrollingHidesTheBar(vanishes: Bool) {
         let bar = floatingBar()
         bar.vanishes = vanishes
         for share in [0.2, 0.6, 1] {
             bar.setCollapseProgress(share)
-            #expect(abs(bar.plusButton.center.y - bar.glass.trailing.center.y) < 0.01)
-            #expect(abs(bar.plusButton.center.x - bar.glass.trailing.center.x) < 0.01)
+            #expect(abs(bar.plusButton.center.y - bar.glass.address.center.y) < 0.01)
+            #expect(abs(bar.moreButton.center.y - bar.glass.trailing.center.y) < 0.01)
+            #expect(abs(bar.moreButton.center.x - bar.glass.trailing.center.x) < 0.01)
         }
     }
 
@@ -316,7 +438,7 @@ struct BrowserMobileFloatingBarTests {
     func sidesFadeWithTheFingerThatLiftsNewTab(style: BrowserMobileBarStyle) {
         let bar = floatingBar(style)
         bar.panelSource = .newTab
-        let beside = style == .address ? bar.glass.address : bar.glass.trailing
+        let beside = bar.glass.trailing
         bar.hideControls(duration: 0.1, followsFinger: true)
         #expect(bar.glass.leading.alpha == 1 && beside.alpha == 1 && bar.tabStack.alpha == 1)
         #expect(bar.plusButton.alpha == 0)
@@ -358,15 +480,15 @@ struct BrowserMobileFloatingBarTests {
         #expect(bar.edgeBlur.share == 1)
     }
 
-    @Test @MainActor func liftedPlusStaysInACircleUntilTheFieldOpens() throws {
+    @Test @MainActor func liftedPlusStaysInItsCapsuleUntilTheFieldOpens() throws {
         let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
-        panel.collapsedCapsule = CGRect(x: 326, y: 0, width: 48, height: 48)
+        panel.collapsedCapsule = CGRect(x: 153, y: 0, width: 96, height: 48)
         panel.setFieldExpanded(false)
         let capsule = try #require(panel.field.superview)
-        #expect(capsule.frame == CGRect(x: 326, y: 0, width: 48, height: 48))
+        #expect(capsule.frame == CGRect(x: 153, y: 0, width: 96, height: 48))
         panel.setLift(seat: 1, glass: 1)
-        #expect(capsule.frame == CGRect(x: 340, y: 17, width: 46, height: 46))
-        #expect(panel.collapsedGlyph.center == CGPoint(x: 23, y: 23))
+        #expect(capsule.frame == CGRect(x: 153, y: 17, width: 96, height: 46))
+        #expect(panel.collapsedGlyph.center == CGPoint(x: 48, y: 23))
         #expect(panel.collapsedGlyph.alpha == 1)
         #expect(panel.field.alpha == 0)
         panel.setFieldExpanded(true)
@@ -374,7 +496,45 @@ struct BrowserMobileFloatingBarTests {
         #expect(panel.collapsedGlyph.alpha == 0)
         #expect(panel.field.alpha == 1)
         panel.setFieldExpanded(false)
-        #expect(capsule.frame == CGRect(x: 326, y: 0, width: 48, height: 48))
+        #expect(capsule.frame == CGRect(x: 153, y: 0, width: 96, height: 48))
+    }
+
+    /// Under a finger the address and the plus beside it fade where they stand, and a plus comes in in the middle.
+    @Test @MainActor func liftedPlusGivesWayToOneInTheMiddle() throws {
+        let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
+        panel.collapsedCapsule = CGRect(x: 84, y: 0, width: 234, height: 48)
+        panel.collapsedTitle = "example.com"
+        panel.collapsedPlusShift = 93
+        let symbol = UIImage(systemName: "arrow.clockwise")
+        panel.collapsedBeside = [BrowserMobileCapsuleGlyph(image: symbol, shift: -93)]
+        panel.setFieldExpanded(false)
+        let title = try #require(panel.field.superview?.subviews.first { $0 is BrowserMobileAddressButton })
+        #expect(panel.collapsedGlyph.center.x == 117 + 93 && title.alpha == 1)
+        // Reload goes and comes back with them.
+        let reload = try #require(panel.field.superview?.subviews.first { ($0 as? UIImageView)?.image == symbol })
+        #expect(reload.center.x == 117 - 93 && reload.alpha == 1)
+        panel.setLift(seat: 0.175, glass: 0.1)
+        #expect(abs(reload.alpha - 0.5) < 0.01 && reload.alpha == title.alpha)
+        #expect(reload.alpha == panel.collapsedGlyph.alpha)
+        panel.setLift(seat: 0.35, glass: 0.2)
+        #expect(reload.alpha == 0 && title.alpha == 0 && panel.collapsedGlyph.alpha == 0 && panel.collapsedGlyph.center
+            .x == 117 + 93)
+        panel.setLift(seat: 0.55, glass: 0.4)
+        #expect(panel.collapsedGlyph.center.x == 117)
+        #expect(panel.collapsedGlyph.alpha > 0.1 && panel.collapsedGlyph.alpha < 0.9)
+        panel.setLift(seat: 1, glass: 1)
+        #expect(panel.collapsedGlyph.center.x == 117 && panel.collapsedGlyph.alpha == 1)
+        // Let go there, search opens; closed, the plus is at its own place from the start.
+        panel.setFieldExpanded(true)
+        #expect(panel.returnPlus())
+        panel.setFieldExpanded(false)
+        #expect(panel.collapsedGlyph.center.x == 117 + 93 && title.alpha == 1 && !panel.returnPlus())
+        // Taken back, the one in the middle fades there.
+        panel.setLift(seat: 1, glass: 1)
+        #expect(panel.returnPlus() && panel.collapsedGlyph.layer.animation(forKey: "return") != nil)
+        panel.setFieldExpanded(false)
+        #expect(panel.collapsedGlyph.center.x == 117 + 93 && panel.collapsedGlyph.alpha == 1 && title.alpha == 1)
+        #expect(reload.center.x == 117 - 93 && reload.alpha == 1)
     }
 
     @Test @MainActor func searchHasTheSystemsLookOverAnyBarAndIncognitoIsDark() {

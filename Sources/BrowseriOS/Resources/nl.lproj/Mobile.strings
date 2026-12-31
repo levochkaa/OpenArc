@@ -212,7 +212,9 @@
 "Smaller Text" = "Kleinere tekst";
 "App Settings" = "App-instellingen";
 "Collapse Bottom Bar" = "Onderste balk samenvouwen";
-"Fully Hide Bottom Bar on Scroll" = "Onderste balk volledig verbergen bij scrollen";
+"On Scroll" = "Bij scrollen";
+"Collapse" = "Samenvouwen";
+"Hide Completely" = "Volledig verbergen";
 "Page Zoom" = "Paginazoom";
 "Request Desktop Site" = "Desktopsite aanvragen";
 "Request Mobile Site" = "Mobiele site aanvragen";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Houd %@ ingedrukt om al je ruimtes te zien";
 "Sign In with Email" = "Inloggen met e-mail";
 "Tab Layout" = "Tabbladweergave";
-"Address Bar" = "Adresbalk";
+"Bottom Bar" = "Onderste balk";
 "Docked" = "Vast";
 "Floating" = "Zwevend";
 "Floating with Address" = "Zwevend met adres";

@@ -212,7 +212,9 @@
 "Smaller Text" = "Manjše besedilo";
 "App Settings" = "Nastavitve aplikacije";
 "Collapse Bottom Bar" = "Strni spodnjo vrstico";
-"Fully Hide Bottom Bar on Scroll" = "Med drsenjem povsem skrij spodnjo vrstico";
+"On Scroll" = "Med drsenjem";
+"Collapse" = "Strni";
+"Hide Completely" = "Povsem skrij";
 "Page Zoom" = "Povečava strani";
 "Request Desktop Site" = "Zahtevaj različico za računalnike";
 "Request Mobile Site" = "Zahtevaj mobilno različico";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Držite %@, da vidite vse prostore";
 "Sign In with Email" = "Prijava z e-pošto";
 "Tab Layout" = "Prikaz zavihkov";
-"Address Bar" = "Naslovna vrstica";
+"Bottom Bar" = "Spodnja vrstica";
 "Docked" = "Zasidrana";
 "Floating" = "Lebdeča";
 "Floating with Address" = "Lebdeča z naslovom";

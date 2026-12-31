@@ -12,6 +12,7 @@ import com.levochkaa.openarc.ui.kit.SymbolWeight
 import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.lerp
+import com.levochkaa.openarc.ui.shell.PlusSwap
 import com.levochkaa.openarc.ui.shell.SiteName
 import com.levochkaa.openarc.ui.shell.mix
 import kotlin.math.max
@@ -71,6 +72,12 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
 
     /** How far the title stands from the middle of the finished capsule: its place in the whole address. */
     var titleShift = 0f
+
+    /**
+     * How far the plus is from the middle of the bar's capsule: beside an address it stands at the end. As a finger lifts
+     * the capsule it leaves with the address, and another comes in in the middle.
+     */
+    var plusShift = 0f
 
     /** Another panel draws the capsule now; what is on it still shows. */
     var isGone = false
@@ -142,8 +149,7 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
             if (seat > 0) {
                 val side = height.toFloat()
                 val half = min(frame.width(), width.toFloat()) / 2
-                if (isAtEnd) move(width - side, 0f, width.toFloat(), side, seat)
-                else move(width / 2f - half, 0f, width / 2f + half, side, seat)
+                move(width / 2f - half, 0f, width / 2f + half, side, seat)
             }
             move(0f, 0f, width.toFloat(), height.toFloat(), share)
         }
@@ -152,9 +158,6 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
 
     private fun move(left: Float, top: Float, right: Float, bottom: Float, share: Float) =
         frame.set(lerp(frame.left, left, share), lerp(frame.top, top, share), lerp(frame.right, right, share), lerp(frame.bottom, bottom, share))
-
-    /** New Tab's circle at the floating bar's end: the field widens away from it. */
-    private val isAtEnd: Boolean get() = isBare && title == null && capsule.width() < capsule.height() * 1.5f && capsule.centerX() - left > width / 2f + 1
 
     override fun dispatchDraw(canvas: Canvas) {
         val radius = frame.height() / 2
@@ -191,11 +194,14 @@ internal class BarCapsule(context: Context) : FrameLayout(context) {
             }
         }
         val half = plus.intrinsicWidth / 2
-        val x = (if (isAtEnd) frame.right - min(frame.height(), frame.width()) / 2 else frame.centerX()).roundToInt()
+        val isBeside = plusShift != 0f && !PlusSwap.isInMiddle(seat)
+        val shown = if (isBeside) PlusSwap.beside(seat) else if (plusShift != 0f) PlusSwap.middle(seat) else 1f
+        val shift = if (isBeside) plusShift * frame.width() / max(capsule.width(), 1f) else 0f
+        val x = (frame.centerX() + shift).roundToInt()
         val y = frame.centerY().roundToInt()
         plus.setBounds(x - half, y - half, x + half, y + half)
         plus.setTint(tint)
-        plus.alpha = (plusAlpha * 255).roundToInt()
+        plus.alpha = (plusAlpha * shown * 255).roundToInt()
         plus.draw(canvas)
     }
 

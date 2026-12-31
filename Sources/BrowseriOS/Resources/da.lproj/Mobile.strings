@@ -212,7 +212,9 @@
 "Smaller Text" = "Mindre tekst";
 "App Settings" = "Appindstillinger";
 "Collapse Bottom Bar" = "Skjul bundlinje";
-"Fully Hide Bottom Bar on Scroll" = "Skjul bundlinjen helt ved rulning";
+"On Scroll" = "Ved rulning";
+"Collapse" = "Gør mindre";
+"Hide Completely" = "Skjul helt";
 "Page Zoom" = "Sidezoom";
 "Request Desktop Site" = "Anmod om computerwebsted";
 "Request Mobile Site" = "Anmod om mobilwebsted";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Hold %@ nede for at se alle rum";
 "Sign In with Email" = "Log ind med e-mail";
 "Tab Layout" = "Fanevisning";
-"Address Bar" = "Adresselinje";
+"Bottom Bar" = "Bundlinje";
 "Docked" = "Fastgjort";
 "Floating" = "Flydende";
 "Floating with Address" = "Flydende med adresse";

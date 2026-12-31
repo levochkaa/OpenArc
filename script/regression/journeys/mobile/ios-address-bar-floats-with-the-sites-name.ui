@@ -6,13 +6,17 @@ click browser.showTabs
 wait --settled
 click browser.settings
 wait browser.settingsList
-reveal browser.settings.barStyle
+reveal browser.settings.bottomBar
 wait --settled
-click browser.settings.barStyle
-ios: wait menuitem "Floating with Address"
+click browser.settings.bottomBar
+wait browser.barSettings.style.floating
 wait --settled
-ios: click menuitem "Floating with Address"
-android: click button "Floating with Address"
+reveal browser.barSettings.style.address
+wait --settled
+click browser.barSettings.style.address
+wait --settled
+click browser.sheet.back
+wait browser.settings.done
 wait --settled
 click browser.settings.done
 wait browser.settingsList --gone
@@ -21,7 +25,7 @@ wait --settled
 click browser.tabCard.*
 wait browser.address
 expect browser.bar.reload
-phone: measure right browser.address left browser.newTab --is 4..40
+phone: measure right browser.address left browser.pageMenu --is 4..40
 click browser.address
 wait browser.searchField
 click browser.dismissPanel
@@ -30,10 +34,17 @@ click browser.showTabs
 wait --settled
 click browser.settings
 wait browser.settingsList
-reveal browser.settings.barStyle
+reveal browser.settings.bottomBar
 wait --settled
-click browser.settings.barStyle
-ios: wait menuitem "Floating"
+click browser.settings.bottomBar
+wait browser.barSettings.style.floating
 wait --settled
-ios: click menuitem "Floating"
-android: click button "Floating"
+reveal browser.barSettings.style.floating
+wait --settled
+click browser.barSettings.style.floating
+wait --settled
+click browser.sheet.back
+wait browser.settings.done
+wait --settled
+click browser.settings.done
+wait --settled

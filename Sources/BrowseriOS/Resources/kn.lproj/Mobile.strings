@@ -212,7 +212,9 @@
 "Smaller Text" = "ಚಿಕ್ಕ ಪಠ್ಯ";
 "App Settings" = "ಅಪ್ಲಿಕೇಶನ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳು";
 "Collapse Bottom Bar" = "ಕೆಳಗಿನ ಬಾರ್ ಸಂಕುಚಿಸಿ";
-"Fully Hide Bottom Bar on Scroll" = "ಸ್ಕ್ರಾಲ್ ಮಾಡುವಾಗ ಕೆಳಗಿನ ಬಾರ್ ಪೂರ್ಣವಾಗಿ ಮರೆಮಾಡಿ";
+"On Scroll" = "ಸ್ಕ್ರಾಲ್ ಮಾಡುವಾಗ";
+"Collapse" = "ಸಂಕುಚಿಸಿ";
+"Hide Completely" = "ಪೂರ್ಣವಾಗಿ ಮರೆಮಾಡಿ";
 "Page Zoom" = "ಪುಟ ಜೂಮ್";
 "Request Desktop Site" = "ಡೆಸ್ಕ್‌ಟಾಪ್ ಸೈಟ್ ವಿನಂತಿಸಿ";
 "Request Mobile Site" = "ಮೊಬೈಲ್ ಸೈಟ್ ವಿನಂತಿಸಿ";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "ಎಲ್ಲಾ ಸ್ಪೇಸ್‌ಗಳನ್ನು ನೋಡಲು %@ ಒತ್ತಿ ಹಿಡಿಯಿರಿ";
 "Sign In with Email" = "ಇಮೇಲ್ ಮೂಲಕ ಸೈನ್ ಇನ್ ಮಾಡಿ";
 "Tab Layout" = "ಟ್ಯಾಬ್ ವಿನ್ಯಾಸ";
-"Address Bar" = "ವಿಳಾಸ ಪಟ್ಟಿ";
+"Bottom Bar" = "ಕೆಳಗಿನ ಬಾರ್";
 "Docked" = "ಕೆಳಗೆ ಜೋಡಿಸಿದ";
 "Floating" = "ತೇಲುವ";
 "Floating with Address" = "ವಿಳಾಸದೊಂದಿಗೆ ತೇಲುವ";

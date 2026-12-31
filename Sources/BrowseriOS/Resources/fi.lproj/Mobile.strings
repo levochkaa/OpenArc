@@ -212,7 +212,9 @@
 "Smaller Text" = "Pienempi teksti";
 "App Settings" = "Sovellusasetukset";
 "Collapse Bottom Bar" = "Kutista alapalkki";
-"Fully Hide Bottom Bar on Scroll" = "Piilota alapalkki kokonaan vieritettäessä";
+"On Scroll" = "Vieritettäessä";
+"Collapse" = "Kutista";
+"Hide Completely" = "Piilota kokonaan";
 "Page Zoom" = "Sivun zoomaus";
 "Request Desktop Site" = "Pyydä tietokoneversiota";
 "Request Mobile Site" = "Pyydä mobiiliversiota";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Näet kaikki tilat pitämällä %@ painettuna";
 "Sign In with Email" = "Kirjaudu sisään sähköpostilla";
 "Tab Layout" = "Välilehtien asettelu";
-"Address Bar" = "Osoitepalkki";
+"Bottom Bar" = "Alapalkki";
 "Docked" = "Kiinnitetty";
 "Floating" = "Kelluva";
 "Floating with Address" = "Kelluva, jossa osoite";

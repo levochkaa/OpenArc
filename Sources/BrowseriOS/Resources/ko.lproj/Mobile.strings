@@ -212,7 +212,9 @@
 "Smaller Text" = "텍스트 작게";
 "App Settings" = "앱 설정";
 "Collapse Bottom Bar" = "하단 바 접기";
-"Fully Hide Bottom Bar on Scroll" = "스크롤 시 하단 바 완전히 숨기기";
+"On Scroll" = "스크롤 시";
+"Collapse" = "접기";
+"Hide Completely" = "완전히 숨기기";
 "Page Zoom" = "페이지 확대/축소";
 "Request Desktop Site" = "데스크탑 사이트 요청";
 "Request Mobile Site" = "모바일 사이트 요청";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "%@을(를) 길게 누르면 모든 공간이 표시됩니다";
 "Sign In with Email" = "이메일로 로그인";
 "Tab Layout" = "탭 레이아웃";
-"Address Bar" = "주소 막대";
+"Bottom Bar" = "하단 바";
 "Docked" = "고정";
 "Floating" = "플로팅";
 "Floating with Address" = "주소가 있는 플로팅";

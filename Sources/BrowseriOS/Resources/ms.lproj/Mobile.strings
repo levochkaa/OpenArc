@@ -212,7 +212,9 @@
 "Smaller Text" = "Kecilkan Teks";
 "App Settings" = "Tetapan Apl";
 "Collapse Bottom Bar" = "Runtuhkan Bar Bawah";
-"Fully Hide Bottom Bar on Scroll" = "Sembunyikan Bar Bawah Sepenuhnya Semasa Menatal";
+"On Scroll" = "Semasa Menatal";
+"Collapse" = "Runtuhkan";
+"Hide Completely" = "Sembunyikan Sepenuhnya";
 "Page Zoom" = "Zum Halaman";
 "Request Desktop Site" = "Minta Tapak Desktop";
 "Request Mobile Site" = "Minta Tapak Mudah Alih";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Tahan %@ untuk melihat setiap Ruang";
 "Sign In with Email" = "Log Masuk dengan E-mel";
 "Tab Layout" = "Susun Atur Tab";
-"Address Bar" = "Bar Alamat";
+"Bottom Bar" = "Bar Bawah";
 "Docked" = "Berlabuh";
 "Floating" = "Terapung";
 "Floating with Address" = "Terapung dengan Alamat";

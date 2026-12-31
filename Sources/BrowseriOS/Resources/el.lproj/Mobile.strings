@@ -212,7 +212,9 @@
 "Smaller Text" = "Μικρότερο κείμενο";
 "App Settings" = "Ρυθμίσεις εφαρμογής";
 "Collapse Bottom Bar" = "Σύμπτυξη κάτω γραμμής";
-"Fully Hide Bottom Bar on Scroll" = "Πλήρης απόκρυψη κάτω γραμμής κατά την κύλιση";
+"On Scroll" = "Κατά την κύλιση";
+"Collapse" = "Σύμπτυξη";
+"Hide Completely" = "Πλήρης απόκρυψη";
 "Page Zoom" = "Ζουμ σελίδας";
 "Request Desktop Site" = "Αίτημα για ιστότοπο υπολογιστή";
 "Request Mobile Site" = "Αίτημα για ιστότοπο κινητού";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Κρατήστε πατημένο το %@ για να δείτε όλους τους χώρους";
 "Sign In with Email" = "Σύνδεση με email";
 "Tab Layout" = "Διάταξη καρτελών";
-"Address Bar" = "Γραμμή διευθύνσεων";
+"Bottom Bar" = "Κάτω γραμμή";
 "Docked" = "Αγκυρωμένη";
 "Floating" = "Αιωρούμενη";
 "Floating with Address" = "Αιωρούμενη με διεύθυνση";

@@ -284,5 +284,8 @@ internal object SwipeRules {
 
     /** New Tab pulled far enough out, or flicked, opens search. */
     fun pullOpensSearch(travel: Float, width: Float, velocity: Float): Boolean =
-        travel > 0 && velocity > -100 && (travel > min(width * 0.3f, 160f) || velocity > 400)
+        travel > 0 && velocity > -100 && (travel > pullReach(width) || velocity > 400)
+
+    /** How far a slow pull takes New Tab until letting go opens search. */
+    fun pullReach(width: Float): Float = min(width * 0.3f, 160f)
 }

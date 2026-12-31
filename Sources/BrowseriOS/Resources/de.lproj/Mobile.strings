@@ -212,7 +212,9 @@
 "Smaller Text" = "Kleinerer Text";
 "App Settings" = "App-Einstellungen";
 "Collapse Bottom Bar" = "Untere Leiste einklappen";
-"Fully Hide Bottom Bar on Scroll" = "Untere Leiste beim Scrollen ganz ausblenden";
+"On Scroll" = "Beim Scrollen";
+"Collapse" = "Einklappen";
+"Hide Completely" = "Ganz ausblenden";
 "Page Zoom" = "Seitenzoom";
 "Request Desktop Site" = "Desktop-Website anfordern";
 "Request Mobile Site" = "Mobile Website anfordern";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Halten Sie %@ gedrückt, um alle Spaces zu sehen";
 "Sign In with Email" = "Mit E-Mail anmelden";
 "Tab Layout" = "Tabansicht";
-"Address Bar" = "Adressleiste";
+"Bottom Bar" = "Untere Leiste";
 "Docked" = "Angedockt";
 "Floating" = "Schwebend";
 "Floating with Address" = "Schwebend mit Adresse";

@@ -212,7 +212,9 @@
 "Smaller Text" = "نص أصغر";
 "App Settings" = "إعدادات التطبيق";
 "Collapse Bottom Bar" = "طي الشريط السفلي";
-"Fully Hide Bottom Bar on Scroll" = "إخفاء الشريط السفلي بالكامل عند التمرير";
+"On Scroll" = "عند التمرير";
+"Collapse" = "طي";
+"Hide Completely" = "إخفاء بالكامل";
 "Page Zoom" = "تكبير/تصغير الصفحة";
 "Request Desktop Site" = "طلب موقع الكمبيوتر";
 "Request Mobile Site" = "طلب موقع الجوال";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "اضغط مطولًا على %@ لرؤية كل المساحات";
 "Sign In with Email" = "تسجيل الدخول بالبريد الإلكتروني";
 "Tab Layout" = "تخطيط علامات التبويب";
-"Address Bar" = "شريط العنوان";
+"Bottom Bar" = "الشريط السفلي";
 "Docked" = "مثبّت";
 "Floating" = "عائم";
 "Floating with Address" = "عائم مع العنوان";

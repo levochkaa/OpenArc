@@ -212,7 +212,9 @@
 "Smaller Text" = "Văn bản nhỏ hơn";
 "App Settings" = "Cài đặt ứng dụng";
 "Collapse Bottom Bar" = "Thu gọn thanh dưới cùng";
-"Fully Hide Bottom Bar on Scroll" = "Ẩn hoàn toàn thanh dưới cùng khi cuộn";
+"On Scroll" = "Khi cuộn";
+"Collapse" = "Thu gọn";
+"Hide Completely" = "Ẩn hoàn toàn";
 "Page Zoom" = "Thu phóng trang";
 "Request Desktop Site" = "Yêu cầu trang web cho máy tính";
 "Request Mobile Site" = "Yêu cầu trang web cho di động";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Giữ %@ để xem mọi không gian";
 "Sign In with Email" = "Đăng nhập bằng email";
 "Tab Layout" = "Bố cục tab";
-"Address Bar" = "Thanh địa chỉ";
+"Bottom Bar" = "Thanh dưới cùng";
 "Docked" = "Gắn cố định";
 "Floating" = "Nổi";
 "Floating with Address" = "Nổi kèm địa chỉ";

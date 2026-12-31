@@ -212,7 +212,9 @@
 "Smaller Text" = "Kisebb szöveg";
 "App Settings" = "Alkalmazásbeállítások";
 "Collapse Bottom Bar" = "Alsó sáv összecsukása";
-"Fully Hide Bottom Bar on Scroll" = "Alsó sáv teljes elrejtése görgetéskor";
+"On Scroll" = "Görgetéskor";
+"Collapse" = "Összecsukás";
+"Hide Completely" = "Teljes elrejtés";
 "Page Zoom" = "Oldalnagyítás";
 "Request Desktop Site" = "Asztali webhely kérése";
 "Request Mobile Site" = "Mobilwebhely kérése";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Az összes tér megtekintéséhez tartsa lenyomva: %@";
 "Sign In with Email" = "Bejelentkezés e-maillel";
 "Tab Layout" = "Lapok elrendezése";
-"Address Bar" = "Címsor";
+"Bottom Bar" = "Alsó sáv";
 "Docked" = "Rögzített";
 "Floating" = "Lebegő";
 "Floating with Address" = "Lebegő, címmel";

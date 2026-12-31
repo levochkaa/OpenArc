@@ -212,7 +212,9 @@
 "Smaller Text" = "Menší text";
 "App Settings" = "Nastavenia aplikácie";
 "Collapse Bottom Bar" = "Zbaliť spodnú lištu";
-"Fully Hide Bottom Bar on Scroll" = "Pri posúvaní úplne skryť spodnú lištu";
+"On Scroll" = "Pri posúvaní";
+"Collapse" = "Zbaliť";
+"Hide Completely" = "Úplne skryť";
 "Page Zoom" = "Priblíženie stránky";
 "Request Desktop Site" = "Zobraziť verziu pre počítač";
 "Request Mobile Site" = "Zobraziť mobilnú verziu";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Podržaním %@ zobrazíte všetky priestory";
 "Sign In with Email" = "Prihlásiť sa e-mailom";
 "Tab Layout" = "Rozloženie kariet";
-"Address Bar" = "Panel s adresou";
+"Bottom Bar" = "Spodná lišta";
 "Docked" = "Ukotvený";
 "Floating" = "Plávajúci";
 "Floating with Address" = "Plávajúci s adresou";

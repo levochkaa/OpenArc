@@ -212,7 +212,9 @@
 "Smaller Text" = "ข้อความขนาดเล็กลง";
 "App Settings" = "การตั้งค่าแอป";
 "Collapse Bottom Bar" = "ยุบแถบด้านล่าง";
-"Fully Hide Bottom Bar on Scroll" = "ซ่อนแถบด้านล่างทั้งหมดเมื่อเลื่อน";
+"On Scroll" = "เมื่อเลื่อน";
+"Collapse" = "ยุบ";
+"Hide Completely" = "ซ่อนทั้งหมด";
 "Page Zoom" = "ซูมหน้า";
 "Request Desktop Site" = "ขอไซต์เดสก์ท็อป";
 "Request Mobile Site" = "ขอไซต์สำหรับอุปกรณ์เคลื่อนที่";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "กด %@ ค้างไว้เพื่อดูพื้นที่ทั้งหมด";
 "Sign In with Email" = "ลงชื่อเข้าใช้ด้วยอีเมล";
 "Tab Layout" = "เลย์เอาต์แท็บ";
-"Address Bar" = "แถบที่อยู่";
+"Bottom Bar" = "แถบด้านล่าง";
 "Docked" = "ตรึงไว้";
 "Floating" = "ลอย";
 "Floating with Address" = "ลอยพร้อมที่อยู่";

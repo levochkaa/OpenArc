@@ -838,7 +838,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             isLoading: tab?.state.isLoading == true,
         )
         // Search on its way into the bar turns into the address it opened, and not the one before.
-        if surface != nil, mode == .browsing, bar.panelShowsAddress, searchPanel.collapsedTitle != nil {
+        if surface != nil, mode == .browsing, bar.showsAddress, searchPanel.collapsedTitle != nil {
             searchPanel.collapsedTitle = Self.displayAddress(tab?.urlString)
             searchPanel.isCollapsedTitleInsecure = bar.addressButton.isInsecure
         }
@@ -1007,6 +1007,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 title: String(mobile: "Copy Link"), image: UIImage(systemName: "link"),
                 attributes: shareURL == nil ? .disabled : [],
             ) { [weak self] _ in self?.copyLink() },
+            UIAction(
+                title: String(mobile: "Share"), image: UIImage(systemName: "square.and.arrow.up"),
+                attributes: workspace.selectedTab.flatMap(sharedItems) == nil ? .disabled : [],
+            ) { [weak self] _ in
+                guard let self else { return }
+                sharePage(from: bar.glass.address)
+            },
         ])
     }
 
@@ -1786,7 +1793,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
             ]
         }
         matchSurfaceTintToBar()
+        let plusShift = searchPanel.collapsedPlusShift
         matchSearchFieldToBar()
+        // A swipe has taken the plus to the middle: it comes back at its own place, and does not cross the name.
+        let isPlusNew = searchPanel.returnPlus() || plusShift != searchPanel.collapsedPlusShift
+        if isPlusNew { UIView.performWithoutAnimation { searchPanel.layoutIfNeeded() } }
         let resting = restingBarFrame
         let distance = max(resting.minY - surface.frame.minY, 1)
         // Let go slowly, the panel takes longer the farther it has to go;
@@ -1809,10 +1820,19 @@ final class BrowserMobilePhoneViewController: UIViewController {
             view.insertSubview(surface, belowSubview: bar)
             let glyph = isPageMenu ? pagePanel.collapsedGlyph : searchPanel.collapsedGlyph
             // Where it shows now: the panel may still be on its way up.
-            let layer = glyph.layer.presentation() ?? glyph.layer
             let root = view.layer.presentation() ?? view.layer
-            let middle = layer.convert(CGPoint(x: layer.bounds.midX, y: layer.bounds.midY), to: root)
-            bar.ride(from: CGPoint(x: middle.x - bar.frame.minX, y: middle.y - bar.frame.minY))
+            let middle =
+                if isPlusNew, let field = glyph.superview?.layer {
+                    (field.presentation() ?? field).convert(glyph.center, to: root)
+                } else {
+                    (glyph.layer.presentation() ?? glyph.layer).convert(
+                        CGPoint(x: glyph.bounds.midX, y: glyph.bounds.midY), to: root,
+                    )
+                }
+            bar.ride(
+                from: CGPoint(x: middle.x - bar.frame.minX, y: middle.y - bar.frame.minY),
+                spread: isPageMenu ? nil : searchPanel.collapsedSpread,
+            )
         }
         let floats = bar.style.isFloating
         let returnPage = {
@@ -1943,7 +1963,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// The search field, closed, looks like what it grows out of: New Tab, or the floating bar's address.
     private func matchSearchFieldToBar() {
         searchPanel.collapsedCapsule = bar.style.isFloating ? bar.panelCapsule(width: view.bounds.width) : nil
-        searchPanel.collapsedTitle = bar.panelShowsAddress ? Self.displayAddress(workspace.selectedTab?.urlString) : nil
+        // New Tab beside the address lifts all their capsule, unless a pull has pushed the name out of it.
+        searchPanel.collapsedTitle = bar.showsAddress && bar.pushedName == 0
+            ? Self.displayAddress(workspace.selectedTab?.urlString)
+            : nil
+        searchPanel.collapsedPlusShift = bar.plusShift
+        searchPanel.collapsedBeside = bar.besidePanel
         searchPanel.isCollapsedTitleInsecure = bar.addressButton.isInsecure
         searchPanel.collapsedStyle = bar.isDark ? .dark : .light
     }
@@ -4074,9 +4099,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         tipView.barGlow.isHidden = bar.style.isFloating
         tipView.targetFrame =
             switch tipTarget {
-            case .plus where bar.style.isFloating:
-                bar.convert((bar.showsAddress ? bar.glass.trailing : bar.glass.address).frame, to: view)
-            case .more where bar.style == .floating: bar.convert(bar.glass.trailing.frame, to: view)
+            case .plus where bar.style.isFloating && !bar.showsAddress: bar.convert(bar.glass.address.frame, to: view)
+            case .more where bar.style.isFloating: bar.convert(bar.glass.trailing.frame, to: view)
             case .tabStack where bar.style.isFloating: bar.convert(bar.glass.leading.frame, to: view)
             case .plus: bar.convert(bar.frame(of: bar.plusButton), to: view)
             case .more: bar.convert(bar.frame(of: bar.moreButton), to: view)
@@ -4387,22 +4411,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
         let arrow = source == nil || source === bar.moreButton
         // The arrow alone on its circle of glass takes the whole circle along.
-        let source = arrow && bar.style == .floating ? bar.glass.trailing : source ?? bar.moreButton
+        let source = arrow && bar.style.isFloating ? bar.glass.trailing : source ?? bar.moreButton
         if #available(iOS 18,*) { controller.preferredTransition = .zoom { _ in source } }
-        if arrow { bar.setArrowCircle(true) }
         if traitCollection.horizontalSizeClass != .compact {
             if #available(iOS 16,*) { controller.popoverPresentationController?.sourceItem = source }
             else {
                 controller.popoverPresentationController?.sourceView = source
                 controller.popoverPresentationController?.sourceRect = source.bounds
-            }
-        }
-        controller.completionWithItemsHandler = { [bar] _, _, _, _ in
-            // Once the sheet is back in it.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction]) {
-                    bar.setArrowCircle(false)
-                }
             }
         }
         present(controller, animated: true)
@@ -4754,8 +4769,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     /// it is at tells.
     private func swipeSource(_ gesture: UIPanGestureRecognizer) -> BrowserMobilePhoneBarView.PanelSource {
         guard bar.showsAddress else { return .newTab }
-        let plus = bar.frame(of: bar.plusButton)
-        return (plus.minX...plus.maxX).contains(gesture.location(in: bar).x) ? .newTab : .address
+        return gesture.location(in: bar).x >= bar.frame(of: bar.plusButton).minX ? .newTab : .address
     }
 
     /// A lift out of the bar opens search unless the finger heads back down:
@@ -5060,8 +5074,11 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
 
     /// New Tab pulled far enough out, or flicked, opens search.
     nonisolated static func pullOpensSearch(travel: CGFloat, width: CGFloat, velocity: CGFloat) -> Bool {
-        travel > 0 && velocity > -100 && (travel > min(width * 0.3, 160) || velocity > 400)
+        travel > 0 && velocity > -100 && (travel > pullReach(width: width) || velocity > 400)
     }
+
+    /// How far a slow pull takes New Tab until letting go opens search.
+    nonisolated static func pullReach(width: CGFloat) -> CGFloat { min(width * 0.3, 160) }
 
     /// The pulled-out New Tab goes on into the search panel, and the page from where the finger left it into its card.
     private func openPulledSearch(_ swipe: BarSwipe) {
@@ -5231,7 +5248,9 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             if swipe.pullsNewTab { pullNewTab(swipe, by: -progress * view.bounds.width) }
             if bar.showsAddress {
                 let next = swipe.toID.flatMap { id in workspace.tabs.first { $0.id == id } }
-                bar.slideAddress(progress, neighbor: Self.displayAddress(next?.urlString))
+                bar.slideAddress(
+                    swipe.pullsNewTab ? bar.pushedName : progress, neighbor: Self.displayAddress(next?.urlString),
+                )
             }
         case .up: layoutUpSwipe(swipe, progress: progress)
         }

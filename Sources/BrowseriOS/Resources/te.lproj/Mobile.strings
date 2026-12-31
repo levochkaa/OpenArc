@@ -212,7 +212,9 @@
 "Smaller Text" = "చిన్న టెక్స్ట్";
 "App Settings" = "యాప్ సెట్టింగ్‌లు";
 "Collapse Bottom Bar" = "దిగువ బార్‌ను కుదించండి";
-"Fully Hide Bottom Bar on Scroll" = "స్క్రోల్ చేసేటప్పుడు దిగువ బార్‌ను పూర్తిగా దాచండి";
+"On Scroll" = "స్క్రోల్ చేసేటప్పుడు";
+"Collapse" = "కుదించండి";
+"Hide Completely" = "పూర్తిగా దాచండి";
 "Page Zoom" = "పేజీ జూమ్";
 "Request Desktop Site" = "డెస్క్‌టాప్ సైట్‌ను అభ్యర్థించండి";
 "Request Mobile Site" = "మొబైల్ సైట్‌ను అభ్యర్థించండి";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "ప్రతి స్పేస్‌ను చూడటానికి %@ను నొక్కి పట్టుకోండి";
 "Sign In with Email" = "ఇమెయిల్‌తో సైన్ ఇన్ చేయండి";
 "Tab Layout" = "ట్యాబ్ లేఅవుట్";
-"Address Bar" = "అడ్రస్ బార్";
+"Bottom Bar" = "దిగువ బార్";
 "Docked" = "కింద జోడించినది";
 "Floating" = "తేలియాడే";
 "Floating with Address" = "చిరునామాతో తేలియాడే";

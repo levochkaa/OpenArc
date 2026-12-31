@@ -152,7 +152,7 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         val width = window.view.width.toFloat().coerceAtLeast(1f)
         val next = toId?.let { id -> workspace.state.value.tabs.firstOrNull { it.id == id } }
         val share = dx / width
-        if (pullsNewTab) window.bar.slideAddress(share, "")
+        if (pullsNewTab) window.bar.slideAddress(window.bar.pushedName, "")
         else if (next != null) window.bar.slideAddress(share, PageCommands.displayAddress(next.url))
         else window.bar.slideAddress(Motion.rubberBand(abs(share), 0.12f) * sign(share), "")
     }

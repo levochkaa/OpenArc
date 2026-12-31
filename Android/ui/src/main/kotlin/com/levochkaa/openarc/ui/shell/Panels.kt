@@ -167,7 +167,6 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     private fun raise(panel: BarPanel, isSearch: Boolean): PanelSurface {
         window.motion.show()
         findCapsule()
-        panel.setSource(bar.isFloating, bar.address.title.takeIf { bar.panelShowsAddress }, bar.address.isInsecure)
         panel.setCapsule(capsuleFrame, bar.looksDark)
         val surface = PanelSurface(window.activity, panel, bar, view.content, isSearch) { moved(it, isSearch) }
         stand(surface)
@@ -215,7 +214,9 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     private fun stand(surface: PanelSurface) {
         surface.barTop = window.barTop
         findCapsule()
+        surface.panel.setSource(bar.isFloating, bar.address.title.takeIf { bar.panelShowsAddress }, bar.address.isInsecure)
         surface.panel.moveCapsule(capsuleFrame)
+        surface.panel.setPlusShift(bar.plusShift)
         if (!bar.isFloating) return
         surface.source = RectF(capsule).apply { offset(0f, window.barTop) }.also { surface.barTop = it.top }
     }

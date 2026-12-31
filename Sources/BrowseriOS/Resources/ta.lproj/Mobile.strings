@@ -212,7 +212,9 @@
 "Smaller Text" = "உரையைச் சிறிதாக்கு";
 "App Settings" = "ஆப்ஸ் அமைப்புகள்";
 "Collapse Bottom Bar" = "கீழ்ப்பட்டியைச் சுருக்கு";
-"Fully Hide Bottom Bar on Scroll" = "உருட்டும்போது கீழ்ப்பட்டியை முழுவதும் மறை";
+"On Scroll" = "உருட்டும்போது";
+"Collapse" = "சுருக்கு";
+"Hide Completely" = "முழுவதும் மறை";
 "Page Zoom" = "பக்க அளவு";
 "Request Desktop Site" = "டெஸ்க்டாப் தளத்தைக் கோரு";
 "Request Mobile Site" = "மொபைல் தளத்தைக் கோரு";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "எல்லா ஸ்பேஸ்களையும் பார்க்க %@ஐ அழுத்திப் பிடிக்கவும்";
 "Sign In with Email" = "மின்னஞ்சல் மூலம் உள்நுழை";
 "Tab Layout" = "தாவல் தளவமைப்பு";
-"Address Bar" = "முகவரிப் பட்டி";
+"Bottom Bar" = "கீழ்ப்பட்டி";
 "Docked" = "கீழே இணைந்தது";
 "Floating" = "மிதக்கும்";
 "Floating with Address" = "முகவரியுடன் மிதக்கும்";

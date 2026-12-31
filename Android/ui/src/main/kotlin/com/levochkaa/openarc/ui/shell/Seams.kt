@@ -25,6 +25,9 @@ interface BarPanel {
      */
     fun setSource(isBare: Boolean, title: String?, isInsecure: Boolean) {}
 
+    /** How far the plus is from the middle of the closed capsule, in pixels. */
+    fun setPlusShift(shift: Float) {}
+
     /**
      * How far the capsule has come off the floating bar's glass to its place in the panel, [seat] 0 to 1, and how much of
      * the panel's own [glass] shows. Runs before [setShare].

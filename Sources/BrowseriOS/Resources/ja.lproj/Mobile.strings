@@ -212,7 +212,9 @@
 "Smaller Text" = "文字を小さく";
 "App Settings" = "アプリの設定";
 "Collapse Bottom Bar" = "下部バーを折りたたむ";
-"Fully Hide Bottom Bar on Scroll" = "スクロール時に下部バーを完全に隠す";
+"On Scroll" = "スクロール時";
+"Collapse" = "折りたたむ";
+"Hide Completely" = "完全に隠す";
 "Page Zoom" = "ページの拡大/縮小";
 "Request Desktop Site" = "デスクトップ用サイトを表示";
 "Request Mobile Site" = "モバイル用サイトを表示";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "%@を長押しするとすべてのスペースが表示されます";
 "Sign In with Email" = "メールでサインイン";
 "Tab Layout" = "タブの表示";
-"Address Bar" = "アドレスバー";
+"Bottom Bar" = "下部バー";
 "Docked" = "固定";
 "Floating" = "フローティング";
 "Floating with Address" = "フローティング（アドレス付き）";

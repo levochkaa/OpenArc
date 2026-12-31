@@ -212,7 +212,9 @@
 "Smaller Text" = "Text mai mic";
 "App Settings" = "Setările aplicației";
 "Collapse Bottom Bar" = "Restrânge bara de jos";
-"Fully Hide Bottom Bar on Scroll" = "Ascunde complet bara de jos la derulare";
+"On Scroll" = "La derulare";
+"Collapse" = "Restrânge";
+"Hide Completely" = "Ascunde complet";
 "Page Zoom" = "Zoom pagină";
 "Request Desktop Site" = "Solicită site-ul pentru desktop";
 "Request Mobile Site" = "Solicită site-ul pentru mobil";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Ține apăsat pe %@ pentru a vedea toate spațiile";
 "Sign In with Email" = "Conectează-te prin e-mail";
 "Tab Layout" = "Aspectul filelor";
-"Address Bar" = "Bară de adrese";
+"Bottom Bar" = "Bara de jos";
 "Docked" = "Ancorată";
 "Floating" = "Flotantă";
 "Floating with Address" = "Flotantă cu adresă";

@@ -212,7 +212,9 @@
 "Smaller Text" = "Texte plus petit";
 "App Settings" = "Paramètres de l'application";
 "Collapse Bottom Bar" = "Réduire la barre inférieure";
-"Fully Hide Bottom Bar on Scroll" = "Masquer entièrement la barre inférieure au défilement";
+"On Scroll" = "Au défilement";
+"Collapse" = "Réduire";
+"Hide Completely" = "Masquer entièrement";
 "Page Zoom" = "Zoom de la page";
 "Request Desktop Site" = "Version pour ordinateur";
 "Request Mobile Site" = "Version mobile";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Maintenez %@ pour voir tous les espaces";
 "Sign In with Email" = "Se connecter par courriel";
 "Tab Layout" = "Disposition des onglets";
-"Address Bar" = "Barre d’adresse";
+"Bottom Bar" = "Barre inférieure";
 "Docked" = "Ancrée";
 "Floating" = "Flottante";
 "Floating with Address" = "Flottante avec adresse";

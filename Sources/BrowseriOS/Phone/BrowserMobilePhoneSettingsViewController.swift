@@ -177,7 +177,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private static let archivalRowID = "browser.settings.archiveInactiveTabs"
     private static let exportRowID = "browser.settings.exportData"
     private static let layoutRowID = "browser.settings.tabLayout"
-    private static let barRowID = "browser.settings.barStyle"
+    private static let barRowID = "browser.settings.bottomBar"
     private static let appLinksRowID = "browser.settings.appLinks"
 
     private static let whisperRowID = "browser.settings.whisper"
@@ -298,7 +298,8 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             pickerButtons[row.id] = button
             button.showsMenuAsPrimaryAction = true
             button.changesSelectionAsPrimaryAction = true
-            button.menu = picker()
+            let menu = picker()
+            button.menu = menu
             button.isEnabled = row.isEnabled
             button.accessibilityLabel = row.title
             // Fitting itself, a button that cuts its title never gets wider than it is: a longer choice stayed cut.
@@ -350,6 +351,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         // Archive's own page sets the same timing.
         refreshPicker(Self.archivalRowID)
         updateSwitches()
+        updateValue(BrowserMobileBarStyle.current(defaults).title, ofRow: Self.barRowID)
         for choice in BrowserMobileChoiceList.Setting.allCases {
             updateValue(choice.selection(in: defaults).title, ofRow: "browser.settings." + choice.rawValue)
         }
@@ -634,25 +636,18 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     },
                 ) {},
                 .init(
-                    title: String(mobile: "Address Bar"),
+                    title: String(mobile: "Bottom Bar"),
                     symbol: "platter.filled.bottom.iphone",
                     color: .systemBlue,
                     id: Self.barRowID,
                     isEnabled: true,
-                    opensPage: false,
-                    picker: { [weak self, defaults] in
-                        let current = BrowserMobileBarStyle.current(defaults)
-                        return UIMenu(
-                            options: .singleSelection,
-                            children: BrowserMobileBarStyle.allCases.map { style in
-                                UIAction(title: style.title, state: style == current ? .on : .off) { _ in
-                                    style.save(in: defaults)
-                                    self?.refreshPicker(Self.barRowID)
-                                }
-                            },
-                        )
-                    },
-                ) {},
+                    value: BrowserMobileBarStyle.current(defaults).title,
+                ) { [weak self] in
+                    guard let self else { return }
+                    navigationController?.pushViewController(
+                        BrowserMobileBarSettingsViewController(defaults: defaults), animated: true,
+                    )
+                },
             ] + glassRows() + [
                 toggleRow(
                     String(mobile: "Move Recent Tabs to End"),
@@ -660,12 +655,6 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     color: .systemOrange,
                     key: BrowserMobileTabLayout.recentKey,
                     toggle: movingRecent,
-                ),
-                toggleRow(
-                    String(mobile: "Fully Hide Bottom Bar on Scroll"),
-                    symbol: "iphone.gen3",
-                    color: .systemIndigo,
-                    key: BrowserMobileTabLayout.hidesBarKey,
                 ),
             ] + duoRows() + archivalRows(),
             [

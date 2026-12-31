@@ -219,7 +219,9 @@
 "Smaller Text" = "Smaller Text";
 "App Settings" = "App Settings";
 "Collapse Bottom Bar" = "Collapse Bottom Bar";
-"Fully Hide Bottom Bar on Scroll" = "Fully Hide Bottom Bar on Scroll";
+"On Scroll" = "On Scroll";
+"Collapse" = "Collapse";
+"Hide Completely" = "Hide Completely";
 "Page Zoom" = "Page Zoom";
 "Request Desktop Site" = "Request Desktop Site";
 "Request Mobile Site" = "Request Mobile Site";
@@ -396,7 +398,7 @@
 "Hold the %@ to see every Space" = "Hold the %@ to see every Space";
 "Sign In with Email" = "Sign In with Email";
 "Tab Layout" = "Tab Layout";
-"Address Bar" = "Address Bar";
+"Bottom Bar" = "Bottom Bar";
 "Docked" = "Docked";
 "Floating" = "Floating";
 "Floating with Address" = "Floating with Address";

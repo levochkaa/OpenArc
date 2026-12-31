@@ -88,7 +88,8 @@ internal class Tips(
         capsule.offset(left, top)
         fun radius(docked: Float) = bar.dp(if (bar.isFloating) FloatingBarLayout.SIDE / 2 else docked)
         val target = when (view.tip.target) {
-            Tip.Target.NEW_TAB -> capsule
+            Tip.Target.NEW_TAB ->
+                if (bar.hasAddress) around(bar.newTab.left + bar.newTab.width / 2 + left, capsule.centerY(), radius(BarView.ROUND_SIDE / 2)) else capsule
             Tip.Target.MORE -> around(bar.more.left + bar.more.width / 2 + left, capsule.centerY(), radius(BarView.ROUND_SIDE / 2))
             Tip.Target.TAB_STACK -> around(bar.tabStack.left + bar.tabStack.width / 2 + left, capsule.centerY(), radius(26f))
             Tip.Target.EDGE -> null

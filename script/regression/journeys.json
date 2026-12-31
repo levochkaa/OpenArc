@@ -19415,14 +19415,14 @@
       "title": "Floating with Address puts the site's name and Reload on the floating bar, and Floating takes them off",
       "platforms": ["ios", "android"],
       "priority": "p2",
-      "preconditions": ["Settings, Address Bar on Floating; a page open"],
+      "preconditions": ["Settings, Bottom Bar on Floating; a page open"],
       "steps": [
-        {"do": "click", "target": "Tabs, Settings, Address Bar, Floating with Address", "detail": "then close Settings and go back to the page"},
+        {"do": "click", "target": "Tabs, Settings, Bottom Bar, Floating with Address", "detail": "then close Settings and go back to the page"},
         {"do": "click", "target": "the site's name on the bar", "detail": "then close search"},
-        {"do": "click", "target": "Settings, Address Bar, Floating"}
+        {"do": "click", "target": "Settings, Bottom Bar, Floating"}
       ],
       "expect": [
-        "The bar shows the site's name and Reload between the tab stack and New Tab",
+        "The bar shows Reload, the site's name and New Tab between the tab stack and the page menu's arrow",
         "A tap on the name opens the address for editing",
         "With Floating chosen the bar has three buttons and no name"
       ],
@@ -19436,13 +19436,43 @@
       "status": {"ios": "covered", "android": "covered"}
     },
     {
+      "id": "ios-new-tab-stands-beside-the-address",
+      "area": "ios",
+      "title": "With the address New Tab stands beside the site's name and the page menu's arrow in a circle of its own",
+      "platforms": ["ios", "android"],
+      "priority": "p2",
+      "preconditions": ["Settings, Bottom Bar on Floating; a page open"],
+      "steps": [
+        {"do": "click", "target": "Tabs, Settings, Bottom Bar, Floating with Address"},
+        {"do": "click", "target": "On Scroll, Hide Completely, then Collapse", "detail": "then close Settings and go back to the page"},
+        {"do": "click", "target": "the arrow, then New Tab", "detail": "close the page menu, then search"},
+        {"do": "swipe", "target": "the bar, to the left", "detail": "past the last tab; then close search"},
+        {"do": "rclick", "target": "the site's name", "detail": "then close its menu"},
+        {"do": "click", "target": "Settings, Bottom Bar, Floating"}
+      ],
+      "expect": [
+        "Each picture shows its bar, and those under On Scroll what scrolling leaves of the chosen one",
+        "The bar has Reload, the name, New Tab and then the arrow, in this order",
+        "The arrow opens the page menu, New Tab and the swipe open search, and all is in its place after it",
+        "The name's menu has New Tab, Copy Link and Share"
+      ],
+      "needs": [],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-new-tab-stands-beside-the-address.ui"],
+        "android": ["script/regression/journeys/mobile/ios-new-tab-stands-beside-the-address.ui"]
+      },
+      "status": {"ios": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-floating-bar-takes-the-pages-background-not-a-photo",
       "area": "ios",
       "title": "The floating bar turns light or dark with the page's section under it, not with a photo that lies there",
       "platforms": ["ios", "android"],
       "priority": "p2",
       "preconditions": [
-        "Settings, Address Bar on Floating; dark appearance",
+        "Settings, Bottom Bar on Floating; dark appearance",
         "A fixture page with a dark background and a white photo that reaches under the bar",
         "A fixture page with a white background",
         "A fixture page with a blue root, a white body and a dark section lower down"

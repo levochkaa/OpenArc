@@ -212,7 +212,9 @@
 "Smaller Text" = "较小的文字";
 "App Settings" = "应用设置";
 "Collapse Bottom Bar" = "收起底栏";
-"Fully Hide Bottom Bar on Scroll" = "滚动时完全隐藏底栏";
+"On Scroll" = "滚动时";
+"Collapse" = "收起";
+"Hide Completely" = "完全隐藏";
 "Page Zoom" = "页面缩放";
 "Request Desktop Site" = "请求桌面版网站";
 "Request Mobile Site" = "请求移动版网站";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "按住 %@ 可查看所有空间";
 "Sign In with Email" = "使用电子邮件登录";
 "Tab Layout" = "标签页布局";
-"Address Bar" = "地址栏";
+"Bottom Bar" = "底栏";
 "Docked" = "固定";
 "Floating" = "悬浮";
 "Floating with Address" = "悬浮（带地址）";

@@ -108,11 +108,13 @@ sealed class ListRow {
 
 class SwipeAction(val title: CharSequence, val symbol: String, val isDestructive: Boolean = false, val onClick: () -> Unit)
 
+/** [isTitled] sets the header as large as a title, for a part of the list on its own. */
 class ListSection(
     val id: String,
     val rows: List<ListRow>,
     val header: CharSequence? = null,
     val footer: CharSequence? = null,
+    val isTitled: Boolean = false,
 )
 
 /** Collects a [ListScreen]'s sections. */
@@ -123,9 +125,10 @@ class ListBuilder {
         id: String = "section${sections.size}",
         header: CharSequence? = null,
         footer: CharSequence? = null,
+        isTitled: Boolean = false,
         rows: MutableList<ListRow>.() -> Unit,
     ) {
-        sections += ListSection(id, buildList(rows), header, footer)
+        sections += ListSection(id, buildList(rows), header, footer, isTitled)
     }
 }
 
@@ -172,7 +175,7 @@ class GroupedList(context: Context, private val checkName: String = "browser.she
     private sealed interface Entry {
         val id: String
 
-        data class Header(override val id: String, val text: CharSequence?) : Entry
+        data class Header(override val id: String, val text: CharSequence?, val isTitle: Boolean) : Entry
 
         data class Footer(override val id: String, val text: CharSequence) : Entry
 
@@ -273,7 +276,7 @@ class GroupedList(context: Context, private val checkName: String = "browser.she
         val old = entries
         val new = buildList {
             for (section in sections) {
-                add(Entry.Header("header:${section.id}", section.header))
+                add(Entry.Header("header:${section.id}", section.header, section.isTitled))
                 section.rows.forEachIndexed { index, row ->
                     add(Entry.Cell(row, index == 0, index == section.rows.lastIndex))
                 }
@@ -326,7 +329,7 @@ class GroupedList(context: Context, private val checkName: String = "browser.she
         override fun getItemCount() = entries.size
 
         override fun getItemViewType(position: Int): Int = when (val entry = entries[position]) {
-            is Entry.Header -> 0
+            is Entry.Header -> if (entry.isTitle) 5 else 0
             is Entry.Footer -> 1
             is Entry.Cell -> when (entry.row) {
                 is ListRow.Item -> 2
@@ -341,6 +344,7 @@ class GroupedList(context: Context, private val checkName: String = "browser.she
                 0, 1 -> context.text(TextStyle.FOOTNOTE) { it.secondaryLabel }.alongRow()
                 2, 3 -> ItemCell(context)
                 4 -> FieldCell(context)
+                5 -> context.text(TextStyle.TITLE3).alongRow()
                 else -> {
                     val id = customTypes.entries.first { it.value == type }.key
                     val row = entries.firstNotNullOf { ((it as? Entry.Cell)?.row as? ListRow.Custom)?.takeIf { row -> row.id == id } }
@@ -362,7 +366,7 @@ class GroupedList(context: Context, private val checkName: String = "browser.she
                     ViewCompat.setAccessibilityHeading(this, isHeading)
                     importantForAccessibility =
                         if (isHeading) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO
-                    setPaddingRelative(dp(32), dp(if (position == 0) 8 else 24), dp(32), if (isHeading) dp(7) else 0)
+                    setPaddingRelative(dp(32), dp(if (position == 0) 8 else if (entry.isTitle) 40 else 24), dp(32), dp(if (entry.isTitle) 12 else if (isHeading) 7 else 0))
                 }
                 is Entry.Footer -> (holder.content as TextView).apply {
                     text = entry.text

@@ -212,7 +212,9 @@
 "Smaller Text" = "Daha Küçük Metin";
 "App Settings" = "Uygulama Ayarları";
 "Collapse Bottom Bar" = "Alt Çubuğu Daralt";
-"Fully Hide Bottom Bar on Scroll" = "Kaydırırken Alt Çubuğu Tamamen Gizle";
+"On Scroll" = "Kaydırırken";
+"Collapse" = "Daralt";
+"Hide Completely" = "Tamamen Gizle";
 "Page Zoom" = "Sayfa Yakınlaştırma";
 "Request Desktop Site" = "Masaüstü Sitesini İste";
 "Request Mobile Site" = "Mobil Siteyi İste";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Tüm Alanları görmek için %@ simgesini basılı tutun";
 "Sign In with Email" = "E-posta ile Oturum Aç";
 "Tab Layout" = "Sekme Düzeni";
-"Address Bar" = "Adres Çubuğu";
+"Bottom Bar" = "Alt Çubuk";
 "Docked" = "Sabit";
 "Floating" = "Yüzen";
 "Floating with Address" = "Adresli Yüzen";

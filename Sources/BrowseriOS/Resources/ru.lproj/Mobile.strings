@@ -212,7 +212,9 @@
 "Smaller Text" = "Уменьшить текст";
 "App Settings" = "Настройки приложения";
 "Collapse Bottom Bar" = "Сворачивать нижнюю панель";
-"Fully Hide Bottom Bar on Scroll" = "Полностью скрывать нижнюю панель при прокрутке";
+"On Scroll" = "При прокрутке";
+"Collapse" = "Сворачивать";
+"Hide Completely" = "Скрывать полностью";
 "Page Zoom" = "Масштаб страницы";
 "Request Desktop Site" = "Версия для компьютера";
 "Request Mobile Site" = "Мобильная версия";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Удерживайте %@, чтобы увидеть все пространства";
 "Sign In with Email" = "Войти по почте";
 "Tab Layout" = "Вид вкладок";
-"Address Bar" = "Адресная строка";
+"Bottom Bar" = "Нижняя панель";
 "Docked" = "Закреплённая";
 "Floating" = "Плавающая";
 "Floating with Address" = "Плавающая с адресом";

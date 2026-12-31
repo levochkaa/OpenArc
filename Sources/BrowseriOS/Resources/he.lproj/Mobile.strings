@@ -212,7 +212,9 @@
 "Smaller Text" = "טקסט קטן יותר";
 "App Settings" = "הגדרות האפליקציה";
 "Collapse Bottom Bar" = "כווץ את הסרגל התחתון";
-"Fully Hide Bottom Bar on Scroll" = "הסתר לגמרי את הסרגל התחתון בגלילה";
+"On Scroll" = "בגלילה";
+"Collapse" = "כיווץ";
+"Hide Completely" = "הסתרה מלאה";
 "Page Zoom" = "זום בדף";
 "Request Desktop Site" = "בקש אתר למחשב";
 "Request Mobile Site" = "בקש אתר לנייד";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "לחץ לחיצה ממושכת על %@ כדי לראות את כל המרחבים";
 "Sign In with Email" = "היכנס באמצעות אימייל";
 "Tab Layout" = "פריסת הכרטיסיות";
-"Address Bar" = "שורת הכתובת";
+"Bottom Bar" = "הסרגל התחתון";
 "Docked" = "מעוגנת";
 "Floating" = "צפה";
 "Floating with Address" = "צפה עם כתובת";

@@ -436,6 +436,8 @@
 
         private func walk(_ view: UIView, depth: Int, clip: CGRect, control: Node?) {
             guard !view.isHidden, view.alpha > 0.01, !Self.isKeyboard(view) else { return }
+            // A picture made of controls: neither VoiceOver nor a finger gets to them.
+            guard !(view is BrowserMobileBarPreview) else { return }
             if let bar = view as? UINavigationBar { note(bar) }
             if moving == nil, Self.isAnimated(view.layer) || (view as? UIScrollView).map(Self.isRolling) == true {
                 moving = Self.describe(view)

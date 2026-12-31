@@ -7,6 +7,8 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.activity.ComponentActivity
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
+import com.levochkaa.openarc.ui.kit.checkId
+import com.levochkaa.openarc.ui.settings.BarPreview
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import java.time.Duration
 import org.junit.Assert.assertEquals
@@ -118,6 +120,77 @@ class FloatingBarTest {
     }
 
     @Test
+    fun `a picture of a bar is no bar`() {
+        val preview = BarPreview(activity)
+        activity.setContentView(preview)
+        preview.show(BarStyle.ADDRESS)
+        preview.measure(exactly(360), exactly(108))
+        preview.layout(0, 0, 360, 108)
+        assertEquals(108, preview.bar.bottom)
+        assertNull(preview.bar.newTab.checkId)
+        assertFalse(preview.bar.newTab.isClickable)
+        assertTrue(preview.bar.systemGestureExclusionRects.isEmpty())
+        assertEquals(preview.bar.width - 28f - 24f, (preview.bar.more.left + preview.bar.more.right) / 2f)
+    }
+
+    @Test
+    fun `a picture of a page scrolled down shows what is left of the bar`() {
+        val preview = BarPreview(activity)
+        activity.setContentView(preview)
+        for (style in BarStyle.entries) {
+            preview.show(style, BarPreview.Scrolled.COLLAPSED)
+            assertEquals(View.VISIBLE, preview.bar.visibility)
+            assertEquals(View.INVISIBLE, preview.bar.newTab.visibility)
+            assertFalse(preview.bar.isClickable)
+            assertTrue(preview.bar.translationY > 0f)
+            preview.show(style, BarPreview.Scrolled.HIDDEN)
+            assertEquals(View.GONE, preview.bar.visibility)
+            preview.show(style)
+            assertEquals(View.VISIBLE, preview.bar.newTab.visibility)
+            assertEquals(0f, preview.bar.translationY)
+        }
+    }
+
+    @Test
+    fun `New Tab stands in the address's capsule and the page menu in its circle`() {
+        fun middle(view: View) = (view.left + view.right) / 2f
+        assertEquals(303f, middle(bar.newTab))
+        assertEquals(layout.trailing.centerX(), middle(bar.more))
+        assertEquals(108f, middle(bar.reload))
+        assertEquals(PanelSource.NEW_TAB, bar.sourceAt(303f))
+        assertEquals(PanelSource.ADDRESS, bar.sourceAt(200f))
+        // Over the switcher the bar is as ever.
+        bar.setSwitcherShare(1f, keepsMaterial = true)
+        assertEquals(205.5f, middle(bar.newTab), 0.5f)
+        assertEquals(1f, bar.newTab.alpha)
+        assertEquals(1f, bar.settings.alpha)
+        assertEquals(View.INVISIBLE, bar.more.visibility)
+    }
+
+    @Test
+    fun `New Tab in the capsule goes to its middle and pushes the name out`() {
+        fun middle(view: View) = (view.left + view.right) / 2f
+        // It is there as letting go starts to open search.
+        assertEquals(SwipeRules.pullReach(411f), bar.pullTravel)
+        bar.pull = 0.5f
+        assertEquals((303f + 205.5f) / 2, middle(bar.newTab), 0.6f)
+        bar.slideAddress(bar.pushedName, "")
+        assertTrue(bar.address.slide < 0)
+        assertEquals(1f, bar.newTab.alpha)
+        assertEquals(View.INVISIBLE, bar.reload.visibility)
+        assertEquals(1f, bar.more.alpha)
+        bar.pull = 1f
+        assertEquals(205.5f, middle(bar.newTab), 0.5f)
+        assertEquals(0f, bar.plusShift, 0.5f)
+        bar.endPull()
+        assertEquals(97.5f, bar.plusShift)
+        assertEquals(0f, bar.address.slide)
+        // To another tab the plus leaves the name's way, as Reload does.
+        bar.slideAddress(-0.5f, "example.org")
+        assertEquals(View.INVISIBLE, bar.newTab.visibility)
+    }
+
+    @Test
     fun `sheets grow out of the circles over the switcher only`() {
         assertNull(bar.sheetOrigin(bar.settings))
         bar.setSwitcherShare(1f, keepsMaterial = false)
@@ -201,17 +274,12 @@ class FloatingBarTest {
         return bar.dispatchTouchEvent(event).also { event.recycle() }
     }
 
-    private fun exactly(size: Int) = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
-
-    @Test
-    fun `New Tab pulled out takes the address's place`() {
-        val half = layout.pulled(0.5f, centered = false)
-        assertEquals(layout.trailing.right, half.trailing.right)
-        assertEquals(half.trailing.left - FloatingBarLayout.GAP, half.address.right, 0.01f)
-        assertEquals(layout.address(0f).left, layout.pulled(1f, centered = false).trailing.left, 0.01f)
-        assertEquals(layout.trailing, layout.pulled(0f, centered = false).trailing)
-        assertEquals(layout.address(0f), layout.pulled(1f, centered = true).address)
+    private fun layOut() {
+        bar.measure(exactly(411), exactly(80))
+        bar.layout(0, 0, 411, 80)
     }
+
+    private fun exactly(size: Int) = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
 
     @Test
     fun `New Tab opens search pulled far enough or flicked`() {

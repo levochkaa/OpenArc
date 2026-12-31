@@ -53,6 +53,7 @@ internal class PageMenus(private val window: BrowserWindow) {
         val items = buildList {
             add(MenuItem(text(R.string.oa_new_tab), "plus") { window.panels.openSearch("", replacesPage = false) })
             if (isWeb(tab.url)) add(MenuItem(text(R.string.oa_copy_link), "link") { Clipboard.copyLink(activity, tab.url, window) })
+            if (isWeb(tab.url) || OpenedFiles.isFile(tab.url)) add(MenuItem(text(R.string.oa_share), "square.and.arrow.up") { share(tab.url, tab.title) })
         }
         window.bar.holdsAddress = true
         Menus.show(anchor, items, lifts = true) { window.bar.holdsAddress = false }

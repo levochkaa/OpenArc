@@ -2,17 +2,25 @@
 
 import UIKit
 
+// MARK: - BrowserMobileCapsuleGlyph
+
+/// A button's symbol in the address's capsule, `shift` from its middle.
+struct BrowserMobileCapsuleGlyph: Equatable {
+    let image: UIImage?
+    let shift: CGFloat
+}
+
 // MARK: - BrowserMobileBarStyle
 
 /// How the bottom bar stands: floating over the page as glass, its three buttons
 /// alone or with the site's address between them, or docked to the screen's edge.
 enum BrowserMobileBarStyle: String, CaseIterable {
-    /// The docked bar's three buttons, each its own piece of glass, over a blur that grows toward the screen's edge.
-    case floating
-    /// Tabs, the address with the page menu inside, and New Tab, each its own piece of glass.
-    case address
     /// The full-width bar with New Tab in the middle.
     case docked
+    /// The docked bar's three buttons, each its own piece of glass, over a blur that grows toward the screen's edge.
+    case floating
+    /// Tabs, the address with New Tab beside it, and the page menu, each its own piece of glass.
+    case address
 
     static let key = "BrowserMobileSettings.barStyle"
 
@@ -104,18 +112,10 @@ struct BrowserMobileFloatingBarLayout {
         )
     }
 
-    /// The pieces with New Tab pulled out by `share` over the place between the circles: out of its own circle over
-    /// the address, which gives way, or out of the middle to both sides.
-    func pulled(_ share: CGFloat) -> (address: CGRect, trailing: CGRect) {
-        guard share > 0 else { return (address, trailing) }
-        let between = row.insetBy(dx: Self.side + Self.gap, dy: 0)
-        guard !centersPlus else { return (Self.mix(address, between, share), trailing) }
-        var wide = between
-        wide.size.width = trailing.maxX - between.minX
-        let plus = Self.mix(trailing, wide, share)
-        var rest = address
-        rest.size.width = max(plus.minX - Self.gap - rest.minX, Self.side / 2)
-        return (rest, plus)
+    /// The middle capsule with New Tab pulled out by `share` to both sides, over the place between the circles. Beside
+    /// the address New Tab moves inside the capsule, which stays.
+    func pulled(_ share: CGFloat) -> CGRect {
+        centersPlus ? Self.mix(address, row.insetBy(dx: Self.side + Self.gap, dy: 0), share) : address
     }
 
     func mini(titleWidth: CGFloat) -> CGRect {

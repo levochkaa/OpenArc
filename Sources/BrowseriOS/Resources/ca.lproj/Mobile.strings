@@ -212,7 +212,9 @@
 "Smaller Text" = "Text més petit";
 "App Settings" = "Configuració de l'aplicació";
 "Collapse Bottom Bar" = "Replega la barra inferior";
-"Fully Hide Bottom Bar on Scroll" = "Amaga del tot la barra inferior en desplaçar-se";
+"On Scroll" = "En desplaçar-se";
+"Collapse" = "Replega";
+"Hide Completely" = "Amaga del tot";
 "Page Zoom" = "Zoom de la pàgina";
 "Request Desktop Site" = "Demana el lloc per a ordinador";
 "Request Mobile Site" = "Demana el lloc per a mòbil";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Mantén premut %@ per veure tots els espais";
 "Sign In with Email" = "Inicia la sessió amb el correu";
 "Tab Layout" = "Disposició de les pestanyes";
-"Address Bar" = "Barra d’adreces";
+"Bottom Bar" = "Barra inferior";
 "Docked" = "Ancorada";
 "Floating" = "Flotant";
 "Floating with Address" = "Flotant amb adreça";

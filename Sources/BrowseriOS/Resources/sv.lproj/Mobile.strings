@@ -212,7 +212,9 @@
 "Smaller Text" = "Mindre text";
 "App Settings" = "Appinställningar";
 "Collapse Bottom Bar" = "Fäll ihop nedre fältet";
-"Fully Hide Bottom Bar on Scroll" = "Dölj nedre fältet helt vid rullning";
+"On Scroll" = "Vid rullning";
+"Collapse" = "Fäll ihop";
+"Hide Completely" = "Dölj helt";
 "Page Zoom" = "Sidzoom";
 "Request Desktop Site" = "Begär datorversion";
 "Request Mobile Site" = "Begär mobilversion";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Håll ned %@ för att se alla utrymmen";
 "Sign In with Email" = "Logga in med e-post";
 "Tab Layout" = "Fliklayout";
-"Address Bar" = "Adressfält";
+"Bottom Bar" = "Nedre fält";
 "Docked" = "Dockat";
 "Floating" = "Flytande";
 "Floating with Address" = "Flytande med adress";

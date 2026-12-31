@@ -212,7 +212,9 @@
 "Smaller Text" = "Менший текст";
 "App Settings" = "Налаштування програми";
 "Collapse Bottom Bar" = "Згорнути нижню панель";
-"Fully Hide Bottom Bar on Scroll" = "Повністю ховати нижню панель під час прокручування";
+"On Scroll" = "Під час прокручування";
+"Collapse" = "Згортати";
+"Hide Completely" = "Ховати повністю";
 "Page Zoom" = "Масштаб сторінки";
 "Request Desktop Site" = "Версія сайту для комп’ютера";
 "Request Mobile Site" = "Мобільна версія сайту";
@@ -387,7 +389,7 @@
 "Hold the %@ to see every Space" = "Утримуйте %@, щоб побачити всі простори";
 "Sign In with Email" = "Увійти через пошту";
 "Tab Layout" = "Вигляд вкладок";
-"Address Bar" = "Адресний рядок";
+"Bottom Bar" = "Нижня панель";
 "Docked" = "Закріплений";
 "Floating" = "Плаваючий";
 "Floating with Address" = "Плаваючий з адресою";
