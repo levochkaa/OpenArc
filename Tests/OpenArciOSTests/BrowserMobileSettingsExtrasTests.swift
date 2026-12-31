@@ -342,6 +342,35 @@ private func scratchDefaults() throws -> UserDefaults {
     #expect(right.frame == before)
 }
 
+/// The next card lies over the page's card in the row, but the page is on top while fingers hold it.
+@Test @MainActor func nextCardOfTheRowSlidesOverThePinchedPage() throws {
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+    switcher.setEntries((0..<3).map { .init(id: String($0), title: "Page", urlString: "") }, focus: 1)
+    switcher.layoutIfNeeded()
+    let page = UIView(frame: switcher.bounds)
+    switcher.setLivePicture(page, for: "1")
+    let current = try #require(switcher.card(for: "1"))
+    let next = try #require(switcher.card(for: "2"))
+    let rest = next.frame
+    #expect(rest.minX < current.frame.maxX)
+    switcher.beginPageZoom(at: 1, neighbors: true)
+    for progress in [0, 0.3, 0.6, 1] {
+        switcher.updatePageZoom(progress, shift: 0.2)
+        let held = page.convert(page.bounds, to: switcher)
+        #expect(next.frame.minX > held.maxX, "at \(progress)")
+    }
+    switcher.settleBackground(showingGrid: true)
+    #expect(!current.isHidden && current.titleAlpha == 0)
+    switcher.placeZoomInSelector()
+    #expect(current.titleAlpha == 1)
+    let layer = try #require(current.superview)
+    let front = try #require(layer.subviews.last as? BrowserMobileTabSwitcherView.Card)
+    #expect(front.frame == rest && !page.isDescendant(of: front))
+    switcher.endPageZoom()
+    #expect(next.frame == rest && next.alpha == 1)
+    #expect(!current.isHidden && page.isDescendant(of: current))
+}
+
 @Test func tabPinchTracksReversalAndAdjacentPages() {
     let center = CGPoint(x: 200, y: 0)
     var pinch = BrowserMobileTabPinch(origin: .page(index: 2, count: 4), start: center)

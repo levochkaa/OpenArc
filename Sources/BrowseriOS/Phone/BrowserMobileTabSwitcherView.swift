@@ -126,6 +126,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         BrowserMobileTabGrid(size: bounds.size, insets: pageInsets, count: entries.count)
     }
 
+    /// Whether the pages beside the one under the fingers came in.
+    private var showsNeighbors: Bool { zoomMotion.neighbors > 0 }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityIdentifier = "browser.tabSwitcher"
@@ -347,13 +350,20 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     func settleBackground(showingGrid: Bool) {
         settlingZoom = true
-        if showingGrid, isGrid, let source = zoomCards[zoomIndex]?.source,
+        if showingGrid, let source = zoomCards[zoomIndex]?.source,
            let firstPage = zoomLayer.subviews.first(where: { $0 is Card })
         {
             // Keep the destination caption crisp even while the other tiles are blurred.
             source.isDetached = true
             zoomLayer.insertSubview(source, belowSubview: firstPage)
             source.frame = cardFrame(index: zoomIndex, position: position)
+            if !isGrid {
+                // The row's title comes in as the page reaches its card.
+                source.setPreviewHidden(true)
+                source.isHidden = false
+                source.titleAlpha = 0
+                bringNextCardForward()
+            }
         }
         guard let blurAnimator else { return }
         blurAnimator.isReversed = showingGrid
@@ -396,15 +406,31 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             copy.setZoomCorner(progress: progress, grid: isGrid)
             copy.layoutIfNeeded()
         }
+        makeRoom(neighbors: neighbors)
     }
 
     /// Only a released gesture or a tap has a fixed destination in the selector.
     func placeZoomInSelector() {
-        updatePageZoom(1)
+        cardsLayer.transform = .identity
         guard let copy = zoomCards[zoomIndex]?.copy else { return }
+        // Sized once: a second size within the animation would shift the page's picture inside the card on the way.
+        copy.setZoomCorner(progress: 1, grid: isGrid)
         copy.cornerAlpha = isGrid ? 1 : 0
         copy.frame = cardFrame(index: zoomIndex, position: position)
         copy.layoutIfNeeded()
+        if !isGrid { zoomCards[zoomIndex]?.source.titleAlpha = 1 }
+        for (index, pair) in zoomCards where index != zoomIndex {
+            let frame = cardFrame(index: index, position: position)
+            pair.source.alpha = 1
+            if !isGrid { pair.source.center = CGPoint(x: frame.midX, y: frame.midY) }
+            // One that never came in has nowhere to come from.
+            guard showsNeighbors || !isGrid && index > zoomIndex else { continue }
+            pair.copy.setZoomCorner(progress: 1, grid: isGrid)
+            pair.copy.cornerAlpha = isGrid ? 1 : 0
+            pair.copy.depthDim = pair.source.depthDim
+            pair.copy.frame = frame
+            pair.copy.layoutIfNeeded()
+        }
     }
 
     func endPageZoom() {
@@ -424,6 +450,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             }
         }
         for (source, copy) in zoomCards.values {
+            source.alpha = 1
             if let live = copy.livePicture {
                 copy.livePicture = nil
                 source.livePicture = live
@@ -646,6 +673,30 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     func requestClose(_ id: String) {
         if isGrid { closeGridTab(id) } else { onClose?(id) }
+    }
+
+    /// The next card of the row lies over the page's card. It comes to the front while it still stands beside the page,
+    /// so nothing changes places at the end.
+    private func bringNextCardForward() {
+        guard let next = zoomCards[zoomIndex + 1] else { return }
+        zoomLayer.bringSubviewToFront(next.copy)
+        guard !showsNeighbors else { return }
+        UIView.performWithoutAnimation {
+            next.copy.frame = next.source.frame
+            next.copy.alpha = 0
+            next.copy.layoutIfNeeded()
+        }
+        UIView.animate(withDuration: 0.06) { next.copy.alpha = 1 }
+    }
+
+    /// A neighbor beside the page is not also among the cards behind it. The page under two fingers is on top of
+    /// all, so the row's next card, which lies over it at rest, stands aside.
+    private func makeRoom(neighbors: CGFloat) {
+        for (index, pair) in zoomCards where index != zoomIndex { pair.source.alpha = 1 - neighbors }
+        guard !isGrid, let page = zoomCards[zoomIndex]?.copy,
+              let next = zoomCards[zoomIndex + 1]?.source else { return }
+        let frame = cardFrame(index: zoomIndex + 1, position: position)
+        next.center.x = frame.midX + max(0, page.frame.maxX + 8 - frame.minX)
     }
 
     private func fadeOut(_ card: Card, removes: Bool = true) {

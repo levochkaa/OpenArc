@@ -109,6 +109,23 @@ class TabPlacesTest {
     }
 
     @Test
+    fun `the next card of the row stands beside a page under two fingers`() {
+        val row = TabRow(360f, 800f, 24f, 3, 1f)
+        val page = Pose().apply {
+            x = 180f
+            width = 300f
+        }
+        row.place(2, 1f, pose)
+        val aside = pose.clearanceFrom(page, 8f, isRtl = false)
+        assertEquals(page.right + 8, pose.left + aside, 0.01f)
+        pose.x = 360f - pose.x
+        assertEquals("mirrored", aside, pose.clearanceFrom(page, 8f, isRtl = true), 0.01f)
+        // Small enough, the page leaves the row alone.
+        page.width = 100f
+        assertEquals(0f, pose.clearanceFrom(page, 8f, isRtl = true), 0f)
+    }
+
+    @Test
     fun `what the next card of the row covers is not drawn`() {
         val row = TabRow(1280f, 800f, 24f, 40, 1f)
         val front = Pose()

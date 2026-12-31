@@ -84,6 +84,10 @@ class Pose {
     }
 
     fun contains(px: Float, py: Float) = px in left..right && py in top..bottom
+
+    /** How far this card has to move toward the row's end to lie beside [other] and not over or under it. */
+    fun clearanceFrom(other: Pose, gap: Float, isRtl: Boolean): Float =
+        max(0f, if (isRtl) right + gap - other.left else other.right + gap - left)
 }
 
 /** The row of overlapping cards, the newest at the end and on top. Lengths are pixels, shares are of the window's width. */

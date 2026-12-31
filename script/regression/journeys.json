@@ -18090,6 +18090,26 @@
       "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
     },
     {
+      "id": "ios-page-pinch-keeps-the-page-as-it-shows",
+      "area": "ios",
+      "title": "A page pinched into the tab switcher keeps in its card what it showed, also after it was scrolled",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p2",
+      "preconditions": ["A tall page, red at the top and blue below, whose tab already has a picture of the top"],
+      "steps": [
+        {"do": "scroll", "target": "the page", "detail": "down to the blue part"},
+        {"do": "pinch", "target": "the page", "detail": "in"}
+      ],
+      "expect": [
+        "The tab switcher opens and the card is blue, not red"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {"ios": ["script/regression/journeys/mobile/ios-page-pinch-keeps-the-page-as-it-shows.ui"], "ipados": ["script/regression/journeys/mobile/ios-page-pinch-keeps-the-page-as-it-shows.ui"], "android": ["script/regression/journeys/mobile/ios-page-pinch-keeps-the-page-as-it-shows.ui"]},
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-switcher-taps-and-flick-up",
       "area": "ios",
       "title": "In the switcher a tap between the cards returns to the open tab, an older card opens in its own colors, and a flicked card leaves in its layer",

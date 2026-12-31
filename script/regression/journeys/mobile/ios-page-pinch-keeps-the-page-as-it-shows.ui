@@ -1,0 +1,19 @@
+wait browser.searchField
+fill browser.searchField {site}/red-over-blue.html
+press Enter
+wait --url red-over-blue.html
+wait --settled
+
+# The tab gets its picture with the page at the top.
+click browser.showTabs
+wait --settled
+click button "Red over blue"
+wait browser.showTabs
+
+scroll browser.page 2200
+wait --js "scrollY > 1600"
+wait --settled
+touch 50%,25% 50%,40% + 50%,75% 50%,60% --ms 400
+wait --settled
+! expect browser.showTabs
+pixel 50%,50% --is #2060c0

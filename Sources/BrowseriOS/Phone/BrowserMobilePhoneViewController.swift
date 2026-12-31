@@ -3004,7 +3004,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             setNeedsStatusBarAppearanceUpdate()
         }
         if target == nil { setBackdropDark(true, blendsColors: true) }
-        if target == nil, bar.alpha == 0 {
+        if target == nil, bar.alpha == 0, (bar.layer.presentation()?.opacity ?? 0) < 0.01 {
             // Out of sight while the page followed the fingers, the bar comes back as the tabs' own.
             UIView.performWithoutAnimation {
                 bar.setShowsSwitcherControls(true, showsMaterial: switcher.isGrid)
@@ -3125,11 +3125,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
             switcher.beginPageZoom(at: currentIndex, neighbors: pinchCenter != nil)
             switcher.updatePageZoom(0)
             if let pinchCenter {
-                // It leaves the way it looks, and takes the switcher's look out of sight.
-                UIView.animate(withDuration: 0.1, delay: 0, options: [.beginFromCurrentState]) {
-                    self.bar.alpha = 0
-                } completion: { finished in
-                    if finished, self.tabPinch != nil { self.setBackdropDark(true) }
+                // It leaves the way it looks, and takes the switcher's look out of sight. A quick pinch is over by
+                // then, and the bar only changes its buttons.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self, weak switcher] in
+                    guard let self, let switcher, self.switcher === switcher,
+                          case .page = tabPinch?.origin else { return }
+                    UIView.animate(withDuration: 0.1, delay: 0, options: [.beginFromCurrentState]) {
+                        self.bar.alpha = 0
+                    } completion: { finished in
+                        if finished, self.tabPinch != nil { self.setBackdropDark(true) }
+                    }
                 }
                 tabPinch = .init(origin: .page(index: currentIndex, count: entries.count), start: pinchCenter)
             } else if UIAccessibility.isReduceMotionEnabled {

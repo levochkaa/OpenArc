@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.ui.shell
 
+import android.animation.Animator
 import android.graphics.Bitmap
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
@@ -87,11 +88,17 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
     fun beginPinch(x: Float, y: Float): Boolean {
         val tab = window.tab?.takeIf { !window.isHome } ?: return false
         pagePicture = window.lastPicture(tab)
-        window.picture(tab) { it?.let { picture -> pagePicture = picture } }
+        // Kept too: the card at rest and the page on its way back show the tab's own picture.
+        window.picture(tab) { picture ->
+            if (picture == null) return@picture
+            pagePicture = picture
+            window.keep(tab, picture)
+        }
         val switcher = make() ?: return false
         isPinching = true
         switcher.beginPinch(x, y)
-        fadeBar(0f)
+        // A quick pinch is over by then, and the bar only changes its buttons.
+        fadeBar(0f, delay = 0.12f)
         window.look.update()
         hidePage()
         return true
@@ -108,9 +115,12 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
         fadeBar(1f)
     }
 
-    private fun fadeBar(alpha: Float) {
+    private var fading: Animator? = null
+
+    private fun fadeBar(alpha: Float, delay: Float = 0f) {
+        fading?.cancel()
         val from = bar.alpha
-        animate(0.12f) { bar.alpha = from + (alpha - from) * it }
+        fading = animate(0.12f, delay = delay) { bar.alpha = from + (alpha - from) * it }
     }
 
     // The stage
@@ -152,6 +162,7 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
         isPinching = false
         landingId = null
         pagePicture = null
+        fading?.cancel()
         bar.alpha = 1f
         window.mode = BrowserWindow.Mode.BROWSING
         window.view.content.removeView(switcher)

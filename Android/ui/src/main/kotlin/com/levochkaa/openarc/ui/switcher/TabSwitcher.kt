@@ -599,6 +599,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             pose(card, scratch)
             card.pose.x += card.dragX
             card.pose.y += card.dragY
+            zoom?.makeRoom(index, card.pose)
             if (card.lift != 1f) {
                 card.pose.width *= card.lift
                 card.pose.height *= card.lift
@@ -1094,8 +1095,47 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         var target: Int? = null
         private var frame: Choreographer.FrameCallback? = null
 
-        /** The card [side] places from the page, -1 to 1. */
-        fun card(side: Int): TabCard? = if (side == 0 || withNeighbors) tabs.getOrNull(index + side) else null
+        /** On the way to the switcher, where every card goes to its own place. */
+        val isOpening: Boolean get() = settling != null && target == null
+
+        /** How far the next card of the row stands aside, in pixels. */
+        private var aside = 0f
+        private var asideFrom = 0f
+
+        /** The card [side] places from the page, -1 to 1. One that never came in is only among the others. */
+        fun card(side: Int): TabCard? = when {
+            side == 0 -> tabs.getOrNull(index)
+            !withNeighbors || isOpening && motion.neighbors == 0f -> null
+            else -> tabs.getOrNull(index + side)
+        }
+
+        fun settle(target: Int?) {
+            stopTracking()
+            this.target = target
+            for (side in 0..2) from[side].set(poses[side])
+            asideFrom = aside
+        }
+
+        /**
+         * A neighbor beside the page is not also among the cards behind it. In the row the next card lies over this one,
+         * but the page under two fingers is on top of all: the next card stands aside, and slides over it at the end.
+         */
+        fun makeRoom(index: Int, pose: Pose) {
+            if (!withNeighbors || abs(index - this.index) != 1) return
+            pose.alpha *= 1 - motion.neighbors
+            if (isGrid || index < this.index) return
+            aside = if (isOpening) asideFrom * (1 - (settling?.share ?: 1f)) else pose.clearanceFrom(poses[1], 8 * density, painter.isRtl)
+            pose.x += aside * direction
+        }
+
+        /** The next card of the row comes to the front before it slides over the page, and out of the blur as it does. */
+        fun drawNext(canvas: Canvas) {
+            if (isGrid || !withNeighbors || !isOpening || motion.neighbors > 0f) return
+            val next = tabs.getOrNull(index + 1) ?: return
+            scratch.set(next.pose)
+            scratch.alpha *= (5 * (settling?.share ?: 1f)).coerceIn(0f, 1f)
+            draw(canvas, next, scratch)
+        }
 
         fun track(pinch: PagePinch) {
             this.pinch = pinch
@@ -1134,14 +1174,15 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
                 }
                 val target = target
                 if (target != null) zoomPose(side, 0f, (index - target).toFloat(), if (target == index) 0f else 1f, 0f, scratch)
-                else if (side == 0) selectorPose(scratch) else zoomPose(side, 1f, 0f, 0f, 0f, scratch)
+                else selectorPose(side, scratch)
                 pose.mix(from[side + 1], scratch, settling.share)
             }
         }
 
-        fun selectorPose(pose: Pose) {
-            place(index, pose)
-            pose.caption = 0f
+        private fun selectorPose(side: Int, pose: Pose) {
+            place(index + side, pose)
+            // The page's tile keeps its title, which is drawn there.
+            if (isGrid && side == 0) pose.caption = 0f
         }
     }
 
@@ -1172,9 +1213,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     private fun settleZoom(target: Int?) {
         val zoom = zoom ?: return
         val index = zoom.index
-        zoom.stopTracking()
-        zoom.target = target
-        for (side in 0..2) zoom.from[side].set(zoom.poses[side])
+        zoom.settle(target)
         if (target != null) {
             val id = tabs[target].id
             if (workspace.state.value.selectedTabId != id) {
@@ -1249,8 +1288,10 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     override fun onDraw(canvas: Canvas) {
         if (tabs.isEmpty() && cards.isEmpty()) return
-        updatePoses()
         val zoom = zoom
+        // First, as the cards make room for the page.
+        zoom?.update()
+        updatePoses()
         val isBlurred = blur > 0.01f && Motion.isOn && canvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             GlassLevel.current <= GlassLevel.BLUR
         if (isBlurred) {
@@ -1264,10 +1305,10 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (blur > 0f) canvas.drawColor((0.36f * blur * 255).roundToInt() shl 24)
         if (isGrid) drawTopShade(canvas)
         if (zoom == null) return
-        zoom.update()
         // The title of the page's place is sharp while the other tiles are out of focus.
         if (isGrid && zoom.settling != null && zoom.target == null) draw(canvas, tabs[zoom.index], tabs[zoom.index].pose, showsPage = false)
-        for (side in intArrayOf(-1, 1, 0)) zoom.card(side)?.let { draw(canvas, it, zoom.poses[side + 1]) }
+        for (side in if (zoom.isOpening && !isGrid) ROW_ORDER else PAGE_ON_TOP) zoom.card(side)?.let { draw(canvas, it, zoom.poses[side + 1]) }
+        zoom.drawNext(canvas)
     }
 
     /** Keeps the clock readable over light pictures scrolled under it. */
@@ -1486,5 +1527,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
         /** The narrowest blur of the cards, in pixels. */
         const val NARROW = 12f
+
+        /** The page and its neighbors, the topmost last. */
+        val PAGE_ON_TOP = intArrayOf(-1, 1, 0)
+        val ROW_ORDER = intArrayOf(-1, 0, 1)
     }
 }
