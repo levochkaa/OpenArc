@@ -221,11 +221,8 @@ class SearchPanel(context: Context, private val shell: Shell) : FrameLayout(cont
 
     override fun moveCapsule(frame: RectF) = capsule.moveCapsule(frame)
 
-    override val capsuleMiddle: Float get() = capsule.top + capsule.frame.centerY()
-
-    override fun setSource(isBare: Boolean, title: String?) {
+    override fun setBare(isBare: Boolean) {
         capsule.isBare = isBare
-        capsule.title = title
     }
 
     override fun setLift(seat: Float, glass: Float) {

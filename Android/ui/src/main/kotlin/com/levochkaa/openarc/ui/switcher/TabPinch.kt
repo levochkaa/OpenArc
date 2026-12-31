@@ -6,11 +6,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Two fingers on the page: how far it has shrunk toward its card and where it goes when they lift. */
-class PagePinch(
-    private val index: Int, private val count: Int, private val startX: Float, private val startY: Float,
-    /** One finger drags the page up out of the floating bar's address. */
-    val isDrag: Boolean = false,
-) {
+class PagePinch(private val index: Int, private val count: Int, private val startX: Float, private val startY: Float) {
     /** 0: the full page, 1: its smallest. */
     var progress = 0f
         private set
@@ -39,19 +35,6 @@ class PagePinch(
         shift = travel + (startX - width / 2) * direction * (1 - size) / stride
     }
 
-    /**
-     * The point of the page the finger took stays under it, and the page shrinks as it goes up toward a line its top
-     * hardly moves from. Past half its size it shrinks less and less, and goes on with the finger.
-     */
-    fun drag(x: Float, y: Float, width: Float, height: Float, density: Float, direction: Int = 1) {
-        val share = max(startY - y, 0f) / max(startY - height * DRAG_LINE, 1f)
-        val shrink = if (share <= 0.5f) share else 0.5f + 0.12f * (1 - exp((0.5f - share) / 0.12f))
-        val size = 1 - shrink
-        progress = shrink / SHRINK
-        shift = (x - startX + (startX - width / 2) * shrink) * direction / max(1f, stride(size, width, density))
-        verticalOffset = min(y, startY) - size * startY + (size - 1) * height / 2
-    }
-
     /** The tab to land on; null for the switcher. */
     fun destination(cancelled: Boolean): Int? = when {
         cancelled -> index
@@ -63,7 +46,6 @@ class PagePinch(
 
     companion object {
         const val SHRINK = 0.68f
-        private const val DRAG_LINE = 0.275f
 
         /** From one page's middle to the next one's, both at [scale]. */
         fun stride(scale: Float, width: Float, density: Float) = width * scale + min(28 * density, width * 0.02f)
@@ -102,7 +84,6 @@ class PageZoom {
         shift += (pinch.shift - shift) * step
         verticalOffset += (pinch.verticalOffset - verticalOffset) * step
 
-        if (pinch.isDrag) return
         if (pinch.progress >= 0.66f) {
             holdTime = Float.NaN
             if (!revealTime.isNaN()) {

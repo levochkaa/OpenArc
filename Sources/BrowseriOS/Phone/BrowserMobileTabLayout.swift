@@ -127,25 +127,15 @@ struct BrowserMobileTabPinch {
         case selector(grid: Bool)
     }
 
-    /// The line, down the screen, a page dragged up shrinks toward: its top hardly moves as its bottom comes along.
-    private static let dragLine: CGFloat = 0.275
-
     let origin: Origin
     let start: CGPoint
     private(set) var progress: CGFloat = 0
     private(set) var shift: CGFloat = 0
     private(set) var verticalOffset: CGFloat = 0
     private(set) var lateralTravel: CGFloat = 0
-    /// One finger drags the page up out of the floating bar's address.
-    var isDrag = false
 
     static func pageStride(scale: CGFloat, width: CGFloat) -> CGFloat {
         width * scale + min(28, width * 0.02)
-    }
-
-    /// Let go, a dragged page goes on to the tabs, unless it was hardly moved or heads back down.
-    static func dragOpensTabs(travel: CGFloat, velocity: CGFloat) -> Bool {
-        velocity < -400 && travel > 8 || travel > 60 && velocity < 250
     }
 
     mutating func update(scale: CGFloat, center: CGPoint, width: CGFloat, height: CGFloat = 0) {
@@ -168,21 +158,6 @@ struct BrowserMobileTabPinch {
             let offset = travel + (start.x - width / 2) * (1 - scale) / stride
             shift = offset
         }
-    }
-
-    /// The point of the page the finger took stays under it, and the page shrinks as it goes up. Past half its size it
-    /// shrinks less and less, and goes on with the finger.
-    mutating func drag(to point: CGPoint, width: CGFloat, height: CGFloat) {
-        let way = max(start.y - height * Self.dragLine, 1)
-        let share = max(start.y - point.y, 0) / way
-        let shrink = share <= 0.5 ? share : 0.5 + 0.12 * (1 - exp((0.5 - share) / 0.12))
-        let scale = 1 - shrink
-        progress = shrink / 0.68
-        shift = (point.x - start.x + (start.x - width / 2) * shrink) / max(
-            1,
-            Self.pageStride(scale: scale, width: width),
-        )
-        verticalOffset = min(point.y, start.y) - scale * start.y + (scale - 1) * height / 2
     }
 
     func pageDestination(cancelled: Bool) -> Int? {
@@ -219,7 +194,6 @@ struct BrowserMobilePageZoom {
         shift += (motion.shift - shift) * step
         verticalOffset += (motion.verticalOffset - verticalOffset) * step
 
-        guard !motion.isDrag else { return }
         // Cross the threshold once. A paused gesture must never leave the
         // adjacent pages stranded halfway between the row and the edge.
         if motion.progress >= 0.66 {

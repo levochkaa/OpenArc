@@ -55,8 +55,6 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     init {
         bar.onShade = { surface?.shade() }
-        // Search on its way into the bar turns into the address it opened, and not the one before.
-        bar.onAddress = { if (isClosing && bar.panelShowsAddress) surface?.panel?.setSource(true, bar.address.title) }
     }
 
     val isOpen: Boolean get() = surface != null
@@ -165,7 +163,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     private fun raise(panel: BarPanel, isSearch: Boolean): PanelSurface {
         window.motion.show()
         findCapsule()
-        panel.setSource(bar.isFloating, bar.address.title.takeIf { bar.panelShowsAddress })
+        panel.setBare(bar.isFloating)
         panel.setCapsule(capsuleFrame, bar.looksDark)
         val surface = PanelSurface(window.activity, panel, bar, view.content, isSearch) { moved(it, isSearch) }
         stand(surface)
@@ -240,7 +238,6 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         window.closeFind()
         this.overSwitcher = overSwitcher
         this.replacesPage = replacesPage
-        if (!isLifted) bar.panelSource = if (replacesPage) PanelSource.ADDRESS else PanelSource.NEW_TAB
         keepsPage = false
         isKeyboardGone = false
         window.mode = BrowserWindow.Mode.SEARCH
@@ -276,7 +273,6 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     fun openMenu(card: MenuCard? = null) {
         if (window.mode != BrowserWindow.Mode.BROWSING || window.isHome || !canRaise()) return
         menu.opens = card
-        bar.panelSource = PanelSource.ADDRESS
         window.closeFind()
         window.mode = BrowserWindow.Mode.PAGE_MENU
         val surface = raise(menu, isSearch = false)
@@ -363,11 +359,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
 
     /** A finger on the bar begins to lift search out of it. */
     fun beginLift(): Boolean {
-        // The bar has told by then which piece of it the finger lifts.
+        val surface = beginSearch("", replacesPage = false, isPrivate = false) ?: return false
         isLifted = true
-        val surface = beginSearch("", replacesPage = false, isPrivate = false)
-        isLifted = surface != null
-        if (surface == null) return false
         liftTop = surface.state.top
         return true
     }
@@ -508,14 +501,12 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         val overSwitcher = overSwitcher && window.mode == BrowserWindow.Mode.SEARCH
         close()
         if (!overSwitcher) return
-        // The page and its bar stand under search at once, so the panel goes into the address of the page it opened and
-        // not into the switcher's New Tab, which is gone by then.
-        bar.panelSource = PanelSource.ADDRESS
+        // The page and its bar stand under search at once, so the panel goes into the bar of the page it opened and not
+        // into the switcher's, which is gone by then.
         window.switching.closeInstantly()
         val surface = surface ?: return
         if (!bar.isFloating) return
         stand(surface)
-        surface.panel.setSource(true, bar.address.title)
         surface.panel.setCapsule(capsuleFrame, bar.looksDark)
     }
 

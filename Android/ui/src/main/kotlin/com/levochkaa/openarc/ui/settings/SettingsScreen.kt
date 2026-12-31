@@ -184,8 +184,7 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             ) { settings.tabLayout.value = it },
         )
         val bars = listOf(
-            BarStyle.DOCKED.id to context.getString(R.string.oa_docked), BarStyle.FLOATING.id to context.getString(R.string.oa_floating),
-            BarStyle.BUTTONS.id to context.getString(R.string.oa_floating_buttons),
+            BarStyle.FLOATING.id to context.getString(R.string.oa_floating), BarStyle.DOCKED.id to context.getString(R.string.oa_docked),
         )
         add(
             menuRow(

@@ -293,23 +293,18 @@ class PagePanel(context: Context, private val shell: Shell) : FrameLayout(contex
         applyInk()
     }
 
-    override val capsuleMiddle: Float get() = capsule.top + capsule.frame.centerY()
-
-    override fun setSource(isBare: Boolean, title: String?) {
+    override fun setBare(isBare: Boolean) {
         capsule.isBare = isBare
-        capsule.title = title
     }
 
     override fun setLift(seat: Float, glass: Float) = capsule.setLift(seat, glass)
 
     override fun setShare(share: Float) {
-        // Out of the floating bar's address the same name goes all the way, unless the row says more than it.
-        val isSame = capsule.title != null && commands.page?.url?.startsWith("http://", ignoreCase = true) != true
         // The address and the plus take turns, and the outer buttons wait until the capsule has room for them.
-        capsule.setShare(share, plusAlpha = if (isSame) 0f else part(1 - share, 0.7f, 1f))
+        capsule.setShare(share, plusAlpha = part(1 - share, 0.7f, 1f))
         address.translationX = capsule.frame.centerX() - capsule.width / 2f
         address.translationY = capsule.frame.centerY() - capsule.height / 2f
-        address.alpha = if (isSame) 1f else part(share, 0.3f, 0.8f)
+        address.alpha = part(share, 0.3f, 0.8f)
         address.setControlsAlpha(part(share, 0.8f, 1f))
         scroll.alpha = part(share, 0f, 0.56f)
     }

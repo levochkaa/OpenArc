@@ -279,9 +279,6 @@ internal object SwipeRules {
     fun liftOpensSearch(travel: Float, velocity: Float): Boolean =
         velocity < -400 || travel > 12 && velocity < -100 || travel > 50 && velocity < 100
 
-    /** A page dragged up goes on to the tabs, unless it was hardly moved or heads back down. */
-    fun dragOpensTabs(travel: Float, velocity: Float): Boolean = velocity < -400 && travel > 8 || travel > 60 && velocity < 250
-
     /** New Tab pulled far enough out, or flicked, opens search. */
     fun pullOpensSearch(travel: Float, width: Float, velocity: Float): Boolean =
         travel > 0 && velocity > -100 && (travel > min(width * 0.3f, 160f) || velocity > 400)

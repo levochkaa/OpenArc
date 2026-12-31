@@ -11,8 +11,6 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
-import androidx.core.graphics.withTranslation
-import androidx.core.view.ViewCompat
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
 import com.levochkaa.openarc.ui.kit.GlassStyle
@@ -62,21 +60,12 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     val settings = BarButton(context, "gear", 18f, SymbolWeight.MEDIUM, ROUND_SIDE, ROUND_SIDE)
     val loadingLine = LoadingLine(context)
 
-    /** The floating bar's own: the site's name, and Reload beside it. */
-    internal val address = AddressView(context)
-    val reload = BarButton(context, "arrow.clockwise", 16f, SymbolWeight.SEMIBOLD, ROUND_SIDE, ROUND_SIDE)
     private val leadingGlass = GlassView(context)
     private val trailingGlass = GlassView(context)
-    private val addressGlass = GlassView(context)
-    private val pieces = listOf(leadingGlass, trailingGlass, addressGlass)
+    private val middleGlass = GlassView(context)
+    private val pieces = listOf(leadingGlass, trailingGlass, middleGlass)
     private val swells = pieces.associateWith { piece -> SpringValue(0f) { grow(piece, it) } }
 
-    /** The address stays swollen while its menu is open. */
-    var holdsAddress = false
-        set(value) {
-            field = value
-            if (!value) swells.getValue(addressGlass).animateTo(0f, Spring(0.4f, 0.35f), threshold = 0.001f)
-        }
     /** Under the floating buttons. */
     private val edgeBlur = EdgeBlur(context, backdrop)
     private val material = GlassView(context).apply { this.backdrop = backdrop }
@@ -89,7 +78,6 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         set(value) {
             field = value.coerceIn(0f, 1f)
             applyAlphas()
-            if (isFloating) placeFloating()
         }
 
     /** 0: the tab stack and the page menu, 1: Spaces and Settings. */
@@ -111,10 +99,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
             field = value
             applyStyle()
         }
-    val isFloating: Boolean get() = style != BarStyle.DOCKED
-
-    /** The floating bar has the site's name in its middle, and not New Tab. */
-    val hasAddress: Boolean get() = style == BarStyle.FLOATING
+    val isFloating: Boolean get() = style == BarStyle.FLOATING
 
     /** How far a swipe past the last tab has pulled New Tab out of its place, 0 to 1. */
     var pull = 0f
@@ -126,29 +111,14 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
             applyAlphas()
         }
 
-    /** How far New Tab's edge goes as it is pulled all the way out, in pixels. */
+    /** How far each edge of New Tab goes as it is pulled all the way out, in pixels. */
     val pullTravel: Float
-        get() {
-            val layout = floatingLayout
-            val whole = layout.pulled(1f, centered = !hasAddress)
-            val from = if (hasAddress) layout.trailing.left - whole.trailing.left else layout.address(1f).left - whole.address.left
-            return from * resources.displayMetrics.density
-        }
+        get() = floatingLayout.run { middle.left - pulled(1f).left } * resources.displayMetrics.density
 
     /** The panel the pulled New Tab turned into covers the bar, which stands as ever under it. */
     fun endPull() {
-        if (pull == 0f) return
-        slideAddress(0f)
         pull = 0f
     }
-
-    /** The system's strip under the bar and how far the bar slides down, in dp; a bar that [vanishes] takes its pill along. */
-    private var bottomInset = 0f
-    private var drop = 0f
-    private var vanishes = false
-
-    /** The piece a panel grows out of. */
-    var panelSource = PanelSource.NEW_TAB
 
     /** While a panel covers the bar: how much shows of the pieces it does not grow out of. */
     var sides = 1f
@@ -189,9 +159,6 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     /** Runs with every step of the way from light to dark and back. */
     var onShade: () -> Unit = {}
-
-    /** Runs when the address turns into another one. */
-    var onAddress: () -> Unit = {}
     private var darkening: android.animation.Animator? = null
 
     /** Room the side controls keep clear of. */
@@ -220,14 +187,10 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     init {
         clipChildren = false
-        for (view in listOf(edgeBlur, material, hairline) + pieces + listOf(address, tabStack, more, reload, spaces, settings, newTab, loadingLine)) {
+        for (view in listOf(edgeBlur, material, hairline) + pieces + listOf(tabStack, more, spaces, settings, newTab, loadingLine)) {
             addView(view)
         }
         for (piece in pieces) piece.backdrop = backdrop
-        address.checkId = "browser.address"
-        reload.checkId = "browser.bar.reload"
-        PressFeedback(address, 0.97f) { swell(address) }
-        PressFeedback(reload, 0.88f) { swell(reload) }
         tabStack.asButton()
         checkId = "browser.phoneBar"
         tabStack.checkId = "browser.showTabs"
@@ -246,53 +209,17 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     private fun applyStyle() {
         tabStack.cardScale = if (isFloating) 0.78f else 1f
-        for (button in listOf(newTab, more, spaces, settings, reload)) button.isBare = isFloating
-        // The page's load line runs along the docked bar's top, along the bottom of the floating bar's address, and
-        // under the buttons, whose New Tab is too short for it, along the screen's edge.
-        (loadingLine.parent as? ViewGroup)?.removeView(loadingLine)
-        if (hasAddress) address.addView(loadingLine) else addView(loadingLine)
+        for (button in listOf(newTab, more, spaces, settings)) button.isBare = isFloating
         placeLine()
-        for (view in pieces + listOf(address, reload)) view.visibility = if (isFloating) VISIBLE else GONE
+        for (view in pieces + edgeBlur) view.visibility = if (isFloating) VISIBLE else GONE
         hairline.visibility = if (isFloating) GONE else VISIBLE
-        if (!hasAddress) reload.visibility = GONE
-        // Without a name nothing of it shows in New Tab's capsule.
-        address.importantForAccessibility = if (hasAddress) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO
-        edgeBlur.visibility = if (style == BarStyle.BUTTONS) VISIBLE else GONE
         pull = 0f
         applyTheme()
         applyAlphas()
         requestLayout()
     }
 
-    /** What the floating bar needs of the window, in dp. */
-    fun setRoom(bottom: Float, drop: Float, vanishes: Boolean) {
-        if (bottom == bottomInset && drop == this.drop && vanishes == this.vanishes) return
-        bottomInset = bottom
-        this.drop = drop
-        this.vanishes = vanishes
-        placeFloating()
-    }
-
-    fun setAddress(title: String, isInsecure: Boolean, isLoading: Boolean) {
-        val changes = title != address.title
-        address.isInsecure = isInsecure
-        address.title = title
-        if (changes) onAddress()
-        ViewCompat.setStateDescription(address, title)
-        reload.symbol = if (isLoading) "xmark" else "arrow.clockwise"
-        reload.contentDescription = context.getString(if (isLoading) R.string.oa_stop_loading else R.string.oa_reload)
-        if (isFloating && collapse > 0) placeFloating()
-    }
-
-    /** A swipe along the bar carries the name off and the [neighbor]'s in; the buttons beside it leave its way. */
-    fun slideAddress(share: Float, neighbor: String? = null) {
-        address.setSlide(share, neighbor)
-        if (isFloating) applyAlphas()
-    }
-
     fun refreshTexts() {
-        address.contentDescription = context.getString(R.string.oa_address)
-        reload.contentDescription = context.getString(R.string.oa_reload)
         tabStack.contentDescription = context.getString(R.string.oa_tabs)
         newTab.contentDescription = context.getString(R.string.oa_new_tab)
         more.contentDescription = context.getString(R.string.oa_page_menu)
@@ -321,29 +248,26 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         hairline.setBackgroundColor(mix(0x1A000000, 0x1AFFFFFF, darkness))
         tabStack.darkness = darkness
         edgeBlur.darkness = darkness
-        for (button in listOf(newTab, more, spaces, settings, reload)) button.darkness = darkness
-        address.color = mix(0xFF1C1C1E.toInt(), -1, darkness)
+        for (button in listOf(newTab, more, spaces, settings)) button.darkness = darkness
         if (isFloating) for (piece in pieces) piece.style = glassStyle
         onShade()
     }
 
     /** The material fades away with the page's controls unless something scrolls under the bar. */
     fun setSwitcherShare(share: Float, keepsMaterial: Boolean) {
-        val moves = isFloating && share != switcherShare
         switcherShare = share
         this.keepsMaterial = keepsMaterial
         applyAlphas()
-        if (moves) placeFloating()
     }
 
-    /** The buttons' load line stays on the screen's edge while the bar slides past it. */
+    /** The floating bar's load line, too long for New Tab's capsule, stays on the screen's edge while the bar slides past it. */
     override fun setTranslationY(translationY: Float) {
         super.setTranslationY(translationY)
         placeLine()
     }
 
     private fun placeLine() {
-        loadingLine.translationY = if (style == BarStyle.BUTTONS) -translationY else 0f
+        loadingLine.translationY = if (isFloating) -translationY else 0f
     }
 
     private fun applyAlphas() {
@@ -384,21 +308,6 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     // The floating bar
 
-    /** Whether the bar stands as over the switcher: Spaces, New Tab in the middle and Settings. */
-    private val isOverSwitcher: Boolean get() = switcherShare > 0.5f
-
-    /** New Tab in the middle, between two circles. */
-    private val centersPlus: Boolean get() = isOverSwitcher || !hasAddress
-
-    private val sourceGlass: GlassView
-        get() = if (centersPlus || panelSource == PanelSource.ADDRESS) addressGlass else trailingGlass
-
-    /** Whether the panel over the bar shows the address it grew out of. */
-    val panelShowsAddress: Boolean get() = hasAddress && !isOverSwitcher && panelSource == PanelSource.ADDRESS
-
-    /** The piece under a finger at [x]; by then the finger may be over the bar, so only the side it is at tells. */
-    fun sourceAt(x: Float): PanelSource = if (!hasAddress || x >= trailingGlass.left - dp(4)) PanelSource.NEW_TAB else PanelSource.ADDRESS
-
     private val floatingLayout: FloatingBarLayout
         get() {
             val density = resources.displayMetrics.density
@@ -411,23 +320,20 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     /** On the floating bar a press swells the glass with all that stands on it. */
     private fun swell(control: View): SpringValue? {
         if (!isFloating) return null
-        val piece = piece(control)
-        return swells.getValue(piece).takeUnless { piece === addressGlass && holdsAddress }
+        return swells.getValue(piece(control))
     }
 
     private fun piece(control: View): GlassView = when (control) {
         tabStack, spaces -> leadingGlass
-        settings -> trailingGlass
-        newTab -> if (centersPlus) addressGlass else trailingGlass
-        more -> if (hasAddress) addressGlass else trailingGlass
-        else -> addressGlass
+        more, settings -> trailingGlass
+        else -> middleGlass
     }
 
     /** The same few points on every piece, however wide it is. */
     private fun grow(piece: GlassView, share: Float) {
         if (piece.width == 0) return
         val scale = 1 + share * dp(SWELL) / piece.width
-        for (view in listOf(piece, address, tabStack, more, reload, spaces, settings, newTab)) {
+        for (view in listOf(piece, tabStack, more, spaces, settings, newTab)) {
             if (view !== piece && piece(view) !== piece) continue
             view.pivotX = piece.left + piece.width / 2f - view.left
             view.pivotY = piece.top + piece.height / 2f - view.top
@@ -440,34 +346,21 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         if (!isFloating || width == 0) return
         val density = resources.displayMetrics.density
         val layout = floatingLayout
-        // The bar with an address shrinks into a pill as the page scrolls; the buttons slide away as the docked bar does.
-        val collapse = if (hasAddress) collapse else 0f
-        val pulled = layout.pulled(pull, centered = !hasAddress)
-        val open = if (pull > 0f || !hasAddress) pulled.address else layout.address(switcherShare)
-        val mini = layout.mini(address.shrunkWidth / density, bottomInset, drop, vanishes)
-        // The side pieces run into the address and are gone inside it.
-        val core = RectF(mini.centerX() - 12, mini.centerY() - 12, mini.centerX() + 12, mini.centerY() + 12)
-        val capsule = open.toward(mini, collapse)
-        val leading = layout.leading.toward(core, collapse)
-        val trailing = pulled.trailing.toward(core, collapse)
-        for ((piece, frame) in listOf(leadingGlass to leading, trailingGlass to trailing, addressGlass to capsule)) {
+        val plus = layout.pulled(pull)
+        for ((piece, frame) in listOf(leadingGlass to layout.leading, trailingGlass to layout.trailing, middleGlass to plus)) {
             put(piece, frame.scaled(density))
             piece.setCorners(piece.height / 2f)
         }
-        address.openWidth = layout.address(0f).width() * density
-        address.shrink = collapse
-        put(address, capsule.scaled(density))
-        address.invalidateOutline()
-        fun middle(view: View, x: Float, y: Float, size: Float = TARGET.toFloat()) =
+        fun middle(view: View, frame: RectF, size: Float = TARGET.toFloat()) {
+            val x = frame.centerX()
+            val y = frame.centerY()
             put(view, RectF(x - size / 2, y - TARGET / 2, x + size / 2, y + TARGET / 2).scaled(density))
-        middle(tabStack, leading.centerX(), leading.centerY(), 56f)
-        middle(spaces, leading.centerX(), leading.centerY())
-        middle(settings, trailing.centerX(), trailing.centerY())
-        if (hasAddress) middle(more, capsule.left + 24, capsule.centerY()) else middle(more, trailing.centerX(), trailing.centerY())
-        middle(reload, capsule.right - 24, capsule.centerY())
-        // New Tab does not travel: it fades out in its circle and in in the middle capsule.
-        val plus = if (centersPlus) capsule else trailing
-        middle(newTab, plus.centerX(), plus.centerY(), if (centersPlus) PLUS_WIDTH else TARGET.toFloat())
+        }
+        middle(tabStack, layout.leading, 56f)
+        middle(spaces, layout.leading)
+        middle(more, layout.trailing)
+        middle(settings, layout.trailing)
+        middle(newTab, plus, PLUS_WIDTH)
     }
 
     private fun put(view: View, frame: RectF) {
@@ -480,52 +373,24 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     }
 
     private fun applyFloatingAlphas() {
-        // The controls are gone by the middle of the way to the pill; the name stays to the end.
-        val shown = if (hasAddress) 1 - min(collapse * 2.6f, 1f) else 1 - collapse
-        val glass = if (hasAddress) 1f else 1 - collapse
+        val shown = 1 - collapse
         val onPage = 1 - min(switcherShare * 2, 1f)
         val overSwitcher = max(switcherShare * 2 - 1, 0f)
-        val aside = max(1 - abs(address.slide) * 8, 0f)
-        val source = sourceGlass
-        fun part(piece: GlassView) = when {
-            !isCovered -> 1f
-            piece === source -> 0f
-            else -> sides
-        }
-        val leading = part(leadingGlass)
-        val trailing = part(trailingGlass)
-        val middle = part(addressGlass)
-        // Pulled out all the way, New Tab leaves the address no room.
-        val room = if (hasAddress) 1 - ((pull - 0.65f) / 0.25f).coerceIn(0f, 1f) else 1f
-        val merged = if (!hasAddress) glass else 1 - ((collapse - 0.5f) * 2).coerceIn(0f, 1f)
-        leadingGlass.paneAlpha = leading * merged * (1 - leadingOut)
-        trailingGlass.paneAlpha = trailing * merged * (1 - trailingOut)
-        addressGlass.paneAlpha = middle * room * glass
-        if (isCovered) source.paneAlpha = landing
+        val sides = shown * if (isCovered) this.sides else 1f
+        val leading = sides * (1 - leadingOut)
+        val trailing = sides * (1 - trailingOut)
+        leadingGlass.paneAlpha = leading
+        trailingGlass.paneAlpha = trailing
+        middleGlass.paneAlpha = if (isCovered) landing else shown
         material.paneAlpha = 0f
-        address.nameAlpha = if (hasAddress) 1 - min(switcherShare * 4, 1f) else 0f
-        show(address, middle * room * glass)
-        address.isEnabled = hasAddress && !isCovered && collapse < 0.5f && switcherShare < 0.5f
-        show(more, (if (hasAddress) middle * aside else trailing) * shown * onPage)
-        if (hasAddress) show(reload, middle * shown * aside * onPage)
-        show(tabStack, leading * shown * onPage * (1 - leadingOut))
-        show(spaces, leading * shown * overSwitcher * (1 - leadingOut))
-        show(settings, trailing * shown * overSwitcher * (1 - trailingOut))
-        show(newTab, shown * if (!hasAddress) middle else if (isOverSwitcher) middle * overSwitcher else trailing * onPage)
-        // A tap on the pill brings the bar back.
+        show(tabStack, leading * onPage)
+        show(spaces, leading * overSwitcher)
+        show(more, sides * onPage)
+        show(settings, trailing * overSwitcher)
+        show(newTab, if (isCovered) 0f else shown)
+        // A tap on the strip brings the bar back.
         isClickable = collapse >= 1f
         contentDescription = if (isClickable) context.getString(R.string.oa_show_toolbar) else null
-    }
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        // Between the pieces of glass a finger is on the page. The buttons, wide apart over the blur, have the whole width.
-        if (hasAddress && event.actionMasked == MotionEvent.ACTION_DOWN && !isOnGlass(event.x, event.y)) return false
-        return super.dispatchTouchEvent(event)
-    }
-
-    private fun isOnGlass(x: Float, y: Float): Boolean {
-        val reach = dp(if (collapse >= 1f) 12 else 4)
-        return pieces.any { x >= it.left - reach && x <= it.right + reach && y >= it.top - reach && y <= it.bottom + reach }
     }
 
     /** The circle under [button] a sheet grows out of; null while the bar does not show it. */
@@ -566,10 +431,8 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
             val reach = dp(EdgeBlur.REACH).roundToInt()
             measure(edgeBlur, right - left, bottom - top + reach)
             edgeBlur.layout(0, -reach, right - left, bottom - top)
-            if (!hasAddress) {
-                val line = bottom - top - dp(1f).roundToInt()
-                loadingLine.layout(0, line - dp(LoadingLine.GLOW_ABOVE).roundToInt(), right - left, line + dp(LoadingLine.GLOW_BELOW).roundToInt())
-            }
+            val line = bottom - top - dp(1f).roundToInt()
+            loadingLine.layout(0, line - dp(LoadingLine.GLOW_ABOVE).roundToInt(), right - left, line + dp(LoadingLine.GLOW_BELOW).roundToInt())
             return placeFloating()
         }
         val width = right - left
@@ -603,7 +466,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     /** New Tab's capsule in this view. */
     fun capsule(into: Rect) {
-        if (isFloating) return sourceGlass.run { into.set(left, top, right, bottom) }
+        if (isFloating) return middleGlass.run { into.set(left, top, right, bottom) }
         val half = dp(CONTROL_HEIGHT / 2).roundToInt()
         val middle = (newTab.top + newTab.bottom) / 2
         into.set(newTab.left, middle - half, newTab.right, middle + half)
@@ -611,12 +474,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     /** The controls beside New Tab, for the edge of a panel that covers the bar. */
     fun drawSideControls(canvas: Canvas) {
-        if (isFloating) {
-            if (panelShowsAddress) for (view in listOf(more, reload)) canvas.withTranslation(
-                view.left.toFloat(), (view.top - addressGlass.top).toFloat(), view::draw,
-            )
-            return
-        }
+        if (isFloating) return
         for (view in if (switcherShare > 0.5f) switcherControls else pageControls) {
             canvas.save()
             canvas.translate(view.left.toFloat(), view.top.toFloat())
@@ -634,8 +492,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     private var isDragging = false
     private var isRefused = false
 
-    /** The name in the pill is a button too, and would keep the tap that brings the bar back. */
-    override fun onInterceptTouchEvent(event: MotionEvent): Boolean = track(event) || collapse >= 1f
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean = track(event)
 
     @SuppressLint("ClickableViewAccessibility") // The click is the strip's, and super performs it.
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -661,7 +518,6 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
                 if (!isDragging && !isRefused && max(abs(dx), abs(dy)) > slop) {
                     val isSideways = isSideways(dx, dy)
                     val x = event.x - dx
-                    if (isFloating) panelSource = sourceAt(x)
                     val isOnStack = switcherShare == 0f && collapse < 0.5f &&
                         x >= tabStack.left - dp(8) && x <= tabStack.right + dp(8)
                     // A thumb's swipe is an arc: one that starts downward waits to show where it goes.
@@ -754,19 +610,9 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 /** A round button or a capsule on the bar, smaller than the area that takes its taps. */
 @SuppressLint("ViewConstructor")
 class BarButton(
-    context: Context, symbol: String, private val size: Float, private val weight: SymbolWeight, private val shownWidth: Float,
-    private val shownHeight: Float,
+    context: Context, symbol: String, size: Float, weight: SymbolWeight, private val shownWidth: Float, private val shownHeight: Float,
 ) : View(context) {
-    private var glyph = Symbols.drawable(context, symbol, size, weight).mutate()
-
-    var symbol = symbol
-        set(value) {
-            if (field == value) return
-            field = value
-            glyph = Symbols.drawable(context, value, size, weight).mutate()
-            glyph.setTint(mix(0xFF363636.toInt(), -1, darkness))
-            invalidate()
-        }
+    private val glyph = Symbols.drawable(context, symbol, size, weight).mutate()
     private val badge = Symbols.drawable(context, "lock.slash.fill", 9f, SymbolWeight.SEMIBOLD).mutate()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -775,7 +621,7 @@ class BarButton(
     }
     private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    /** On the floating bar's glass a control is only its glyph; the lock stands by the address there. */
+    /** On the floating bar's glass a control is only its glyph. */
     var isBare = false
         set(value) {
             if (field == value) return
@@ -812,15 +658,16 @@ class BarButton(
     override fun onDraw(canvas: Canvas) {
         val x = width / 2f
         val y = height / 2f
-        if (isBare) return draw(glyph, canvas, x, y)
-        val halfWidth = dp(shownWidth) / 2
-        val halfHeight = dp(shownHeight) / 2
-        canvas.drawRoundRect(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight, halfHeight, halfHeight, fill)
-        val inset = border.strokeWidth / 2
-        canvas.drawRoundRect(
-            x - halfWidth + inset, y - halfHeight + inset, x + halfWidth - inset, y + halfHeight - inset,
-            halfHeight - inset, halfHeight - inset, border,
-        )
+        if (!isBare) {
+            val halfWidth = dp(shownWidth) / 2
+            val halfHeight = dp(shownHeight) / 2
+            canvas.drawRoundRect(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight, halfHeight, halfHeight, fill)
+            val inset = border.strokeWidth / 2
+            canvas.drawRoundRect(
+                x - halfWidth + inset, y - halfHeight + inset, x + halfWidth - inset, y + halfHeight - inset,
+                halfHeight - inset, halfHeight - inset, border,
+            )
+        }
         draw(glyph, canvas, x, y)
         if (showsInsecure) {
             canvas.drawCircle(x + dp(12.8f), y - dp(13.2f), dp(18.7f) / 2, badgeFill)
