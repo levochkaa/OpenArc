@@ -49,7 +49,7 @@ script/mobile_ui.sh stop --delete
 
 ```sh
 script/mobile_journeys.py                            # both apps, two of each at once: 50 journeys in about six minutes
-script/mobile_journeys.py --lanes 3                  # three of each, in under five; the Mac is busy meanwhile
+script/mobile_journeys.py --lanes 3                  # three of each; more simulators than MAC_SLOT_SIMS never start
 script/mobile_journeys.py --only ios-settings-opens-pushes-and-closes
 script/mobile_journeys.py ios --device "iPad Pro 11-inch (M5)" --os 26.5
 script/mobile_journeys.py android --device tablet
@@ -60,6 +60,9 @@ In a file `{site}` is where the fixture pages are served, `{host}` the same with
 server has what only a journey needs (`Pages` in the script): `{site}/down/{run}/red.html` breaks off until someone has
 opened `{site}/up/{run}/…`, `{site}/scriptless/red.html` runs no scripts, as a picture GitHub serves, and `{site}` answers as a sync server that offers every way to sign in and takes no code.
 iOS shows the field for that server because the script starts it with `--show-sync-server`.
+
+One run plays at a time on this Mac, and simulators are limited too: [build-slots.md](build-slots.md) says how the rest
+wait and when an idle simulator is shut down. Stop yours (`mobile_ui.sh stop`) as soon as a check is done.
 
 A failure prints the step, the reason and the path of a picture of the screen. To add a journey, write its file, play it
 with `--only`, and list the file in the journey's `automated_by`

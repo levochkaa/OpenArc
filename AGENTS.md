@@ -17,6 +17,7 @@
 - The Mac on the Chrome engine comes first: a task is finished when it works there. Windows and Linux checks follow when the change can affect them, and do not hold back a task that is about the Mac. The WebKit engine is checked when its own code changes.
 - Ladybird scenario runs belong to a Ladybird update (`engine-update` skill) or a change in `Ladybird/`; no other task runs them.
 - `script/quick_tests.py --changed` runs the unit tests and the in-memory journeys of what changed on the Mac, Linux and Windows at once, in about a minute, without a screen. Run it before each commit that touches code; add a journey or a unit test with every fix.
+- Builds, test suites and simulators take turns on this Mac: the scripts wait for a slot by themselves and say so ([docs/build-slots.md](docs/build-slots.md)). Never kill or go around a wait, run long commands in the background, put `script/build_slot.py --` before a heavy command no script runs, and stop your simulators as soon as a check is done.
 - Keep a separate Codex action named `Build` that runs `./build.sh build`.
 - Keep a separate Codex action named `Test` that runs `./build.sh test`.
 - For desktop compatibility checks, keep each build's reports and update the [scenario matrix](docs/desktop-compatibility.md). Separate native, emulated and build-only results. Record skips and their reasons.
@@ -33,7 +34,7 @@
 - Before finishing a task, build and test only the parts it changed, and every part that uses them. Do not build the app for a change that cannot reach it:
   - `Website/`: `npm test` and `npm run build` there.
   - `Backend/`: `cargo test` there; `script/test_local_sync.sh` when requests, storage or the sync protocol change.
-  - `Android/`: `script/android.sh test` and `build`.
+  - `Android/`: `script/android.sh test` and `build`; they run on the Linux build host when it answers.
   - `Sources/BrowseriOS` and other iOS-only code: `./build.sh ios-build` and `ios-test`.
   - The Mac app (`Sources/`, `Desktop/`, `Support/`, `Packages/`, the Xcode project, `ThirdParty/`, `build.sh`): the `Build` action, then the `Test` action; `script/gpui_shell.sh test` for the shell. Shared Swift code also needs the iOS checks.
   - `Core/`: `script/rust_core.sh test`, then the checks of the apps that use the changed crate; for `Core/openarc-sync-protocol`, the backend's too.

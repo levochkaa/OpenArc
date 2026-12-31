@@ -23,6 +23,8 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 const START_LIMIT: Duration = Duration::from_secs(40);
 /// What the shell hands on. The rest, keys among it, stays out of the app and its logs.
 const PASSED: [&str; 7] = ["PATH", "HOME", "TMPDIR", "USER", "LANG", "DEVELOPER_DIR", "ANDROID_HOME"];
+/// The limits of script/build_slot.py, for it alone.
+const LIMITS: [&str; 3] = ["MAC_SLOT_SIMS", "MAC_SLOT_SIM_WAIT", "MAC_SLOT_SIM_IDLE"];
 
 /// A running app, kept in a file between commands.
 #[derive(Clone, Debug, PartialEq)]
@@ -109,7 +111,11 @@ pub fn session(root: &Path, name: Option<&str>) -> Result<Session, String> {
         sessions.retain(|session| session.name == name);
     }
     match sessions.len() {
-        1 => Ok(sessions.remove(0)),
+        1 => {
+            let session = sessions.remove(0);
+            session.note_use();
+            Ok(session)
+        }
         0 => Err(match name {
             Some(name) => format!("No app runs as {name}. Start one: mobile_ui.sh launch ios --as {name}"),
             None => "No app runs. Start one: mobile_ui.sh launch ios, or launch android.".into(),
@@ -156,7 +162,22 @@ impl Session {
         folder(&self.root).join(format!("{}.{extension}", self.name))
     }
 
+    /// Tells script/build_slot.py that somebody uses the simulator: it shuts down idle ones for those who wait.
+    fn note_use(&self) {
+        if let Some(file) = self.use_note() {
+            // Without the note the simulator only stays longer.
+            let _ = fs::create_dir_all(file.parent().unwrap_or(&file)).and_then(|()| fs::write(file, ""));
+        }
+    }
+
+    /// The file `used` in script/build_slot.py names.
+    fn use_note(&self) -> Option<PathBuf> {
+        let home = std::env::var_os("HOME").filter(|_| self.platform == "ios")?;
+        Some(PathBuf::from(home).join("Library/Caches/mac-slot-sims").join(&self.device))
+    }
+
     pub fn save(&self) -> Result<(), String> {
+        self.note_use();
         let shown: serde_json::Map<String, Value> =
             self.shown.iter().map(|(reference, (role, name))| (reference.clone(), json!([role, name]))).collect();
         let text = json!({
@@ -194,6 +215,7 @@ impl Session {
         if self.platform == "ios" {
             // The simulator may be gone or off already.
             let _ = simctl(&["shutdown", &self.device]);
+            let _ = self.use_note().map(fs::remove_file);
             if delete {
                 simctl(&["delete", &self.device])?;
             }
@@ -406,8 +428,13 @@ impl App for Session {
     }
 
     fn ask(&self, method: &str, params: Value) -> Result<Value, String> {
-        let gone =
-            |_| format!("The app ({}) does not answer. It may have crashed: `logs` shows its last lines.", self.name);
+        let gone = |_| {
+            format!(
+                "The app ({}) does not answer. It may have crashed: `logs` shows its last lines. A simulator nobody \
+                     used for a while is shut down when others wait for one: `launch` starts it again.",
+                self.name
+            )
+        };
         let mut stream = TcpStream::connect(("127.0.0.1", self.port)).map_err(gone)?;
         stream.set_read_timeout(Some(ANSWER_LIMIT)).map_err(gone)?;
         let request = json!({"token": self.token, "method": method, "params": params});
@@ -546,9 +573,13 @@ fn start_ios(root: &Path, launch: &Launch, session: &mut Session) -> Result<(), 
     // One this tool started before has all of it, and every start of the app would wait for it again.
     let ready = session.file("ready");
     if !is_booted(&list, &udid) || fs::read_to_string(&ready).ok().as_deref() != Some(&*udid) {
-        // It fails when the simulator runs already.
-        let _ = simctl(&["boot", &udid]);
-        simctl(&["bootstatus", &udid, "-b"])?;
+        // It waits while too many simulators run on this Mac, and says so.
+        let mut slot = clean("python3");
+        slot.envs(LIMITS.iter().filter_map(|name| Some((name, std::env::var_os(name)?))));
+        let started = slot.arg(root.join("script/build_slot.py")).args(["--sim", &udid]).status();
+        if !started.is_ok_and(|status| status.success()) {
+            return Err(format!("The simulator {} did not start.", session.title));
+        }
         for (domain, key, value) in [
             // The on-screen keyboard stays although the Mac has one, and does not explain itself first.
             ("com.apple.keyboard.preferences", "AutomaticMinimizationEnabled", "NO"),
@@ -811,8 +842,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("openarc-mobile-ui-{}", std::process::id()));
         assert!(session(&root, None).unwrap_err().starts_with("No app runs."));
         let mut one = Session {
-            name: "ios".into(),
-            platform: "ios".into(),
+            name: "android".into(),
+            platform: "android".into(),
             device: "udid".into(),
             title: "iPhone".into(),
             port: 4000,
@@ -820,8 +851,8 @@ mod tests {
             shown: HashMap::from([("u1".into(), ("button".into(), "New Tab".into()))]),
             root: root.clone(),
             start: Launch {
-                platform: "ios".into(),
-                device: Some("iPad".into()),
+                platform: "android".into(),
+                device: Some("tablet".into()),
                 arguments: vec!["-flag".into()],
                 ..Launch::default()
             },
@@ -830,7 +861,7 @@ mod tests {
         assert_eq!(session(&root, None), Ok(one.clone()));
         one.name = "pad".into();
         one.save().unwrap();
-        assert_eq!(session(&root, None).unwrap_err(), "Several apps run: ios, pad. Name one: --on ios");
+        assert_eq!(session(&root, None).unwrap_err(), "Several apps run: android, pad. Name one: --on android");
         assert_eq!(session(&root, Some("pad")), Ok(one));
         fs::remove_dir_all(root).unwrap();
     }

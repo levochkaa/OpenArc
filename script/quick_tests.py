@@ -14,7 +14,7 @@ A lane is a system or a part of the repository, its parts run side by side:
     linux     the same three on Linux, built and run on the build host
     walks     random walks through the shell's interface, in memory on the build host (ui_journeys.py --wander)
     windows   the same three on Windows, cross-built on the build host and run on the laptop, on no screen
-    android   the Android app's unit tests on the JVM
+    android   the Android app's unit tests on the JVM, on the build host (script/android_host.sh)
     server    the sync server's Rust tests
     website   the site's tests
     scripts   the tests of the scripts themselves, and the regression plan
@@ -24,7 +24,8 @@ Xcode, and gestures need a simulator: ./build.sh test, ./build.sh ios-test and s
 
 Linux and Windows build in one tree on the build host, /Users/lev/OpenArcTests/tree, which every checkout shares, so a
 new one starts warm; one run at a time has it, the next waits. The laptop has what its tests read at the same path of
-its C: drive, so the paths compiled into the tests hold there too. OPENARC_DESKTOP_HOST and OPENARC_WINDOWS_HOST name
+its C: drive, so the paths compiled into the tests hold there too. What compiles on this Mac waits for a slot
+(docs/build-slots.md), one for all of it. OPENARC_DESKTOP_HOST and OPENARC_WINDOWS_HOST name
 the machines (wsl, win). A machine that does not answer fails its lane.
 
 Exit status: 0 when everything passed, 1 when something failed, 2 for a wrong command. Standard library only.
@@ -33,6 +34,7 @@ Exit status: 0 when everything passed, 1 when something failed, 2 for a wrong co
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -69,6 +71,8 @@ KEPT_WALKS = 24
 WALKS_ASKED: list[int | None] = [WALKS, None]
 # One test program or script past this hangs.
 LIMIT = 600
+# The same for the Android tests, which may wait for other checkouts' builds first.
+ANDROID_LIMIT = 3600
 PATH_ON_HOST = ("export PATH=$HOME/.cargo/bin:$HOME/chrome-engine-linux/chromium/src/third_party/llvm-build/"
                 "Release+Asserts/bin:$PATH; ")
 
@@ -196,17 +200,11 @@ def journeys_named(words: str) -> list[str]:
 
 def android(words: str):
     def work(part: Part) -> None:
-        built = ROOT / ".build/rust-core/android"
-        core = [path for path in (ROOT / "Core").rglob("*")
-                if path.suffix in (".rs", ".toml", ".lock") and "target" not in path.parts]
-        if not built.exists() or max(path.stat().st_mtime for path in core) > built.stat().st_mtime:
-            done = run(part, [str(ROOT / "script/android.sh"), "core"], limit=900)
-            if done.returncode:
-                raise Failed(first_error(done.stdout))
         reports = ROOT / "Android"
         # Gradle keeps a module's results from its last run when nothing in it changed, and those count.
         arguments = ["--tests", f"*{words}*"] if words else ["--continue"]
-        done = run(part, [str(ROOT / "script/android.sh"), "test", "testDebugUnitTest", *arguments])
+        # It builds the core first when that changed.
+        done = run(part, [str(ROOT / "script/android.sh"), "test", "testDebugUnitTest", *arguments], ANDROID_LIMIT)
         from xml.etree import ElementTree
 
         for report in sorted(reports.glob("*/build/test-results/testDebugUnitTest/*.xml")):
@@ -493,6 +491,31 @@ def parts_of(lane: str, tree: Tree, words: str) -> dict[str, object]:
     return {"tests": {"android": android, "server": server, "website": website, "scripts": scripts}[lane](words)}
 
 
+class Turn:
+    """This Mac's build slot, one for everything a run compiles here, taken when the first part asks for it."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.held = contextlib.ExitStack()
+        self.taken = False
+
+    def wait(self) -> None:
+        with self.lock:
+            if not self.taken and sys.platform == "darwin":
+                # Here, as Windows, which runs this script too, has no such locks.
+                sys.path.insert(0, str(ROOT / "script"))
+                import build_slot
+
+                self.held.enter_context(build_slot.slot("build", "quick_tests.py"))
+            self.taken = True
+
+    def before(self, work):
+        def after(part: Part) -> None:
+            self.wait()
+            work(part)
+        return after
+
+
 def walk_options(count: int, seed: int | None) -> list[str]:
     """What `ui_journeys.py` takes for `count` walks: from `seed` on, or the kept ones and new ones."""
     if seed is not None:
@@ -564,6 +587,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     began = time.monotonic()
     tree = Tree(out)
+    turn = Turn()
     parts: list[Part] = []
     try:
         with ThreadPoolExecutor(32) as pool:
@@ -576,8 +600,9 @@ def main() -> int:
                     part = Part(lane, name, out)
                     part.log.unlink(missing_ok=True)
                     parts.append(part)
-                    pool.submit(part.run, work)
+                    pool.submit(part.run, turn.before(work) if lane in ("mac", "server") else work)
     finally:
+        turn.held.close()
         tree.close()
     failed = [part for part in parts if part.failures]
     print(f"{sum(part.passed for part in parts)} passed, {sum(len(part.failures) for part in failed)} failed in "

@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$ROOT_DIR/script/sparkle_tools.sh"
+source "$ROOT_DIR/script/build_slot.sh"
 PROJECT_NAME="OpenArc"
 SCHEME="OpenArc"
 APP_NAME="OpenArc"
@@ -120,6 +121,7 @@ case "${1:-build}" in
     ;;
 esac
 
+options=("$@")
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --configuration)
@@ -197,6 +199,29 @@ case "$CONFIGURATION" in
   *)
     echo "error: unsupported configuration '$CONFIGURATION' (expected Debug or Release)" >&2
     exit 2
+    ;;
+esac
+
+# Heavy work waits for its turn among all checkouts on this Mac (docs/build-slots.md): the script starts again in a slot.
+case "$action" in
+  local-release)
+    # Two builds side by side, each on a quarter of the cores: other work on this Mac keeps the rest.
+    local_release_jobs=$(($(/usr/sbin/sysctl -n hw.ncpu) / 4))
+    [[ "$local_release_jobs" -ge 2 ]] || local_release_jobs=2
+    openarc_in_build_slot || export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$local_release_jobs}"
+    openarc_take_build_slot "$ROOT_DIR/build.sh" "$action" ${options[@]+"${options[@]}"}
+    ;;
+  build|test|ios-build)
+    openarc_take_build_slot "$ROOT_DIR/build.sh" "$action" ${options[@]+"${options[@]}"}
+    ;;
+  ios-test)
+    # The simulator first: a run that waits for one keeps no build from those who have them.
+    if openarc_build_slots_on && ! openarc_in_build_slot && [[ "$ios_destination" =~ [,=]id=([0-9A-Fa-f-]+) ]]; then
+      simulator="${BASH_REMATCH[1]}"
+      python3 "$ROOT_DIR/script/build_slot.py" --sim "$simulator"
+      exec python3 "$ROOT_DIR/script/build_slot.py" --using "$simulator" -- "$ROOT_DIR/build.sh" ios-test "${options[@]}"
+    fi
+    openarc_take_build_slot "$ROOT_DIR/build.sh" ios-test ${options[@]+"${options[@]}"}
     ;;
 esac
 
@@ -486,11 +511,7 @@ local_release() {
   /usr/bin/lockf -s -t 0 9 || { echo "error: local release already running in this checkout" >&2; return 1; }
   rm -rf "$output/OpenArc.app"
   export OPENARC_MAC_ARCHS=arm64 OPENARC_GPUI_BUILD_HOST=local OPENARC_BUILD_GPUI_SHELL=1
-  # Two builds side by side, each on a quarter of the cores: other work on this Mac keeps the rest.
-  local jobs=$(($(/usr/sbin/sysctl -n hw.ncpu) / 4))
-  [[ "$jobs" -ge 2 ]] || jobs=2
-  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$jobs}"
-  passthrough_args=(-jobs "$jobs" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES OPENARC_MAC_ARCHS=arm64 OPENARC_GPUI_BUILD_HOST=local)
+  passthrough_args=(-jobs "$local_release_jobs" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES OPENARC_MAC_ARCHS=arm64 OPENARC_GPUI_BUILD_HOST=local)
   passthrough_arg_count=${#passthrough_args[@]}
   prepare_build_environment
   (
@@ -653,7 +674,8 @@ wait_for_main_process() {
 prepare_run() {
   stop_current_worktree_app
   if [[ "$skip_build" != "1" ]]; then
-    build_app
+    # A run of its own: it has a slot for the build, not for as long as the app is open.
+    "$ROOT_DIR/build.sh" build ${options[@]+"${options[@]}"}
   fi
   require_app_bundle
 }

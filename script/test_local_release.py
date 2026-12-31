@@ -21,6 +21,7 @@ class LocalRelease(unittest.TestCase):
         self.output = self.root / ".build/local-release/OpenArc.app"
         shutil.copy(ROOT / "build.sh", self.root)
         (self.root / "script").mkdir()
+        shutil.copy(ROOT / "script/build_slot.sh", self.root / "script")
         self.stub("uname", "echo arm64")
         self.stub("script/xcode_env.sh", "true")
         self.stub("script/sparkle_tools.sh", """
@@ -70,7 +71,8 @@ mkdir "$1/OpenArc.app"
     def build(self, fail=""):
         return subprocess.run(
             ["./build.sh", "local-release"], cwd=self.root, text=True, capture_output=True, timeout=10,
-            env=dict(os.environ, CONFIGURATION="Debug", FAIL=fail, PATH=f"{self.root}:{os.environ['PATH']}"),
+            env=dict(os.environ, CONFIGURATION="Debug", FAIL=fail, OPENARC_BUILD_SLOT="0",
+                     PATH=f"{self.root}:{os.environ['PATH']}"),
         )
 
     def test_parallel_builds_use_distinct_outputs(self):

@@ -14,6 +14,8 @@ BUILT_LIBRARY_NAME="libopenarc_core_static.a"
 
 # shellcheck source=script/rust_env.sh
 source "$ROOT_DIR/script/rust_env.sh"
+# shellcheck source=script/build_slot.sh
+source "$ROOT_DIR/script/build_slot.sh"
 
 usage() {
   cat <<'EOF'
@@ -260,6 +262,11 @@ refresh_bindings() {
 }
 
 action="${1:-}"
+case "$action" in
+  # Xcode's build phases run these, and its build has a slot already.
+  xcode | agent-cli | plugin-host) ;;
+  build | bindings | check | test | credits) openarc_take_build_slot "$ROOT_DIR/script/rust_core.sh" "$@" ;;
+esac
 shift || true
 case "$action" in
   agent-cli)

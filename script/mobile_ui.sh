@@ -8,6 +8,9 @@ OPENARC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode-27.2.0.app/Contents/Developer}"
 # shellcheck source=script/rust_env.sh
 source "$OPENARC_ROOT/script/rust_env.sh"
+ROOT_DIR="$OPENARC_ROOT"
+# shellcheck source=script/build_slot.sh
+source "$OPENARC_ROOT/script/build_slot.sh"
 
 if ! command -v cargo >/dev/null 2>&1; then
   export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
@@ -19,7 +22,7 @@ tool="$target/debug/openarc-mobile-ui"
 if [[ ! -x "$tool" ]] || [[ -n "$(find "$OPENARC_ROOT"/Core/{openarc-mobile-ui,openarc-agent-cli,openarc-core} \
   \( -name '*.rs' -o -name '*.toml' -o -name '*.txt' \) -newer "$tool" -print -quit)" ]]; then
   openarc_rust_cache_env "$OPENARC_ROOT"
-  env ${RUST_CACHE_ENV[@]+"${RUST_CACHE_ENV[@]}"} cargo build --quiet --manifest-path "$OPENARC_ROOT/Core/Cargo.toml" \
+  openarc_with_build_slot env ${RUST_CACHE_ENV[@]+"${RUST_CACHE_ENV[@]}"} cargo build --quiet --manifest-path "$OPENARC_ROOT/Core/Cargo.toml" \
     --target-dir "$target" -p openarc-mobile-ui >&2
   # Cargo leaves an unchanged program's date as it was.
   touch "$tool"

@@ -16,12 +16,12 @@ script/quick_tests.py walks --walks 600              # a long random check
 | `linux` | The same three | The build host |
 | `windows` | The same three | Built on the build host, run on the Windows laptop, on no screen |
 | `walks` | Random walks through the shell's interface | The build host |
-| `android` | The app's unit tests on the JVM | This Mac |
+| `android` | The app's unit tests on the JVM | The build host ([android-app.md](android-app.md#building-and-checking)) |
 | `server`, `website`, `scripts` | Their own tests, and the regression plan | This Mac |
 
 After an edit the desktop's three systems, about 6,000 tests, take about a minute; the first run after the shared tree
 was removed takes six. A failure prints the test's name and reason and the path of its log. `--changed` picks lanes by
-path (`CHANGED` in the script).
+path (`CHANGED` in the script). What compiles on this Mac waits for one [build slot](build-slots.md).
 
 Not in it, because they need Xcode or a simulator: the Swift tests of the Mac app (`./build.sh test`, half a minute),
 of the iOS app (`./build.sh ios-test`) and the phone and tablet journeys (`script/mobile_journeys.py`).

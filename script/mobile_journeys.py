@@ -34,6 +34,7 @@ from typing import ClassVar
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "script"))
+import build_slot  # noqa: E402
 from smoke_test import QuietHandler  # noqa: E402
 
 JOURNEYS = ROOT / "script/regression/journeys/mobile"
@@ -42,8 +43,8 @@ TOOL = ROOT / "script/mobile_ui.sh"
 PLATFORMS = ("ios", "android")
 # A journey takes seconds; past this the app hangs.
 JOURNEY_LIMIT = 120
-# A simulator's first start.
-LAUNCH_LIMIT = 300
+# A simulator's first start, and its wait for another one to shut down (script/build_slot.py).
+LAUNCH_LIMIT = 300 + build_slot.SIM_WAIT
 
 
 def serve() -> ThreadingHTTPServer:
@@ -138,6 +139,8 @@ class Results:
     def __init__(self, platforms: list[str]):
         self.failed: dict[str, list[str]] = {platform: [] for platform in platforms}
         self.not_started: dict[str, str] = {}
+        # Set once the first app of the platform runs, or never will.
+        self.first_runs = {platform: threading.Event() for platform in platforms}
 
 
 class Lane:
@@ -145,6 +148,7 @@ class Lane:
 
     def __init__(self, platform: str, number: int, options: argparse.Namespace, out: Path):
         self.platform = platform
+        self.number = number
         self.name = f"journeys-{platform}-{number}"
         self.options = options
         self.out = out
@@ -164,9 +168,10 @@ class Lane:
         if self.platform == "ios":
             # The account's own server, which Android's debug app lets choose by itself.
             words += ["--", "--show-sync-server"]
-        done = subprocess.run([TOOL, *words], capture_output=True, text=True, timeout=LAUNCH_LIMIT)
+        # Its standard error is shown as it comes: a simulator that waits for another one says so there.
+        done = subprocess.run([TOOL, *words], stdout=subprocess.PIPE, text=True, timeout=LAUNCH_LIMIT)
         if done.returncode:
-            raise NotStarted((done.stderr or done.stdout).strip()[-2000:])
+            raise NotStarted(done.stdout.strip()[-2000:] or f"{self.name}, see above")
 
     def play(self, path: Path, site: str) -> str | None:
         done = self.call("run", "-", "--json", stdin=commands(path, site))
@@ -176,7 +181,13 @@ class Lane:
             return (done.stderr or done.stdout).strip() or "no answer"
 
     def play_all(self, files: queue.SimpleQueue, site: str, results: Results) -> None:
-        """Plays what is left of `files`, one after another, each on a fresh app."""
+        """Plays what is left of `files`, one after another, each on a fresh app. Only the first simulator is worth
+        waiting for: with no room for another one it plays them all."""
+        if self.platform == "ios" and self.number > 1:
+            results.first_runs[self.platform].wait()
+            if not build_slot.has_room():
+                print(f"ios: no room for simulator {self.number}, the others play on", flush=True)
+                return
         try:
             while True:
                 try:
@@ -185,6 +196,7 @@ class Lane:
                     return
                 began = time.monotonic()
                 self.launch(shows_welcome(path))
+                results.first_runs[self.platform].set()
                 try:
                     problem = self.play(path, site)
                 except subprocess.TimeoutExpired:
@@ -201,6 +213,7 @@ class Lane:
         except (NotStarted, subprocess.SubprocessError, OSError) as error:
             results.not_started[self.platform] = str(error)
         finally:
+            results.first_runs[self.platform].set()
             if not self.options.keep:
                 self.call("stop")
 
@@ -252,6 +265,12 @@ def main() -> int:
         return 2
     # The first call builds the tool, which several at once would do again.
     subprocess.run([TOOL, "status"], stdout=subprocess.DEVNULL, check=True)
+    # One run at a time on this Mac: a run takes most of it.
+    with build_slot.slot("play", f"mobile_journeys.py {' '.join(sys.argv[1:])}"):
+        return play(options, platforms, files, out)
+
+
+def play(options: argparse.Namespace, platforms: list[str], files: list[Path], out: Path) -> int:
     server = serve()
     site = f"http://127.0.0.1:{server.server_port}"
     started = time.monotonic()

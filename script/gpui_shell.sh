@@ -113,6 +113,8 @@ MACOS_MINIMUM="13.0"
 
 # shellcheck source=script/rust_env.sh
 source "$ROOT_DIR/script/rust_env.sh"
+# shellcheck source=script/build_slot.sh
+source "$ROOT_DIR/script/build_slot.sh"
 
 # Cargo runs without Xcode's environment, as script/rust_core.sh does. Warnings fail a Mac build, as they do on the build
 # host; Cargo's own setting, unlike RUSTFLAGS, does not compile every crate again.
@@ -122,7 +124,8 @@ run_cargo() {
     openarc_rust_cache_env "$ROOT_DIR"
     RUST_CACHE_ENV+=("CARGO_BUILD_WARNINGS=${CARGO_BUILD_WARNINGS:-deny}")
   fi
-  (cd "$DESKTOP_DIR" && env -u SDKROOT -u IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET=$MACOS_MINIMUM \
+  (cd "$DESKTOP_DIR" && openarc_with_build_slot \
+    env -u SDKROOT -u IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET=$MACOS_MINIMUM \
     ${RUST_CACHE_ENV[@]+"${RUST_CACHE_ENV[@]}"} nice cargo "$@")
 }
 
