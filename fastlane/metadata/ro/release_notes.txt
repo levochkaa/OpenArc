@@ -1,3 +1,7 @@
+- Butoanele barei de jos plutesc acum deasupra paginii. Pentru a ancora din nou bara: Setări ▸ Bară de adrese ▸ Ancorată.
+- Pe ultima filă, glisați încă o dată pe bară pentru a căuta într-o filă nouă.
+- Puteți dezactiva Liquid Glass: Setări ▸ Liquid Glass.
+- Ciupirea unei hărți schimbă zoomul hărții în loc să deschidă filele.
 - Fișierele HTML, text, PDF și imaginile se deschid într-o filă, din „Descărcări” și din alte aplicații.
 - „Descărcări” se află în partea de jos a meniului paginii.
 - Salvați imagini și videoclipuri din „Descărcări” în Poze.

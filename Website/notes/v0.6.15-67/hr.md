@@ -1,0 +1,6 @@
+- Gumbi donje trake sada lebde iznad stranice. Za ponovno usidravanje trake: Postavke ▸ Adresna traka ▸ Usidrena.
+- Na zadnjoj kartici još jednom povucite po traci za pretraživanje u novoj kartici.
+- Web-aplikacije dodane na početni zaslon otvaraju se u vlastitom prozoru, i iz obavijesti.
+- Donja traka kreće se zajedno sa stranicom dok pomičete sadržaj.
+- Štipanje karte mijenja zumiranje karte umjesto da otvara kartice.
+- Slike koje stranica učitava s drugog web-mjesta mogu se preuzeti.

@@ -1,3 +1,7 @@
+- Tombol bilah bawah kini mengambang di atas halaman. Untuk menempelkan bilah lagi: Pengaturan ▸ Bilah Alamat ▸ Menempel.
+- Di tab terakhir, usap bilah sekali lagi untuk mencari di tab baru.
+- Anda dapat mematikan Liquid Glass: Pengaturan ▸ Liquid Glass.
+- Mencubit peta memperbesar atau memperkecil peta, bukan membuka tab Anda.
 - File HTML, teks, PDF, dan gambar terbuka di tab, dari Unduhan dan dari aplikasi lain.
 - Unduhan ada di bagian bawah menu halaman.
 - Simpan gambar dan video dari Unduhan ke Foto.

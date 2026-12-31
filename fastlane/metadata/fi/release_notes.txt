@@ -1,3 +1,7 @@
+- Alapalkin painikkeet kelluvat nyt sivun päällä. Näin kiinnität palkin takaisin: Asetukset ▸ Osoitepalkki ▸ Kiinnitetty.
+- Pyyhkäise viimeisellä välilehdellä palkkia vielä kerran, niin voit hakea uudessa välilehdessä.
+- Voit poistaa Liquid Glassin käytöstä: Asetukset ▸ Liquid Glass.
+- Kartan nipistäminen zoomaa karttaa eikä avaa välilehtiä.
 - HTML-, teksti-, PDF- ja kuvatiedostot avautuvat välilehteen sekä kohdasta ”Lataukset” että muista sovelluksista.
 - ”Lataukset” on sivun valikon alareunassa.
 - Tallenna kuvia ja videoita ”Latauksista” Kuviin.

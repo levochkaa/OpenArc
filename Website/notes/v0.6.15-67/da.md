@@ -1,0 +1,6 @@
+- Knapperne i bundlinjen svæver nu over siden. Sådan fastgør du linjen igen: Indstillinger ▸ Adresselinje ▸ Fastgjort.
+- På den sidste fane skal du swipe langs linjen en gang til for at søge i en ny fane.
+- Webapps, du føjer til hjemmeskærmen, åbner i deres eget vindue, også fra notifikationer.
+- Bundlinjen bevæger sig sammen med siden, når du ruller.
+- Når du kniber på et kort, zoomes kortet i stedet for at åbne dine faner.
+- Billeder, som en side henter fra et andet websted, kan downloades.

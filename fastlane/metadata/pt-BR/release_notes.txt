@@ -1,3 +1,7 @@
+- Os botões da barra inferior agora flutuam sobre a página. Para fixar a barra de novo: Configurações ▸ Barra de Endereço ▸ Fixa.
+- Na última aba, deslize mais uma vez pela barra para buscar em uma nova aba.
+- Você pode desativar o Liquid Glass: Configurações ▸ Liquid Glass.
+- Pinçar um mapa muda o zoom do mapa em vez de abrir suas abas.
 - Arquivos HTML, de texto, PDF e de imagem abrem em uma guia, em “Downloads” e a partir de outros apps.
 - “Downloads” fica no fim do menu da página.
 - Salve imagens e vídeos de “Downloads” em Fotos.

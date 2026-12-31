@@ -1,3 +1,7 @@
+- Gumbi spodnje vrstice zdaj lebdijo nad stranjo. Vrstico znova zasidrate tako: Nastavitve ▸ Naslovna vrstica ▸ Zasidrana.
+- Na zadnjem zavihku še enkrat povlecite po vrstici, da poiščete v novem zavihku.
+- Liquid Glass lahko izklopite: Nastavitve ▸ Liquid Glass.
+- Ščipanje zemljevida spremeni povečavo zemljevida, namesto da bi odprlo zavihke.
 - Datoteke HTML, besedilne datoteke, PDF-ji in slike se odprejo v zavihku, iz razdelka »Prenosi« in iz drugih aplikacij.
 - »Prenosi« so na dnu menija strani.
 - Shranjujte slike in videoposnetke iz »Prenosov« v Fotografije.

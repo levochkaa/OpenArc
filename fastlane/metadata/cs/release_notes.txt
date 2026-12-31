@@ -1,3 +1,7 @@
+- Tlačítka dolní lišty se teď vznášejí nad stránkou. Lištu znovu ukotvíte takto: Nastavení ▸ Adresní řádek ▸ Ukotvený.
+- Na posledním panelu přejeďte po liště ještě jednou a můžete hledat v novém panelu.
+- Liquid Glass můžete vypnout: Nastavení ▸ Liquid Glass.
+- Sevření prstů na mapě mění přiblížení mapy, místo aby otevřelo panely.
 - Soubory HTML, textové soubory, PDF a obrázky se otevírají v panelu, ze sekce „Stahování“ i z jiných aplikací.
 - „Stahování“ najdete dole v nabídce stránky.
 - Ukládejte obrázky a videa ze „Stahování“ do Fotek.

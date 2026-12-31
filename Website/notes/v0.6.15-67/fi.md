@@ -1,0 +1,6 @@
+- Alapalkin painikkeet kelluvat nyt sivun päällä. Näin kiinnität palkin takaisin: Asetukset ▸ Osoitepalkki ▸ Kiinnitetty.
+- Pyyhkäise viimeisellä välilehdellä palkkia vielä kerran, niin voit hakea uudessa välilehdessä.
+- Koti-näytölle lisätyt verkkoapit avautuvat omaan ikkunaansa, myös ilmoituksista.
+- Alapalkki liikkuu sivun mukana, kun vierität.
+- Kartan nipistäminen zoomaa karttaa eikä avaa välilehtiä.
+- Kuvat, jotka sivu lataa toiselta sivustolta, voi tallentaa.

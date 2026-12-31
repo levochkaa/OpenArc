@@ -1,0 +1,6 @@
+- Butoanele barei de jos plutesc acum deasupra paginii. Pentru a ancora din nou bara: Setări ▸ Bară de adrese ▸ Ancorată.
+- Pe ultima filă, glisați încă o dată pe bară pentru a căuta într-o filă nouă.
+- Aplicațiile web adăugate pe ecranul principal se deschid într-o fereastră proprie, și din notificări.
+- Bara de jos se mișcă împreună cu pagina când derulați.
+- Ciupirea unei hărți schimbă zoomul hărții în loc să deschidă filele.
+- Imaginile pe care o pagină le încarcă de pe alt site pot fi descărcate.

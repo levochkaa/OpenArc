@@ -1,0 +1,6 @@
+- Els botons de la barra inferior ara floten sobre la pàgina. Per tornar a ancorar la barra: Configuració ▸ Barra d’adreces ▸ Ancorada.
+- A l’última pestanya, llisca un cop més per la barra per cercar en una pestanya nova.
+- Les apps web que afegeixes a la pantalla d’inici s’obren en una finestra pròpia, també des de les notificacions.
+- La barra inferior es mou juntament amb la pàgina quan et desplaces.
+- En pinçar un mapa, s’amplia o es redueix el mapa en lloc d’obrir-se les pestanyes.
+- Les imatges que una pàgina carrega des d’un altre lloc web es poden descarregar.

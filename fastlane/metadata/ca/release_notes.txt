@@ -1,3 +1,7 @@
+- Els botons de la barra inferior ara floten sobre la pàgina. Per tornar a ancorar la barra: Configuració ▸ Barra d’adreces ▸ Ancorada.
+- A l’última pestanya, llisca un cop més per la barra per cercar en una pestanya nova.
+- Pots desactivar Liquid Glass: Configuració ▸ Liquid Glass.
+- En pinçar un mapa, s’amplia o es redueix el mapa en lloc d’obrir-se les pestanyes.
 - Els fitxers HTML, de text, PDF i d’imatge s’obren en una pestanya, des de «Baixades» i des d’altres aplicacions.
 - «Baixades» és a la part inferior del menú de la pàgina.
 - Deseu imatges i vídeos de «Baixades» a Fotos.

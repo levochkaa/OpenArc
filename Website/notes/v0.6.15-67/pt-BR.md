@@ -1,0 +1,6 @@
+- Os botões da barra inferior agora flutuam sobre a página. Para fixar a barra de novo: Configurações ▸ Barra de Endereço ▸ Fixa.
+- Na última aba, deslize mais uma vez pela barra para buscar em uma nova aba.
+- Os apps da web que você adiciona à tela inicial abrem em uma janela própria, também pelas notificações.
+- A barra inferior se move junto com a página quando você rola.
+- Pinçar um mapa muda o zoom do mapa em vez de abrir suas abas.
+- As imagens que uma página carrega de outro site podem ser baixadas.

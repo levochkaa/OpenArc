@@ -1,3 +1,7 @@
+- Knapperne i bundlinjen svæver nu over siden. Sådan fastgør du linjen igen: Indstillinger ▸ Adresselinje ▸ Fastgjort.
+- På den sidste fane skal du swipe langs linjen en gang til for at søge i en ny fane.
+- Du kan slå Liquid Glass fra: Indstillinger ▸ Liquid Glass.
+- Når du kniber på et kort, zoomes kortet i stedet for at åbne dine faner.
 - HTML-, tekst-, PDF- og billedfiler åbnes i en fane, både fra Downloads og fra andre apps.
 - Downloads ligger nederst i sidens menu.
 - Gem billeder og videoer fra Downloads i Fotos.

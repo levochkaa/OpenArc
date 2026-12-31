@@ -1,0 +1,6 @@
+- Butang bar bawah kini terapung di atas halaman. Untuk melabuhkan bar semula: Tetapan ▸ Bar Alamat ▸ Berlabuh.
+- Pada tab terakhir, leret bar sekali lagi untuk mencari dalam tab baharu.
+- App web yang anda tambah pada Skrin Utama dibuka dalam tetingkapnya sendiri, juga daripada pemberitahuan.
+- Bar bawah bergerak bersama halaman semasa anda menatal.
+- Mencubit peta mengezum peta dan bukannya membuka tab anda.
+- Imej yang dimuatkan halaman dari laman lain boleh dimuat turun.

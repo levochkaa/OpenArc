@@ -1,0 +1,6 @@
+- The bottom bar’s buttons now float over the page. To dock the bar again: Settings ▸ Address Bar ▸ Docked.
+- On the last tab, swipe along the bar once more to search in a new tab.
+- Web apps you add to the Home Screen open in a window of their own, from notifications too.
+- The bottom bar moves together with the page as you scroll.
+- Pinching a map zooms the map instead of opening your tabs.
+- Images that a page loads from another site can be downloaded.

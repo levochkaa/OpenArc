@@ -1,3 +1,7 @@
+- Los botones de la barra inferior ahora flotan sobre la página. Para volver a fijar la barra: Configuración ▸ Barra de direcciones ▸ Fija.
+- En la última pestaña, desliza otra vez por la barra para buscar en una pestaña nueva.
+- Puedes desactivar Liquid Glass: Configuración ▸ Liquid Glass.
+- Al pellizcar un mapa, se acerca o aleja el mapa en lugar de abrirse las pestañas.
 - Los archivos HTML, de texto, PDF y de imagen se abren en una pestaña, desde “Descargas” y desde otras apps.
 - “Descargas” está al final del menú de la página.
 - Guarda imágenes y videos de “Descargas” en Fotos.

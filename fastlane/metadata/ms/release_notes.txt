@@ -1,3 +1,7 @@
+- Butang bar bawah kini terapung di atas halaman. Untuk melabuhkan bar semula: Tetapan ▸ Bar Alamat ▸ Berlabuh.
+- Pada tab terakhir, leret bar sekali lagi untuk mencari dalam tab baharu.
+- Anda boleh mematikan Liquid Glass: Tetapan ▸ Liquid Glass.
+- Mencubit peta mengezum peta dan bukannya membuka tab anda.
 - Fail HTML, teks, PDF dan imej dibuka dalam tab, daripada Muat turun dan daripada apl lain.
 - Muat turun berada di bahagian bawah menu halaman.
 - Simpan imej dan video daripada Muat turun ke Foto.

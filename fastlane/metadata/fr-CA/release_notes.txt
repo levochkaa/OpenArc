@@ -1,3 +1,7 @@
+- Les boutons de la barre du bas flottent maintenant au-dessus de la page. Pour ancrer à nouveau la barre : Paramètres ▸ Barre d’adresse ▸ Ancrée.
+- Sur le dernier onglet, balayez encore une fois la barre pour chercher dans un nouvel onglet.
+- Vous pouvez désactiver Liquid Glass : Paramètres ▸ Liquid Glass.
+- Pincer une carte fait un zoom sur la carte au lieu d’ouvrir vos onglets.
 - Les fichiers HTML, texte, PDF et image s’ouvrent dans un onglet, depuis « Téléchargements » et depuis d’autres applications.
 - « Téléchargements » se trouve au bas du menu de la page.
 - Enregistrez des images et des vidéos de « Téléchargements » dans Photos.

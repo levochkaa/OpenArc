@@ -1,0 +1,6 @@
+- I pulsanti della barra inferiore ora fluttuano sopra la pagina. Per ancorare di nuovo la barra: Impostazioni ▸ Barra degli indirizzi ▸ Ancorata.
+- Nell’ultimo pannello, scorri ancora una volta sulla barra per cercare in un nuovo pannello.
+- Le app web aggiunte alla schermata Home si aprono in una finestra propria, anche dalle notifiche.
+- La barra inferiore si muove insieme alla pagina durante lo scorrimento.
+- Pizzicando una mappa si ingrandisce o riduce la mappa invece di aprire i pannelli.
+- Le immagini che una pagina carica da un altro sito si possono scaricare.

@@ -1,3 +1,7 @@
+- Knapparna i det nedre fältet svävar nu över sidan. Så här dockar du fältet igen: Inställningar ▸ Adressfält ▸ Dockat.
+- På den sista fliken sveper du en gång till längs fältet för att söka i en ny flik.
+- Du kan stänga av Liquid Glass: Inställningar ▸ Liquid Glass.
+- När du nyper på en karta zoomas kartan i stället för att flikarna öppnas.
 - HTML-, text-, PDF- och bildfiler öppnas i en flik, både från Nedladdningar och från andra appar.
 - Nedladdningar finns längst ner i sidans meny.
 - Spara bilder och videor från Nedladdningar i Bilder.

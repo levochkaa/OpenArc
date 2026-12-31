@@ -1,3 +1,7 @@
+- The bottom bar’s buttons now float over the page. To dock the bar again: Settings ▸ Address Bar ▸ Docked.
+- On the last tab, swipe along the bar once more to search in a new tab.
+- You can turn off Liquid Glass: Settings ▸ Liquid Glass.
+- Pinching a map zooms the map instead of opening your tabs.
 - HTML, text, PDF and image files open in a tab, from Downloads and from other apps.
 - Downloads is at the bottom of the page menu.
 - Save images and videos from Downloads to Photos.

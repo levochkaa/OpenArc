@@ -1,0 +1,6 @@
+- Tombol bilah bawah kini mengambang di atas halaman. Untuk menempelkan bilah lagi: Pengaturan ▸ Bilah Alamat ▸ Menempel.
+- Di tab terakhir, usap bilah sekali lagi untuk mencari di tab baru.
+- App web yang Anda tambahkan ke Layar Utama terbuka di jendelanya sendiri, juga dari pemberitahuan.
+- Bilah bawah bergerak bersama halaman saat Anda menggulir.
+- Mencubit peta memperbesar atau memperkecil peta, bukan membuka tab Anda.
+- Gambar yang dimuat halaman dari situs lain dapat diunduh.

@@ -1,0 +1,6 @@
+- Knappene i den nederste linjen svever nå over siden. Slik fester du linjen igjen: Innstillinger ▸ Adresselinje ▸ Festet.
+- På den siste fanen sveiper du langs linjen én gang til for å søke i en ny fane.
+- Nettapper du legger til på Hjem-skjermen, åpnes i et eget vindu, også fra varsler.
+- Den nederste linjen beveger seg sammen med siden når du ruller.
+- Når du kniper på et kart, zoomes kartet i stedet for at fanene åpnes.
+- Bilder som en side henter fra et annet nettsted, kan lastes ned.

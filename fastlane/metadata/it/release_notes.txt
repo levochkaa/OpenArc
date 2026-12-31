@@ -1,3 +1,7 @@
+- I pulsanti della barra inferiore ora fluttuano sopra la pagina. Per ancorare di nuovo la barra: Impostazioni ▸ Barra degli indirizzi ▸ Ancorata.
+- Nell’ultimo pannello, scorri ancora una volta sulla barra per cercare in un nuovo pannello.
+- Puoi disattivare Liquid Glass: Impostazioni ▸ Liquid Glass.
+- Pizzicando una mappa si ingrandisce o riduce la mappa invece di aprire i pannelli.
 - I file HTML, di testo, PDF e le immagini si aprono in un pannello, da “Download” e da altre app.
 - “Download” è in fondo al menu della pagina.
 - Salva immagini e video da “Download” su Foto.

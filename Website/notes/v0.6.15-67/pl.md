@@ -1,0 +1,6 @@
+- Przyciski dolnego paska unoszą się teraz nad stroną. Aby znów zadokować pasek: Ustawienia ▸ Pasek adresu ▸ Zadokowany.
+- Na ostatniej karcie przesuń palcem po pasku jeszcze raz, aby wyszukać w nowej karcie.
+- Aplikacje internetowe dodane do ekranu głównego otwierają się we własnym oknie, także z powiadomień.
+- Dolny pasek porusza się razem ze stroną podczas przewijania.
+- Uszczypnięcie mapy zmienia jej powiększenie, zamiast otwierać karty.
+- Obrazy, które strona wczytuje z innej witryny, można pobierać.

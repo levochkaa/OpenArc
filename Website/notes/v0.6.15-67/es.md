@@ -1,0 +1,6 @@
+- Los botones de la barra inferior ahora flotan sobre la página. Para volver a fijar la barra: Configuración ▸ Barra de direcciones ▸ Fija.
+- En la última pestaña, desliza otra vez por la barra para buscar en una pestaña nueva.
+- Las apps web que añades a la pantalla de inicio se abren en su propia ventana, también desde las notificaciones.
+- La barra inferior se mueve junto con la página al desplazarte.
+- Al pellizcar un mapa, se amplía o reduce el mapa en lugar de abrirse las pestañas.
+- Las imágenes que una página carga desde otro sitio se pueden descargar.

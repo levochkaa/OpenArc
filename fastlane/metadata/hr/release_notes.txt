@@ -1,3 +1,7 @@
+- Gumbi donje trake sada lebde iznad stranice. Za ponovno usidravanje trake: Postavke ▸ Adresna traka ▸ Usidrena.
+- Na zadnjoj kartici još jednom povucite po traci za pretraživanje u novoj kartici.
+- Liquid Glass možete isključiti: Postavke ▸ Liquid Glass.
+- Štipanje karte mijenja zumiranje karte umjesto da otvara kartice.
 - HTML, tekstne, PDF i slikovne datoteke otvaraju se u kartici, iz odjeljka „Preuzimanja“ i iz drugih aplikacija.
 - „Preuzimanja“ je na dnu izbornika stranice.
 - Spremajte slike i videozapise iz „Preuzimanja“ u Foto.

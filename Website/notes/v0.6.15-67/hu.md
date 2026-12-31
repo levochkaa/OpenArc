@@ -1,0 +1,6 @@
+- Az alsó sáv gombjai mostantól az oldal felett lebegnek. A sáv újbóli rögzítése: Beállítások ▸ Címsor ▸ Rögzített.
+- Az utolsó lapon csúsztasson még egyszer a sávon, ha új lapon szeretne keresni.
+- A kezdőképernyőhöz adott webes alkalmazások saját ablakban nyílnak meg, értesítésből is.
+- Az alsó sáv görgetéskor az oldallal együtt mozog.
+- Ha két ujját összehúzza egy térképen, a térkép nagyítása változik, és nem a lapok nyílnak meg.
+- Letölthetők azok a képek is, amelyeket az oldal más webhelyről tölt be.

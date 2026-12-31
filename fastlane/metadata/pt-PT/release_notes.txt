@@ -1,3 +1,7 @@
+- Os botões da barra inferior flutuam agora sobre a página. Para ancorar de novo a barra: Definições ▸ Barra de endereço ▸ Ancorada.
+- No último separador, deslize mais uma vez na barra para pesquisar num novo separador.
+- Pode desativar o Liquid Glass: Definições ▸ Liquid Glass.
+- Beliscar um mapa altera o zoom do mapa em vez de abrir os separadores.
 - Os ficheiros HTML, de texto, PDF e de imagem abrem num separador, a partir de “Transferências” e de outras aplicações.
 - “Transferências” está no fundo do menu da página.
 - Guarde imagens e vídeos de “Transferências” em Fotografias.

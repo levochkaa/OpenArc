@@ -1,0 +1,6 @@
+- Các nút của thanh dưới cùng giờ nổi trên trang. Để gắn cố định lại thanh: Cài đặt ▸ Thanh địa chỉ ▸ Gắn cố định.
+- Ở tab cuối cùng, vuốt dọc thanh thêm một lần để tìm kiếm trong tab mới.
+- Ứng dụng web bạn thêm vào Màn hình chính mở trong cửa sổ riêng, kể cả từ thông báo.
+- Thanh dưới cùng di chuyển cùng trang khi bạn cuộn.
+- Chụm ngón tay trên bản đồ sẽ thu phóng bản đồ thay vì mở các tab.
+- Có thể tải về hình ảnh mà trang tải từ một trang web khác.

@@ -1,0 +1,6 @@
+- De knoppen van de onderste balk zweven nu boven de pagina. Zo zet je de balk weer vast: Instellingen ▸ Adresbalk ▸ Vast.
+- Veeg op het laatste tabblad nog een keer over de balk om in een nieuw tabblad te zoeken.
+- Webapps die je aan het beginscherm toevoegt, openen in een eigen venster, ook vanuit meldingen.
+- De onderste balk beweegt met de pagina mee als je scrolt.
+- Knijpen op een kaart zoomt de kaart in plaats van je tabbladen te openen.
+- Afbeeldingen die een pagina van een andere site laadt, kun je downloaden.

@@ -1,3 +1,7 @@
+- Các nút của thanh dưới cùng giờ nổi trên trang. Để gắn cố định lại thanh: Cài đặt ▸ Thanh địa chỉ ▸ Gắn cố định.
+- Ở tab cuối cùng, vuốt dọc thanh thêm một lần để tìm kiếm trong tab mới.
+- Bạn có thể tắt Liquid Glass: Cài đặt ▸ Liquid Glass.
+- Chụm ngón tay trên bản đồ sẽ thu phóng bản đồ thay vì mở các tab.
 - Tệp HTML, văn bản, PDF và hình ảnh mở trong thẻ, từ “Tải xuống” và từ các ứng dụng khác.
 - “Tải xuống” nằm ở cuối menu trang.
 - Lưu hình ảnh và video từ “Tải xuống” vào Ảnh.

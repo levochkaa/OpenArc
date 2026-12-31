@@ -1,0 +1,6 @@
+- Gumbi spodnje vrstice zdaj lebdijo nad stranjo. Vrstico znova zasidrate tako: Nastavitve ▸ Naslovna vrstica ▸ Zasidrana.
+- Na zadnjem zavihku še enkrat povlecite po vrstici, da poiščete v novem zavihku.
+- Spletne aplikacije, dodane na začetni zaslon, se odprejo v svojem oknu, tudi iz obvestil.
+- Spodnja vrstica se med pomikanjem premika skupaj s stranjo.
+- Ščipanje zemljevida spremeni povečavo zemljevida, namesto da bi odprlo zavihke.
+- Slike, ki jih stran naloži z drugega mesta, je mogoče prenesti.

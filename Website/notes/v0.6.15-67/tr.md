@@ -1,0 +1,6 @@
+- Alt çubuğun düğmeleri artık sayfanın üzerinde yüzüyor. Çubuğu yeniden sabitlemek için: Ayarlar ▸ Adres Çubuğu ▸ Sabit.
+- Son sekmede çubuğu bir kez daha kaydırarak yeni sekmede arama yapın.
+- Ana Ekrana eklediğiniz web uygulamaları, bildirimlerden de olsa, kendi penceresinde açılır.
+- Alt çubuk, siz kaydırırken sayfayla birlikte hareket eder.
+- Haritada iki parmağı kıstırmak sekmeleri açmak yerine haritayı yakınlaştırır veya uzaklaştırır.
+- Sayfanın başka bir siteden yüklediği görseller indirilebilir.

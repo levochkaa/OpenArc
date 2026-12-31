@@ -1,3 +1,7 @@
+- Przyciski dolnego paska unoszą się teraz nad stroną. Aby znów zadokować pasek: Ustawienia ▸ Pasek adresu ▸ Zadokowany.
+- Na ostatniej karcie przesuń palcem po pasku jeszcze raz, aby wyszukać w nowej karcie.
+- Liquid Glass można wyłączyć: Ustawienia ▸ Liquid Glass.
+- Uszczypnięcie mapy zmienia jej powiększenie, zamiast otwierać karty.
 - Pliki HTML, tekstowe, PDF i obrazy otwierają się w karcie, z sekcji „Pobrane” i z innych aplikacji.
 - „Pobrane” są na dole menu strony.
 - Zapisuj obrazy i wideo z „Pobranych” w Zdjęciach.

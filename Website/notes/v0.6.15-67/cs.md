@@ -1,0 +1,6 @@
+- Tlačítka dolní lišty se teď vznášejí nad stránkou. Lištu znovu ukotvíte takto: Nastavení ▸ Adresní řádek ▸ Ukotvený.
+- Na posledním panelu přejeďte po liště ještě jednou a můžete hledat v novém panelu.
+- Webové aplikace přidané na plochu se otevírají ve vlastním okně, i z oznámení.
+- Dolní lišta se při posouvání pohybuje společně se stránkou.
+- Sevření prstů na mapě mění přiblížení mapy, místo aby otevřelo panely.
+- Obrázky, které stránka načítá z jiného webu, lze stáhnout.

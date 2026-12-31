@@ -1,0 +1,6 @@
+- Knapparna i det nedre fältet svävar nu över sidan. Så här dockar du fältet igen: Inställningar ▸ Adressfält ▸ Dockat.
+- På den sista fliken sveper du en gång till längs fältet för att söka i en ny flik.
+- Webbappar som du lägger till på hemskärmen öppnas i ett eget fönster, även från notiser.
+- Det nedre fältet rör sig tillsammans med sidan när du rullar.
+- När du nyper på en karta zoomas kartan i stället för att flikarna öppnas.
+- Bilder som en sida hämtar från en annan webbplats kan laddas ner.

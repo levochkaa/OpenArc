@@ -1,0 +1,6 @@
+- Les boutons de la barre du bas flottent maintenant au-dessus de la page. Pour ancrer à nouveau la barre : Paramètres ▸ Barre d’adresse ▸ Ancrée.
+- Sur le dernier onglet, balayez encore une fois la barre pour chercher dans un nouvel onglet.
+- Les apps web ajoutées à l’écran d’accueil s’ouvrent dans leur propre fenêtre, y compris depuis les notifications.
+- La barre du bas se déplace avec la page quand vous la faites défiler.
+- Pincer une carte zoome sur la carte au lieu d’ouvrir vos onglets.
+- Les images qu’une page charge depuis un autre site peuvent être téléchargées.

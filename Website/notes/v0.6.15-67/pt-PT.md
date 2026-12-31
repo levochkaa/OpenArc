@@ -1,0 +1,6 @@
+- Os botões da barra inferior flutuam agora sobre a página. Para ancorar de novo a barra: Definições ▸ Barra de endereço ▸ Ancorada.
+- No último separador, deslize mais uma vez na barra para pesquisar num novo separador.
+- As apps web que adiciona ao ecrã principal abrem numa janela própria, também a partir das notificações.
+- A barra inferior move-se em conjunto com a página quando a percorre.
+- Beliscar um mapa altera o zoom do mapa em vez de abrir os separadores.
+- As imagens que uma página carrega de outro site podem ser descarregadas.

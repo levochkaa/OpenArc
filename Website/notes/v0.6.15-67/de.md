@@ -1,0 +1,6 @@
+- Die Tasten der unteren Leiste schweben jetzt über der Seite. So docken Sie die Leiste wieder an: Einstellungen ▸ Adressleiste ▸ Angedockt.
+- Wischen Sie beim letzten Tab noch einmal über die Leiste, um in einem neuen Tab zu suchen.
+- Web-Apps vom Startbildschirm öffnen sich in einem eigenen Fenster, auch aus Mitteilungen.
+- Die untere Leiste bewegt sich beim Scrollen zusammen mit der Seite.
+- Mit zwei Fingern auf einer Karte zoomen Sie die Karte, statt die Tabs zu öffnen.
+- Bilder, die eine Seite von einer anderen Website lädt, lassen sich herunterladen.

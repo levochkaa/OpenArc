@@ -1,3 +1,7 @@
+- Knappene i den nederste linjen svever nå over siden. Slik fester du linjen igjen: Innstillinger ▸ Adresselinje ▸ Festet.
+- På den siste fanen sveiper du langs linjen én gang til for å søke i en ny fane.
+- Du kan slå av Liquid Glass: Innstillinger ▸ Liquid Glass.
+- Når du kniper på et kart, zoomes kartet i stedet for at fanene åpnes.
 - HTML-, tekst-, PDF- og bildefiler åpnes i en fane, både fra Nedlastinger og fra andre apper.
 - Nedlastinger ligger nederst i sidens meny.
 - Lagre bilder og videoer fra Nedlastinger i Bilder.

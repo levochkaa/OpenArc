@@ -1,3 +1,7 @@
+- Die Tasten der unteren Leiste schweben jetzt über der Seite. So docken Sie die Leiste wieder an: Einstellungen ▸ Adressleiste ▸ Angedockt.
+- Wischen Sie beim letzten Tab noch einmal über die Leiste, um in einem neuen Tab zu suchen.
+- Liquid Glass lässt sich ausschalten: Einstellungen ▸ Liquid Glass.
+- Mit zwei Fingern auf einer Karte zoomen Sie die Karte, statt die Tabs zu öffnen.
 - HTML-, Text-, PDF- und Bilddateien öffnen sich in einem Tab, aus „Downloads“ und aus anderen Apps.
 - „Downloads“ steht unten im Seitenmenü.
 - Sichern Sie Bilder und Videos aus „Downloads“ in „Fotos“.
