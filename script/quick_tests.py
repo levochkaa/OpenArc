@@ -61,8 +61,12 @@ SOURCES = ("project.yml", "Core", "Desktop", "ThirdParty/gpui", "Packaging", "Su
 # What they read while they run, for the laptop.
 READ_ON_WINDOWS = ("project.yml", "script", "Core", "Desktop", "Sources/Browser", "Sources/BrowseriOS/Resources")
 CORE_CRATES = ("openarc-core", "openarc-sync-protocol", "openarc-userscripts", "openarc-foundation-json")
-# How many random walks, and the first one's number.
-WALKS = [48, 1]
+# How many random walks a run takes, and how many of them are the same each time: those tell what an edit broke, the
+# rest look for what nobody has met yet.
+WALKS = 48
+KEPT_WALKS = 24
+# What this run was asked for: how many, and the first one's number.
+WALKS_ASKED: list[int | None] = [WALKS, None]
 # One test program or script past this hangs.
 LIMIT = 600
 PATH_ON_HOST = ("export PATH=$HOME/.cargo/bin:$HOME/chrome-engine-linux/chromium/src/third_party/llvm-build/"
@@ -76,7 +80,7 @@ CHANGED = (
     (r"Core/", ("mac", "linux", "windows", "android")),
     (r"Desktop/|ThirdParty/gpui/|Packaging/nix/", ("mac", "linux", "walks", "windows")),
     (r"script/regression/|script/ui_journeys\.py|script/gpui_shell/parity/pages/",
-     ("mac", "linux", "windows", "scripts")),
+     ("mac", "linux", "walks", "windows", "scripts")),
     (r"Android/", ("android",)),
     (r"Sources/Browser/|Sources/Shared/", ("mac", "scripts")),
     (r"script/|Packaging/|docs/regression-journeys\.md", ("scripts",)),
@@ -392,13 +396,9 @@ def remote_parts(tree: Tree, windows: bool, words: str) -> dict[str, object]:
         command = f"{shell_cargo} build -p openarc-shell --example ui_check --features ui-check"
         (program, _), = built(part, "Desktop", command, False)
         out = "/tmp/openarc-walks"
-        done = host(part, f"cd {TREE} && mkdir -p {out} && nice python3 script/ui_journeys.py --windowless --wander "
-                          f"{WALKS[0]} --seed {WALKS[1]} --program {shlex.quote(program)} --out {out}")
-        part.passed += sum(int(count) for count in re.findall(r"^(\d+) of \d+ walks passed", done.stdout, re.MULTILINE))
-        failed = re.findall(r"^FAIL (walk-\d+) .*\n +(.+)", done.stdout, re.MULTILINE)
-        part.failures += [f"{name}: {why}" for name, why in failed]
-        if done.returncode and not failed:
-            part.failures.append(first_error(done.stdout))
+        walk_results(part, host(
+            part, f"cd {TREE} && mkdir -p {out} && nice python3 script/ui_journeys.py --windowless "
+                  f"{' '.join(walk_options(*WALKS_ASKED))} --program {shlex.quote(program)} --out {out}"))
 
     crates = " ".join(f"-p {crate}" for crate in CORE_CRATES)
     features = "--features openarc-core/bundled-sqlite"
@@ -493,6 +493,28 @@ def parts_of(lane: str, tree: Tree, words: str) -> dict[str, object]:
     return {"tests": {"android": android, "server": server, "website": website, "scripts": scripts}[lane](words)}
 
 
+def walk_options(count: int, seed: int | None) -> list[str]:
+    """What `ui_journeys.py` takes for `count` walks: from `seed` on, or the kept ones and new ones."""
+    if seed is not None:
+        return ["--wander", str(count), "--seed", str(seed)]
+    kept = min(count, KEPT_WALKS)
+    return ["--wander", str(kept), "--fresh", str(count - kept)]
+
+
+def walk_results(part: Part, done: subprocess.CompletedProcess) -> None:
+    """The walks that passed and failed. The next run takes other new ones, so a new one says how to play it again."""
+    part.passed += sum(int(count) for count in re.findall(r"^(\d+) of \d+ walks passed", done.stdout, re.MULTILINE))
+    new = re.search(r"^new walks: (\d+) to (\d+)$", done.stdout, re.MULTILINE)
+    failed = re.findall(r"^FAIL walk-(\d+) .*\n +(.+)", done.stdout, re.MULTILINE)
+    for number, why in failed:
+        fresh = new and int(new[1]) <= int(number) <= int(new[2])
+        part.failures.append(f"walk-{number}: {why}" + (
+            f" (a new walk, the fault may be older than your edit; again: script/quick_tests.py walks --walks 1 "
+            f"--seed {number})" if fresh else ""))
+    if done.returncode and not failed:
+        part.failures.append(first_error(done.stdout))
+
+
 def changed_lanes() -> list[str]:
     """The lanes of the files that differ from `main`, committed or not."""
     git = lambda *words: subprocess.run(["git", *words], cwd=ROOT, capture_output=True, text=True).stdout  # noqa: E731
@@ -510,8 +532,9 @@ def main() -> int:
     parser.add_argument("lanes", nargs="*", metavar="LANE", help=", ".join(LANES))
     parser.add_argument("--changed", action="store_true", help="the lanes of what differs from main")
     parser.add_argument("--only", default="", metavar="TEXT", help="only tests with this in their name")
-    parser.add_argument("--walks", type=int, default=WALKS[0], metavar="COUNT", help="how many random walks")
-    parser.add_argument("--seed", type=int, default=WALKS[1], help="the number of the first one")
+    parser.add_argument("--walks", type=int, default=WALKS, metavar="COUNT",
+                        help=f"how many random walks: the first {KEPT_WALKS} are the same each time, the rest new")
+    parser.add_argument("--seed", type=int, help="the walks from this number on instead, none of them new")
     parser.add_argument("--list", action="store_true", help="name the lanes and stop")
     parser.add_argument("--out", type=Path, help="where the logs go")
     # How the other machines run what was built for them.
@@ -528,7 +551,7 @@ def main() -> int:
     options.lanes = [lane for lane in LANES if lane in wanted] + sorted(set(wanted) - set(LANES))
     if unknown := set(options.lanes) - set(LANES):
         parser.error(f"no such lane: {', '.join(sorted(unknown))}; there are {', '.join(LANES)}")
-    WALKS[:] = options.walks, options.seed
+    WALKS_ASKED[:] = options.walks, options.seed
     lanes = options.lanes or (changed_lanes() if options.changed else list(LANES))
     if options.list:
         print("\n".join(lanes))

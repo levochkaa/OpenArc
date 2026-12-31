@@ -44,6 +44,18 @@ class QuickTests(unittest.TestCase):
             "1 of 2 journeys passed in 0.5 s\n", 1))
         self.assertEqual((self.part.passed, self.part.failures), (1, ["tabs-two: step 3, click x: No x."]))
 
+    def test_half_the_walks_are_new_unless_a_number_is_given(self):
+        self.assertEqual(quick_tests.walk_options(48, None), ["--wander", "24", "--fresh", "24"])
+        self.assertEqual(quick_tests.walk_options(5, None), ["--wander", "5", "--fresh", "0"])
+        self.assertEqual(quick_tests.walk_options(1, 83812), ["--wander", "1", "--seed", "83812"])
+
+    def test_a_new_walk_that_fails_says_how_to_play_it_again(self):
+        quick_tests.walk_results(self.part, done(
+            "new walks: 83800 to 83823\nFAIL walk-7  9.1 s\n     panicked at a.rs\n     after x: /tmp/walk-7.log\n"
+            "FAIL walk-83812  8.0 s\n     no end\n46 of 48 walks passed in 60.0 s, 200 steps each\n", 1))
+        self.assertEqual((self.part.passed, self.part.failures[0]), (46, "walk-7: panicked at a.rs"))
+        self.assertIn("walks --walks 1 --seed 83812", self.part.failures[1])
+
     def test_a_part_that_cannot_run_fails(self):
         def work(_):
             raise quick_tests.Failed("wsl does not answer")
@@ -58,6 +70,7 @@ class QuickTests(unittest.TestCase):
         self.assertIn("server", lanes("Core/openarc-sync-protocol/src/lib.rs"))
         self.assertNotIn("server", lanes("Core/openarc-core/src/sidebar.rs"))
         self.assertIn("windows", lanes("script/regression/journeys/tabs-row-geometry.ui"))
+        self.assertIn("walks", lanes("script/ui_journeys.py"))
         self.assertEqual(lanes("Android/ui/src/main/kotlin/A.kt"), ("android",))
         self.assertEqual(lanes("docs/chat.md"), ())
         self.assertTrue(all(set(lanes) <= set(quick_tests.LANES) for _, lanes in quick_tests.CHANGED))

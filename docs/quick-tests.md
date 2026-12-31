@@ -7,7 +7,7 @@ script/quick_tests.py                       # everything
 script/quick_tests.py --changed             # what this branch and the working tree can break
 script/quick_tests.py windows linux         # two lanes
 script/quick_tests.py windows:journeys --only tabs-   # one part, some of its tests
-script/quick_tests.py walks --walks 600 --seed 5000   # a long random check
+script/quick_tests.py walks --walks 600              # a long random check
 ```
 
 | Lane | What runs | Where |
@@ -45,8 +45,12 @@ picked by its number from what shows. It fails when the shell panics or hangs, w
 not selected, when a control has no name, or when Escape leaves a menu open. The code is
 `Desktop/openarc-shell/src/ui_check/wander.rs`; `LEFT_ALONE` names what a walk does not press.
 
-A failure names the walk, the journey it left from and the file with its steps, one `openarc ui` command a line. Play it
-again on the build host with `script/ui_journeys.py --windowless --wander 1 --seed NUMBER`, find the steps that matter
-and write them as a journey. Tab ids are new in each run, so a rare failure may need a few tries.
+A run takes 48 walks. The first 24 are the same each time, so a failure there comes from the edit. The other 24 get new
+numbers in each run and look for faults nobody has met: such a failure may be older than the edit, and the next run will
+not repeat it. Fix it all the same. `--seed NUMBER` takes the walks from that number on, none of them new.
+
+The log names the new numbers, the journey a failed walk left from and the file on the build host with its steps, one
+`openarc ui` command a line. Play it again with `script/quick_tests.py walks --walks 1 --seed NUMBER`, find the steps
+that matter and write them as a journey. Tab ids are new in each run, so a rare failure may need a few tries.
 
 Walks run on Linux only: there a random press reaches no person's Finder, settings or browser.

@@ -46,6 +46,7 @@ import argparse
 import json
 import os
 import plistlib
+import random
 import re
 import shlex
 import shutil
@@ -450,20 +451,24 @@ def walk_windowless(seed: int, steps: int, program: Path, out: Path, keep: bool)
     return problem, time.monotonic() - began
 
 
-def run_walks(count: int, first: int, steps: int, out: Path, program: Path | None, keep: bool) -> int:
-    """`count` walks from the seeds after `first`, side by side."""
+def run_walks(count: int, first: int, fresh: int, steps: int, out: Path, program: Path | None, keep: bool) -> int:
+    """`count` walks from number `first` on and `fresh` more of numbers picked now, side by side."""
     if program is None and (program := build_windowless()) is None:
         return 2
     began = time.monotonic()
     failed = 0
+    # Beside each other, so that each leaves from another journey.
+    new = random.randrange(10_000, 1_000_000_000)
+    seeds = [*range(first, first + count), *range(new, new + fresh)]
+    if fresh:
+        print(f"new walks: {new} to {new + fresh - 1}", flush=True)
     with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) * 2 // 3)) as pool:
-        seeds = range(first, first + count)
         for seed, (problem, seconds) in zip(seeds, pool.map(
                 lambda seed: walk_windowless(seed, steps, program, out, keep), seeds)):
             if problem:
                 failed += 1
                 print(f"FAIL walk-{seed}  {seconds:.1f} s\n     {problem}", flush=True)
-    print(f"{count - failed} of {count} walks passed in {time.monotonic() - began:.1f} s, {steps} steps each")
+    print(f"{len(seeds) - failed} of {len(seeds)} walks passed in {time.monotonic() - began:.1f} s, {steps} steps each")
     return 1 if failed else 0
 
 
@@ -501,6 +506,8 @@ def main() -> int:
                         help="with --windowless on Linux: COUNT random walks through the interface instead")
     parser.add_argument("--keep-steps", action="store_true", help="keep the steps of the walks that passed too")
     parser.add_argument("--seed", type=int, default=1, help="the first walk's number")
+    parser.add_argument("--fresh", type=int, default=0, metavar="COUNT",
+                        help="with --wander: COUNT more walks, of numbers picked now")
     parser.add_argument("--steps", type=int, default=200, help="the steps of a walk")
     parser.add_argument("--program", type=Path, help="the built check to play with, with --windowless")
     parser.add_argument("--pictures", action="store_true", help="keep a picture of every step, with --windowless")
@@ -533,7 +540,7 @@ def main() -> int:
     out = (options.out or Path(tempfile.mkdtemp(prefix="openarc-journeys-"))).resolve()
     out.mkdir(parents=True, exist_ok=True)
     if options.wander:
-        return run_walks(options.wander, options.seed, options.steps, out,
+        return run_walks(options.wander, options.seed, options.fresh, options.steps, out,
                          options.program and options.program.resolve(), options.keep_steps)
     if options.windowless:
         return run_windowless(files, out, options.pictures, options.program and options.program.resolve())
