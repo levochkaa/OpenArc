@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.IOException
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,6 +38,7 @@ class PublicFolderTest {
             assertThrows(IOException::class.java) { folder.save(File(context.cacheDir, "a"), "a.pdf", "application/pdf") }
             assertFalse(folder.delete(file))
             assertFalse(folder.exists(file))
+            assertNull(folder.rename(file, "b.pdf", "application/pdf"))
         }
     }
 

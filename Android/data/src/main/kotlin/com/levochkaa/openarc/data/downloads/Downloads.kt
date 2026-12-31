@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import uniffi.openarc_core.coreMobileDownloadRenamed
 import uniffi.openarc_core.coreMobileDownloadSafeFilename
 import uniffi.openarc_core.coreMobileDownloadSourceUrl
 
@@ -247,6 +248,17 @@ class Downloads(
             showProblem()
         }
         if (entry.uri != null) write(R.string.oa_downloads_error_remove)
+        return true
+    }
+
+    /** Gives a finished file the name the person [typed]. False when the folder refuses. */
+    suspend fun rename(id: String, typed: String): Boolean {
+        val entry = shown.value.firstOrNull { it.id == id && it.status == Status.COMPLETED }
+        val uri = entry?.uri ?: return false
+        val name = coreMobileDownloadRenamed(entry.fileName, typed) ?: return true
+        val given = withContext(disk) { folder.rename(uri, name, mimeType(name, null)) } ?: return false
+        change(id) { it.copy(fileName = given) }
+        if (!entry.isPrivate) write(R.string.oa_downloads_error_save)
         return true
     }
 

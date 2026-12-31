@@ -34,6 +34,14 @@ Removal atomically writes the remaining manifest before deleting the UUID direct
 
 After the manifest commits, the row is removed in every observing window. A file-cleanup failure does not reverse that result: it becomes a cleanup backlog with Retry. Reopening reconstructs that backlog from UUID directories absent from the valid manifest. Published disk states carry actor-ordered revisions, so a late read or completion cannot restore an older list or cleanup state. These revisions coordinate the running process; they are not a new manifest version.
 
+## Renaming
+
+Rename in a finished row's menu asks for the name with the part before its ending selected. The core (`core_mobile_download_renamed`) makes what was typed a safe name, turns slashes into hyphens and gives back an ending the person left out, since the ending decides what opens the file. Nothing typed, or the same name, changes nothing.
+
+On iOS the file first gets the new name beside the old one, then the manifest is written, then the old name goes, so an interruption never leaves a record without its file; the next rename removes what one left. A failed write changes nothing and the list says so, without Retry. A file held by an export lease or a pending removal is not renamed.
+
+On Android the media store renames the file in the phone's Downloads folder and numbers a name another file has; the list shows the name it gave. Its address stays.
+
 ## Clear Completed
 
 Clear Completed captures the current durable entry IDs before presenting its native confirmation. The message shows the captured count. Missing-file records are included; active transfers and completions not yet durably published are excluded. Downloads completed after capture survive, even if they finish before the user confirms. Cancel makes no mutation request.

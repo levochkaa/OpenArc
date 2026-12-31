@@ -24,6 +24,7 @@ import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.Shell
 import com.levochkaa.openarc.ui.kit.Alert
 import com.levochkaa.openarc.ui.kit.AlertAction
+import com.levochkaa.openarc.ui.kit.AlertField
 import com.levochkaa.openarc.ui.kit.BarAction
 import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.ListBuilder
@@ -149,6 +150,7 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
                     add(MenuItem(context.getString(R.string.oa_open_in_another_app), "square.on.square") { openElsewhere(entry) })
                 }
                 add(MenuItem(context.getString(R.string.oa_share), "square.and.arrow.up") { share(entry) })
+                add(MenuItem(context.getString(R.string.oa_rename), "pencil") { askForName(entry) })
             }
             entry.linkUrl?.let { url ->
                 add(MenuItem(context.getString(R.string.oa_copy_link), "link") { Clipboard.copyLink(context, url, shell) })
@@ -206,6 +208,27 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
             context.getString(R.string.oa_no_app_on_this_device_can_open_the_file)
         }
         reload()
+    }
+
+    private fun askForName(entry: Download) {
+        Alert(
+            context, context.getString(R.string.oa_rename),
+            // The ending stays unless the person goes for it.
+            fields = listOf(
+                AlertField("", entry.fileName, id = "browser.downloads.name", selected = entry.fileName.substringBeforeLast('.').length),
+            ),
+            actions = listOf(
+                AlertAction(context.getString(R.string.oa_cancel), AlertAction.Role.CANCEL),
+                AlertAction(context.getString(R.string.oa_save), AlertAction.Role.PREFERRED) { texts -> rename(entry.id, texts.first()) },
+            ),
+        ).show()
+    }
+
+    private fun rename(id: String, name: String) {
+        scope.launch {
+            fileProblem = if (downloads.rename(id, name)) null else context.getString(R.string.oa_this_file_cant_be_renamed)
+            reload()
+        }
     }
 
     private fun askToDelete(id: String) {

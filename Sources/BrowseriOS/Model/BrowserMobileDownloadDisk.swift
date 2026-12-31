@@ -26,6 +26,7 @@ protocol BrowserMobileDownloadStoring: Sendable {
     func snapshot() async throws -> BrowserMobileDownloadDiskState
     func prepare(id: UUID, filename: String) async throws -> URL
     func completeState(_ entry: BrowserMobileDownload) async throws -> BrowserMobileDownloadDiskState
+    func renameState(id: UUID, to filename: String) async throws -> BrowserMobileDownloadDiskState
     func removeState(id: UUID) async throws -> BrowserMobileDownloadDiskState
     func removeState(ids: Set<UUID>) async throws -> BrowserMobileDownloadDiskState
     func retryCleanup() async throws -> BrowserMobileDownloadDiskState
@@ -131,6 +132,36 @@ actor BrowserMobileDownloadDisk: BrowserMobileDownloadStoring {
         let next = [saved] + completed
         try commit(next)
         completed = next
+        return try snapshot()
+    }
+
+    func renameState(id: UUID, to filename: String) throws -> BrowserMobileDownloadDiskState {
+        try ensureLoaded()
+        guard Self.safeFilename(filename) == filename, let index = completed.firstIndex(where: { $0.id == id }) else {
+            throw BrowserMobileDownloadError.invalidDestination
+        }
+        let old = try checkedFile(for: completed[index])
+        let folder = old.deletingLastPathComponent()
+        let new = folder.appendingPathComponent(filename, isDirectory: false)
+        let manager = FileManager.default
+        // What an interrupted rename left beside the file.
+        for name in try manager.contentsOfDirectory(atPath: folder.path) where name != completed[index].filename {
+            try manager.removeItem(at: folder.appendingPathComponent(name))
+        }
+        // The file has both names until the manifest is written, so an interruption never leaves the record without it.
+        // Names that differ only in case are one name to some disks, so then the file moves.
+        let isMoved = filename.lowercased() == completed[index].filename.lowercased()
+        try isMoved ? manager.moveItem(at: old, to: new) : manager.linkItem(at: old, to: new)
+        var next = completed
+        next[index].filename = filename
+        do {
+            try commit(next)
+        } catch {
+            try? isMoved ? manager.moveItem(at: new, to: old) : manager.removeItem(at: new)
+            throw error
+        }
+        completed = next
+        if !isMoved { try? manager.removeItem(at: old) }
         return try snapshot()
     }
 

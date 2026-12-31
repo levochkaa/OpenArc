@@ -314,6 +314,40 @@ class DownloadsTest {
     }
 
     @Test
+    fun `a new name goes to the file and the list and stays after a restart`() = runBlocking {
+        val id = finish("report.pdf")
+        val uri = checkNotNull(entry.uri)
+        assertTrue(downloads.rename(id, "Invoice"))
+        assertEquals("Invoice.pdf", entry.fileName)
+        assertEquals("Invoice.pdf", folder.names[uri])
+        // Nothing typed leaves the name.
+        assertTrue(downloads.rename(id, " "))
+        // The folder numbers a name another file has.
+        folder.given = "Page (1).html"
+        assertTrue(downloads.rename(id, "Page.html"))
+        assertEquals("Page (1).html", entry.fileName)
+        assertEquals("text/html", entry.mimeType)
+        folder.refuses = true
+        assertFalse(downloads.rename(id, "Other"))
+        assertEquals("Page (1).html", entry.fileName)
+        assertNull(downloads.error.value)
+        downloads = launch()
+        assertEquals("Page (1).html", entry.fileName)
+        assertEquals(uri, entry.uri)
+    }
+
+    @Test
+    fun `only a finished file gets a new name, and a private one is not written down`() = runBlocking {
+        val id = finish("report.pdf", isPrivate = true)
+        assertTrue(downloads.rename(id, "Invoice"))
+        assertEquals("Invoice.pdf", entry.fileName)
+        assertFalse(list.exists() && "Invoice" in list.readText())
+        downloads.start("https://example.com/second.pdf")
+        assertFalse(downloads.rename(entry.id, "Other"))
+        assertEquals("second.pdf", entry.fileName)
+    }
+
+    @Test
     fun `clearing keeps what finished after the question and what still runs`() = runBlocking {
         finish("first.pdf")
         val asked = downloads.completedIds
@@ -372,6 +406,8 @@ class DownloadsTest {
         var files = emptySet<Uri>()
         var refuses = false
         var isAway = false
+        val names = mutableMapOf<Uri, String>()
+        var given: String? = null
         private var count = 0
 
         override fun save(file: File, fileName: String, mimeType: String): PublicFolder.Saved {
@@ -386,6 +422,11 @@ class DownloadsTest {
         override fun delete(uri: Uri): Boolean {
             if (!refuses) files -= uri
             return !refuses
+        }
+
+        override fun rename(uri: Uri, fileName: String, mimeType: String): String? {
+            if (refuses) return null
+            return (given ?: fileName).also { names[uri] = it }
         }
 
         override fun removeUnfinished() {

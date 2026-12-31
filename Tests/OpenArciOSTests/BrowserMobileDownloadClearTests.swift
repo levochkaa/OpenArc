@@ -343,6 +343,10 @@ private actor HeldClearDisk: BrowserMobileDownloadStoring {
         return try await base.removeState(ids: ids)
     }
 
+    func renameState(id: UUID, to filename: String) async throws -> BrowserMobileDownloadDiskState {
+        try await base.renameState(id: id, to: filename)
+    }
+
     func removeState(id: UUID) async throws -> BrowserMobileDownloadDiskState {
         if holdRemoval {
             holdRemoval = false

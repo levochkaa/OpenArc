@@ -19,6 +19,7 @@ import UniformTypeIdentifiers
     func acquireExport(id: UUID) async throws -> BrowserMobileDownloadExportLease
     func canDelete(id: UUID) -> Bool
     func isDeleting(id: UUID) -> Bool
+    func rename(id: UUID, to typed: String) async -> Bool
     func remove(id: UUID) async -> Bool
     var canClearCompleted: Bool { get }
     var isClearingCompleted: Bool { get }
@@ -276,6 +277,12 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
                 ) { [weak self] _ in
                     self?.beginExport(id: entry.id)
                 })
+                actions.append(UIAction(
+                    title: Self.localized("Rename"), image: UIImage(systemName: "pencil"),
+                    attributes: downloads.canDelete(id: entry.id) ? [] : .disabled,
+                ) { [weak self] _ in
+                    self?.askForName(id: entry.id)
+                })
             }
             if let link {
                 actions.append(UIAction(
@@ -308,6 +315,48 @@ extension BrowserMobileDownloads: BrowserMobileDownloadsPresenting {}
 
     private static func localized(_ key: String) -> String {
         BrowserAppLanguage.localized(key, tableName: "Mobile", comment: "Downloads")
+    }
+
+    func askForName(id: UUID) {
+        guard canStartAction, let entry = downloads.entries.first(where: { $0.id == id }) else { return }
+        let title = Self.localized("Rename")
+        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = entry.filename
+            field.accessibilityLabel = title
+            field.accessibilityIdentifier = "browser.downloads.name"
+            field.autocorrectionType = .no
+            field.clearButtonMode = .whileEditing
+        }
+        alert.addAction(UIAlertAction(title: Self.localized("Cancel"), style: .cancel) { [weak self] _ in
+            self?.render()
+        })
+        let save = UIAlertAction(title: Self.localized("Save"), style: .default) { [weak self, weak alert] _ in
+            self?.rename(id: id, to: alert?.textFields?.first?.text ?? "")
+        }
+        alert.addAction(save)
+        alert.preferredAction = save
+        present(alert, animated: true) { [weak alert] in
+            // The ending stays unless the person goes for it.
+            guard let field = alert?.textFields?.first else { return }
+            let stem = (entry.filename as NSString).deletingPathExtension
+            field.selectedTextRange = field.position(from: field.beginningOfDocument, offset: stem.utf16.count)
+                .flatMap { field.textRange(from: field.beginningOfDocument, to: $0) }
+        }
+    }
+
+    func rename(id: UUID, to name: String) {
+        interactionError = nil
+        interactionErrorItemIDs = nil
+        Task { [weak self, downloads] in
+            let isRenamed = await downloads.rename(id: id, to: name)
+            guard let self else { return }
+            if !isRenamed {
+                interactionError = Self.localized("This file can’t be renamed.")
+                interactionErrorItemIDs = [id]
+            }
+            render()
+        }
     }
 
     func confirmDeletion(id: UUID, dismissing alert: UIAlertController) {

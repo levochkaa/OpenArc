@@ -294,16 +294,25 @@ class FakeDownloads(context: Context) : EngineDownloads {
 class FakeFolder(context: Context) : PublicFolder {
     private val folder = File(context.filesDir, "Downloads").apply { mkdirs() }
 
+    /** A file keeps its address with its new name. */
+    private val renamed = mutableMapOf<Uri, String>()
+
     override fun save(file: File, fileName: String, mimeType: String): PublicFolder.Saved {
         val copy = file.copyTo(File(folder, fileName), overwrite = true)
         return PublicFolder.Saved(Uri.parse("content://gallery/${Uri.encode(fileName)}"), fileName, copy.length())
     }
 
-    private fun file(uri: Uri) = File(folder, checkNotNull(uri.lastPathSegment))
+    private fun file(uri: Uri) = File(folder, renamed[uri] ?: checkNotNull(uri.lastPathSegment))
 
     override fun exists(uri: Uri) = file(uri).exists()
 
     override fun delete(uri: Uri): Boolean = file(uri).delete()
+
+    override fun rename(uri: Uri, fileName: String, mimeType: String): String? {
+        if (!file(uri).renameTo(File(folder, fileName))) return null
+        renamed[uri] = fileName
+        return fileName
+    }
 
     override fun removeUnfinished() {}
 }

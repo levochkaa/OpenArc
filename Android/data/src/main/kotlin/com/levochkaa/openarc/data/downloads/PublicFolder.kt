@@ -22,6 +22,9 @@ interface PublicFolder {
     /** False when the system refuses or the volume is away. */
     fun delete(uri: Uri): Boolean
 
+    /** The name the file has now, which changes when the folder has one like it. Null when the system refuses. */
+    fun rename(uri: Uri, fileName: String, mimeType: String): String?
+
     /** Removes copies a killed process left half written. Throws [IOException] while the volume is away. */
     fun removeUnfinished()
 }
@@ -86,10 +89,10 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
         return null
     }
 
-    private fun name(uri: Uri): String? =
-        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0) else null
-        }
+    private fun name(uri: Uri): String? = text(uri, MediaStore.MediaColumns.DISPLAY_NAME)
+
+    private fun text(uri: Uri, column: String): String? =
+        resolver.query(uri, arrayOf(column), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 
     /** The system can list a file that is gone, so this opens it. */
     override fun exists(uri: Uri): Boolean = try {
@@ -118,6 +121,27 @@ class SystemDownloadsFolder(context: Context) : PublicFolder {
         false
     } catch (_: IllegalArgumentException) {
         false
+    }
+
+    override fun rename(uri: Uri, fileName: String, mimeType: String): String? {
+        // The system would rename its own record of a file that is gone.
+        if (!exists(uri)) return null
+        return try {
+            // The type goes along: by the old one the system would add the old ending to the new name.
+            val count = named(fileName) { name ->
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                }
+                resolver.update(uri, values, null, null)
+            }
+            // Android 10 numbers the file and keeps calling it by the name asked for.
+            @Suppress("DEPRECATION")
+            if (count == 1) text(uri, MediaStore.MediaColumns.DATA)?.let { File(it).name } ?: fileName else null
+        } catch (_: RuntimeException) {
+            // A full or missing volume, or a file of another app.
+            null
+        }
     }
 
     @Suppress("DEPRECATION") // Its replacement needs Android 11.

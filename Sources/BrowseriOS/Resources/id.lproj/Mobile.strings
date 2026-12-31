@@ -144,6 +144,7 @@
 "Loading Downloads…" = "Memuat Unduhan…";
 "No Downloads" = "Tidak Ada Unduhan";
 "This file can’t be opened." = "File ini tidak dapat dibuka.";
+"This file can’t be renamed." = "Nama file ini tidak dapat diubah.";
 "Files you download appear here." = "File yang Anda unduh muncul di sini.";
 "Downloading" = "Mengunduh";
 "Completed" = "Selesai";

@@ -98,6 +98,36 @@ extension BrowserMobileUITests {
         #expect(context.identifier as? UUID == second.id)
     }
 
+    @Test func renameOffersTheNameBeforeItsEndingAndSaysWhenItFails() async throws {
+        var entry = downloadUIEntry(status: .completed)
+        entry.filename = "report.final.pdf"
+        let source = try DownloadUIModel(entries: [entry])
+        let controller = BrowserMobileDownloadsViewController(downloads: source)
+        let host = try DownloadUIHost(controller)
+        defer { host.close() }
+        controller.askForName(id: entry.id)
+        let alert = try #require(controller.navigationController?.presentedViewController as? UIAlertController
+            ?? controller.presentedViewController as? UIAlertController)
+        let field = try #require(alert.textFields?.first)
+        #expect(field.text == "report.final.pdf")
+        try await downloadUIWait {
+            field.selectedTextRange.flatMap(field.text(in:)) == "report.final"
+        }
+        alert.dismiss(animated: false)
+
+        controller.rename(id: entry.id, to: "Invoice.pdf")
+        try await downloadUIWait {
+            (host.view(entry.id, suffix: "filename") as? UILabel)?.text == "Invoice.pdf"
+        }
+        source.refusesNames = true
+        controller.rename(id: entry.id, to: "Other.pdf")
+        try await downloadUIWait {
+            (downloadUIView("browser.downloads.status", in: controller.view) as? UILabel)?.text ==
+                String(localized: "This file can’t be renamed.", table: "Mobile")
+        }
+        #expect(source.entries.map(\.filename) == ["Invoice.pdf"])
+    }
+
     @Test func downloadDeletionShowsBusyStateAndRetryKeepsItsExactID() async throws {
         let first = downloadUIEntry(status: .completed)
         let survivor = downloadUIEntry(status: .completed)
@@ -608,6 +638,7 @@ enum DownloadUIInvalidation: CaseIterable { case hidden, done, disconnected }
     var holdsExports = false
     var durableIDs: Set<UUID>
     var removalCalls = [UUID]()
+    var refusesNames = false
     var holdsRemoval = false
     var removedOnRetry = [UUID]()
 
@@ -680,6 +711,13 @@ enum DownloadUIInvalidation: CaseIterable { case hidden, done, disconnected }
         }
         notify()
         return succeeded
+    }
+
+    func rename(id: UUID, to typed: String) -> Bool {
+        guard !refusesNames, let index = entries.firstIndex(where: { $0.id == id }) else { return false }
+        entries[index].filename = typed
+        notify()
+        return true
     }
 
     func finishRemoval(succeeded: Bool) {

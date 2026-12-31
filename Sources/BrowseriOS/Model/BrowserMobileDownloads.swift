@@ -220,6 +220,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
     private var persistedIDs = Set<UUID>()
     private var failedRemovals = Set<UUID>()
     private var removingIDs = Set<UUID>()
+    private var renamingIDs = Set<UUID>()
     private var exportTokens = [UUID: UUID]()
     /// Files that private pages downloaded, known until the app quits.
     private var privateIDs = Set<UUID>()
@@ -279,7 +280,7 @@ enum BrowserMobileDownloadClearResult: Equatable {
     }
 
     func canDelete(id: UUID) -> Bool {
-        hasLoaded && persistedIDs.contains(id) && !removingIDs.contains(id)
+        hasLoaded && persistedIDs.contains(id) && !removingIDs.contains(id) && !renamingIDs.contains(id)
             && !isReservedForClear(id)
             && !exportTokens.values.contains(id) && pendingCompletions[id] == nil
             && !transfers.values.contains(where: { $0.id == id })
@@ -309,8 +310,26 @@ enum BrowserMobileDownloadClearResult: Equatable {
         }
     }
 
+    /// Gives a finished file the name the person typed. A file that is being saved elsewhere or removed keeps its name.
+    func rename(id: UUID, to typed: String) async -> Bool {
+        guard canDelete(id: id), !failedRemovals.contains(id),
+              let entry = entries.first(where: { $0.id == id && $0.status == .completed }) else { return false }
+        guard let filename = coreMobileDownloadRenamed(filename: entry.filename, typed: typed) else { return true }
+        renamingIDs.insert(id)
+        notify()
+        defer {
+            renamingIDs.remove(id)
+            notify()
+        }
+        guard let state = try? await disk.renameState(id: id, to: filename) else { return false }
+        publish(state)
+        return true
+    }
+
     func acquireExport(id: UUID) async throws -> BrowserMobileDownloadExportLease {
-        guard !removingIDs.contains(id), !failedRemovals.contains(id), !isReservedForClear(id) else {
+        guard !removingIDs.contains(id), !renamingIDs.contains(id), !failedRemovals.contains(id),
+              !isReservedForClear(id)
+        else {
             throw BrowserMobileDownloadError.busy
         }
         guard persistedIDs.contains(id), entries.contains(where: { $0.id == id && $0.status == .completed }) else {
@@ -572,7 +591,8 @@ enum BrowserMobileDownloadClearResult: Equatable {
 
     private func performClear(_ scope: BrowserMobileDownloadClearScope) async -> BrowserMobileDownloadClearResult {
         let surviving = scope.ids.intersection(persistedIDs)
-        let busy = removingIDs.union(failedRemovals)
+        let busy = removingIDs.union(renamingIDs)
+            .union(failedRemovals)
             .union(exportTokens.values)
             .union(pendingCompletions.keys)
             .union(transfers.values.map(\.id))

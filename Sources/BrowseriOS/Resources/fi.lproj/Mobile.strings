@@ -144,6 +144,7 @@
 "Loading Downloads…" = "Ladataan latauksia…";
 "No Downloads" = "Ei latauksia";
 "This file can’t be opened." = "Tätä tiedostoa ei voi avata.";
+"This file can’t be renamed." = "Tätä tiedostoa ei voi nimetä uudelleen.";
 "Files you download appear here." = "Lataamasi tiedostot näkyvät täällä.";
 "Downloading" = "Ladataan";
 "Completed" = "Valmis";

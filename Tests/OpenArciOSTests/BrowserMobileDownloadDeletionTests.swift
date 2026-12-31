@@ -75,6 +75,49 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: f.url(retained).path))
     }
 
+    @Test func renameMovesTheFileWithItsRecordAndAFailedOneChangesNothing() async throws {
+        let f = DownloadDeletionFixture()
+        defer { f.remove() }
+        var entry = try await f.seed("report.pdf", bytes: Data("pdf".utf8))
+        let downloads = BrowserMobileDownloads(disk: f.disk)
+        await downloads.load()
+        let original = try Data(contentsOf: f.manifest)
+        f.faults.failWrites(true)
+        #expect(await !downloads.rename(id: entry.id, to: "Invoice"))
+        #expect(downloads.entries.first?.filename == "report.pdf" && downloads.error == nil)
+        #expect(try Data(contentsOf: f.manifest) == original)
+        #expect(try Data(contentsOf: f.url(entry)) == Data("pdf".utf8))
+
+        f.faults.failWrites(false)
+        // An interrupted rename leaves the file under both names.
+        let folder = f.url(entry).deletingLastPathComponent()
+        try FileManager.default.linkItem(at: f.url(entry), to: folder.appendingPathComponent("Invoice.pdf"))
+        #expect(await downloads.rename(id: entry.id, to: " "))
+        for (typed, name) in [("Invoice", "Invoice.pdf"), ("invoice.pdf", "invoice.pdf"), ("a/b.html", "a-b.html")] {
+            #expect(await downloads.rename(id: entry.id, to: typed))
+            entry.filename = name
+            #expect(downloads.entries.first?.filename == name && downloads.canDelete(id: entry.id))
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == [name])
+        }
+        let reopened = BrowserMobileDownloads(directory: f.directory)
+        await reopened.load()
+        #expect(reopened.entries == downloads.entries && reopened.error == nil)
+        #expect(try await Data(contentsOf: reopened.exportURL(id: entry.id)) == Data("pdf".utf8))
+    }
+
+    @Test func aFileSavedElsewhereKeepsItsNameUntilThatEnds() async throws {
+        let f = DownloadDeletionFixture()
+        defer { f.remove() }
+        let entry = try await f.seed("report.pdf")
+        let downloads = BrowserMobileDownloads(disk: f.disk)
+        await downloads.load()
+        let lease = try await downloads.acquireExport(id: entry.id)
+        #expect(await !downloads.rename(id: entry.id, to: "Invoice"))
+        lease.finish()
+        #expect(await downloads.rename(id: entry.id, to: "Invoice"))
+        #expect(downloads.entries.map(\.filename) == ["Invoice.pdf"])
+    }
+
     @Test(arguments: [false, true])
     func unavailableDurableFileCanBeDeletedWithoutFollowingItsSymlink(symlink: Bool) async throws {
         let f = DownloadDeletionFixture()
@@ -351,6 +394,10 @@ private actor HeldDownloadDisk: BrowserMobileDownloadStoring {
     func prepare(id: UUID, filename: String) async throws -> URL { try await base.prepare(id: id, filename: filename) }
     func completeState(_ entry: BrowserMobileDownload) async throws -> BrowserMobileDownloadDiskState {
         try await base.completeState(entry)
+    }
+
+    func renameState(id: UUID, to filename: String) async throws -> BrowserMobileDownloadDiskState {
+        try await base.renameState(id: id, to: filename)
     }
 
     func removeState(id: UUID) async throws -> BrowserMobileDownloadDiskState {

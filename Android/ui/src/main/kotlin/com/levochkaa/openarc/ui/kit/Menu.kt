@@ -396,6 +396,8 @@ class AlertField(
     val signInHost: String? = null,
     /** The view's [checkId]. */
     val id: String? = null,
+    /** How much of [text] is selected from its start, for the first key to replace. None puts the cursor at the end. */
+    val selected: Int = 0,
 )
 
 private class AlertInput(context: Context, val signInHost: String?, private val title: CharSequence?) : EditText(context) {
@@ -463,7 +465,7 @@ private class AlertOverlay(
             }
             if (field.signInHost != null) setAutofillHints(if (field.isSecret) AUTOFILL_HINT_PASSWORD else AUTOFILL_HINT_USERNAME)
             // Last: the lines above put the cursor back at the start.
-            setSelection(length())
+            if (field.selected > 0) setSelection(0, min(field.selected, length())) else setSelection(length())
             textStyle(TextStyle.BODY)
             themed {
                 setTextColor(it.label)

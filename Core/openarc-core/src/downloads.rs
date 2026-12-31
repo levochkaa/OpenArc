@@ -350,6 +350,33 @@ pub fn mobile_download_safe_filename(suggested: String) -> String {
     if result.is_empty() { "Download".to_owned() } else { result }
 }
 
+/// Where the ending of a file's name begins, its dot included.
+fn ending(name: &str) -> Option<&str> {
+    let dot = name.rfind('.').filter(|dot| *dot > 0)?;
+    let ending = &name[dot + 1..];
+    (!ending.is_empty() && !ending.contains(char::is_whitespace)).then(|| &name[dot..])
+}
+
+/// The name a phone gives a download the person renames: what they typed as a safe name. The ending decides what opens
+/// the file, so one they left out comes back. None when nothing was typed or the name stays the same.
+#[uniffi::export(name = "core_mobile_download_renamed")]
+pub fn mobile_download_renamed(filename: String, typed: String) -> Option<String> {
+    let text = typed.trim_matches(|character| is_whitespace_or_newline(character) || character == '.');
+    if text.is_empty() {
+        return None;
+    }
+    // A slash is part of what they typed, not a folder.
+    let mut name = mobile_download_safe_filename(text.replace(['/', '\\'], "-"));
+    if let (None, Some(ending)) = (ending(&name), ending(&filename)) {
+        let mut end = name.len().min(MAXIMUM_MOBILE_FILENAME_BYTES.saturating_sub(ending.len()));
+        while !name.is_char_boundary(end) {
+            end -= 1;
+        }
+        name = mobile_download_safe_filename(format!("{}{ending}", &name[..end]));
+    }
+    (name != filename).then_some(name)
+}
+
 /// `UUID(uuidString:)?.uuidString`.
 fn uuid(text: &str) -> Option<String> {
     crate::sync::uuid::is_valid(text).then(|| text.to_ascii_uppercase())
@@ -447,3 +474,41 @@ pub mod viewer;
 
 #[cfg(test)]
 mod fixture_tests;
+
+#[cfg(test)]
+mod rename_tests {
+    use super::*;
+
+    fn renamed(filename: &str, typed: &str) -> Option<String> {
+        mobile_download_renamed(filename.to_owned(), typed.to_owned())
+    }
+
+    #[test]
+    fn a_new_name_keeps_the_ending_the_person_left_out() {
+        for (filename, typed, want) in [
+            ("report.pdf", "Invoice.pdf", Some("Invoice.pdf")),
+            ("report.pdf", " Invoice ", Some("Invoice.pdf")),
+            ("report.pdf", "Invoice.", Some("Invoice.pdf")),
+            ("report.pdf", "No. 5 of May", Some("No. 5 of May.pdf")),
+            ("page.htm", "page.html", Some("page.html")),
+            ("README", "notes", Some("notes")),
+            ("README", "notes.txt", Some("notes.txt")),
+            ("report.pdf", "1/2", Some("1-2.pdf")),
+            ("report.pdf", "a:b\u{202e}", Some("ab.pdf")),
+            ("report.pdf", "report", None),
+            ("report.pdf", "report.pdf", None),
+            ("report.pdf", " . ", None),
+            ("report.pdf", "", None),
+        ] {
+            assert_eq!(renamed(filename, typed).as_deref(), want, "{filename} to {typed:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_name_is_cut_before_its_ending() {
+        let name = renamed("report.pdf", &"é".repeat(150)).unwrap();
+        assert_eq!(name.len(), MAXIMUM_MOBILE_FILENAME_BYTES);
+        assert!(name.ends_with("é.pdf"));
+        assert_eq!(mobile_download_safe_filename(name.clone()), name);
+    }
+}

@@ -49645,6 +49645,19 @@ public func coreMobileDownloadManifestWrite(entries: [CoreMobileDownload]) -> Da
 })
 }
 /**
+ * The name a phone gives a download the person renames: what they typed as a safe name. The ending decides what opens
+ * the file, so one they left out comes back. None when nothing was typed or the name stays the same.
+ */
+public func coreMobileDownloadRenamed(filename: String, typed: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_download_renamed(
+        FfiConverterString.lower(filename),
+        FfiConverterString.lower(typed),uniffiCallStatus
+    )
+})
+}
+/**
  * The name a phone saves a download under: the suggestion's last path part without control and format
  * characters or colons, trimmed of whitespace and dots, cut to 200 UTF-8 bytes between characters, and
  * `Download` when nothing is left.
@@ -56629,6 +56642,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_download_manifest_write() != 33473) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_download_renamed() != 5812) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_download_safe_filename() != 43795) {

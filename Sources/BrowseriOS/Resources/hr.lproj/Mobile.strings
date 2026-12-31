@@ -144,6 +144,7 @@
 "Loading Downloads…" = "Učitavanje preuzimanja…";
 "No Downloads" = "Nema preuzimanja";
 "This file can’t be opened." = "Ovu datoteku nije moguće otvoriti.";
+"This file can’t be renamed." = "Ovu datoteku nije moguće preimenovati.";
 "Files you download appear here." = "Ovdje se pojavljuju datoteke koje preuzmete.";
 "Downloading" = "Preuzimanje";
 "Completed" = "Završeno";

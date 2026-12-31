@@ -144,6 +144,7 @@
 "Loading Downloads…" = "Chargement des téléchargements…";
 "No Downloads" = "Aucun téléchargement";
 "This file can’t be opened." = "Impossible d’ouvrir ce fichier.";
+"This file can’t be renamed." = "Impossible de renommer ce fichier.";
 "Files you download appear here." = "Les fichiers que vous téléchargez apparaissent ici.";
 "Downloading" = "Téléchargement";
 "Completed" = "Terminé";
