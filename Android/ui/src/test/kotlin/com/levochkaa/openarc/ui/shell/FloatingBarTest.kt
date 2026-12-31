@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.activity.ComponentActivity
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -83,6 +84,24 @@ class FloatingBarTest {
         assertEquals(View.INVISIBLE, bar.settings.visibility)
         origin.setOut(0f)
         assertEquals(View.VISIBLE, bar.settings.visibility)
+    }
+
+    @Test
+    fun `a circle whose sheet opened under the finger is at rest when it is back`() {
+        val origin = bar.sheetOrigin(bar.tabStack)!!
+        val circle = RectF()
+        val x = layout.leading.centerX()
+        val y = layout.leading.centerY()
+        send(MotionEvent.ACTION_DOWN, x, y)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        origin.frame(circle)
+        assertTrue("Held it is larger: $circle", circle.width() > layout.leading.width())
+        origin.setOut(1f)
+        send(MotionEvent.ACTION_UP, x, y)
+        origin.setOut(0f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        origin.frame(circle)
+        assertEquals(layout.leading, circle)
     }
 
     @Test

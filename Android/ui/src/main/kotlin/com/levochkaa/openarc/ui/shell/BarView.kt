@@ -65,6 +65,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     private val middleGlass = GlassView(context)
     private val pieces = listOf(leadingGlass, trailingGlass, middleGlass)
     private val swells = pieces.associateWith { piece -> SpringValue(0f) { grow(piece, it) } }
+    private val presses = mutableMapOf<View, PressFeedback>()
 
     /** Under the floating buttons. */
     private val edgeBlur = EdgeBlur(context, backdrop)
@@ -198,9 +199,9 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
         more.checkId = "browser.pageMenu"
         spaces.checkId = "browser.spaces"
         settings.checkId = "browser.settings"
-        PressFeedback(tabStack, 0.85f, 0.3f) { swell(tabStack) }
-        PressFeedback(newTab, 0.95f) { swell(newTab) }
-        for (button in listOf(more, spaces, settings)) PressFeedback(button, 0.92f) { swell(button) }
+        presses[tabStack] = PressFeedback(tabStack, 0.85f, 0.3f) { swell(tabStack) }
+        presses[newTab] = PressFeedback(newTab, 0.95f) { swell(newTab) }
+        for (button in listOf(more, spaces, settings)) presses[button] = PressFeedback(button, 0.92f) { swell(button) }
         setOnClickListener { if (collapse >= 1f) onExpand() }
         isClickable = false
         applyStyle()
@@ -287,7 +288,10 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     private fun show(view: View, alpha: Float) {
         view.alpha = alpha
-        view.isEnabled = alpha > 0.5f
+        val isEnabled = alpha > 0.5f
+        // A disabled button is not told of the finger that lifts, and would stay pressed.
+        if (view.isEnabled && !isEnabled) presses[view]?.release()
+        view.isEnabled = isEnabled
         view.visibility = if (alpha > 0f) VISIBLE else INVISIBLE
     }
 
