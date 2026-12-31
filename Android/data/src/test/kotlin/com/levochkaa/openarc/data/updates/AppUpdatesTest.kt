@@ -43,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemProperties
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -366,7 +367,17 @@ class AppUpdatesTest {
 
     @Test
     fun `a build people get has no other address`() {
+        ShadowSystemProperties.override("debug.openarc.releases", "http://127.0.0.1:8080")
         context.applicationInfo.flags = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE.inv()
         assertNull(context.debugAddress("releases"))
+    }
+
+    @Test
+    fun `a debug build takes the address set for it`() {
+        context.applicationInfo.flags = context.applicationInfo.flags or ApplicationInfo.FLAG_DEBUGGABLE
+        assertNull(context.debugAddress("releases"))
+        ShadowSystemProperties.override("debug.openarc.releases", "http://127.0.0.1:8080")
+        assertEquals("http://127.0.0.1:8080", context.debugAddress("releases"))
+        assertNull(context.debugAddress("reports"))
     }
 }
