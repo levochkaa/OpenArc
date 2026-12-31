@@ -97,6 +97,37 @@ struct BrowserMobileFloatingBarTests {
         #expect(!BrowserMobileGlass.isOn(defaults))
     }
 
+    /// A tab just switched to has its last picture, with whatever photo was under the bar.
+    @Test @MainActor func aKnownSectionGoesBeforeTheLastPicture() {
+        typealias Phone = BrowserMobilePhoneViewController
+        var state = BrowserMobilePageState()
+        #expect(Phone.isBarDark(state) == nil)
+        state.backgroundColor = .white
+        #expect(Phone.isBarDark(state) == false)
+        #expect(Phone.isBarDark(state, picture: true) == true)
+        state.bottomColor = .black
+        #expect(Phone.isBarDark(state, picture: false) == true)
+    }
+
+    @Test @MainActor func theBarsToneSurvivesARelaunchButNotAPrivateTabs() throws {
+        let name = "BrowserMobileFloatingBarTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let thumbnails = BrowserMobileTabThumbnails(directory: folder, defaults: defaults)
+        thumbnails.keepBarTone(true, for: "tab", persist: true)
+        thumbnails.keepBarTone(true, for: "gone", persist: true)
+        thumbnails.keepBarTone(true, for: "private", persist: false)
+        thumbnails.removeSaved(except: ["tab"])
+        #expect(thumbnails.wasBarDark("private") == true)
+        #expect(thumbnails.wasBarDark("gone") == nil)
+        let relaunched = BrowserMobileTabThumbnails(directory: folder, defaults: defaults)
+        #expect(relaunched.wasBarDark("tab") == true)
+        #expect(relaunched.wasBarDark("private") == nil)
+        relaunched.remove("tab")
+        #expect(relaunched.wasBarDark("tab") == nil)
+    }
+
     @Test @MainActor func pageBlursUnderBothFloatingBars() {
         #expect(!floatingBar(.floating).edgeBlur.isHidden)
         #expect(!floatingBar(.address).edgeBlur.isHidden)

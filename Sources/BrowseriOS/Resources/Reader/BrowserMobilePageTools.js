@@ -371,6 +371,8 @@
     if (time !== undefined && time - sectionTime < 100) return;
     sectionTime = time === undefined ? 0 : time;
     const color = bottomColor();
+    // Until its styles are in, a page loaded again has no color of its own; the one it had holds.
+    if (!color && document.readyState !== "complete") return;
     const key = color ? color.join(",") : "";
     if (key === lastSection) return;
     lastSection = key;

@@ -19,9 +19,16 @@ import UIKit
     static let shared = BrowserMobileTabThumbnails()
     static let didChange = Notification.Name("BrowserMobileTabThumbnailsDidChange")
 
+    /// Whether the bar was dark over each tab's page. A picture does not tell: a photo may have been under the bar.
+    private static let barTonesKey = "BrowserMobileBarTones"
+
     // MARK: Private
 
     private let cache = NSCache<NSString, UIImage>()
+
+    private let defaults: UserDefaults
+    private lazy var barTones = defaults.dictionary(forKey: Self.barTonesKey) as? [String: Bool] ?? [:]
+    private var privateBarTones = [String: Bool]()
 
     private let directory: URL?
     private var missing = Set<String>()
@@ -36,7 +43,9 @@ import UIKit
             .first?
             .appendingPathComponent("TabThumbnails", isDirectory: true),
         cacheLimit: Int = 96 * 1024 * 1024,
+        defaults: UserDefaults = .standard,
     ) {
+        self.defaults = defaults
         self.directory = directory
         cache.totalCostLimit = cacheLimit
     }
@@ -75,7 +84,19 @@ import UIKit
         }
     }
 
+    /// Whether the bar was dark over the tab's page when it last showed.
+    func wasBarDark(_ tabID: String) -> Bool? { privateBarTones[tabID] ?? barTones[tabID] }
+
+    /// As a picture, a private tab's stays in memory.
+    func keepBarTone(_ isDark: Bool, for tabID: String, persist: Bool) {
+        guard wasBarDark(tabID) != isDark else { return }
+        guard persist else { return privateBarTones[tabID] = isDark }
+        barTones[tabID] = isDark
+        defaults.set(barTones, forKey: Self.barTonesKey)
+    }
+
     func remove(_ tabID: String) {
+        dropBarTones { $0 == tabID }
         cache.removeObject(forKey: tabID as NSString)
         privatePictures[tabID] = nil
         missing.insert(tabID)
@@ -86,6 +107,7 @@ import UIKit
     /// Deletes the saved pictures of every tab but these: closed ones the
     /// app did not get to clean up after.
     func removeSaved(except tabIDs: Set<String>) {
+        dropBarTones { !tabIDs.contains($0) && privateBarTones[$0] == nil }
         guard let directory else { return }
         let kept = Set(tabIDs.compactMap { fileURL($0)?.lastPathComponent })
         disk.async {
@@ -110,6 +132,13 @@ import UIKit
             guard let image, let tab = workspace?.tabs.first(where: { $0.id == tabID }) else { return }
             self?.store(image, for: tabID, persist: !tab.isPrivate)
         }
+    }
+
+    private func dropBarTones(where isGone: (String) -> Bool) {
+        privateBarTones = privateBarTones.filter { !isGone($0.key) }
+        guard barTones.keys.contains(where: isGone) else { return }
+        barTones = barTones.filter { !isGone($0.key) }
+        defaults.set(barTones, forKey: Self.barTonesKey)
     }
 
     private func savedData(_ tabID: String) -> Data? {

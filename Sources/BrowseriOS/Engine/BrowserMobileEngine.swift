@@ -40,9 +40,6 @@ struct BrowserMobilePageState: Equatable {
 
     /// The color of the status bar above the page.
     var statusColor: UIColor? { topColor ?? themeColor ?? backgroundColor }
-
-    /// The color that decides whether the bar is light or dark.
-    var barColor: UIColor? { bottomColor ?? backgroundColor }
 }
 
 // MARK: - BrowserMobilePageText

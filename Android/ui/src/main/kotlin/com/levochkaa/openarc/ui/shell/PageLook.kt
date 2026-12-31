@@ -5,12 +5,20 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
 import com.levochkaa.openarc.data.Tab
+import com.levochkaa.openarc.engine.PageState
 import com.levochkaa.openarc.engine.isDark
 import com.levochkaa.openarc.engine.mainColor
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.hasDarkNavigationIcons
 import com.levochkaa.openarc.ui.kit.hasDarkStatusIcons
 import kotlin.math.roundToInt
+
+/**
+ * Whether the bar over the page is dark. The section under it decides, not a photo that happens to lie there, as the
+ * page's script tells it. Until it does, the last [picture] of a page that just showed goes before its background.
+ */
+internal fun PageState.isBarDark(picture: () -> Boolean? = { null }): Boolean? =
+    bottomColor?.let(::isDark) ?: picture() ?: backgroundColor?.let(::isDark)
 
 /**
  * The colors around the page: the bar and the system's icons turn light or dark with what is under them. A page that
@@ -79,18 +87,18 @@ internal class PageLook(private val window: BrowserWindow) {
         if (tab == null || !window.showsWebPage) {
             return bar.setDark(window.isHome || tab?.chatId != null || window.isNight)
         }
-        if (settlingId == tab.id) {
-            val wait = settlingUntil - SystemClock.uptimeMillis()
-            val dark = if (wait > 0) isBottomDark(tab.id) else null
-            if (dark != null) {
+        tab.page.bottomColor?.let { window.services.thumbnails.keepBarTone(tab.id, isDark(it), persists = !tab.isPrivate) }
+        val wait = if (settlingId == tab.id) settlingUntil - SystemClock.uptimeMillis() else 0
+        if (wait > 0) {
+            tab.page.isBarDark { isBottomDark(tab.id) }?.let {
                 bar.removeCallbacks(settled)
                 bar.postDelayed(settled, wait + 20)
-                return bar.setDark(dark)
+                return bar.setDark(it)
             }
-            if (wait <= 0) settlingId = null
+        } else if (settlingId == tab.id) {
+            settlingId = null
         }
-        // The section under the bar decides, not a photo that happens to lie there.
-        tab.page.barColor?.let { return bar.setDark(isDark(it)) }
+        tab.page.isBarDark()?.let { return bar.setDark(it) }
         if (sampledId == tab.id) bar.setDark(sampledDark)
         if (isSampling) return
         isSampling = true
@@ -101,7 +109,7 @@ internal class PageLook(private val window: BrowserWindow) {
         isSampling = false
         val tab = window.tab ?: return
         if (window.mode == BrowserWindow.Mode.SWITCHER || !window.showsWebPage) return
-        if (tab.page.barColor != null) return
+        if (tab.page.isBarDark() != null) return
         if (tab.page.isPdf && looks < LOOKS.size) {
             isSampling = true
             bar.postDelayed(sampling, LOOKS[looks++])
@@ -131,8 +139,8 @@ internal class PageLook(private val window: BrowserWindow) {
 
     /** Turns the bar with the way to a tab instead of after it. */
     fun match(tabId: String, usesPicture: Boolean) {
-        val background = window.workspace.state.value.tabs.firstOrNull { it.id == tabId }?.page?.barColor
-        val dark = (if (usesPicture) null else background?.let(::isDark)) ?: isBottomDark(tabId) ?: background?.let(::isDark)
+        val page = window.workspace.state.value.tabs.firstOrNull { it.id == tabId }?.page
+        val dark = if (usesPicture) page?.isBarDark { isBottomDark(tabId) } else page?.isBarDark() ?: isBottomDark(tabId)
         dark?.let(bar::setDark)
     }
 
@@ -168,7 +176,9 @@ internal class PageLook(private val window: BrowserWindow) {
         return if (picture.bottom > image.height) null else image.isDark(picture)
     }
 
+    /** Whether the bar was dark over a tab's page, else whether the page's last picture is dark there. */
     private fun isBottomDark(tabId: String): Boolean? {
+        window.services.thumbnails.wasBarDark(tabId)?.let { return it }
         val image = image(tabId) ?: return null
         val scale = image.width.toFloat() / window.view.width
         val bottom = minOf(image.height, (window.view.height * scale).roundToInt())

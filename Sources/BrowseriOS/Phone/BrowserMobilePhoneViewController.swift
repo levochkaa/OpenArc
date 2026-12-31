@@ -755,6 +755,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
         ])
     }
 
+    /// Whether the bar over the page is dark. The section under it decides, not a photo that happens to lie there, as
+    /// the page's script tells it. Until it does, the last picture of a page that just showed goes before its
+    /// background.
+    static func isBarDark(_ state: BrowserMobilePageState, picture: @autoclosure () -> Bool? = nil) -> Bool? {
+        func isDark(_ color: UIColor?) -> Bool? {
+            color.flatMap(BrowserMobileBackdrop.luminance(of:)).map(BrowserMobileBackdrop.isDark)
+        }
+        return isDark(state.bottomColor) ?? picture() ?? isDark(state.backgroundColor)
+    }
+
     private static func webAddress(_ tab: BrowserMobileTab) -> URL? {
         guard let url = URL(string: tab.urlString), ["http", "https"].contains(url.scheme?.lowercased() ?? "")
         else { return nil }
@@ -769,11 +779,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private static func hidesStatusCorner(_ mode: Mode) -> Bool {
         mode == .search || mode == .switcher
-    }
-
-    /// Whether a page's background is dark; nil before it reports one.
-    private static func isDark(_ state: BrowserMobilePageState) -> Bool? {
-        state.barColor.flatMap(BrowserMobileBackdrop.luminance(of:)).map(BrowserMobileBackdrop.isDark)
     }
 
     func render() {
@@ -1070,9 +1075,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
             )
             return
         }
+        if tab.state.bottomColor != nil, let dark = Self.isBarDark(tab.state) {
+            thumbnails.keepBarTone(dark, for: tab.id, persist: !tab.isPrivate)
+        }
         if let settling = settlingTab, settling.id == tab.id {
             let wait = settling.until - CACurrentMediaTime()
-            if wait > 0, let dark = pictureBarDark(tab.id) {
+            if wait > 0, let dark = Self.isBarDark(tab.state, picture: pictureBarDark(tab.id)) {
                 setBackdropDark(dark)
                 if !isSettledSampleScheduled {
                     isSettledSampleScheduled = true
@@ -1085,8 +1093,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
             if wait <= 0 { settlingTab = nil }
         }
-        // The section under the bar decides, not a photo that happens to lie there.
-        if let dark = Self.isDark(tab.state) {
+        if let dark = Self.isBarDark(tab.state) {
             setBackdropDark(dark)
             return
         }
@@ -1097,7 +1104,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             isBackdropSampleScheduled = false
             // Under a panel the bar keeps its look: what is there then is not what the panel goes back into.
             guard mode == .browsing, surface == nil, let id = workspace.selectedTabID, !contentView.isHidden,
-                  workspace.selectedTab.flatMap({ Self.isDark($0.state) }) == nil
+                  workspace.selectedTab.flatMap({ Self.isBarDark($0.state) }) == nil
             else { return }
             let height = expandedBarHeight
             let rect = bar.style.isFloating
@@ -1175,19 +1182,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// its page shows, so the color changes along with a switch instead of
     /// after it.
     private func matchBackdrop(toPictureOf tabID: String) {
-        if !isCoveredByPicture(tabID), let tab = workspace.tabs.first(where: { $0.id == tabID }),
-           let dark = Self.isDark(tab.state)
-        {
-            setBackdropDark(dark)
-            return
-        }
-        if let dark = pictureBarDark(tabID) {
-            setBackdropDark(dark)
-        }
+        let state = workspace.tabs.first { $0.id == tabID }?.state ?? BrowserMobilePageState()
+        let dark = isCoveredByPicture(tabID)
+            ? Self.isBarDark(state, picture: pictureBarDark(tabID))
+            : Self.isBarDark(state) ?? pictureBarDark(tabID)
+        if let dark { setBackdropDark(dark) }
     }
 
-    /// Whether the page is dark under the bar in a tab's last picture.
+    /// Whether the bar was dark over a tab's page, else whether the page's last picture is dark there.
     private func pictureBarDark(_ tabID: String) -> Bool? {
+        if let dark = thumbnails.wasBarDark(tabID) { return dark }
         guard let image = thumbnails.image(for: tabID)?.cgImage, image.height > 0 else { return nil }
         let screenHeight = view.bounds.height * CGFloat(image.width) / view.bounds.width
         let barHeight = expandedBarHeight * CGFloat(image.width) / view.bounds.width

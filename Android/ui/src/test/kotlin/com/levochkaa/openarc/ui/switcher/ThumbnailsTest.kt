@@ -50,6 +50,22 @@ class ThumbnailsTest {
     }
 
     @Test
+    fun `whether the bar was dark over a tab survives a relaunch, but not a private tab's`() = runTest {
+        val thumbnails = thumbnails()
+        thumbnails.keepBarTone("tab", isDark = true, persists = true)
+        thumbnails.keepBarTone("gone", isDark = true, persists = true)
+        thumbnails.keepBarTone("private", isDark = true, persists = false)
+        assertEquals(true, thumbnails.wasBarDark("private"))
+        val relaunched = thumbnails()
+        assertEquals(true, relaunched.wasBarDark("tab"))
+        assertNull(relaunched.wasBarDark("private"))
+        relaunched.keepOnly(setOf("tab"))
+        assertNull(relaunched.wasBarDark("gone"))
+        relaunched.remove("tab")
+        assertNull(relaunched.wasBarDark("tab"))
+    }
+
+    @Test
     fun `a tab closed while its picture is written leaves no file`() = runTest {
         val thumbnails = thumbnails()
         thumbnails.store("tab", createBitmap(20, 40), persists = true)

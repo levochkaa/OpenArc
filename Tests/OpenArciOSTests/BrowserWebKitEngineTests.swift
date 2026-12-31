@@ -431,7 +431,7 @@ import WebKit
         try engine.createTab(id: "one", url: fixture.url(path: "sections"))
         engine.selectTab(id: "one")
         func shows(_ color: [Int]) async -> Bool {
-            await eventually { recorder.states["one"]?.barColor.map(rgb) == color }
+            await eventually { recorder.states["one"]?.bottomColor.map(rgb) == color }
         }
         let page = try #require(engine.webView(for: "one"))
         func run(_ script: String) async throws { _ = try await page.evaluateJavaScript(script + "; 0") }

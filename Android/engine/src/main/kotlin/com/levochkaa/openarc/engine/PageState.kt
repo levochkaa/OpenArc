@@ -39,9 +39,6 @@ data class PageState(
 ) {
     /** The color of the status bar above the page. */
     val statusColor: Int? get() = topColor ?: themeColor ?: backgroundColor
-
-    /** The color that decides whether the bar is light or dark. */
-    val barColor: Int? get() = bottomColor ?: backgroundColor
 }
 
 /** Why the page did not load. The browser has words for every kind; [detail] tells more about [Kind.CERTIFICATE] and [Kind.OTHER]. */

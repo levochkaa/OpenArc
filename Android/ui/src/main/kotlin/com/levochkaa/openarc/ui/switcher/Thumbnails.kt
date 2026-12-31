@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
+import androidx.core.content.edit
 import androidx.core.graphics.get
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.Workspace
@@ -51,6 +52,10 @@ class Thumbnails(
     private val unsaved = HashMap<String, ByteArray>()
     private var isPruned = false
 
+    /** Whether the bar was dark over each tab's page. A picture does not tell: a photo may have been under the bar. */
+    private val barTones = context.getSharedPreferences("BarTones", Context.MODE_PRIVATE)
+    private val unsavedTones = HashMap<String, Boolean>()
+
     /** Pictures on their way to the disk or to [unsaved]: until they are there, memory may not lose them. */
     private val writing = HashMap<String, Bitmap>()
 
@@ -76,6 +81,22 @@ class Thumbnails(
         this.width = width.coerceIn(1, MAX_WIDTH)
         val needed = count.toLong() * width * height * 4 * 5 / 4
         memory.resize(needed.coerceIn(memoryLimit.toLong(), 4L * memoryLimit).toInt())
+    }
+
+    /** Whether the bar was dark over the tab's page when it last showed. */
+    fun wasBarDark(tabId: String): Boolean? =
+        unsavedTones[tabId] ?: if (barTones.contains(tabId)) barTones.getBoolean(tabId, false) else null
+
+    /** As [store], a private tab does not reach the disk. */
+    fun keepBarTone(tabId: String, isDark: Boolean, persists: Boolean) {
+        if (wasBarDark(tabId) == isDark) return
+        if (persists) barTones.edit { putBoolean(tabId, isDark) } else unsavedTones[tabId] = isDark
+    }
+
+    private fun dropBarTones(tabIds: Collection<String>) {
+        unsavedTones -= tabIds.toSet()
+        val saved = tabIds.filter(barTones::contains)
+        if (saved.isNotEmpty()) barTones.edit { saved.forEach(::remove) }
     }
 
     fun isLoading(tabId: String): Boolean = tabId in loading
@@ -132,6 +153,7 @@ class Thumbnails(
         writing -= tabId
         unsaved -= tabId
         missing += tabId
+        dropBarTones(listOf(tabId))
         changed.tryEmit(tabId)
         scope.launch(io) { file(tabId).delete() }
     }
@@ -143,6 +165,7 @@ class Thumbnails(
     fun keepOnly(tabIds: Set<String>) {
         if (isPruned) return
         isPruned = true
+        dropBarTones(barTones.all.keys - tabIds)
         val kept = tabIds.mapTo(HashSet()) { file(it).name }
         scope.launch(io) { folder.listFiles()?.filter { it.name !in kept }?.forEach(File::delete) }
     }
@@ -155,6 +178,7 @@ class Thumbnails(
         writing.clear()
         unsaved.clear()
         missing.clear()
+        dropBarTones(barTones.all.keys + unsavedTones.keys)
         scope.launch {
             withContext(io) { folder.deleteRecursively() }
             known.forEach(changed::tryEmit)
