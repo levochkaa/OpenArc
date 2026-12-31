@@ -95,6 +95,9 @@ fn looks_like_address(query: &str) -> bool {
     if query.contains("://") {
         return true;
     }
+    if crate::web::navigation::is_typed_number(query) {
+        return false;
+    }
     let parts: Vec<&str> = query.split('.').filter(|part| !part.is_empty()).collect();
     parts.len() >= 2 && parts.last().is_some_and(|last| characters(last).len() >= 2)
 }
@@ -224,6 +227,17 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn a_number_gets_no_address_row() {
+        let first_row = |query: &str| mobile_search_panel(query.to_owned(), vec![], vec![], 8).rows.remove(0).kind;
+        for query in ["123", "3.14", "31.12.2026", "192.168"] {
+            assert_eq!(first_row(query), CoreSearchRowKind::Search { query: query.to_owned() });
+        }
+        for query in ["192.168.0.10", "example.com"] {
+            assert_eq!(first_row(query), CoreSearchRowKind::Address { url_string: query.to_owned() });
+        }
+    }
 
     #[test]
     fn panels_match_the_swift_ones() {

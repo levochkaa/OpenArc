@@ -5,23 +5,35 @@ use std::net::Ipv6Addr;
 /// One to four dot-separated parts: decimal (leading zeros stay decimal) or `0x` hexadecimal. Every part but
 /// the last is a byte; the last fills the remaining bytes. A single part keeps its low 32 bits.
 pub(crate) fn is_ipv4_address(text: &str) -> bool {
+    ipv4_parts(text).is_some()
+}
+
+/// Whether `text` reads as an IPv4 address but, typed without a scheme, is a number, a date or a time: `123`,
+/// `3.14`, `31.12.2026`. Four parts are an address. A shorter form is one only when a slash at the end asks for it
+/// (`127.1/`). Addresses that start with 0 lead nowhere, `0.0.0.0` aside, which many systems take for localhost.
+pub(crate) fn is_number_rather_than_ipv4(text: &str, ends_with_slash: bool) -> bool {
+    let Some(parts) = ipv4_parts(text) else {
+        return false;
+    };
+    let is_whole = parts.len() == 4;
+    let first_byte = match parts[..] {
+        [number] => u32::try_from(number).map_or(0, |number| u64::from(number >> 24)),
+        _ => parts[0],
+    };
+    if first_byte == 0 { !(is_whole && parts.iter().all(|&part| part == 0)) } else { !is_whole && !ends_with_slash }
+}
+
+/// The values of an IPv4 address's one to four parts.
+fn ipv4_parts(text: &str) -> Option<Vec<u64>> {
     let parts: Vec<&str> = text.split('.').collect();
     if parts.len() > 4 {
-        return false;
+        return None;
     }
-    let mut values = Vec::with_capacity(parts.len());
-    for part in &parts {
-        let Some(value) = part_value(part) else {
-            return false;
-        };
-        values.push(value);
-    }
+    let values = parts.into_iter().map(part_value).collect::<Option<Vec<u64>>>()?;
     let (last, leading) = values.split_last().expect("split returns at least one part");
-    if leading.is_empty() {
-        return true;
-    }
     let remaining_bits = 8 * (4 - leading.len() as u32);
-    leading.iter().all(|&value| value <= 0xFF) && *last < 1u64 << remaining_bits
+    let fits = leading.is_empty() || leading.iter().all(|&value| value <= 0xFF) && *last < 1u64 << remaining_bits;
+    fits.then_some(values)
 }
 
 /// The part's value, saturating at `u64::MAX` as `strtoul` does.

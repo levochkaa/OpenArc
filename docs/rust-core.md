@@ -128,7 +128,9 @@ The Swift types in parentheses keep their API and call the core, so callers did 
 `web::components` parses and rebuilds addresses by RFC 3986 with the rules of Apple's `URLComponents` on macOS 26:
 characters a component does not allow are percent-encoded, a non-ASCII host is IDNA-encoded (UTS 46, nontransitional,
 no STD3 rules), and a valid address stays byte for byte as typed (`https://Google.co`, no trailing slash added).
-`web::ip` reads IP addresses as the Network framework does (`127.1`, `0x7f.1`, a zone after `%`). The WHATWG parser of
+`web::ip` reads IP addresses as the Network framework does (`127.1`, `0x7f.1`, a zone after `%`). In typed text
+without a scheme only four parts are an IPv4 address: `123`, `3.14` and `31.12.2026` are searched for, and `127.1/` or
+`http://127.1` opens the short form. The WHATWG parser of
 the `url` crate would canonicalize differently, and stored sessions, history and sync already hold Foundation's form.
 
 `Core/openarc-core/tests/fixtures/web-addresses.json` records what the Swift code answered for 223 typed inputs,

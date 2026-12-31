@@ -3,7 +3,7 @@
 use super::components::UrlComponents;
 use super::domain::parse_host;
 use super::internal_urls::canonical_internal_url;
-use super::ip::{is_ipv4_address, is_ipv6_address};
+use super::ip::{is_ipv4_address, is_ipv6_address, is_number_rather_than_ipv4};
 use super::search_engine::{CoreSearchEngine, search_url};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -71,6 +71,9 @@ fn resolved_url(input: &str) -> Option<String> {
         return components.string();
     }
 
+    if is_typed_number(input) {
+        return None;
+    }
     let mut components = UrlComponents::parse(&format!("https://{input}"))?;
     // A port marks a host even without a dot: `nas:5000`.
     let allow_single_label_host = components.port().is_some();
@@ -85,6 +88,15 @@ fn resolved_url(input: &str) -> Option<String> {
         components.set_scheme("http");
     }
     components.string()
+}
+
+/// Whether text without a scheme is a number to search for though it could be a short IPv4 address: `123`, `3.14`,
+/// `5/8`, `12:30`, `31.12.2026`.
+pub(crate) fn is_typed_number(input: &str) -> bool {
+    UrlComponents::parse(&format!("https://{input}")).is_some_and(|components| {
+        let ends_with_slash = components.percent_encoded_path().ends_with('/');
+        components.host().is_some_and(|host| is_number_rather_than_ipv4(&host, ends_with_slash))
+    })
 }
 
 fn has_explicit_scheme(input: &str) -> bool {
@@ -227,5 +239,58 @@ mod tests {
         assert_eq!(resolved("intranet").0, CoreNavigationKind::Search);
         assert_eq!(resolved("foo.notatld").0, CoreNavigationKind::Search);
         assert_eq!(resolved("example.com"), (CoreNavigationKind::Url, "https://example.com".to_owned()));
+    }
+
+    #[test]
+    fn a_typed_number_is_searched_for() {
+        for input in [
+            "123",
+            "123 ",
+            "0",
+            "2026",
+            "123/",
+            "5/8",
+            "16:9",
+            "12:30",
+            "3.14",
+            "1.66:1",
+            "13.5/7.25",
+            "31.12.2026",
+            "1.2.3",
+            "127.1",
+            "127.1:8080",
+            "0x7f",
+            "5551234567",
+            "3232235521",
+            "79991234567",
+            "79991234567/",
+            "0.0.0.123",
+            "0.1.2.3",
+        ] {
+            assert_eq!(resolved(input).0, CoreNavigationKind::Search, "{input}");
+        }
+        assert_eq!(resolved("123").1, "https://www.google.com/search?q=123");
+    }
+
+    #[test]
+    fn a_typed_ip_address_opens() {
+        for input in [
+            "192.168.0.1",
+            "1.1.1.1",
+            "10.0.0.1:8080/x",
+            "0.0.0.0",
+            "0.0.0.0:3000",
+            "0x7f.0.0.1",
+            "[::1]:8080",
+            // A slash at the end asks for the address the short form stands for.
+            "127.1/",
+            "127.1:8080/",
+            "2130706433/",
+        ] {
+            assert_eq!(resolved(input), (CoreNavigationKind::Url, format!("http://{input}")), "{input}");
+        }
+        for input in ["http://123/", "http://127.1", "http://3232235521/", "http://0.0.0.123/"] {
+            assert_eq!(resolved(input), (CoreNavigationKind::Url, input.to_owned()), "{input}");
+        }
     }
 }

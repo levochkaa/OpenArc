@@ -977,8 +977,8 @@
     {
       "displayText": "1.2.3",
       "input": "1.2.3",
-      "kind": "url",
-      "resolvedURLString": "http://1.2.3"
+      "kind": "search",
+      "resolvedURLString": "https://www.google.com/search?q=1.2.3"
     },
     {
       "displayText": "10.0.0.1:8080/x",
@@ -1439,14 +1439,14 @@
     {
       "displayText": "4294967296",
       "input": "4294967296",
-      "kind": "url",
-      "resolvedURLString": "http://4294967296"
+      "kind": "search",
+      "resolvedURLString": "https://www.google.com/search?q=4294967296"
     },
     {
       "displayText": "0x7f.1",
       "input": "0x7f.1",
-      "kind": "url",
-      "resolvedURLString": "http://0x7f.1"
+      "kind": "search",
+      "resolvedURLString": "https://www.google.com/search?q=0x7f.1"
     },
     {
       "displayText": "http://0x7f.1/",
@@ -1457,8 +1457,8 @@
     {
       "displayText": "127.1",
       "input": "127.1",
-      "kind": "url",
-      "resolvedURLString": "http://127.1"
+      "kind": "search",
+      "resolvedURLString": "https://www.google.com/search?q=127.1"
     },
     {
       "displayText": "http://127.1/",
