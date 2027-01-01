@@ -4,6 +4,7 @@ import com.levochkaa.openarc.data.ai.AiFailure.Reason
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.URLEncoder
+import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -31,7 +32,10 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ChatGptTest {
     private val server = MockWebServer()
-    private val port = ServerSocket(0).use { it.localPort }
+    /** Below the ports the system hands out, or another socket takes it before the sign-in listens. */
+    private val port = generateSequence { Random.nextInt(20_000, 30_000) }.first { port ->
+        runCatching { ServerSocket(port).close() }.isSuccess
+    }
     private val models = """{"data":[{"id":"gpt-6-terra"},{"id":"gpt-6.9-luna"},{"id":"gpt-6.10-luna"},{"id":"gpt-image-2"}]}"""
 
     @Before
