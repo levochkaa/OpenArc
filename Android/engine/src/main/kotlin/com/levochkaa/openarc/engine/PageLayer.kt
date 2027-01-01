@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.engine
 
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.view.View
@@ -19,6 +20,28 @@ interface PageLayer {
     /** Draws what there is of the picture at the page's size. */
     fun draw(canvas: Canvas, paint: Paint)
 
+    /** Where the layer shows through, somewhere in [view]; null before there is one. */
+    val hole: View?
+
+    /**
+     * Puts the layer where [canvas] is now: the corner of its [hole], at its size. Nothing of it is seen on the canvas. The
+     * window does this once in a frame, and [view] itself never, as glass draws that again: the system moves the layer for
+     * each place it is drawn at, on threads of its own, and two at once crash Android 13.
+     */
+    fun place(canvas: Canvas)
+
     /** The picture changed. */
     var onPicture: () -> Unit
+}
+
+/** From this view's pixels to those of [ancestor]; null when it is in another tree. */
+fun View.placeIn(ancestor: View): Matrix? {
+    val place = Matrix()
+    var view = this
+    while (view !== ancestor) {
+        place.postConcat(view.matrix)
+        place.postTranslate(view.left.toFloat(), view.top.toFloat())
+        view = view.parent as? View ?: return null
+    }
+    return place
 }

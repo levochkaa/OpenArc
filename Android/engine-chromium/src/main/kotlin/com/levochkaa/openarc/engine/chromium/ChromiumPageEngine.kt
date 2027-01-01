@@ -903,6 +903,12 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
         canvas.withTranslation(holder.left.toFloat(), holder.top + pull) { surface?.drawPicture(this, paint) }
     }
 
+    override val hole: View? get() = holder?.descendant<PageHole>()
+
+    override fun place(canvas: Canvas) {
+        (hole as? PageHole)?.place(canvas)
+    }
+
     private fun Bitmap.mainColorOfLine(y: Int): Int {
         val line = IntArray(width).also { getPixels(it, 0, width, 0, y, width, 1) }
         return line.toList().groupingBy { it }.eachCount().maxBy { it.value }.key

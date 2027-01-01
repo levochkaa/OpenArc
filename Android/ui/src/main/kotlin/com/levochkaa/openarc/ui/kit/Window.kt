@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.PointF
 import android.graphics.Rect
 import android.hardware.Sensor
@@ -16,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
@@ -23,6 +25,7 @@ import android.widget.FrameLayout
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.core.graphics.Insets
+import androidx.core.graphics.withMatrix
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
@@ -31,6 +34,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.levochkaa.openarc.engine.PageLayer
+import com.levochkaa.openarc.engine.placeIn
 import com.levochkaa.openarc.ui.R
 import kotlin.math.hypot
 import kotlin.math.max
@@ -411,8 +415,30 @@ class WindowView(
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
-        content.settleLayer(canvas)
-        scene.settleLayer(canvas)
+        val layer = pageLayer ?: return
+        layerPlace = placeOfLayer()
+        val place = layerPlace ?: return
+        if (canvas.isHardwareAccelerated) canvas.withMatrix(place) { layer.place(this) }
+    }
+
+    /** From the layer's pixels to the window's; null while no page shows. */
+    private fun placeOfLayer() = pageLayer?.hole?.takeIf { it.isShown }?.placeIn(this)
+    private var layerPlace: Matrix? = null
+
+    /** The page moves with views that are not drawn again for it, and its layer is to go along in the same frame. */
+    private val layerFollows = ViewTreeObserver.OnPreDrawListener {
+        if (pageLayer != null && placeOfLayer() != layerPlace) invalidate()
+        true
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        viewTreeObserver.addOnPreDrawListener(layerFollows)
+    }
+
+    override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnPreDrawListener(layerFollows)
+        super.onDetachedFromWindow()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

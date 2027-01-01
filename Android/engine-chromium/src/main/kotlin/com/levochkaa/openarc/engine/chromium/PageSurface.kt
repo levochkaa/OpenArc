@@ -21,6 +21,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
 import androidx.core.graphics.createBitmap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -34,6 +35,7 @@ import org.chromium.chrome.browser.compositor.CompositorSurfaceManager
 internal class PageSurfaceManager(parent: ViewGroup, private val client: CompositorSurfaceManager.SurfaceManagerCallbackTarget) :
     CompositorSurfaceManager, SurfaceHolder.Callback2 {
     private val view = PageSurface(parent.context)
+    private val hole = PageHole(view)
     private var surface: Surface? = null
 
     /** Chromium wants a surface; it may ask before there is one. */
@@ -45,7 +47,7 @@ internal class PageSurfaceManager(parent: ViewGroup, private val client: Composi
     init {
         view.holder.setFormat(FORMAT)
         view.holder.addCallback(this)
-        parent.addView(view, MATCH_PARENT, MATCH_PARENT)
+        parent.addView(hole, MATCH_PARENT, MATCH_PARENT)
     }
 
     override fun requestSurface(format: Int) {
@@ -73,10 +75,10 @@ internal class PageSurfaceManager(parent: ViewGroup, private val client: Composi
     /** The graphics process is gone, and its side of the surface with it: a view attached again makes a new one. */
     override fun recreateSurface() {
         view.post {
-            val parent = view.parent as? ViewGroup ?: return@post
-            parent.removeView(view)
+            if (hole.parent == null) return@post
+            hole.removeView(view)
             view.forget()
-            parent.addView(view, MATCH_PARENT, MATCH_PARENT)
+            hole.addView(view, MATCH_PARENT, MATCH_PARENT)
         }
     }
 
@@ -89,7 +91,7 @@ internal class PageSurfaceManager(parent: ViewGroup, private val client: Composi
         disown(isGone = true)
         isRequested = false
         view.holder.removeCallback(this)
-        (view.parent as? ViewGroup)?.removeView(view)
+        (hole.parent as? ViewGroup)?.removeView(hole)
         surface = null
     }
 
@@ -138,9 +140,30 @@ internal class PageSurfaceManager(parent: ViewGroup, private val client: Composi
 }
 
 /**
- * The page in a layer under the window. It cuts the hole it shows through itself: the system's own also cuts through
- * every glass that draws this view again, while a plain one only leaves that glass empty there, for the page's picture.
+ * Where the page is in the window: the hole its layer shows through. The system's own hole also cuts through every glass
+ * that draws it again, while this plain one only leaves that glass empty there, for the page's picture. The layer's view
+ * is not drawn with it, only by [place]; see [com.levochkaa.openarc.engine.PageLayer.place].
  */
+@SuppressLint("ViewConstructor")
+internal class PageHole(private val surface: PageSurface) : FrameLayout(surface.context) {
+    init {
+        // A layer off the screen is to go there as well: a child outside the clip would not be drawn.
+        clipChildren = false
+        addView(surface, MATCH_PARENT, MATCH_PARENT)
+        surface.onOpen = ::invalidate
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (surface.visibility == VISIBLE) surface.cut(canvas)
+    }
+
+    /** Its own place in the hole is the corner. */
+    fun place(canvas: Canvas) {
+        if (surface.visibility == VISIBLE) drawChild(canvas, surface, drawingTime)
+    }
+}
+
+/** The page in a layer under the window. */
 @SuppressLint("ViewConstructor")
 internal class PageSurface(context: Context) : SurfaceView(context) {
     private val hole = Paint().apply { blendMode = BlendMode.CLEAR }
@@ -156,6 +179,9 @@ internal class PageSurface(context: Context) : SurfaceView(context) {
     }
     private var isRefreshing = false
 
+    /** The hole opens. */
+    var onOpen: () -> Unit = {}
+
     /** Glass has a new picture to show. */
     var onPicture: () -> Unit = {}
 
@@ -166,18 +192,18 @@ internal class PageSurface(context: Context) : SurfaceView(context) {
     private var frames = 0
     private var onFrame: (() -> Unit)? = null
 
-    /** Not the system's drawing, which cuts its own hole. */
+    /** Not the system's drawing, which cuts its own hole. The system moves the layer with a view that draws. */
     @SuppressLint("MissingSuperCall")
-    override fun draw(canvas: Canvas) = cut(canvas)
+    override fun draw(canvas: Canvas) = canvas.drawColor(Color.TRANSPARENT)
 
-    override fun dispatchDraw(canvas: Canvas) = cut(canvas)
+    override fun dispatchDraw(canvas: Canvas) = canvas.drawColor(Color.TRANSPARENT)
 
-    private fun cut(canvas: Canvas) = when {
+    /** For [PageHole]. */
+    fun cut(canvas: Canvas) = when {
         // Glass before Android 12 blurs a picture the processor makes.
         !canvas.isHardwareAccelerated -> drawPicture(canvas, whole)
         isOpen -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), hole)
-        // The system moves the layer with a view that draws.
-        else -> canvas.drawColor(Color.TRANSPARENT)
+        else -> Unit
     }
 
     /** Another page is to show: until it draws, the surface holds the last one. */
@@ -191,7 +217,7 @@ internal class PageSurface(context: Context) : SurfaceView(context) {
         frames++
         if (!isOpen) {
             isOpen = true
-            invalidate()
+            onOpen()
         }
         onFrame?.let { postOnAnimation(it) }
         onFrame = null

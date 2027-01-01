@@ -21,9 +21,9 @@ import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
-import androidx.core.graphics.withClip
 import androidx.core.graphics.withMatrix
 import com.levochkaa.openarc.engine.PageLayer
+import com.levochkaa.openarc.engine.placeIn
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -169,14 +169,7 @@ class GlassBackdrop(context: Context) : FrameLayout(context) {
     /** From the page's pixels to this view's; null while no page shows in the layer. */
     private fun pagePlace(layer: PageLayer): Matrix? {
         if (!layer.view.isShown) return null
-        val place = Matrix()
-        var view = layer.view
-        while (view !== this) {
-            place.postConcat(view.matrix)
-            place.postTranslate(view.left.toFloat(), view.top.toFloat())
-            view = view.parent as? View ?: return null
-        }
-        return place
+        return layer.view.placeIn(this)
     }
 
     /** Glass over [area] of this view needs the page under it. */
@@ -197,14 +190,6 @@ class GlassBackdrop(context: Context) : FrameLayout(context) {
     }
 
     private val under = Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.DST_OVER }
-
-    /**
-     * The system puts the page's layer where the page was last drawn. Glass draws it again, in a menu that opens or closes
-     * at a part of the size, so after all the glass this goes over it once more without drawing any of it.
-     */
-    internal fun settleLayer(canvas: Canvas) {
-        if (layer != null && canvas.isHardwareAccelerated) canvas.withClip(0, 0, 0, 0) { drawRenderNode(node) }
-    }
 
     internal fun drawPicture(canvas: Canvas) {
         isDrawingPicture = true

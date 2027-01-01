@@ -1,11 +1,18 @@
 package com.levochkaa.openarc.ui.kit
 
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RenderNode
+import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.core.graphics.Insets
+import androidx.core.graphics.createBitmap
+import com.levochkaa.openarc.engine.PageLayer
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.settings.AppLanguage
+import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -75,4 +82,38 @@ class WindowTest {
 
     @Test
     fun aFileNameBreaksAfterItsMarks() = assertEquals("a-\u200Bb_\u200Bc.\u200Bzip", breakable("a-b_c.zip"))
+
+    @Test
+    @Config(sdk = [33])
+    fun thePagesLayerIsPlacedOnceInAFrame() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val window = WindowView(activity, emptyFlow()).also(activity::setContentView)
+        val layer = object : PageLayer {
+            override val view = FrameLayout(activity)
+            override val hole = View(activity).also(view::addView)
+            override var onPicture = {}
+            var placed = 0
+
+            override fun want(area: Rect) = Unit
+            override fun draw(canvas: Canvas, paint: Paint) = Unit
+            override fun place(canvas: Canvas) {
+                placed++
+            }
+        }
+        window.content.addView(FrameLayout(activity).apply { addView(layer.view) })
+        window.chrome.addView(GlassView(activity).apply { backdrop = window.content })
+        window.pageLayer = layer
+        window.measure(exactly(400), exactly(800))
+        window.layout(0, 0, 400, 800)
+
+        window.draw(RenderNode("frame").apply { setPosition(0, 0, 400, 800) }.beginRecording())
+        assertEquals("Glass draws the page again, and not its layer", 1, layer.placed)
+        window.draw(Canvas(createBitmap(400, 800)))
+        assertEquals("A picture of the window has no layers", 1, layer.placed)
+        layer.view.visibility = View.INVISIBLE
+        window.draw(RenderNode("frame").apply { setPosition(0, 0, 400, 800) }.beginRecording())
+        assertEquals(1, layer.placed)
+    }
+
+    private fun exactly(size: Int) = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
 }
