@@ -193,9 +193,6 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             switch("desktop", R.string.oa_desktop_sites_when_unfolded, "desktopcomputer", palette.blue, settings.desktopUnfolded.value) {
                 settings.desktopUnfolded.value = it
             }
-            switch("fullWidth", R.string.oa_full_width, "arrow.left.and.right", palette.teal, settings.fullWidth.value) {
-                settings.fullWidth.value = it
-            }
         }
         val lifetimes = listOf(
             null to R.string.oa_browser_settings_automatic_archival_never, "12h" to R.string.oa_after_12_hours, "24h" to R.string.oa_after_1_day,

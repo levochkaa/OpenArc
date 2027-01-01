@@ -47,7 +47,6 @@ class Settings(context: Context) {
 
     /** Whether the switcher puts the tab opened last at the end: with cards, not with the grid. */
     val movesRecent: Boolean get() = moveRecentToEnd.value ?: (tabLayout.value == "cards")
-    val fullWidth = flag("BrowserMobileSettings.fullWidth", true)
 
     /** Scrolling down takes the bar off the screen instead of leaving a strip over the system's navigation. */
     val hidesBottomBar = flag("BrowserMobileSettings.hidesBottomBar", false)

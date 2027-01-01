@@ -141,7 +141,6 @@ class BrowserWindow(
             fadeLogo()
             downloads.place()
             updateBack()
-            if (isFullWidth) chooseSystemBars()
         }
 
     internal val tab: Tab? get() = workspace.state.value.selectedTab
@@ -352,12 +351,6 @@ class BrowserWindow(
         }
         scope.launch(Dispatchers.Main) { services.updates.available.collect { planNews() } }
         scope.launch(Dispatchers.Main) { services.settings.desktopUnfolded.flow.collect { chooseSites() } }
-        scope.launch(Dispatchers.Main) {
-            services.settings.fullWidth.flow.collect {
-                chooseSystemBars()
-                edgesChanged(view.edges)
-            }
-        }
         scope.launch(Dispatchers.Main) { services.sites.bars.collect { chooseBar() } }
         scope.launch(Dispatchers.Main) { services.settings.hidesBottomBar.flow.collect { edgesChanged(view.edges) } }
         scope.launch(Dispatchers.Main) { services.settings.barStyle.flow.collect { chooseBarStyle() } }
@@ -661,11 +654,6 @@ class BrowserWindow(
 
     // Layout
 
-    private val isFoldable = activity.isFoldable
-
-    /** The page reaches under the system's bars on a foldable, until the person turns that off. */
-    private val isFullWidth: Boolean get() = isFoldable && services.settings.fullWidth.value
-
     private fun edgesChanged(edges: WindowEdges) {
         val density = view.resources.displayMetrics.density
         val bottom = edges.bars.bottom / density
@@ -710,10 +698,8 @@ class BrowserWindow(
         look.update()
     }
 
-    private fun pageInsets(edges: WindowEdges): PageInsets = when {
-        isFullscreen || isFullWidth -> PageInsets()
-        else -> PageInsets(edges.bars.left, edges.bars.top, edges.bars.right, 0)
-    }
+    private fun pageInsets(edges: WindowEdges): PageInsets =
+        if (isFullscreen) PageInsets() else PageInsets(edges.bars.left, edges.bars.top, edges.bars.right, 0)
 
     /** The bar takes this many pixels of the page now. */
     internal fun barMoved(height: Int) {
@@ -771,20 +757,15 @@ class BrowserWindow(
         edgesChanged(view.edges)
     }
 
-    /** The page alone in full screen; at full width the page and its menu go without the status bar. */
+    /** The page alone in full screen. */
     private fun chooseSystemBars() {
         val controller = WindowInsetsControllerCompat(activity.window, view)
-        val hidden = when {
-            isFullscreen -> WindowInsetsCompat.Type.systemBars()
-            isFullWidth && (mode == Mode.BROWSING || mode == Mode.PAGE_MENU) -> WindowInsetsCompat.Type.statusBars()
-            else -> 0
-        }
+        val bars = WindowInsetsCompat.Type.systemBars()
         // Only with bars hidden: Android 10 takes it for a full screen by itself.
         controller.systemBarsBehavior =
-            if (hidden == 0) WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-            else WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.show(WindowInsetsCompat.Type.systemBars() and hidden.inv())
-        if (hidden != 0) controller.hide(hidden)
+            if (isFullscreen) WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            else WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+        if (isFullscreen) controller.hide(bars) else controller.show(bars)
     }
 
     private fun endFullscreen() {
