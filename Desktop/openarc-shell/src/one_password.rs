@@ -300,6 +300,12 @@ mod tests {
         let program = folder.join("op");
         std::fs::write(&program, format!("#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/calls\"\n{script}")).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // A child another test starts meanwhile holds the file open for writing until it runs its own program.
+        while let Err(error) = Command::new(&program).stdout(Stdio::null()).stderr(Stdio::null()).status() {
+            assert_eq!(error.kind(), std::io::ErrorKind::ExecutableFileBusy);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::fs::remove_file(folder.join("calls")).unwrap();
         (program, folder)
     }
 
