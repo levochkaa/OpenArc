@@ -11,9 +11,9 @@ MAC_SLOT_SIMS (2 booted simulators, whoever started them). The command runs unde
 unless it is set. A command inside a slot's command does not wait again. First come, first served; the kernel frees a
 slot when its holder ends, however it ends. Exit status: the command's.
 
-A wait for a simulator shuts down those of script/mobile_ui.sh that nobody used for MAC_SLOT_SIM_IDLE (900) seconds. It
-ends after MAC_SLOT_SIM_WAIT (600) seconds, and the simulator starts anyway: threads that keep theirs running cannot
-block each other for good. Standard library only.
+Starting a simulator deletes those script/mobile_ui.sh made for checkouts that are gone. A wait for one shuts down those
+nobody used for MAC_SLOT_SIM_IDLE (900) seconds. It ends after MAC_SLOT_SIM_WAIT (600) seconds, and the simulator starts
+anyway: threads that keep theirs running cannot block each other for good. Standard library only.
 """
 
 from __future__ import annotations
@@ -208,19 +208,38 @@ def shut_down_idle(running: dict[str, str]) -> dict[str, str]:
             print(f"build_slot: {name} had no use for {SIM_IDLE / 60:.0f} minutes; shutting it down", file=sys.stderr,
                   flush=True)
             simctl("shutdown", udid)
-            used(udid).unlink(missing_ok=True)
             del left[udid]
     return left
+
+
+def delete_orphans() -> None:
+    """Deletes the simulators of checkouts that are gone: each keeps gigabytes, and nobody else can name it."""
+    for note in used("").glob("*"):
+        try:
+            owner = note.read_text(encoding="utf-8")
+            if not owner or Path(owner).exists() or not (file := lock(note)):
+                continue
+        except FileNotFoundError:
+            continue
+        with file:
+            print(f"build_slot: deleting the simulator {note.name} of {owner}, which is gone", file=sys.stderr, flush=True)
+            # One that runs cannot be deleted.
+            simctl("shutdown", note.name)
+            simctl("delete", note.name)
+            note.unlink(missing_ok=True)
 
 
 def start_simulator(udid: str) -> int:
     """Boots a simulator and waits until it is up. It takes no build slot: those who have simulators need builds to be
     done with them."""
+    delete_orphans()
     if udid not in booted():
         with slot("sim-start", f"simulator {udid}"):
             limit = time.monotonic() + SIM_WAIT
             wait_until(lambda: len(shut_down_idle(booted())) < SIMS or time.monotonic() > limit,
                        f"a simulator to shut down, {SIMS} at most")
+            # Its last use may be long ago, and somebody else may look for idle ones while it starts.
+            note_use(udid)
             done = simctl("bootstatus", udid, "-b")
     else:
         done = simctl("bootstatus", udid, "-b")

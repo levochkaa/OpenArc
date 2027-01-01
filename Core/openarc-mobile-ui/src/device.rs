@@ -162,11 +162,13 @@ impl Session {
         folder(&self.root).join(format!("{}.{extension}", self.name))
     }
 
-    /// Tells script/build_slot.py that somebody uses the simulator: it shuts down idle ones for those who wait.
+    /// Tells script/build_slot.py that somebody uses the simulator, and whose it is: it shuts down idle ones for those
+    /// who wait, and deletes those whose checkout is gone.
     fn note_use(&self) {
         if let Some(file) = self.use_note() {
             // Without the note the simulator only stays longer.
-            let _ = fs::create_dir_all(file.parent().unwrap_or(&file)).and_then(|()| fs::write(file, ""));
+            let _ = fs::create_dir_all(file.parent().unwrap_or(&file))
+                .and_then(|()| fs::write(file, self.root.to_string_lossy().as_bytes()));
         }
     }
 
