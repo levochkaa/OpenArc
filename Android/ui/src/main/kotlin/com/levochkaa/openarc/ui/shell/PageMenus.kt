@@ -95,9 +95,22 @@ internal class PageMenus(private val window: BrowserWindow) {
     fun share(url: String, title: String?) = share(activity, url, title)
 
     companion object {
-        private val addressStart = Regex("^https?://(www\\.)?", RegexOption.IGNORE_CASE)
+        /** With the name and password before an `@`, which can look like a site. */
+        private val addressStart = Regex("^https?://([^/?#\\\\]*@)?(www\\.)?", RegexOption.IGNORE_CASE)
 
-        internal fun menuTitle(url: String) = url.replaceFirst(addressStart, "")
+        /** About what two lines of a menu hold. */
+        private const val TITLE_LENGTH = 56
+
+        internal fun address(url: String) = url.replaceFirst(addressStart, "")
+
+        /** The start of the address, or the end of a site's name too long for the menu: the end tells whose it is. */
+        internal fun menuTitle(url: String): String {
+            val address = address(url)
+            if (address.length <= TITLE_LENGTH) return address
+            val host = address.substringBefore('/').substringBefore('?').substringBefore('#')
+            if (isWeb(url) && host.length >= TITLE_LENGTH) return "…" + host.takeLast(TITLE_LENGTH - 1)
+            return address.take(TITLE_LENGTH - 1) + "…"
+        }
 
         fun isWeb(url: String) = url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
 

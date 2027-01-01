@@ -1,0 +1,14 @@
+wait browser.searchField
+fill browser.searchField {site}/mobile-long-link.html
+press Enter
+wait --url mobile-long-link.html
+wait --settled
+
+# The address names the link in two lines and leaves the actions in sight.
+touch 50%,40% --hold 900
+wait "Copy Link"
+# An open menu of iOS never comes to rest in the simulator.
+android: wait --settled
+measure height label "{host}/black.html" --is 20..72
+click "Copy Link"
+wait "Copy Link" --gone

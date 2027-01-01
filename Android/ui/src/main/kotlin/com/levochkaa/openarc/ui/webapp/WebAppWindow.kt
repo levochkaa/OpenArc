@@ -116,7 +116,7 @@ class WebAppWindow(
 
     private fun host(url: String): String {
         val isPlain = url.startsWith("http://", ignoreCase = true)
-        val host = PageMenus.menuTitle(url).substringBefore('/').ifEmpty { url.toUri().host.orEmpty() }
+        val host = PageMenus.address(url).substringBefore('/').ifEmpty { url.toUri().host.orEmpty() }
         return if (isPlain) "http://$host" else host
     }
 

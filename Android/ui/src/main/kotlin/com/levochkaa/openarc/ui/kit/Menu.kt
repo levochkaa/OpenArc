@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.text.InputType
 import android.text.Layout
+import android.text.TextUtils
 import android.util.Size
 import android.view.Gravity
 import android.view.MotionEvent
@@ -233,7 +234,12 @@ private class MenuOverlay(
             }, linear(dp(20), dp(20)).apply { marginEnd = dp(8) })
         }
         addView(context.column {
-            addView(context.text(TextStyle.BODY, item.title, color).alongRow(), linear())
+            addView(context.text(TextStyle.BODY, item.title, color).alongRow().apply {
+                if (item.isHeading) {
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+            }, linear())
             item.subtitle?.let { addView(context.text(TextStyle.FOOTNOTE, it) { palette -> palette.secondaryLabel }.alongRow(), linear()) }
         }, linear(0, WRAP, 1f))
         if (item.submenu.isNotEmpty()) {

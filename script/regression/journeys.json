@@ -17147,6 +17147,30 @@
       "note": "A posted drag does not fire the screen-edge recognizer: play the edge swipes with a multi-touch synthesizer on an iOS 27 simulator or on a device"
     },
     {
+      "id": "ios-page-long-link-keeps-its-menu-short",
+      "area": "ios",
+      "title": "Holding a link with a very long address shows the start of the address and every action of the menu",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p2",
+      "preconditions": ["A page with a link whose address is about two thousand characters long"],
+      "steps": [{"do": "long-press", "target": "the link", "detail": ""}],
+      "expect": [
+        "The menu's title is the start of the address, about two lines, with an ellipsis at its end",
+        "The actions stand right under the title, in sight without scrolling the menu",
+        "Copy Link copies the whole address"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-page-long-link-keeps-its-menu-short.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-page-long-link-keeps-its-menu-short.ui"],
+        "android": ["script/regression/journeys/mobile/ios-page-long-link-keeps-its-menu-short.ui"]
+      },
+      "status": {"ios": "partly", "ipados": "partly", "android": "partly"},
+      "note": "The file asserts the actions and the title's height; the clipboard is not read"
+    },
+    {
       "id": "ios-page-opened-tab-goes-back-to-its-page",
       "area": "ios",
       "title": "Back in a tab a page opened closes it and shows the page it came from, whatever tab is beside it",

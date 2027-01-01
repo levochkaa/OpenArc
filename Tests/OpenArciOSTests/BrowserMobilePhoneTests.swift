@@ -203,6 +203,17 @@ import WebKit
     #expect(BrowserWebKitEngine.menuTitle(for: mail) == "mailto:someone@example.com")
 }
 
+@MainActor @Test func mobileLinkMenuTitleIsShortAndKeepsTheSite() throws {
+    let path = String(repeating: "a", count: 2000)
+    let long = try #require(URL(string: "https://www.example.com/\(path)"))
+    #expect(BrowserWebKitEngine.menuTitle(for: long) == "example.com/" + path.prefix(31) + "…")
+    let named = try #require(URL(string: "https://bank.example@evil.example/a"))
+    #expect(BrowserWebKitEngine.menuTitle(for: named) == "evil.example/a")
+    let site = "bank.example." + String(repeating: "a", count: 50) + ".evil.example"
+    let hidden = try #require(URL(string: "https://\(site)/a"))
+    #expect(BrowserWebKitEngine.menuTitle(for: hidden) == "…" + site.suffix(43))
+}
+
 @MainActor @Test func mobileTranslationReadsThePageLanguageFromItsText() {
     let german = BrowserMobilePageText(
         texts: [

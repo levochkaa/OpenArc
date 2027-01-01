@@ -948,7 +948,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let item = suggestions.items[indexPath.row]
         guard case .tab = item.kind else { return nil }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            UIMenu(title: item.iconPage ?? "", children: [
+            let page = item.iconPage.flatMap(URL.init(string:))
+            return UIMenu(title: page.map(BrowserWebKitEngine.menuTitle) ?? "", children: [
                 UIAction(
                     title: String(mobile: "Remove Suggestion"), image: UIImage(systemName: "trash"),
                 ) { _ in

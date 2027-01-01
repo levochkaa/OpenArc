@@ -115,6 +115,16 @@ class MenuTest {
         assertFalse("the page in the window will look different", preview.isWhole)
     }
 
+    @Test
+    fun `a long heading takes two lines and leaves the actions in sight`() {
+        val pane = pane(isDark = false, listOf(MenuItem.heading("example.com/" + "long-path/".repeat(200)), MenuItem("Copy Link")))
+        val (heading, action) = views(pane).filterIsInstance<TextView>()
+        assertEquals(2, heading.lineCount)
+        assertTrue(heading.layout.getEllipsisCount(1) > 0)
+        assertEquals(1, action.lineCount)
+        assertTrue("${pane.height}", pane.height < 200)
+    }
+
     private fun look(isDark: Boolean) {
         assertEquals(!isDark, activity.isNight)
         val pane = pane(isDark)
@@ -124,8 +134,8 @@ class MenuTest {
         assertEquals(Palette.of(isDark).label, views(pane).filterIsInstance<TextView>().first().currentTextColor)
     }
 
-    private fun pane(isDark: Boolean): GlassView {
-        Menus.show(activity, RectF(20f, 20f, 60f, 60f), listOf(MenuItem("Allow")), isDark = isDark)
+    private fun pane(isDark: Boolean, items: List<MenuItem> = listOf(MenuItem("Allow"))): GlassView {
+        Menus.show(activity, RectF(20f, 20f, 60f, 60f), items, isDark = isDark)
         layOut()
         return views(window).filterIsInstance<GlassView>().single().also { assertTrue(it.width > 0) }
     }

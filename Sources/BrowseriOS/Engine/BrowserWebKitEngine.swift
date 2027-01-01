@@ -2286,15 +2286,22 @@ extension BrowserWebKitEngine: WKUIDelegate {
         animator.addCompletion { [weak webView] in webView?.load(URLRequest(url: url)) }
     }
 
-    /// The link without its scheme and `www.`, as the menu's title.
+    /// The link without its scheme, sign-in name and `www.`, as the menu's title. The system shows a title whole,
+    /// however long, so it is cut to about two lines: to the start of the address, or to the end of a site's name too
+    /// long for the menu, which tells whose it is.
     static func menuTitle(for url: URL) -> String {
-        var text = url.absoluteString
-        for prefix in ["https://", "http://"] where text.hasPrefix(prefix) {
-            text.removeFirst(prefix.count)
+        let length = 44
+        let link = url.absoluteString
+        // A name and password before an `@` can look like a site.
+        let start = link.range(
+            of: #"^https?://([^/?#\\]*@)?(www\.)?"#, options: [.regularExpression, .caseInsensitive],
+        )
+        let address = link[(start?.upperBound ?? link.startIndex)...]
+        guard address.count > length else { return String(address) }
+        let host = address.prefix { !"/?#".contains($0) }
+        if start != nil, host.count >= length {
+            return "…" + host.suffix(length - 1)
         }
-        if text.hasPrefix("www.") {
-            text.removeFirst(4)
-        }
-        return text
+        return address.prefix(length - 1) + "…"
     }
 }
