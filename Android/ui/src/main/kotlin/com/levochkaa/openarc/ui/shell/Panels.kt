@@ -565,6 +565,8 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         view.hideKeyboard()
         this.surface = null
         surface.isLeaving = true
+        pageShift = 0f
+        bar.endPull()
         window.catcher.visibility = View.GONE
         if (keepsPage) dimPage(0f)
         keepsPage = false

@@ -50,6 +50,15 @@ click browser.dismissPanel
 wait --settled
 measure right browser.bar.reload left browser.newTab --is 60..600
 measure right browser.newTab left browser.pageMenu --is 4..60
+# A tab opened from the search a swipe pulled out has the whole bar too.
+drag browser.address -160,0
+wait browser.searchField
+fill browser.searchField {site}/green.html
+press Enter
+wait --url green.html
+wait --settled
+measure right browser.bar.reload left browser.newTab --is 60..600
+measure right browser.newTab left browser.pageMenu --is 4..60
 rclick browser.address
 ios: wait menuitem "Share"
 android: wait button "Share"
