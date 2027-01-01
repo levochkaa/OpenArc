@@ -54,7 +54,10 @@ class LinkWindow(
         override val showsWebPage get() = stage.showsPage
         override val collapsesBar get() = this@LinkWindow.collapsesBar
 
-        override fun barMoved(height: Int) = engine.setInsets(if (isFullscreen) PageInsets() else pageInsets.copy(bottom = height))
+        override fun barMoved(height: Int) {
+            engine.setInsets(if (isFullscreen) PageInsets() else pageInsets.copy(bottom = height))
+            stage.setBarRoom(if (isFullscreen) 0 else height)
+        }
     })
     private var barHeight = 0
     private var shownId: String? = null
@@ -120,6 +123,7 @@ class LinkWindow(
         bar.setDark(if (error == null) state.isBarDark() ?: activity.isNight else activity.isNight)
         val status = statusColor
         stage.setColors(status, state.backgroundColor ?: status)
+        placeEdge()
         updateIcons()
         updateBack()
     }
@@ -155,9 +159,13 @@ class LinkWindow(
         val page = if (isFullscreen) PageInsets() else pageInsets
         engine.setInsetRange(page.copy(bottom = collapsed), page.copy(bottom = height))
         motion.setHeights(height, collapsed)
+        placeEdge()
         stage.setInsets(page.left, page.top, page.right, Rect(bars.left, bars.top, view.width - edges.columnEnd(view.width), height))
         updateIcons()
     }
+
+    /** What ends above the bar goes on under it. */
+    private fun placeEdge() = stage.setFloor(pages.top?.state?.edgeColor?.takeIf { engine.movesBar }, barHeight, movesWithBar = true)
 
     override val floor: Int get() = barHeight + activity.dp(12)
 

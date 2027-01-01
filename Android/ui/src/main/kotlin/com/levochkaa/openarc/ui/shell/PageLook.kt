@@ -39,10 +39,13 @@ internal class PageLook(private val window: BrowserWindow) {
     private var sampledId: String? = null
     private var sampledDark = false
 
-    /** What most of it has, for a PDF. */
+    /** What most of it has, for a page that [isRead]. */
     private var paper: Int? = null
 
-    private fun paper(tab: Tab?): Int? = if (tab?.page?.isPdf == true && tab.id == sampledId) paper else null
+    private fun paper(tab: Tab?): Int? = if (tab != null && isRead(tab) && tab.id == sampledId) paper else null
+
+    /** A PDF or a frame ends above the bar, and no script tells its color. WebView's page reaches behind the bar. */
+    private fun isRead(tab: Tab) = tab.page.isPdf || tab.page.endsInFrame && window.workspace.engine.movesBar
 
     /** Another tab shows. */
     fun shown(tab: Tab?) {
@@ -80,9 +83,9 @@ internal class PageLook(private val window: BrowserWindow) {
         }
     }
 
-    /** A PDF draws its pages and scrolls without a word, so it is looked at a few times after it shows or is touched. */
+    /** A PDF and a frame draw and scroll without a word, so they are looked at a few times after they show or are touched. */
     fun touched() {
-        if (window.tab?.page?.isPdf != true) return
+        if (window.tab?.let(::isRead) != true) return
         looks = 0
         isSampling = true
         bar.removeCallbacks(sampling)
@@ -99,13 +102,14 @@ internal class PageLook(private val window: BrowserWindow) {
         val tab = window.tab
         updateBar(tab)
         val paper = paper(tab)
-        val color = tab?.page?.statusColor ?: paper
+        val isPdf = tab?.page?.isPdf == true
+        val color = tab?.page?.statusColor ?: paper.takeIf { isPdf }
         // WebView's page reaches behind the bar with all it holds at its edge.
-        val footer = tab?.page?.pinnedBottomColor?.takeIf { window.workspace.engine.movesBar }
-        window.stage.setFloor(paper ?: footer, window.barHeight, movesWithBar = paper == null)
+        val edge = tab?.page?.edgeColor?.takeIf { window.workspace.engine.movesBar }
+        window.stage.setFloor(paper ?: edge, window.barHeight, movesWithBar = !isPdf)
         window.stage.setColors(
             color ?: if ((tab?.let { isTopDark(it.id) } ?: window.isNight)) Color.BLACK else Color.WHITE,
-            tab?.page?.run { backgroundColor ?: themeColor } ?: paper,
+            tab?.page?.run { backgroundColor ?: themeColor } ?: paper.takeIf { isPdf },
         )
         window.stage.showsBehindStatus = window.workspace.engine.reachesBehindTop && tab?.page?.isPdf == false
         scrolled(tab?.let { window.workspace.engine.scrollOffset(it.pageId) } ?: 0)
@@ -121,7 +125,8 @@ internal class PageLook(private val window: BrowserWindow) {
         if (tab == null || !window.showsWebPage) {
             return bar.setDark(window.isHome || tab?.chatId != null || window.isNight)
         }
-        tab.page.barColor?.let { window.services.thumbnails.keepBarTone(tab.id, isDark(it), persists = !tab.isPrivate) }
+        val isFramed = isRead(tab) && !tab.page.isPdf
+        if (!isFramed) tab.page.barColor?.let { window.services.thumbnails.keepBarTone(tab.id, isDark(it), persists = !tab.isPrivate) }
         val wait = if (settlingId == tab.id) settlingUntil - SystemClock.uptimeMillis() else 0
         if (wait > 0) {
             tab.page.isBarDark { isBottomDark(tab.id) }?.let {
@@ -132,7 +137,8 @@ internal class PageLook(private val window: BrowserWindow) {
         } else if (settlingId == tab.id) {
             settlingId = null
         }
-        tab.page.isBarDark()?.let { return bar.setDark(it) }
+        val told = tab.page.isBarDark()
+        if (told != null && !isFramed) return bar.setDark(told)
         if (sampledId == tab.id) bar.setDark(sampledDark)
         if (isSampling) return
         isSampling = true
@@ -143,15 +149,15 @@ internal class PageLook(private val window: BrowserWindow) {
         isSampling = false
         val tab = window.tab ?: return
         if (window.mode == BrowserWindow.Mode.SWITCHER || !window.showsWebPage) return
-        if (tab.page.isBarDark() != null) return
-        if (tab.page.isPdf && looks < LOOKS.size) {
+        val isRead = isRead(tab)
+        if (!isRead && tab.page.isBarDark() != null) return
+        if (isRead && looks < LOOKS.size) {
             isSampling = true
             bar.postDelayed(sampling, LOOKS[looks++])
         }
         val view = window.view
         val area = Rect(0, view.height - window.barHeight, view.width, view.height)
-        // A PDF ends above the bar.
-        if (tab.page.isPdf) area.offset(0, -window.barHeight)
+        if (isRead) area.offset(0, -window.barHeight)
         else if (bar.isFloating) {
             bar.capsule(area)
             area.offset(0, window.barTop.roundToInt())
@@ -166,7 +172,7 @@ internal class PageLook(private val window: BrowserWindow) {
                 sampledDark = it
                 paper = color
                 bar.setDark(it)
-                if (isNew && tab.page.isPdf) update()
+                if (isNew && isRead) update()
             }
         }
     }

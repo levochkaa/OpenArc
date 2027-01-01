@@ -310,8 +310,9 @@
   };
 
   /// The color of the section at a height of the viewport, with what dims it. Null until the page has loaded, where
-  /// nothing has a color yet.
-  function sectionColor(y) {
+  /// nothing has a color yet. At the page's lower edge, `atEdge`, what ends there counts however low, and the page's own
+  /// background does not: null.
+  function sectionColor(y, atEdge = false) {
     const width = window.innerWidth;
     const layers = [];
     const dimmed = (color) => layers.reduceRight(
@@ -327,20 +328,22 @@
         continue;
       }
       const isPage = element === document.body || element === document.documentElement;
+      if (isPage && atEdge) return null;
       if (!isPage) {
         if (rect.left > width * 0.1 || rect.right < width * 0.9) continue;
         // The color a site shows until its photo loads.
         if (picture > area * 0.6) continue;
       }
       const color = visibleRGBA(getComputedStyle(element).backgroundColor);
-      if (!color || !isPage && rect.height < LOWEST_SECTION && !isHeld(element)) continue;
+      const isLow = rect.height < LOWEST_SECTION && !(atEdge && rect.bottom <= window.innerHeight + 1);
+      if (!color || !isPage && isLow && !isHeld(element)) continue;
       if (color[3] < 0.99) {
         layers.push(color);
         continue;
       }
       return dimmed(color.slice(0, 3));
     }
-    return document.readyState === "complete" ? dimmed(tools.canvasColor()) : null;
+    return !atEdge && document.readyState === "complete" ? dimmed(tools.canvasColor()) : null;
   }
 
   function isHeld(element) {
@@ -358,8 +361,31 @@
     return String(low) === String(high) ? low : String(center) === String(high) ? center : low;
   }
 
+  // Some sites scroll a part of themselves and end where the bar begins. Their own background shows under the bar then,
+  // which may be another color than what stands right over it.
+
+  function endsAtBar() {
+    // None where a page without a doctype scrolls its body by itself.
+    const root = document.scrollingElement ?? document.documentElement;
+    return Boolean(root && window.innerWidth && document.elementsFromPoint) && root.scrollHeight <= window.innerHeight + 1;
+  }
+
+  /// Whether a frame ends the page there. Its document is its own, so only a picture of the page tells its color.
+  function endsInFrame() {
+    if (!endsAtBar()) return false;
+    const width = window.innerWidth;
+    for (const element of document.elementsFromPoint(width / 2, window.innerHeight - 2)) {
+      const rect = element.getBoundingClientRect();
+      if (rect.left > width * 0.1 || rect.right < width * 0.9) continue;
+      if (element.tagName === "IFRAME") return true;
+      if (visibleRGBA(getComputedStyle(element).backgroundColor)) return false;
+    }
+    return false;
+  }
+
   let lastTop;
   let lastSection;
+  let lastFrame;
   let sectionTime = 0;
   let lastBottom;
   let frame = 0;
@@ -370,10 +396,15 @@
     frame = 0;
     sendBottomColor(time);
     const bottom = pinnedBottom();
-    const bottomKey = bottom ? bottom.join(",") : "";
+    // Before the color, which takes the place of the one read from a frame.
+    const inFrame = !bottom && endsInFrame();
+    if (inFrame !== lastFrame) post({ endsInFrame: inFrame });
+    lastFrame = inFrame;
+    const edge = bottom ? solidRGB(bottom) : endsAtBar() ? sectionColor(window.innerHeight - 2, true) : null;
+    const bottomKey = `${bottom !== null} ${edge}`;
     // WebKit colors the area under the bar by itself once it knows that something is held there; Chromium does not.
     if (bottomKey !== lastBottom) post({ hasPinnedBottom: bottom !== null });
-    if (bottomKey !== lastBottom) post({ pinnedBottomColor: bottom && solidRGB(bottom) });
+    if (bottomKey !== lastBottom) post({ edgeColor: edge });
     lastBottom = bottomKey;
     const color = topColor();
     const key = color ? color.join(",") : "";
@@ -406,6 +437,7 @@
   tools.refreshTopColor = () => {
     lastTop = undefined;
     lastSection = undefined;
+    lastBottom = undefined;
     scheduleTopColor();
   };
 
@@ -426,6 +458,7 @@
     lastTop = undefined;
     lastSection = undefined;
     lastBottom = undefined;
+    lastFrame = undefined;
     scheduleTopColor();
   });
   scheduleTopColor();

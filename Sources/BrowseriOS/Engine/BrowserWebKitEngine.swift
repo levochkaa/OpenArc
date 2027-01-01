@@ -160,6 +160,8 @@ import WebKit
         var textZoom: CGFloat = 1
         /// What the page last said about the fingers on it, see `takesPinch(id:)`.
         var takesPinch = false
+        /// A frame ends the page where the bar begins.
+        var endsInFrame = false
         var hasAppliedTextZoom = false
         var hasStartedCurrentNavigation = false
         var hasCommittedDialogDocument = false
@@ -234,6 +236,9 @@ import WebKit
 
     private static let blankURL = URL(string: "about:blank")!
     private static let historyCleared = Notification.Name("BrowserWebKitEngine.historyCleared")
+
+    /// When to look at a frame, which draws without a word: enough for one that loads after its page.
+    private static let frameLooks: [TimeInterval] = [0.15, 0.6, 1.5, 3]
 
     let hostView: UIView = HostView(frame: .zero)
     /// A page in sight whose process ends again this soon after loading
@@ -650,8 +655,17 @@ import WebKit
         configuration.afterScreenUpdates = false
         if let rect { configuration.rect = rect }
         configuration.snapshotWidth = NSNumber(value: Double(min(width, rect?.width ?? webView.bounds.width)))
-        webView.takeSnapshot(with: configuration) { image, _ in
-            MainActor.assumeIsolated { completion(image) }
+        let bounds = webView.bounds
+        webView.takeSnapshot(with: configuration) { [weak self] image, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return completion(image) }
+                completion(self.addingEdge(
+                    self.records[id]?.state.edgeColor,
+                    to: image,
+                    of: rect ?? bounds,
+                    in: bounds,
+                ))
+            }
         }
     }
 
@@ -1101,11 +1115,28 @@ import WebKit
             if message.frameInfo.isMainFrame { (webView as? BrowserPageWebView)?.hasPinnedBottom = isPinned }
             return
         }
+        if let endsInFrame = body["endsInFrame"] as? Bool {
+            guard message.frameInfo.isMainFrame else { return }
+            record.endsInFrame = endsInFrame
+            if endsInFrame {
+                for delay in Self.frameLooks { readFrameEdge(of: record, after: delay) }
+            } else if record.state.edgeColor != nil {
+                record.state.edgeColor = nil
+                emit(record)
+            }
+            return
+        }
         // The page's word for the Android app.
         if body["leavesPinch"] != nil { return }
         if body["reader"] as? Bool == false {
             record.state.isReading = false
             record.state.isTranslated = false
+        }
+        if body.keys.contains("edgeColor") {
+            guard message.frameInfo.isMainFrame, record.allowsPageMetadata, !record.awaitsDarkColors else { return }
+            // WebKit colors the strip under what the page pins by itself.
+            let isPinned = (webView as? BrowserPageWebView)?.hasPinnedBottom == true
+            record.state.edgeColor = isPinned ? nil : Self.color(rgb: body["edgeColor"])
         }
         if body.keys.contains("bottomColor") {
             guard message.frameInfo.isMainFrame, record.allowsPageMetadata, !record.awaitsDarkColors else { return }
@@ -1123,6 +1154,41 @@ import WebKit
             }
         }
         emit(record)
+    }
+
+    /// A frame's document is its own, so only a picture of the page's last rows tells what color goes on under the bar.
+    private func readFrameEdge(of record: Record, after delay: TimeInterval) {
+        let address = record.committedURL
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak record] in
+            guard let self, let record, record.endsInFrame, record.committedURL == address, let webView = record.webView
+            else { return }
+            let rows = CGRect(
+                x: 0, y: webView.bounds.height - obscuredInsets.bottom - 4, width: webView.bounds.width, height: 4,
+            )
+            snapshot(id: record.id, rect: rows, width: 64) { [weak self, weak record] image in
+                guard let self, let record, record.endsInFrame, record.committedURL == address,
+                      let color = image?.cgImage.flatMap(BrowserMobileBackdrop.mainColor(of:)),
+                      record.state.edgeColor != color else { return }
+                record.state.edgeColor = color
+                emit(record)
+            }
+        }
+    }
+
+    /// The browser draws the page's lower edge on under its bar, so a picture of the page has it there too.
+    private func addingEdge(_ color: UIColor?, to image: UIImage?, of rect: CGRect, in bounds: CGRect) -> UIImage? {
+        let strip = CGRect(
+            x: 0, y: bounds.height - obscuredInsets.bottom, width: bounds.width, height: obscuredInsets.bottom,
+        ).intersection(rect)
+        guard let color, let image, !strip.isEmpty, rect.width > 0 else { return image }
+        let scale = image.size.width / rect.width
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { context in
+            image.draw(at: .zero)
+            color.setFill()
+            context.fill(strip.offsetBy(dx: -rect.minX, dy: -rect.minY).applying(.init(scaleX: scale, y: scale)))
+        }
     }
 
     /// A document no script runs in, such as a PDF, never says that it shows: once loaded it has its final colors.
@@ -2127,6 +2193,8 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             record.state.topColor = nil
             record.state.bottomColor = nil
         }
+        record.state.edgeColor = nil
+        record.endsInFrame = false
         record.committedURL = webView.url
         record.awaitsDarkColors = !Self.adaptiveDarkModeSource.isEmpty
             && webView.url.map { BrowserSiteDarkMode.shared.showsDark(forURLString: $0.absoluteString) } == true

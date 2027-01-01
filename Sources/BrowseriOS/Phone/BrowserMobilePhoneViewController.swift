@@ -168,6 +168,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private let contentView: UIView
     private let pageContainer = UIView()
     private let statusBand = BrowserMobileStatusBand()
+    /// Goes on with the page's lower edge under the bar, for a site that ends above it.
+    private let pageFloor = UIView()
     /// Cuts the status bar's band off the page while it is a card, so the
     /// card starts at the top of the safe area with the page in place under it.
     private let pageCardMask = UIView()
@@ -579,6 +581,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         view.addSubview(homeLogo)
         view.addSubview(pageContainer)
         pageContainer.addSubview(contentView)
+        pageFloor.isUserInteractionEnabled = false
+        pageFloor.isHidden = true
+        pageContainer.addSubview(pageFloor)
         pageContainer.addSubview(statusBand)
         for band in sideBands {
             band.isUserInteractionEnabled = false
@@ -806,7 +811,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         func isDark(_ color: UIColor?) -> Bool? {
             color.flatMap(BrowserMobileBackdrop.luminance(of:)).map(BrowserMobileBackdrop.isDark)
         }
-        return isDark(state.bottomColor) ?? picture() ?? isDark(state.backgroundColor)
+        return isDark(state.edgeColor ?? state.bottomColor) ?? picture() ?? isDark(state.backgroundColor)
     }
 
     private static func webAddress(_ tab: BrowserMobileTab) -> URL? {
@@ -971,6 +976,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         guard insets != appliedObscuredInsets else { return }
         appliedObscuredInsets = insets
+        layoutPageFloor()
         workspace.setObscuredInsets(insets)
     }
 
@@ -1005,6 +1011,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let safe = pageSafeArea
         contentView.frame = pageContainer.bounds
         statusBand.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: safe.top)
+        layoutPageFloor()
         updateStatusScroll()
         sideBands[0].frame = CGRect(x: 0, y: 0, width: safe.left, height: pageContainer.bounds.height)
         sideBands[1].frame = CGRect(
@@ -1020,6 +1027,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
             top: view.safeAreaInsets.top, left: view.safeAreaInsets.left,
             bottom: expandedBarHeight, right: view.safeAreaInsets.right,
         )
+    }
+
+    private func layoutPageFloor() {
+        let height = appliedObscuredInsets?.bottom ?? 0
+        let size = pageContainer.bounds.size
+        pageFloor.frame = CGRect(x: 0, y: size.height - height, width: size.width, height: height)
     }
 
     /// Find on Page takes the bar's place, and a page's keyboard the floating one's: it would stand over the keys.
@@ -1126,7 +1139,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             )
             return
         }
-        if tab.state.bottomColor != nil, let dark = Self.isBarDark(tab.state) {
+        if tab.state.edgeColor ?? tab.state.bottomColor != nil, let dark = Self.isBarDark(tab.state) {
             thumbnails.keepBarTone(dark, for: tab.id, persist: !tab.isPrivate)
         }
         if let settling = settlingTab, settling.id == tab.id {
@@ -1182,6 +1195,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let state = workspace.selectedTab?.state
         statusBand.isHidden = contentView.isHidden
         statusBand.isPinned = state?.topColor != nil
+        pageFloor.isHidden = contentView.isHidden || state?.edgeColor == nil
+        pageFloor.backgroundColor = state?.edgeColor
         updateStatusScroll()
         let sideColor = state?.backgroundColor ?? state?.themeColor
         for band in sideBands {

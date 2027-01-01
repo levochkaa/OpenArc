@@ -39,7 +39,7 @@ class PageTools(
         onChange(pageId) {
             copy(
                 topColor = topColor.takeIf { isSameAddress }, bottomColor = bottomColor.takeIf { isSameAddress },
-                pinnedBottomColor = null,
+                edgeColor = null, endsInFrame = false,
                 canRead = false, isReading = false, isTranslated = false, isPlayingAudio = false,
             )
         }
@@ -67,7 +67,8 @@ class PageTools(
         if (body.opt("reader") == false) onReading(pageId, false)
         if (body.has("topColor")) onChange(pageId) { copy(topColor = color(body.opt("topColor"))) }
         if (body.has("bottomColor")) onChange(pageId) { copy(bottomColor = color(body.opt("bottomColor"))) }
-        if (body.has("pinnedBottomColor")) onChange(pageId) { copy(pinnedBottomColor = color(body.opt("pinnedBottomColor"))) }
+        if (body.has("endsInFrame")) onChange(pageId) { copy(endsInFrame = body.optBoolean("endsInFrame")) }
+        if (body.has("edgeColor")) onChange(pageId) { copy(edgeColor = color(body.opt("edgeColor"))) }
         if (body.has("backgroundColor")) {
             onChange(pageId) {
                 copy(

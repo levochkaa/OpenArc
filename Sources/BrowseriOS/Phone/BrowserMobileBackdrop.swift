@@ -33,6 +33,30 @@ enum BrowserMobileBackdrop {
         return samples.reduce(0, +) / CGFloat(samples.count)
     }
 
+    /// The color most of an image has, nil for one with nothing drawn in a part of it.
+    static func mainColor(of image: CGImage) -> UIColor? {
+        let width = 64, height = 4
+        var pixels = [UInt32](repeating: 0, count: width * height)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+            ) else { return false }
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        // The alpha is the last byte.
+        guard drawn, pixels.allSatisfy({ $0 >> 24 == 255 }) else { return nil }
+        let counts = pixels.reduce(into: [UInt32: Int]()) { $0[$1, default: 0] += 1 }
+        return counts.max { $0.value < $1.value }.map { pixel, _ in
+            UIColor(
+                red: CGFloat(pixel & 255) / 255, green: CGFloat(pixel >> 8 & 255) / 255,
+                blue: CGFloat(pixel >> 16 & 255) / 255, alpha: 1,
+            )
+        }
+    }
+
     /// Ignore the center of the screen and outliers such as a passing line of text.
     static func isDarkUnderStatusIcons(_ image: CGImage) -> Bool? {
         guard let samples = luminanceSamples(image) else { return nil }

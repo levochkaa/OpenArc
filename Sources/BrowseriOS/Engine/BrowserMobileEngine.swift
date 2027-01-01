@@ -28,6 +28,8 @@ struct BrowserMobilePageState: Equatable {
     var topColor: UIColor?
     /// The background of the section under the bar, whatever photo lies on it.
     var bottomColor: UIColor?
+    /// The background of a site that scrolls only a part of itself and so ends where the bar begins.
+    var edgeColor: UIColor?
     /// The loaded page reads like an article, so Reader Mode can show it.
     var canRead = false
     /// Reader Mode shows the page's article in place of the page.

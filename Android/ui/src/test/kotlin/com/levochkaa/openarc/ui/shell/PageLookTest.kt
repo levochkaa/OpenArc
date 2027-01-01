@@ -16,7 +16,7 @@ class PageLookTest {
     fun `a dark section keeps the bar dark whatever photo its last picture shows there`() {
         assertEquals(true, PageState(bottomColor = dark, backgroundColor = light).isBarDark { false })
         assertEquals(false, PageState(bottomColor = light, backgroundColor = dark).isBarDark { true })
-        assertEquals("over a dark footer", true, PageState(pinnedBottomColor = dark, bottomColor = light).isBarDark())
+        assertEquals("over a dark footer", true, PageState(edgeColor = dark, bottomColor = light).isBarDark())
     }
 
     @Test

@@ -455,6 +455,49 @@ import WebKit
         #expect(await shows([18, 18, 18]), "The same page asking for the dark scheme")
     }
 
+    /// A site that scrolls only a part of itself ends above the bar, where its own background would show.
+    @Test func aPageThatEndsAboveTheBarGivesItsLowerEdge() async throws {
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        defer { fixture.stop() }
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        let covered = UIEdgeInsets(top: window.safeAreaInsets.top, left: 0, bottom: 100, right: 0)
+        engine.setViewportInsets(minimum: covered, maximum: covered)
+        engine.setObscuredInsets(covered)
+        try engine.createTab(id: "one", url: fixture.url(path: "shell"))
+        engine.selectTab(id: "one")
+        func shows(_ color: [Int]?) async -> Bool {
+            await eventually { recorder.states["one"]?.edgeColor.map(rgb) == color }
+        }
+        #expect(await eventually { recorder.finished("one", title: "Shell") })
+        #expect(await shows([18, 18, 43]), "The part that scrolls, not the black page")
+        let strip = CGRect(x: 0, y: 720, width: 390, height: 60)
+        let picture = await withCheckedContinuation { done in
+            engine.snapshot(id: "one", rect: strip, width: 64) { done.resume(returning: $0) }
+        }
+        #expect(picture?.cgImage.flatMap(BrowserMobileBackdrop.mainColor(of:)).map(rgb) == [18, 18, 43])
+
+        try engine.navigate(id: "one", url: fixture.url(path: "chat"))
+        #expect(await eventually { recorder.finished("one", title: "Chat") })
+        #expect(await shows([38, 38, 74]), "The low row of a chat's field")
+
+        try engine.navigate(id: "one", url: fixture.url(path: "framed"))
+        #expect(await eventually { recorder.finished("one", title: "Framed") })
+        #expect(await shows([18, 18, 43]), "Read from the picture of a frame")
+
+        try engine.navigate(id: "one", url: fixture.url(path: "sections"))
+        #expect(await eventually { recorder.finished("one", title: "Sections") })
+        #expect(await shows(nil), "A page that scrolls goes on under the bar by itself")
+    }
+
     /// A page that asks for the whole screen (Google's results) rests below
     /// the status bar and ends above the browser's bar like any other.
     @Test(arguments: ["cover", "tall"]) func aPageRestsBetweenTheStatusBarAndTheBar(path: String) async throws {
@@ -1356,6 +1399,21 @@ private let mobileArticleHTML = """
                         case "/bare": barePageHTML(title: "Bare")
                         case "/baredark":
                             barePageHTML(title: "Bare Dark", head: "<meta name='color-scheme' content='dark'>")
+                        case "/shell":
+                            "<title>Shell</title><meta name=viewport content='width=device-width'><style>html,body{margin:0;"
+                                + "height:100%;background:#0b0b0b;overflow:hidden}</style><div style='height:100%;"
+                                + "overflow:auto;background:#12122b'><div style='height:3000px'></div></div>"
+                        case "/chat":
+                            "<!doctype html><title>Chat</title><meta name=viewport content='width=device-width'>"
+                                + "<style>html,body{margin:0;"
+                                + "height:100%;background:#0b0b0b;overflow:hidden}</style><div style='height:100%;display:flex;"
+                                + "flex-direction:column'><div style='flex:1;overflow:auto;background:#12122b'><div "
+                                + "style='height:3000px'></div></div><div style='height:60px;background:#26264a'></div></div>"
+                        case "/framed":
+                            "<!doctype html><title>Framed</title><meta name=viewport content='width=device-width'>"
+                                + "<style>html,body{margin:0;"
+                                + "height:100%;background:#0b0b0b;overflow:hidden}iframe{display:block;border:0;width:100%;"
+                                + "height:100%}</style><iframe src='/shell'></iframe>"
                         case "/pinned": headerPageHTML(title: "Pinned", position: "fixed")
                         case "/translucent":
                             headerPageHTML(title: "Translucent", position: "fixed", color: "rgba(0, 0, 0, 0.9)")

@@ -20,8 +20,13 @@ data class PageState(
     val topColor: Int? = null,
     /** The background of the section under the bar, whatever photo lies on it. */
     val bottomColor: Int? = null,
-    /** The background of what the page holds at its bottom edge, such as a footer or a viewer over the whole page. */
-    val pinnedBottomColor: Int? = null,
+    /**
+     * The background of what ends where the bar begins: a footer, a viewer over the whole page, or a site that scrolls only
+     * a part of itself.
+     */
+    val edgeColor: Int? = null,
+    /** A frame ends there, whose color only a picture of the page tells. */
+    val endsInFrame: Boolean = false,
     /** The page keeps its size: two fingers on it are the page's own. */
     val forbidsZoom: Boolean = false,
     /** The page has no use of its own for the two fingers on it now. Only from an engine that asks the page. */
@@ -43,7 +48,7 @@ data class PageState(
     val statusColor: Int? get() = topColor ?: themeColor ?: backgroundColor
 
     /** The color the bar stands on: a low footer's goes on under it, though the section above the footer is another. */
-    val barColor: Int? get() = pinnedBottomColor ?: bottomColor
+    val barColor: Int? get() = edgeColor ?: bottomColor
 
     /**
      * How much of the strip under the status bar, [height] pixels, keeps [statusColor] with the page scrolled by [offset]

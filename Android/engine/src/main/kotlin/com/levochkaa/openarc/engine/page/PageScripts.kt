@@ -130,7 +130,7 @@ class PageScripts(
   let wasDarkened = isDarkened();
   // The page tools read the header at the page's top, the section under the bar and the footer from the same computed styles.
   reported = (message) => {
-    const name = ["topColor", "bottomColor", "pinnedBottomColor"].find((name) => name in message);
+    const name = ["topColor", "bottomColor", "edgeColor"].find((name) => name in message);
     return name && isDarkened() ? { [name]: darkened(message[name]) } : message;
   };
   // The page lies under the bar here.

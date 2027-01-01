@@ -857,8 +857,10 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
             drawColor(page.state.statusColor ?: Color.WHITE)
         }
         // The browser draws this color under its bar as well.
-        page.state.pinnedBottomColor?.takeIf { page.pdf == null && !isFullscreen }?.let { color ->
-            canvas.withClip(0f, (this.height - insets.bottom - source.top) * scale, width.toFloat(), bitmap.height.toFloat()) { drawColor(color) }
+        val barTop = ((this.height - insets.bottom - source.top) * scale).toInt()
+        if (page.pdf == null && !isFullscreen && barTop in 1..<bitmap.height) {
+            val color = page.state.edgeColor ?: if (page.state.endsInFrame) bitmap.mainColorOfLine(barTop - 1) else null
+            if (color != null) canvas.withClip(0, barTop, width, bitmap.height) { drawColor(color) }
         }
         page.pdf?.view?.let { viewer ->
             // Views drawn over Chromium's own surface.
@@ -869,8 +871,7 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
             }
             // The viewer ends where the bar begins. What most of its last line has goes on under the bar.
             if (end in 1..<bitmap.height) {
-                val line = IntArray(width).also { bitmap.getPixels(it, 0, width, 0, end - 1, width, 1) }
-                val color = line.toList().groupingBy { it }.eachCount().maxBy { it.value }.key
+                val color = bitmap.mainColorOfLine(end - 1)
                 canvas.withClip(0, end, width, bitmap.height) { drawColor(color) }
             }
         }
@@ -900,6 +901,11 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
     override fun draw(canvas: Canvas, paint: Paint) {
         val holder = holder?.takeIf { isPageShown } ?: return
         canvas.withTranslation(holder.left.toFloat(), holder.top + pull) { surface?.drawPicture(this, paint) }
+    }
+
+    private fun Bitmap.mainColorOfLine(y: Int): Int {
+        val line = IntArray(width).also { getPixels(it, 0, width, 0, y, width, 1) }
+        return line.toList().groupingBy { it }.eachCount().maxBy { it.value }.key
     }
 
     /** Where the page's own corner is in this view, in pixels. */
