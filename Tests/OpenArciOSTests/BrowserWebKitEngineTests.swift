@@ -470,8 +470,9 @@ import WebKit
         try engine.createTab(id: "one", url: fixture.url(path: path))
         engine.selectTab(id: "one")
         let scrollView = try #require(engine.webView(for: "one")).scrollView
+        // All of the page: its first layout can be shorter.
         #expect(await eventually {
-            recorder.finished("one", title: path.capitalized) && scrollView.contentSize.height > 1000
+            recorder.finished("one", title: path.capitalized) && scrollView.contentSize.height == 3000
         })
         #expect(await eventually { scrollView.contentOffset.y == -top })
         #expect(scrollView.adjustedContentInset == UIEdgeInsets(top: top, left: 0, bottom: 34, right: 0))

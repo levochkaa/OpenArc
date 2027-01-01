@@ -53,8 +53,12 @@ import WebKit
     @Test func aPageThatLeavesItsErrorDoesNotKeepTheFailedAddress() async throws {
         let f = try await PopupFixture()
         defer { f.stop() }
-        // Nothing listens on this port, so the load fails over the opener's page.
-        let failed = try #require(URL(string: "http://127.0.0.1:1/bank"))
+        // Nothing listens on this port any more, so the load fails over the opener's page. A port WebKit blocks, such
+        // as 1, shows an empty page without an error on iOS 26.
+        let gone = try PopupHTTPServer()
+        try await gone.start()
+        let failed = try gone.url("/bank")
+        gone.stop()
         f.engine.navigate(id: "opener", url: failed)
         try #require(await popupEventually { f.states["opener"]?.error != nil })
         #expect(f.states["opener"]?.url == failed)
