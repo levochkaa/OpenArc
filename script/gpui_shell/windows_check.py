@@ -277,7 +277,8 @@ class Windows(Driver):
     alone_steps = frozenset({
         "page-shortcut", "floating-dark-page", "floating-light-page", "floating-theme-space", "split-ring", "person-page",
         "extension-button", "file-kept", "keys-ctrl-h", "download-viewer-closed", "display-share-page", "link-status",
-        "ime-page", "pip-manual-playing-enter", "pip-controls-shown",
+        "ime-page", "pip-manual-playing-enter", "pip-controls-shown", "ladybird-drop-text", "ladybird-drop-link",
+        "ladybird-shortcut", "ladybird-history-back",
     }) | frozenset(journeys.POINTER_STEP + name for name in journeys.names_on("windows"))
     site = f"openarc-parity.localhost:{PORT}"
     local_site = f"127.0.0.1:{PORT}"
