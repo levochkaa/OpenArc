@@ -277,6 +277,9 @@ interface Workspace : PageRequests {
 
     fun snapshot(tabId: String, area: Rect?, width: Int, completion: (Bitmap?) -> Unit)
 
+    /** See [com.levochkaa.openarc.engine.PageEngine.picture]. */
+    fun picture(tabId: String, width: Int, completion: (Bitmap?) -> Unit) = snapshot(tabId, null, width, completion)
+
     // Spaces
     fun selectSpace(id: String)
 

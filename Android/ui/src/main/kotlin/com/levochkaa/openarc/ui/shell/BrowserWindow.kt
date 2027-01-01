@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -18,7 +19,6 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.scale
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -53,6 +53,7 @@ import com.levochkaa.openarc.ui.extensions.ExtensionsScreen
 import com.levochkaa.openarc.ui.extensions.WindowExtensions
 import com.levochkaa.openarc.ui.kit.GlassLevel
 import com.levochkaa.openarc.ui.kit.Haptics
+import com.levochkaa.openarc.ui.kit.Rehearsal
 import com.levochkaa.openarc.ui.kit.Screen
 import com.levochkaa.openarc.ui.kit.Sheet
 import com.levochkaa.openarc.ui.kit.SheetOrigin
@@ -77,6 +78,7 @@ import com.levochkaa.openarc.ui.spaces.ArchiveScreen
 import com.levochkaa.openarc.ui.spaces.DownloadsScreen
 import com.levochkaa.openarc.ui.spaces.SpacesScreen
 import com.levochkaa.openarc.ui.switcher.AppBackdrop
+import com.levochkaa.openarc.ui.switcher.SwitcherScenes
 import com.levochkaa.openarc.ui.system.Notifications
 import com.levochkaa.openarc.ui.system.PasswordManager
 import com.levochkaa.openarc.ui.tips.Tips
@@ -137,6 +139,7 @@ class BrowserWindow(
         set(value) {
             if (field == value) return
             field = value
+            if (value == Mode.SWITCHER) endRehearsal()
             view.keepsFocus = value == Mode.SEARCH
             workspace.engine.setDialogsAllowed(value == Mode.BROWSING)
             if (value != Mode.BROWSING) hideAppToast()
@@ -296,10 +299,10 @@ class BrowserWindow(
                 val tab = tab ?: return
                 // The link's menu, which may have asked for the tab, is still on its way out.
                 val canFly = mode == Mode.BROWSING && canAct && !panels.isOpen && showsWebPage
-                if (canFly) picture(tab) { taken ->
-                    taken?.let { keep(tab, it) }
-                    flights.intoStack(taken ?: lastPicture(tab))
-                }
+                if (!canFly) return
+                val taken = pictureNow(tab)
+                taken?.let { keep(tab, it) }
+                flights.intoStack(taken ?: lastPicture(tab))
             }
 
             override fun onTabOpensInBackground() {
@@ -337,13 +340,19 @@ class BrowserWindow(
             chooseBar()
         }
         stage.pinch = object : PageStage.Pinch {
+            override fun prepare() {
+                tab?.takeIf { mode == Mode.BROWSING && isPageAtRest(it) }?.let { picture(it) {} }
+            }
+
             override val isFree get() = !showsWebPage || tab?.let { workspace.engine.leavesPinch(it.pageId) } != false
 
             override fun begin(x: Float, y: Float): Boolean {
                 val tab = tab ?: return false
-                val isPageAtRest = !showsWebPage || !tab.page.forbidsZoom && !workspace.engine.isZoomedIn(tab.pageId)
-                return mode == Mode.BROWSING && isPageAtRest && switching.beginPinch(x, y)
+                return mode == Mode.BROWSING && isPageAtRest(tab) && switching.beginPinch(x, y)
             }
+
+            private fun isPageAtRest(tab: Tab) =
+                !showsWebPage || !tab.page.forbidsZoom && !workspace.engine.isZoomedIn(tab.pageId)
 
             override fun move(scale: Float, x: Float, y: Float) = switching.pinch(scale, x, y)
 
@@ -385,6 +394,7 @@ class BrowserWindow(
                     planNews()
                 }
                 Lifecycle.Event.ON_STOP -> panels.forgetText()
+                Lifecycle.Event.ON_DESTROY -> endRehearsal()
                 else -> {}
             }
         })
@@ -478,6 +488,22 @@ class BrowserWindow(
         // A page that finished loading is worth a fresh picture.
         view.postDelayed({ if (this.tab?.id == tab.id && mode == Mode.BROWSING) capture() }, 600)
         tips.pageLoaded()
+        rehearse()
+    }
+
+    private var rehearsal: Rehearsal? = null
+
+    /** Once in a process, when its first page has loaded: the first way into the switcher is then as quick as the next. */
+    private fun rehearse() {
+        if (isRehearsed || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        isRehearsed = true
+        rehearsal = Rehearsal(view, SwitcherScenes(activity).all) {
+            mode != Mode.SWITCHER && !stage.isTouched && view.hasWindowFocus()
+        }.also { it.start() }
+    }
+
+    private fun endRehearsal() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) rehearsal?.end()
     }
 
     private fun updateStage(state: WorkspaceState, tab: Tab?) {
@@ -599,20 +625,62 @@ class BrowserWindow(
 
     private val thumbnailWidth: Int get() = (view.width * 0.66f).roundToInt()
 
-    /** The open tab as it shows now, as wide as the window; null when the engine has none within a few frames. */
+    /** A page's picture on its way or just here. */
+    private class Taking(val tabId: String, val width: Int, val scroll: Int) {
+        private val since = SystemClock.uptimeMillis()
+        private var waiting: MutableList<(Bitmap?) -> Unit>? = ArrayList()
+        var picture: Bitmap? = null
+            private set
+
+        /** One that took too long is no use to who waited, and is to who asks next. */
+        fun end(picture: Bitmap?) {
+            if (picture != null) this.picture = picture
+            waiting?.also { waiting = null }?.forEach { it(picture) }
+        }
+
+        fun isOf(tabId: String, width: Int, scroll: Int) =
+            this.tabId == tabId && this.width == width && this.scroll == scroll &&
+                (waiting != null || picture != null) && SystemClock.uptimeMillis() - since < FRESH
+
+        fun whenDone(run: (Bitmap?) -> Unit) {
+            waiting?.add(run) ?: run(picture)
+        }
+    }
+
+    private var taking: Taking? = null
+
+    /**
+     * The open tab as it shows now, as wide as the window; null when the engine has none within a few frames. A finger that
+     * comes down on the bar has one taken, and whatever it does next gets that one.
+     */
     internal fun picture(tab: Tab, completion: (Bitmap?) -> Unit) {
         if (view.width == 0) return completion(null)
         drawn(tab)?.let { return completion(draw(it, 1f)) }
         if (!showsWebPage) return completion(null)
-        var isAnswered = false
-        val answer = { picture: Bitmap? ->
-            if (!isAnswered) {
-                isAnswered = true
-                completion(picture)
-            }
+        val scroll = workspace.engine.scrollOffset(tab.pageId)
+        taking?.takeIf { it.isOf(tab.id, view.width, scroll) }?.let { return it.whenDone(completion) }
+        val taking = Taking(tab.id, view.width, scroll)
+        this.taking = taking
+        taking.whenDone(completion)
+        workspace.picture(tab.id, view.width) { picture ->
+            // Its first frame as a card would wait for the graphics processor to get it.
+            picture?.prepareToDraw()
+            taking.end(picture)
         }
-        workspace.snapshot(tab.id, null, view.width, answer)
-        if (!isAnswered) view.postDelayed({ answer(null) }, 100)
+        view.postDelayed({ taking.end(null) }, 100)
+        // It is as large as the window.
+        view.postDelayed({ if (this.taking === taking) this.taking = null }, FRESH)
+    }
+
+    /** The same at once, for a page that is about to give way: the one just taken, or else one the main thread waits for. */
+    internal fun pictureNow(tab: Tab): Bitmap? {
+        if (view.width == 0) return null
+        drawn(tab)?.let { return draw(it, 1f) }
+        if (!showsWebPage) return null
+        taking?.takeIf { it.isOf(tab.id, view.width, workspace.engine.scrollOffset(tab.pageId)) }?.picture?.let { return it }
+        var picture: Bitmap? = null
+        workspace.snapshot(tab.id, null, view.width) { picture = it }
+        return picture
     }
 
     /** What stands in the page's place, when it is a view of ours. */
@@ -644,8 +712,7 @@ class BrowserWindow(
 
     /** A full picture just taken for a flight serves as the tab's. */
     internal fun keep(tab: Tab, picture: Bitmap) {
-        val small = picture.scale(thumbnailWidth, (picture.height.toFloat() * thumbnailWidth / picture.width).roundToInt())
-        services.thumbnails.store(tab.id, small, persists = !tab.isPrivate && tab.chatId == null)
+        services.thumbnails.keep(tab.id, picture, thumbnailWidth, persists = !tab.isPrivate && tab.chatId == null)
     }
 
     /** Under a tab's picture, where it has none. */
@@ -1223,6 +1290,10 @@ class BrowserWindow(
         private const val LIGHT_BASE = 0xFFE9E9F1.toInt()
         private const val CHAT = 0xFF1C1C1E.toInt()
         private const val OPENED_KEY = "BrowserWindow.opened"
+        private var isRehearsed = false
+
+        /** How long a page's picture serves who asks for another, in milliseconds: as long as a tap takes. */
+        private const val FRESH = 400L
     }
 }
 

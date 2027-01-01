@@ -293,6 +293,24 @@ internal class PageSurface(context: Context) : SurfaceView(context) {
         return bitmap.takeIf { end.await(COPY_TIME, TimeUnit.MILLISECONDS) && isCopied }
     }
 
+    /**
+     * The same without waiting: [compose] makes a picture of what the page last drew, on a thread of its own, and [completion]
+     * gets it on the main one.
+     */
+    fun picture(width: Int, height: Int, compose: (Bitmap) -> Bitmap, completion: (Bitmap?) -> Unit) {
+        if (!showsPage) return completion(null)
+        val surface = holder.surface
+        worker.post {
+            val bitmap = createBitmap(width, height)
+            val end = { isCopied: Boolean ->
+                val picture = if (isCopied) compose(bitmap) else null
+                main.post { completion(picture) }
+                Unit
+            }
+            runCatching { PixelCopy.request(surface, null, bitmap, { end(it == PixelCopy.SUCCESS) }, worker) }.onFailure { end(false) }
+        }
+    }
+
     /** On a thread of its own: before Android 14 the one that asks waits. */
     private fun copy(area: Rect, bitmap: Bitmap, completion: (Boolean) -> Unit) {
         val surface = holder.surface

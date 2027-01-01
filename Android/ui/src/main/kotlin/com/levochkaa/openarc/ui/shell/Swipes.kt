@@ -204,7 +204,8 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         reopened = closed.lastOrNull()?.takeIf {
             kind == TabSwipe.Kind.SIDEWAYS && direction < 0 && target == null && it.revealedId == current.id
         }
-        if (carried == null) window.capture()
+        val taken = picture?.takeIf { pictureId == current.id }
+        if (carried == null) taken?.let { window.keep(current, it) } ?: window.capture()
         uncover(isAnimated = false)
         this.kind = kind
         fromId = current.id
@@ -215,7 +216,7 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         pullsNewTab = kind == TabSwipe.Kind.SIDEWAYS && direction < 0 && target == null && reopened == null && window.bar.isFloating
         if (pullsNewTab) window.motion.expand()
         val outgoing = carried ?: card(current)
-        if (pictureId == current.id) picture?.let { outgoing.picture = it }
+        taken?.let { outgoing.picture = it }
         if (kind == TabSwipe.Kind.UP && incoming != null) stack.hide(front = true, back = false)
         swipe = TabSwipe(
             window.geometry(), kind, direction, outgoing, incoming, window.view.resources.displayMetrics.density,

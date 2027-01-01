@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.SystemClock
@@ -12,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -28,7 +26,6 @@ import com.levochkaa.openarc.engine.PageLayer
 import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageText
-import com.levochkaa.openarc.engine.fillStrip
 import com.levochkaa.openarc.engine.page.PageQuestions
 import com.levochkaa.openarc.engine.page.PageScripts
 import com.levochkaa.openarc.engine.page.PageTools
@@ -675,6 +672,13 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         completion(if (page == null || !isSelected(page) || page.state.error != null) null else view.snapshot(area, width, page))
     }
 
+    override fun picture(id: String, width: Int, completion: (Bitmap?) -> Unit) {
+        val page = pages[id]
+        if (page == null || !isSelected(page) || page.state.error != null) return completion(null)
+        // Once another page is chosen, the copy may be of that one.
+        view.picture(width, page) { picture -> completion(picture.takeIf { isSelected(page) }) }
+    }
+
     override fun hasDrawn(id: String): Boolean = pages[id]?.let { isSelected(it) && !it.isMovingIn } == true && view.hasDrawn
 
     override fun print(id: String) {
@@ -837,49 +841,29 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
     }
 
     internal fun snapshot(area: Rect?, width: Int, page: ChromiumPage): Bitmap? {
+        val frame = frame(area, width, page) ?: return null
+        return surface?.snapshot(frame.copyWidth, frame.copyHeight)?.let(frame::compose)
+    }
+
+    /** A [snapshot] of the whole page a few frames later, which the main thread does not wait for. */
+    internal fun picture(width: Int, page: ChromiumPage, completion: (Bitmap?) -> Unit) {
+        // The viewer of a PDF is a view, which draws on the main thread alone.
+        if (page.pdf?.view != null) return completion(snapshot(null, width, page))
+        val frame = frame(null, width, page) ?: return completion(null)
+        val surface = surface ?: return completion(null)
+        surface.picture(frame.copyWidth, frame.copyHeight, frame::compose, completion)
+    }
+
+    private fun frame(area: Rect?, width: Int, page: ChromiumPage): PictureFrame? {
         val holder = holder ?: return null
         val source = area ?: Rect(0, 0, this.width, height)
         if (source.isEmpty || width <= 0 || holder.width == 0 || holder.height == 0) return null
-        val scale = width.toFloat() / source.width()
-        val picture = surface?.snapshot(
-            (holder.width * scale).roundToInt().coerceAtLeast(1),
-            (holder.height * scale).roundToInt().coerceAtLeast(1),
-        ) ?: return null
-        val bitmap = Bitmap.createBitmap(width, (source.height() * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        // The strip above the page is the browser's own, in this color.
-        canvas.drawColor(page.state.statusColor ?: Color.WHITE)
-        canvas.drawBitmap(picture, (holder.left - source.left) * scale, (holder.top - source.top) * scale, null)
-        picture.recycle()
-        // Where the page shows behind the strip, the strip has its color only as far down as on the screen.
-        val gap = if (strip == 0) holder.top else page.state.statusGap(strip, page.scrollOffset)
-        if (strip > 0) canvas.withClip(0f, 0f, width.toFloat(), (gap - source.top) * scale) {
-            drawColor(page.state.statusColor ?: Color.WHITE)
-        }
-        // The browser draws this color under its bar as well.
-        val barTop = ((this.height - insets.bottom - source.top) * scale).toInt()
-        if (page.pdf == null && !isFullscreen && barTop in 1..<bitmap.height) {
-            val color = page.state.edgeColor ?: if (page.state.endsInFrame) bitmap.mainColorOfLine(barTop - 1) else null
-            if (color != null) canvas.withClip(0, barTop, width, bitmap.height) { drawColor(color) }
-        }
-        page.pdf?.view?.let { viewer ->
-            // Views drawn over Chromium's own surface.
-            val end = ((pageTop - source.top + viewer.height) * scale).toInt()
-            canvas.withTranslation((holder.left - source.left) * scale, (pageTop - source.top) * scale) {
-                scale(scale, scale)
-                runCatching { viewer.draw(this) }
-            }
-            // The viewer ends where the bar begins. What most of its last line has goes on under the bar.
-            if (end in 1..<bitmap.height) {
-                val color = bitmap.mainColorOfLine(end - 1)
-                canvas.withClip(0, end, width, bitmap.height) { drawColor(color) }
-            }
-        }
-        if (page.state.statusColor == null && gap >= strip) {
-            val dp = resources.displayMetrics.density * scale
-            bitmap.fillStrip(top = ((gap - source.top) * scale).roundToInt(), depth = (16 * dp).roundToInt())
-        }
-        return bitmap
+        return PictureFrame(
+            source, width, Rect(holder.left, holder.top, holder.right, holder.bottom), page.state, strip,
+            gap = if (strip == 0) holder.top else page.state.statusGap(strip, page.scrollOffset),
+            barTop = (height - insets.bottom).takeIf { page.pdf == null && !isFullscreen },
+            density = resources.displayMetrics.density, pageTop = pageTop, viewer = page.pdf?.view,
+        )
     }
 
     // The layer the page is in
@@ -907,11 +891,6 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
 
     override fun place(canvas: Canvas) {
         (hole as? PageHole)?.place(canvas)
-    }
-
-    private fun Bitmap.mainColorOfLine(y: Int): Int {
-        val line = IntArray(width).also { getPixels(it, 0, width, 0, y, width, 1) }
-        return line.toList().groupingBy { it }.eachCount().maxBy { it.value }.key
     }
 
     /** Where the page's own corner is in this view, in pixels. */

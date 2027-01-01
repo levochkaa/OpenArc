@@ -50,6 +50,18 @@ class ThumbnailsTest {
     }
 
     @Test
+    fun `a whole picture is kept small, unless its tab has closed or has a newer one`() = runTest {
+        val thumbnails = thumbnails()
+        for (id in listOf("tab", "closed", "newer")) thumbnails.keep(id, createBitmap(100, 200), width = 50, persists = true)
+        thumbnails.remove("closed")
+        thumbnails.store("newer", createBitmap(20, 40), persists = true)
+        testScheduler.advanceUntilIdle()
+        assertEquals(50 to 100, thumbnails.image("tab")?.run { width to height })
+        assertNull(thumbnails.image("closed"))
+        assertEquals(20, thumbnails.image("newer")?.width)
+    }
+
+    @Test
     fun `whether the bar was dark over a tab survives a relaunch, but not a private tab's`() = runTest {
         val thumbnails = thumbnails()
         thumbnails.keepBarTone("tab", isDark = true, persists = true)

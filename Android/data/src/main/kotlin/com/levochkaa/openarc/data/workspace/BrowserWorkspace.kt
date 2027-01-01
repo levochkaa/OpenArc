@@ -728,6 +728,11 @@ class BrowserWorkspace internal constructor(
         engine.snapshot(entry.tab.pageId, area, width, completion)
     }
 
+    override fun picture(tabId: String, width: Int, completion: (Bitmap?) -> Unit) {
+        val entry = entries.firstOrNull { it.id == tabId && it.isOpen } ?: return completion(null)
+        engine.picture(entry.tab.pageId, width, completion)
+    }
+
     override fun answer(dialogId: String, response: PageDialogResponse) {
         if (shownDialog.value?.id != dialogId) return
         shownDialog.value = null

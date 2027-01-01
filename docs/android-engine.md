@@ -71,6 +71,14 @@ Things to know when changing it:
   once the page has drawn again. The picture is a frame or two late, so it is drawn as far on as the page has scrolled.
   The strip under the clock has a picture of its own (`PageSurface.topPictures`): its blur asks for it with every frame,
   and one picture for it and the bar would be the whole page.
+- Copying the page for a card of the switcher, a swipe or a pinch means waiting for the graphics processor, so the main
+  thread asks and goes on (`PageEngine.picture`, `PictureFrame`). The finger that comes down on the bar, or the second one on
+  the page, has the picture taken, and the tap or the pinch that follows gets that one (`BrowserWindow.picture`). Only a page
+  about to give way to another is copied at once (`snapshot`): a moment later its surface shows the next one.
+- The driver makes a program for each new kind of drawing when it first comes up, and all of them again after an update of
+  the app. The first way into the switcher took two dozen in the midst of its motion. Once the first page has loaded and
+  nothing moves, `Rehearsal` (Android 14 and newer) draws the switcher's kinds (`SwitcherScenes`) where nobody sees them, one at a time. A new kind
+  of drawing there needs a scene. An emulator keeps no programs between launches, so it shows every launch as the first one.
 - The system moves that layer to each place its view is drawn at, on threads of its own, and two at once crash Android 13
   (`SurfaceControl.Transaction.setPosition`). Glass draws the page again, in a menu that opens at a part of the size. So
   `PageHole`, where the page is among the views, never draws the layer's view: `WindowView` does, once in a frame and

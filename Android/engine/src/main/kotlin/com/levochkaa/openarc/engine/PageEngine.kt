@@ -122,6 +122,12 @@ interface PageEngine {
     /** A picture of the page as it last drew, scaled to [width] pixels; null without one. */
     fun snapshot(id: String, area: Rect?, width: Int, completion: (Bitmap?) -> Unit)
 
+    /**
+     * A [snapshot] of the whole page that the main thread does not wait for: it comes a few frames later. Not for a page
+     * that is about to give way to another.
+     */
+    fun picture(id: String, width: Int, completion: (Bitmap?) -> Unit) = snapshot(id, null, width, completion)
+
     /** Whether the page has drawn since it was selected; until then the view may show the one before it, or nothing. */
     fun hasDrawn(id: String): Boolean = true
 

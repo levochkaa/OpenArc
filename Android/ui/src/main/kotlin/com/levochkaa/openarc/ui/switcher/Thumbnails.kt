@@ -8,6 +8,7 @@ import android.net.Uri
 import android.util.LruCache
 import androidx.core.content.edit
 import androidx.core.graphics.get
+import androidx.core.graphics.scale
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.data.Workspace
 import java.io.ByteArrayOutputStream
@@ -15,6 +16,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -119,6 +121,15 @@ class Thumbnails(
                 if (isCurrent(tabId, version)) unsaved[tabId] = bytes
             }
             if (writing[tabId] === bitmap) writing -= tabId
+        }
+    }
+
+    /** Keeps [picture], a whole one just taken, made [width] pixels wide off the main thread. */
+    fun keep(tabId: String, picture: Bitmap, width: Int, persists: Boolean) {
+        val version = nextVersion(tabId)
+        scope.launch {
+            val small = withContext(io) { picture.scale(width, (picture.height.toFloat() * width / picture.width).roundToInt()) }
+            if (isCurrent(tabId, version)) store(tabId, small, persists)
         }
     }
 

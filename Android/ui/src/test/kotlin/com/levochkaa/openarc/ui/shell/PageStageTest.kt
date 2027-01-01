@@ -28,9 +28,14 @@ class PageStageTest {
     private val page = Page(ApplicationProvider.getApplicationContext())
     private var pageLeavesFingers = false
     private var scale: Float? = null
+    private var prepared = 0
     private val stage = PageStage(page.context, page).apply {
         showsPage = true
         pinch = object : PageStage.Pinch {
+            override fun prepare() {
+                prepared++
+            }
+
             override val isFree get() = pageLeavesFingers
 
             override fun begin(x: Float, y: Float) = true
@@ -103,6 +108,7 @@ class PageStageTest {
         assertEquals(MotionEvent.ACTION_CANCEL, page.last)
         touch(MotionEvent.ACTION_MOVE, 200f)
         assertEquals(0.5f, scale!!, 0.001f)
+        assertEquals("the page's picture is asked for before it is needed", 1, prepared)
     }
 
     @Test

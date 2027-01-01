@@ -224,6 +224,9 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
 
     /** Two fingers closing on a page at its smallest, which the page itself has no use for. */
     interface Pinch {
+        /** The second finger came down. */
+        fun prepare()
+
         /** False while the page has not left the fingers to the browser: it may zoom a map with them. */
         val isFree: Boolean
 
@@ -263,7 +266,10 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
     }
 
     private fun trackPinch(event: MotionEvent, action: Int, ends: Boolean) {
-        if (action == MotionEvent.ACTION_POINTER_DOWN && event.pointerCount == 2) firstSpan = span(event)
+        if (action == MotionEvent.ACTION_POINTER_DOWN && event.pointerCount == 2) {
+            firstSpan = span(event)
+            pinch?.prepare()
+        }
         if (isPinching && (ends || action == MotionEvent.ACTION_POINTER_UP && event.pointerCount == 2)) {
             isPinching = false
             isPinchRefused = true
