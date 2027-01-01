@@ -3416,7 +3416,7 @@ a run of the Ladybird steps alone does not have. What it found and fixed: the pa
 draws with DirectComposition and has no redirection surface for a child window's GDI drawing (the page windows are
 layered now, with a manifest declaring Windows 10), and a page window made after its holder was laid out kept the size it
 was made with; on a fresh Windows, sites whose root the system's store had not fetched yet failed TLS
-(`windows-root-trust.patch`).
+(a patch of OpenArc's, out since Ladybird 2026.53.1 brings Mozilla's roots on Windows).
 
 Played again on the laptop (2026-12-11, morning): `ladybird-file` finds the system's file dialog from the desktop
 session and `ladybird-file-chosen` names the chosen file; `ladybird-password-fill-asked` and `-filled` pass after the

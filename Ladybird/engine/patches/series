@@ -5,7 +5,6 @@ hand-over-url.patch
 content-blocking-subdomains.patch
 openarc-linux.patch
 openarc-windows.patch
-windows-root-trust.patch
 drop-from-other-apps.patch
 rosetta-audio.patch
 macos-libvpx-ldflags.patch

@@ -145,7 +145,7 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
     callback, so the layer's event loop gives the second a duplicate of the descriptor
     (`EventLoopImplementationMacOS.mm`). Without that Firefox connected and got no answer.
 - **Ladybird's code.** The layer pins Ladybird to `Ladybird/engine/LADYBIRD_COMMIT`, the commit of its release
-  2026.53.0 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
+  2026.53.1 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
   - `openarc-subdirectory.patch` builds the layer in place of Ladybird's Qt UI: no Qt, and no Ladybird tests, which
     run that UI;
   - `window-print.patch` lets `window.print()` reach the UI: Ladybird fires `beforeprint` and `afterprint` but
@@ -158,12 +158,6 @@ selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle h
   - `openarc-linux.patch` takes the first one's Qt and tests out on every platform, not only macOS;
   - `openarc-windows.patch` leaves Qt out of vcpkg's ports on Windows, where Ladybird's manifest asks for it
     whatever the build (its build failed there, and the host needs none);
-  - `windows-root-trust.patch` lets RequestServer on Windows trust a server whose root the system's store lacks yet:
-    Windows keeps only the roots something has asked for and fetches the others as it builds a chain, so the copy of
-    the stores RequestServer trusts missed them and such sites failed (Amazon Root CA 1, GTS Root R1 on a fresh
-    laptop). When OpenSSL finds no trusted root, Windows builds the chain from the server's certificates
-    (`CertGetCertificateChain`, SSL policy); if it trusts it, its root joins the connection's store and OpenSSL
-    verifies the chain again (`system_trust_windows.rs` in RequestServer's Rust service);
   - `drop-from-other-apps.patch` hands the view a drop the page ended canceled: text and links dragged from another
     app never reach the drag data store (only files do), so Ladybird cancels their drop and the view never heard of
     it; the hosts put the text into the field under it or open the link.
@@ -258,7 +252,7 @@ check the supported LibWebView schema versions in `Core/openarc-core/src/ladybir
 
 ## Not on Ladybird
 
-- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.53.0.
+- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.53.1.
 - Extensions (OpenArc does not expose Ladybird's extension manager), Peek cards and small windows (they open as tabs,
   a web sign-in's too), translation, site settings, battery saver throttling and tracing.
 - The built-in blocker's allowances for single lists on a site: Ladybird blocks there with every list unless they
