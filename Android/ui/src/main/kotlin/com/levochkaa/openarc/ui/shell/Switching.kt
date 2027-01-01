@@ -52,6 +52,10 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
     }
 
     fun open() {
+        switcher?.let {
+            if (it.reopen()) window.look.update()
+            return
+        }
         val tab = window.tab
         if (tab == null || window.isHome) return start()
         window.picture(tab) { picture ->
@@ -72,7 +76,12 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
     private fun hidePage() = window.view.postOnAnimation(window::updateBackdrop)
 
     fun close() {
-        if (switcher?.isAnimating == false) switcher?.close(null)
+        switcher?.close(null)
+    }
+
+    /** Cards on their way in are as good as there. */
+    fun take() {
+        switcher?.take()
     }
 
     fun closeInstantly() {

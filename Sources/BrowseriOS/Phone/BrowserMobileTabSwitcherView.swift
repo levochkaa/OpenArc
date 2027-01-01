@@ -46,6 +46,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     var onClose: ((String) -> Void)?
     /// A tap outside the cards.
     var onDismiss: (() -> Void)?
+    /// A finger drags the cards, which may still be on their way in.
+    var onTake: (() -> Void)?
 
     /// The app's backdrop behind the cards.
     let backdrop = BrowserMobileAppBackdrop()
@@ -76,6 +78,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     private(set) var isGrid = false
 
+    private(set) var zoomIndex = 0
+
     /// Laying out for a new size: the scroll view's offset moves with it and
     /// no longer tells the card in the middle.
     private var isResizing = false
@@ -103,11 +107,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     /// During a page pinch, the page and its immediate neighbors travel above
     /// the stationary selector. Only three previews ever need a second view.
     private let zoomLayer = UIView()
-    private let zoomBlur = UIVisualEffectView()
+    private var zoomBlur = UIVisualEffectView()
     private var blurAnimator: UIViewPropertyAnimator?
     private var settlingZoom = false
     private var zoomCards = [Int: (source: Card, copy: Card)]()
-    private var zoomIndex = 0
     private var zoomStart: BrowserFrameLink?
     private var zoomTracking: BrowserFrameLink?
     private var zoomTarget: BrowserMobileTabPinch?
@@ -207,6 +210,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === liftGesture, let pan = gesture as? UIPanGestureRecognizer else { return true }
         let velocity = pan.velocity(in: self)
+        onTake?()
         guard !holdsCards, pinchFocus == nil else { return false }
         if isGrid {
             guard abs(velocity.x) > abs(velocity.y) * 1.2 else { return false }
@@ -370,6 +374,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             }
         }
         guard let blurAnimator else { return }
+        // Still on its way the other direction, if the page turns back.
+        if blurAnimator.isRunning { blurAnimator.pauseAnimation() }
         blurAnimator.isReversed = showingGrid
         let timing = UICubicTimingParameters(animationCurve: showingGrid ? .easeOut : .easeIn)
         blurAnimator.continueAnimation(withTimingParameters: timing, durationFactor: 1)
@@ -462,6 +468,46 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             copy.removeFromSuperview()
         }
         zoomCards.removeAll()
+    }
+
+    /// Ends a page's way to its place early: its card, and those of the pages beside it, go on from where the copies
+    /// are, now among the others, which a finger may move meanwhile.
+    func landPageZoom() {
+        let base = cardsLayer.transform
+        let title = zoomCards[zoomIndex]?.source.titleAlpha ?? 1
+        let moving = zoomCards
+            .filter { index, _ in index == zoomIndex || showsNeighbors || !isGrid && index > zoomIndex }
+        let places = moving.map { _, pair in
+            (
+                card: pair.source,
+                center: zoomLayer.convert(pair.copy.center, to: cardsLayer),
+                size: pair.copy.bounds.size,
+            )
+        }
+        let page = zoomCards[zoomIndex]?.source
+        clearBlur()
+        endPageZoom()
+        UIView.performWithoutAnimation {
+            layoutCards()
+            cardsLayer.transform = base
+            for place in places {
+                place.card.center = place.center
+                place.card.bounds.size = place.size
+                place.card.layoutIfNeeded()
+            }
+            if !isGrid { page?.titleAlpha = title }
+        }
+        if isGrid { page?.layer.zPosition = 1 }
+        UIView.browserSpring(
+            springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2, bounce: 0, initialSpringVelocity: 0,
+            delay: 0, options: [.allowUserInteraction],
+        ) {
+            self.cardsLayer.transform = .identity
+            self.layoutCards()
+            for place in places { place.card.layoutIfNeeded() }
+        } completion: { [weak self] _ in
+            if self?.liftedCard !== page { page?.layer.zPosition = 0 }
+        }
     }
 
     func setGrid(_ enabled: Bool, animated: Bool, focus: Int? = nil) {
@@ -672,11 +718,26 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     func scrollViewWillBeginDragging(_: UIScrollView) {
+        onTake?()
         stopSettle()
     }
 
     func requestClose(_ id: String) {
         if isGrid { closeGridTab(id) } else { onClose?(id) }
+    }
+
+    /// The blur goes on fading over the cards by itself: cut off, they would turn sharp in one frame.
+    private func clearBlur() {
+        guard let blurAnimator else { return }
+        let blur = zoomBlur
+        self.blurAnimator = nil
+        zoomBlur = UIVisualEffectView()
+        blur.isUserInteractionEnabled = false
+        insertSubview(blur, aboveSubview: cardsLayer)
+        blurAnimator.pausesOnCompletion = false
+        blurAnimator.addCompletion { _ in blur.removeFromSuperview() }
+        if blurAnimator.isRunning { blurAnimator.pauseAnimation() }
+        blurAnimator.continueAnimation(withTimingParameters: nil, durationFactor: 0.5)
     }
 
     /// The next card of the row lies over the page's card. It comes to the front while it still stands beside the page,

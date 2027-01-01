@@ -297,11 +297,20 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var reviewTask: Task<Void, Never>?
     /// Holds the cards flying between the switcher and the tab stack, over the bar.
     private var switcherFlight: UIView?
+    /// Hides the older cards where the page's card covers them (`makeFlightHole`).
+    private var flightHole: (ring: UIView, host: UIView)?
     /// The page's card that the flying older tabs pass under, and the mask
     /// that hides them there.
     private var isAnimatingSwitcher = false {
         didSet { switcher?.holdsCards = isAnimatingSwitcher }
     }
+
+    /// The cards are on their way in, with no finger on them: a touch takes them at once (`takeOpeningSwitcher`).
+    private var isOpeningSwitcher = false
+    /// Counts the cards' ways in and out. One that a touch cut short must not finish.
+    private var switcherRun = 0
+    /// Takes the page between the fingers or the grid and its place.
+    private var pageZoomAnimator: UIViewPropertyAnimator?
 
     private weak var presentedTabs: BrowserMobileTabsViewController?
 
@@ -2378,6 +2387,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         source: BrowserMobilePhoneBarView.PanelSource? = nil,
     ) -> Bool {
         guard workspace.isReady else { return false }
+        takeOpeningSwitcher()
         let overSwitcher = mode == .switcher && switcher != nil && !isAnimatingSwitcher
         if mode == .switcher, !overSwitcher {
             closeSwitcherInstantly()
@@ -3065,6 +3075,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     @objc private func tabPinched(_ pinch: UIPinchGestureRecognizer) {
         let point = pinch.location(in: view)
         if pinch.state == .began {
+            takeOpeningSwitcher()
             guard !isAnimatingSwitcher, presentedViewController == nil else { return }
             if let switcher, mode == .switcher {
                 tabPinch = .init(origin: .selector(grid: switcher.isGrid), start: point)
@@ -3105,6 +3116,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     private func settlePageZoom(_ switcher: BrowserMobileTabSwitcherView, from index: Int, to target: Int?) {
+        switcherRun += 1
+        let run = switcherRun
+        isOpeningSwitcher = target == nil
         switcher.stopTrackingPageZoom()
         switcher.settleBackground(showingGrid: target == nil)
         if let target {
@@ -3147,16 +3161,64 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self.bar.setShowsSwitcherControls(target == nil, showsMaterial: target != nil || switcher.isGrid)
         }
         animator.addCompletion { [weak self] _ in
-            guard let self, self.switcher === switcher else { return }
+            guard let self, self.switcher === switcher, switcherRun == run else { return }
+            pageZoomAnimator = nil
             switcher.endPageZoom()
             if target != nil {
                 finishSwitcher()
             } else {
+                isOpeningSwitcher = false
                 isAnimatingSwitcher = false
                 refreshSwitcherEntries()
             }
         }
+        pageZoomAnimator = animator
         animator.startAnimation()
+    }
+
+    /// Something wants the cards while they still fly in. They are the switcher's own from here on and go on to their
+    /// places meanwhile: what moves them next adds to the motion they have.
+    private func takeOpeningSwitcher() {
+        guard isOpeningSwitcher, let switcher else { return }
+        isOpeningSwitcher = false
+        switcherRun += 1
+        if let animator = pageZoomAnimator {
+            pageZoomAnimator = nil
+            animator.stopAnimation(true)
+            switcher.landPageZoom()
+            UIView.animate(withDuration: 0.1, delay: 0, options: [.allowUserInteraction]) {
+                self.bar.alpha = 1
+                self.bar.setShowsSwitcherControls(true, showsMaterial: switcher.isGrid)
+            }
+        } else {
+            switcher.restoreLiftedCards()
+            hideStackCards(under: [])
+            removeSwitcherFlight()
+        }
+        isAnimatingSwitcher = false
+        refreshSwitcherEntries()
+    }
+
+    /// The tabs were asked for again while a card still grows into its page: everything turns back from where it is.
+    private func reopenSwitcher() {
+        guard let switcher, mode == .switcher, isLeavingSwitcher else { return }
+        switcherRun += 1
+        isLeavingSwitcher = false
+        setNeedsStatusBarAppearanceUpdate()
+        if let animator = pageZoomAnimator {
+            pageZoomAnimator = nil
+            animator.stopAnimation(true)
+            settlePageZoom(switcher, from: switcher.zoomIndex, to: nil)
+            return
+        }
+        let entries = switcherEntries()
+        let currentID = workspace.selectedTabID
+        let index = entries.firstIndex { $0.id == currentID } ?? entries.count - 1
+        switcher.setEntries(entries, focus: CGFloat(max(index - 1, 0)))
+        flySwitcherOpen(
+            switcher, entries: entries, currentID: currentID, page: currentID.flatMap { switcher.card(for: $0) },
+            hole: switcherFlight == nil ? nil : flightHole,
+        )
     }
 
     /// Runs a change of the tabs so that the switcher's cards move with it.
@@ -3196,6 +3258,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// out of the tab stack's cards into the row, centered on the previous tab.
     /// `pinchCenter`: where fingers took the page, which follows them; `isDrag`, one finger up out of the bar.
     private func openSwitcher(pinchCenter: CGPoint? = nil, isDrag: Bool = false) {
+        if pinchCenter == nil { reopenSwitcher() }
         guard mode == .browsing, workspace.isReady, switcher == nil else { return }
         workspace.dismissFindInPage()
         currentChat?.resignInput()
@@ -3313,14 +3376,17 @@ final class BrowserMobilePhoneViewController: UIViewController {
         switcher.lift(ordered.filter(\.isOlder).map(\.card), into: under)
         switcher.lift(ordered.filter { !$0.isOlder }.map(\.card), into: over)
         let page = currentID.flatMap { switcher.card(for: $0) }
-        let hole = page.map { makeFlightHole(in: under, around: $0, showingBelow: stackFlightLine) }
+        let hole = page.map { makeFlightHole(in: under, around: $0, showingBelow: stackFlightLine) }.map {
+            (ring: $0, host: under)
+        }
+        flightHole = hole
         // The cards go on screen first, standing in for the stack's pictures
         // and the page, and move from the next pass on: started at once, the
         // first frames would pass while the new cards are drawn, and the
         // bar's crossfade would start from the stack's pictures over them.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.switcher === switcher else { return }
-            flySwitcherOpen(switcher, entries: entries, currentID: currentID, page: page, hole: hole, under: under)
+            flySwitcherOpen(switcher, entries: entries, currentID: currentID, page: page, hole: hole)
         }
     }
 
@@ -3328,8 +3394,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// grow out of the stack.
     private func flySwitcherOpen(
         _ switcher: BrowserMobileTabSwitcherView, entries: [BrowserMobileTabSwitcherView.Entry], currentID: String?,
-        page: BrowserMobileTabSwitcherView.Card?, hole: UIView?, under: UIView,
+        page: BrowserMobileTabSwitcherView.Card?, hole: (ring: UIView, host: UIView)?,
     ) {
+        switcherRun += 1
+        let run = switcherRun
+        isOpeningSwitcher = true
         setBackdropDark(true, blendsColors: true)
         // The bar's material fades out as its controls crossfade.
         UIView.browserSpring(springDuration: 0.2, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
@@ -3350,7 +3419,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             switcher.layoutCards { $0 == currentID }
             page?.layoutIfNeeded()
             if let hole, let page {
-                self.placeFlightHole(hole, in: under, around: page)
+                self.placeFlightHole(hole.ring, in: hole.host, around: page)
             }
         }
         UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
@@ -3366,6 +3435,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 card.layoutIfNeeded()
             }
         } completion: { _ in
+            guard self.switcherRun == run else { return }
+            self.isOpeningSwitcher = false
             switcher.restoreLiftedCards()
             self.hideStackCards(under: [])
             self.removeSwitcherFlight()
@@ -3477,6 +3548,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             if isArchived, mode == .switcher { requestReviewAfterPause() }
         }
         switcher.onDismiss = { [weak self] in self?.returnFromSwitcher() }
+        switcher.onTake = { [weak self] in self?.takeOpeningSwitcher() }
     }
 
     private func closeOtherTabs(id: String) {
@@ -3550,8 +3622,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// stack, the way they came; choosing another zooms the row around it,
     /// so the others slide out past the sides.
     private func closeSwitcher(opening id: String) {
+        takeOpeningSwitcher()
         guard let switcher, mode == .switcher, !isAnimatingSwitcher, let card = switcher.card(for: id) else { return }
         isAnimatingSwitcher = true
+        switcherRun += 1
+        let run = switcherRun
         if switcher.isGrid, let index = switcher.entries.firstIndex(where: { $0.id == id }) {
             switcher.beginPageZoom(at: index)
             switcher.placeZoomInSelector()
@@ -3572,10 +3647,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             return
         }
         let (others, hole) = liftIntoStackFlight(switcher, keeping: id)
-        UIView.animate(withDuration: 0.1) {
-            self.bar.setShowsSwitcherControls(false)
-        }
-        UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        showPageControls(in: 0.1)
+        UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+            .allowUserInteraction,
+        ]) {
             card.bounds.size = self.view.bounds.size
             card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
             card.depthDim = 0
@@ -3583,7 +3658,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             if let hole { self.placeFlightHole(hole.ring, in: hole.host, around: card) }
             self.flyIntoStack(others)
         } completion: { _ in
-            self.landInStack()
+            self.landInStack(run)
         }
         fadeHiddenStackCards(others)
     }
@@ -3597,12 +3672,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let from = card.center
         let to = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         let others = switcher.entries.compactMap { $0.id == id ? nil : switcher.card(for: $0.id) }
+        let run = switcherRun
         updateTabStack()
         hideStackCards(under: [])
-        UIView.animate(withDuration: 0.1) {
-            self.bar.setShowsSwitcherControls(false)
-        }
-        UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        showPageControls(in: 0.1)
+        UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+            .allowUserInteraction,
+        ]) {
             card.bounds.size = self.view.bounds.size
             card.center = to
             card.depthDim = 0
@@ -3615,13 +3691,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 other.transform = other.transform.scaledBy(x: scale, y: scale)
             }
         } completion: { _ in
-            self.landInStack()
+            self.landInStack(run)
         }
     }
 
     /// A tap between the cards: the open tab grows back to full screen while
     /// the others fly into the tab stack, the way they came.
     private func returnFromSwitcher() {
+        takeOpeningSwitcher()
         guard let switcher, mode == .switcher, !isAnimatingSwitcher else { return }
         let selected = workspace.selectedTabID.flatMap { switcher.card(for: $0) == nil ? nil : $0 }
         guard let id = selected ?? switcher.entries.last?.id, let card = switcher.card(for: id) else {
@@ -3633,6 +3710,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
             return
         }
         isAnimatingSwitcher = true
+        switcherRun += 1
+        let run = switcherRun
         if id != workspace.selectedTabID {
             workspace.selectTab(id: id)
         }
@@ -3645,7 +3724,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // Lifting the cards and redrawing the stack make a heavy commit; the
         // flight starts on the next pass so it keeps its first frames.
         DispatchQueue.main.async { [self] in
-            UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+            guard switcherRun == run else { return }
+            UIView.browserSpring(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+                .allowUserInteraction,
+            ]) {
                 card.titleAlpha = 0
                 card.bounds.size = self.view.bounds.size
                 card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
@@ -3654,12 +3736,17 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 if let hole { self.placeFlightHole(hole.ring, in: hole.host, around: card) }
                 self.flyIntoStack(others)
             } completion: { _ in
-                self.landInStack()
+                self.landInStack(run)
             }
             fadeHiddenStackCards(others)
-            UIView.animate(withDuration: 0.15) {
-                self.bar.setShowsSwitcherControls(false)
-            }
+            showPageControls(in: 0.15)
+        }
+    }
+
+    /// The bar takes touches meanwhile, so the tabs can be asked for again at once.
+    private func showPageControls(in duration: TimeInterval) {
+        UIView.animate(withDuration: duration, delay: 0, options: [.allowUserInteraction]) {
+            self.bar.setShowsSwitcherControls(false)
         }
     }
 
@@ -3705,6 +3792,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func removeSwitcherFlight() {
         switcherFlight?.removeFromSuperview()
         switcherFlight = nil
+        flightHole = nil
     }
 
     /// Masks `host` with a hole the shape of `card`, so what flies in it is
@@ -3768,6 +3856,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let hole = switcher.card(for: id).map {
             (ring: makeFlightHole(in: under, around: $0, showingBelow: stackFlightLine), host: under)
         }
+        flightHole = hole
         return (others.map { ($0.card, $0.slot) }, hole)
     }
 
@@ -3780,11 +3869,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// The flown cards have landed: the stack shows its pictures under them,
     /// and once it has drawn so, the switcher goes. A crossfade of the bar
     /// starting then pictures the stack whole.
-    private func landInStack() {
+    private func landInStack(_ run: Int) {
+        guard switcherRun == run else { return }
         hideStackCards(under: [])
-        let landing = switcher
         DispatchQueue.main.async { [weak self] in
-            guard let self, let landing, switcher === landing else { return }
+            guard let self, switcherRun == run else { return }
             finishSwitcher()
         }
     }
@@ -3816,6 +3905,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let id = workspace.selectedTabID
         // The page that was live before the switcher opened needs no cover.
         let picture = id.flatMap { switcher?.card(for: $0)?.livePicture == nil ? pagePicture(for: $0) : nil }
+        switcherRun += 1
+        isOpeningSwitcher = false
+        pageZoomAnimator?.stopAnimation(true)
+        pageZoomAnimator = nil
         tabPinch = nil
         bar.alpha = 1
         switcher?.removeFromSuperview()
@@ -4567,7 +4660,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         if let pinch = gesture as? UIPinchGestureRecognizer {
-            guard !isAnimatingSwitcher, presentedViewController == nil, surface == nil,
+            guard !isAnimatingSwitcher || isOpeningSwitcher, presentedViewController == nil, surface == nil,
                   swipe == nil else { return false }
             if mode == .switcher { return usesTabGrid ? pinch.scale > 1 : pinch.scale < 1 }
             if mode == .browsing, currentChat != nil { return pinch.scale < 1 }
@@ -4597,7 +4690,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
                 : searchPanel.dragMovesPanel(at: start(in: searchPanel), downward: velocity.y > 0)
         }
         if mode == .switcher {
-            return !isAnimatingSwitcher && swipe == nil && surface == nil && velocity.y < -abs(velocity.x)
+            return (!isAnimatingSwitcher || isOpeningSwitcher) && swipe == nil && surface == nil
+                && velocity.y < -abs(velocity.x)
         }
         // The bar: sideways for tabs, up for search or the previous tab.
         guard mode == .browsing, swipe == nil, surface == nil else { return false }

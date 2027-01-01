@@ -125,7 +125,10 @@ class SwitcherActivity : ComponentActivity(), SwitcherStage {
     }
 
     private fun open() {
-        if (switcher.parent != null) return
+        if (switcher.parent != null) {
+            if (switcher.reopen()) bar.setDark(true)
+            return
+        }
         show()
         switcher.open()
     }

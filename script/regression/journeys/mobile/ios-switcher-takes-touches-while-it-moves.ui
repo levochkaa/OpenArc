@@ -1,0 +1,44 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/green.html
+press Enter
+wait --url green.html
+click browser.newTab
+fill browser.searchField {site}/blue.html
+press Enter
+wait --url blue.html
+wait --settled
+
+# A card is chosen while the cards still fly out of the stack. At 12.8%,95% is browser.showTabs on both phones.
+tap 12.8%,95% --then 30%,45% --after 100
+wait browser.showTabs
+wait --url green.html
+
+# The tabs are asked for again while the chosen card still grows.
+click browser.showTabs
+wait --settled
+tap 30%,45% --then 12.8%,95% --after 150
+wait --settled
+expect browser.spaces
+expect button "Green"
+click button "Green"
+wait browser.showTabs
+wait --url green.html
+
+# The same in the grid, where the page flies alone.
+click browser.showTabs
+pinch in
+wait --settled
+tap 25%,25% --then 12.8%,95% --after 200
+wait --settled
+expect browser.spaces
+click button "Green"
+wait browser.showTabs
+wait --url green.html
+wait --settled
+tap 12.8%,95% --then 25%,25% --after 100
+wait browser.showTabs
+wait --url red.html

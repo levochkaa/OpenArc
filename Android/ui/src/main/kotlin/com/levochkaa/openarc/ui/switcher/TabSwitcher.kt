@@ -108,6 +108,15 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     private val flightHole = Path()
     private val flightAbove = Path()
 
+    /** The way in or out that ends with [opened] or [finish]; a touch may cut it short. */
+    private var flight: Glide? = null
+
+    /** Counts those ways. One that a touch cut short must not end the next. */
+    private var flightCount = 0
+
+    /** The last of the blur, when a touch took the cards before it was gone. */
+    private var clearing: Glide? = null
+
     private var bar: Glide? = null
     private var barShare = 0f
 
@@ -166,8 +175,120 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         changed()
     }
 
+    /**
+     * Something wants the cards while they still fly in. The switcher is open from here on, and the cards go on to their
+     * places meanwhile, wherever those move.
+     */
+    internal fun take() {
+        if (phase != Phase.OPENING) return
+        val zoom = zoom
+        if (zoom != null) {
+            // The page has not set off yet.
+            if (zoom.settling == null) return
+            land(zoom)
+        }
+        phase = Phase.OPEN
+        page = null
+        for (card in cards) card.isFlying = false
+        hideLayer()
+        stage?.hideStackCards(front = false, back = false)
+        requestFocus()
+        refresh(workspace.state.value)
+        access.invalidateRoot()
+        changed()
+    }
+
+    /** Ends a page's way to its place early: its card and those beside it go on from where they are, among the others. */
+    private fun land(zoom: Zoom) {
+        zoom.update()
+        arePosesOld = true
+        updatePoses()
+        val glide = Glide.spring(Spring(0.2f), onChange = ::changed, onEnd = ::restoreOrder)
+        for (side in -1..1) {
+            val card = tabs.getOrNull(zoom.index + side) ?: continue
+            if (zoom.card(side) != null) {
+                val title = if (isGrid) card.pose.caption else zoom.poses[side + 1].caption
+                card.pose.set(zoom.poses[side + 1])
+                card.pose.caption = title
+                // The cards around it are still drawn larger.
+                card.pose.x = baseX + (card.pose.x - baseX) / baseScale
+                card.pose.y = baseY + (card.pose.y - baseY) / baseScale
+                card.pose.width /= baseScale
+                card.pose.height /= baseScale
+            }
+            card.start(glide)
+        }
+        if (isGrid) raise(tabs[zoom.index])
+        zoom.end()
+        this.zoom = null
+        clearBlur()
+        showBar(1f, 0.1f)
+    }
+
+    private fun clearBlur() {
+        val fromBlur = blur
+        val fromScale = baseScale
+        // Without motion the way is over before it is returned.
+        var way = { 1f }
+        val clearing = Glide.curve(0.12f, Curves.easeOut, onChange = {
+            blur = fromBlur * (1 - way())
+            baseScale = lerp(fromScale, 1f, way())
+            changed()
+        })
+        way = { clearing.share }
+        this.clearing = clearing
+    }
+
+    /**
+     * The tabs were asked for again while a card still grows into its page: everything turns back from where it is.
+     * False when the switcher is on no way out.
+     */
+    fun reopen(): Boolean {
+        if (phase != Phase.LEAVING) return false
+        flight?.cancel()
+        phase = Phase.OPENING
+        stage?.willLand(null)
+        if (zoom != null) {
+            settleZoom(null)
+            return true
+        }
+        val state = workspace.state.value
+        // The chosen tab has moved to the row's end meanwhile: the cards turn back into the order they would open in.
+        val known = tabs.associateBy { it.id }
+        cards.clear()
+        tabs.clear()
+        for (entry in entries(state)) {
+            known[entry.id]?.let {
+                it.entry = entry
+                cards += it
+                tabs += it
+            } ?: addCard(entry)
+        }
+        if (tabs.isEmpty()) {
+            finish()
+            return false
+        }
+        measureCards()
+        clearBlur()
+        val current = currentIndex(state)
+        // The page's card takes its place under the next one again, unless the others come back over the bar.
+        page = tabs[current].takeIf { tabs.any(TabCard::isFlying) }
+        val flight = Glide.spring(Spring(0.26f), onChange = ::changed, onEnd = arrival())
+        this.flight = flight
+        for (card in tabs) {
+            card.vanish?.cancel()
+            card.vanish = null
+            if (card.id in known) card.start(flight) else card.appear = flight
+        }
+        lookAtRow(max(current - 1, 0).toFloat())
+        showBar(1f, 0.2f)
+        changed()
+        return true
+    }
+
     /** Goes to the page of [tabId]; null goes back to the open tab, as a tap beside the cards does. */
     fun close(tabId: String?) {
+        take()
         if (phase != Phase.OPEN) return
         val state = workspace.state.value
         val card = tabs.firstOrNull { it.id == (tabId ?: state.selectedTabId) } ?: tabs.lastOrNull() ?: return closeInstantly()
@@ -176,6 +297,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         endPreview()
         touch.cancel()
         phase = Phase.LEAVING
+        clearing?.cancel()
         page = card
         if (isGrid) {
             beginZoom(tabs.indexOf(card), withNeighbors = false, progress = 1f)
@@ -195,6 +317,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             changed()
         }, onEnd = ::finish)
         way = { flight.share }
+        this.flight = flight
         // Choosing the open tab sends the others back into the bar's stack; choosing another moves in on its card.
         if (wasOpen || tabId == null) flyIntoStack(card, flight) else moveInOn(card, flight)
         lifted?.let(card.pose::set)
@@ -249,10 +372,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     private fun flyOutOfStack(current: Int) {
         val rank = { index: Int -> tabs.size - 1 - index - if (index < current) 1 else 0 }
-        val flight = Glide.spring(Spring(0.26f), onChange = ::changed, onEnd = {
-            page = null
-            opened()
-        })
+        val flight = Glide.spring(Spring(0.26f), onChange = ::changed, onEnd = arrival())
+        this.flight = flight
         val appear = Glide.curve(0.15f, onChange = ::changed)
         for ((index, card) in tabs.withIndex()) {
             if (index == current) continue
@@ -294,13 +415,15 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     /** The row grows around the card as if the camera moved in, so the others slide out past the sides. */
     private fun moveInOn(card: TabCard, flight: Glide) {
-        val scale = width / max(card.pose.width, 1f)
-        for (other in tabs) {
+        // Of the places and not of the cards, which may still be on their way there.
+        val center = Pose().also { place(tabs.indexOf(card), it) }
+        val scale = width / max(center.width, 1f)
+        for ((index, other) in tabs.withIndex()) {
             if (other === card) continue
             other.start(flight, Pose().apply {
-                set(other.pose)
-                x = this@TabSwitcher.width / 2f + (x - card.pose.x) * scale
-                y = this@TabSwitcher.height / 2f + (y - card.pose.y) * scale
+                place(index, this)
+                x = this@TabSwitcher.width / 2f + (x - center.x) * scale
+                y = this@TabSwitcher.height / 2f + (y - center.y) * scale
                 width *= scale
                 height *= scale
                 radius *= scale
@@ -335,6 +458,17 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         shadow = 0f
     }
 
+    /** Opens the switcher once the cards that flew out of the stack are in their places, unless a touch took them first. */
+    private fun arrival(): () -> Unit {
+        val count = ++flightCount
+        return {
+            if (count == flightCount && phase == Phase.OPENING) {
+                page = null
+                opened()
+            }
+        }
+    }
+
     private fun opened() {
         requestFocus()
         phase = Phase.OPEN
@@ -362,6 +496,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         tabs.clear()
         page = null
         bar?.cancel()
+        flight?.cancel()
+        clearing?.cancel()
         zoom?.end()
         zoom = null
         endPreview()
@@ -643,9 +779,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     /** The topmost card under a point, its title included. */
     internal fun cardAt(x: Float, y: Float): TabCard? {
-        updatePoses()
         for (index in tabs.indices.reversed()) {
-            val pose = tabs[index].pose
+            // A tap means the card's place, also while the card is on its way there.
+            val pose = scratch.also { place(index, it) }
             if (x in pose.left..pose.right && y in pose.top - 36 * density - painter.extraCaption..pose.bottom) return tabs[index]
         }
         return null
@@ -659,8 +795,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     internal fun tap(x: Float, y: Float) {
         val card = cardAt(x, y) ?: return close(null)
         val side = 48 * density
-        val fromEdge = if (painter.isRtl) x - card.pose.left else card.pose.right - x
-        if (isGrid && y >= card.pose.top && y - card.pose.top < side && fromEdge < side) closeCard(card) else close(card.id)
+        val pose = scratch.also { place(tabs.indexOf(card), it) }
+        val fromEdge = if (painter.isRtl) x - pose.left else pose.right - x
+        if (isGrid && y >= pose.top && y - pose.top < side && fromEdge < side) closeCard(card) else close(card.id)
     }
 
     internal fun beginScroll() = scroll.beginDrag()
@@ -1141,6 +1278,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
         fun settle(target: Int?) {
             stopTracking()
+            // On its way the other direction, if the page turns back.
+            settling?.cancel()
+            blurring?.cancel()
             this.target = target
             for (side in 0..2) from[side].set(poses[side])
             asideFrom = aside
@@ -1229,6 +1369,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     }
 
     private fun beginZoom(index: Int, withNeighbors: Boolean, progress: Float = 0f) {
+        clearing?.cancel()
         zoom = Zoom(index, withNeighbors).apply {
             if (progress == 1f) {
                 updatePoses()

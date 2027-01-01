@@ -49,6 +49,7 @@ internal class TabTouch(private val switcher: TabSwitcher) {
 
     private fun down(event: MotionEvent) {
         cancel()
+        switcher.take()
         if (!switcher.takesTouches) return
         startX = event.x
         startY = event.y

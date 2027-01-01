@@ -243,6 +243,7 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
     }
 
     private fun beginSearch(text: String, replacesPage: Boolean, isPrivate: Boolean): PanelSurface? {
+        window.switching.take()
         val overSwitcher = window.mode == BrowserWindow.Mode.SWITCHER && window.switching.isSteady
         if (window.mode == BrowserWindow.Mode.SWITCHER && !overSwitcher) window.switching.closeInstantly()
         if (!canRaise() || window.mode != BrowserWindow.Mode.BROWSING && !overSwitcher) return null

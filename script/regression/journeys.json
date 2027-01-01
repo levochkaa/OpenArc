@@ -18218,6 +18218,40 @@
       "status": {"ios": "partly", "ipados": "partly", "android": "partly"}
     },
     {
+      "id": "ios-switcher-takes-touches-while-it-moves",
+      "area": "ios",
+      "title": "The tab switcher takes a touch while its cards still move: a card chosen on the way in opens, and Tabs pressed on the way out brings the cards back",
+      "platforms": ["ios", "android"],
+      "priority": "p1",
+      "preconditions": ["Three tabs: Red, Green and Blue, Blue showing; Tab Layout is Tab Cards"],
+      "steps": [
+        {
+          "do": "tap",
+          "target": "Tabs at the left of the bottom bar (`browser.showTabs`)",
+          "detail": "then the card in the middle within 0.1 s"
+        },
+        {
+          "do": "tap",
+          "target": "the card in the middle of the open switcher",
+          "detail": "then Tabs within 0.15 s, while the card still grows"
+        },
+        {"do": "pinch", "target": "the switcher", "detail": "in, to the grid; then the same two hurried pairs of taps"}
+      ],
+      "expect": [
+        "The card tapped on the way in opens its page",
+        "Tabs pressed on the way out leaves the switcher open, and its cards open pages as ever",
+        "Both hold in the grid"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-switcher-takes-touches-while-it-moves.ui"],
+        "android": ["script/regression/journeys/mobile/ios-switcher-takes-touches-while-it-moves.ui"]
+      },
+      "status": {"ios": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-switcher-menu-only-in-the-grid",
       "area": "ios",
       "title": "Only a tile of the grid has a menu; a card held among the cards opens as with a tap",

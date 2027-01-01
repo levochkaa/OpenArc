@@ -268,6 +268,7 @@ A spring is given by its length and bounce. "Critically damped" means no bounce.
 | SW-42 | Layout pinch scales the cards up to 0.36 larger or 0.32 smaller with rising resistance around the fingers, then springs in 0.32 s. | `BrowserMobileTabSwitcherView.swift` 229-273 | `ui/switcher/TabSwitcher.kt` | apksim | done |
 | SW-43 | The switcher keeps its order: new tabs at the end. With "move recent" on the chosen tab moves to the end. | `BrowserMobileWorkspace.swift` 41-66, 857-889 | `BrowserWorkspace.kt` | unit test: `the stack moves a chosen tab to the end unless it is swiped to` | done |
 | SW-44 | Duplicate Tab opens the same address again, private if the tab was. A chat is copied with its messages. | `BrowserMobileWorkspace.swift` 273-293 | `BrowserWorkspace.kt`; chats: `ChatThread.kt` | unit test; apksim: a chat's copy opens beside it with its own id | done |
+| SW-45 | A touch takes the cards while they still fly in, and Tabs pressed while a card grows into its page turns it back. | `BrowserMobilePhoneViewController.swift` takeOpeningSwitcher, reopenSwitcher | `ui/switcher/TabSwitcher.kt` take, reopen | apksim | done |
 
 ## Moving between tabs
 

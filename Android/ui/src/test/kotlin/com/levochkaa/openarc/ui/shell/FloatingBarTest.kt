@@ -120,6 +120,36 @@ class FloatingBarTest {
     }
 
     @Test
+    fun `Spaces fading over the tab stack leaves it the touch`() {
+        for (style in BarStyle.entries) {
+            bar.style = style
+            bar.setSwitcherShare(0.01f, keepsMaterial = true)
+            bar.layout(0, 0, 411, 80)
+            var opened = 0
+            bar.tabStack.setOnClickListener { opened++ }
+            tap(bar.tabStack)
+            assertEquals(style.name, 1, opened)
+        }
+    }
+
+    @Test
+    fun `Spaces and Settings take a tap in every style, whichever the bar had before`() {
+        for (before in BarStyle.entries) for (style in BarStyle.entries) {
+            bar.style = before
+            bar.setSwitcherShare(0f, keepsMaterial = true)
+            bar.style = style
+            bar.setSwitcherShare(1f, keepsMaterial = true)
+            bar.layout(0, 0, 411, 80)
+            for (button in listOf(bar.spaces, bar.settings)) {
+                var opened = 0
+                button.setOnClickListener { opened++ }
+                tap(button)
+                assertEquals("$before, then $style", 1, opened)
+            }
+        }
+    }
+
+    @Test
     fun `a picture of a bar is no bar`() {
         val preview = BarPreview(activity)
         activity.setContentView(preview)

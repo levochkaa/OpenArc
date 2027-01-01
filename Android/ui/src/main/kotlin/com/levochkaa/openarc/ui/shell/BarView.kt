@@ -378,6 +378,8 @@ class BarView(context: Context, backdrop: GlassBackdrop) : SlidingBar(context) {
         // A disabled button is not told of the finger that lifts, and would stay pressed.
         if (view.isEnabled && !isEnabled) presses[view]?.release()
         view.isEnabled = isEnabled
+        // Over the page's buttons: clickable and disabled, it would take their touches until its last trace is gone.
+        if (view in switcherControls) view.isClickable = isEnabled
         view.visibility = if (alpha > 0f) VISIBLE else INVISIBLE
     }
 
