@@ -32,10 +32,11 @@ click "Add to Favorites"
 expect row "Green"
 # The only Space cannot go.
 click browser.spaces
-expect "Rename Space"
+# The system's menu and prompt can take longer than the second expect gives them.
+wait "Rename Space"
 expect "Delete Space" --state disabled
 click "Rename Space"
-expect browser.prompt.name --value Work
+wait browser.prompt.name --value Work
 fill browser.prompt.name Office
 click button "Save"
 wait browser.spaces --value Office
