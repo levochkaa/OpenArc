@@ -19447,7 +19447,7 @@
         {"do": "click", "target": "On Scroll, Hide Completely, then Collapse", "detail": "then close Settings and go back to the page"},
         {"do": "click", "target": "the arrow, then New Tab", "detail": "close the page menu, then search"},
         {"do": "swipe", "target": "the bar, to the left", "detail": "past the last tab; then close search"},
-        {"do": "rclick", "target": "the site's name", "detail": "then close its menu"},
+        {"do": "long-press", "target": "the site's name", "detail": "then close its menu"},
         {"do": "click", "target": "Settings, Bottom Bar, Floating"}
       ],
       "expect": [
