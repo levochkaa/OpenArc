@@ -37,6 +37,7 @@ import com.levochkaa.openarc.engine.PageError
 import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PageState
+import com.levochkaa.openarc.engine.page.LinkChain
 import com.levochkaa.openarc.engine.page.OtherApps
 import com.levochkaa.openarc.engine.page.PageScripts
 import com.levochkaa.openarc.engine.page.displayOrigin
@@ -62,6 +63,9 @@ internal class WebPage(
 
     private var documentUrl: String? = null
 
+    /** What led the page to where it is going. */
+    val links = LinkChain()
+
     /** The document that requests belong to. They can come before [documentUrl] changes. Set on WebView's network threads too. */
     @Volatile private var requestingUrl: String? = null
 
@@ -86,7 +90,7 @@ internal class WebPage(
     // Loading
 
     fun load(url: String) {
-        if (OtherApps.matches(url)) return owner.openInOtherApp(this, url, isUserAction = false)
+        if (OtherApps.matches(url)) return owner.openInOtherApp(this, url, isUserAction = false, isByPerson = false)
         if (OtherApps.scheme(url) !in LOADABLE) {
             return update { copy(error = PageError(PageError.Kind.UNSUPPORTED)) }
         }
@@ -132,6 +136,7 @@ internal class WebPage(
 
     private fun begin(url: String) {
         failedUrl = null
+        links.onLoad()
         owner.cancelQuestions(this)
         update { copy(url = url, title = if (url == this.url) title else "", isLoading = true, progress = 0f, error = null) }
     }
@@ -332,11 +337,15 @@ internal class WebPage(
     private inner class PageClient : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
+            if (request.isForMainFrame) links.onNavigation(isByPage = true, request.hasGesture(), request.isRedirect)
             if (OtherApps.matches(url)) {
-                if (request.isForMainFrame) owner.openInOtherApp(this@WebPage, url, request.hasGesture())
+                if (request.isForMainFrame && !links.hasJustLeft) {
+                    owner.openInOtherApp(this@WebPage, url, request.hasGesture(), !isPrivate && links.isByPerson)
+                }
                 return true
             }
-            if (!isPrivate && owner.questions.openLinkInApp(id, documentUrl, url, request.hasGesture(), request.isForMainFrame)) {
+            if (!isPrivate && owner.questions.openLinkInApp(id, documentUrl, url, links.isByPerson, request.isForMainFrame, links.sent)) {
+                links.onLeft()
                 // The link made this tab, and no page comes into it now.
                 if (documentUrl == null) owner.closeByPage(this@WebPage)
                 return true

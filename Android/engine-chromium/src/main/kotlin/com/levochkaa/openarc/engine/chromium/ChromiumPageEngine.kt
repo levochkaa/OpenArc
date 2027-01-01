@@ -343,6 +343,10 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         pages[id]?.load(url)
     }
 
+    override fun onSentByApp(id: String, url: String) {
+        pages[id]?.links?.onSent(url)
+    }
+
     override fun goBack(id: String) {
         pages[id]?.tab?.takeIf { it.canGoBack() }?.goBack()
     }

@@ -1084,6 +1084,40 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
     #expect(!BrowserMobileAppLinksSetting.opensInApps(defaults))
 }
 
+@Test func mobileLinkChainCoversTheRedirectsOfATapAndOfAnotherAppsLink() throws {
+    let short = try #require(URL(string: "https://short.example/1"))
+    let video = URL(string: "https://www.youtube.com/watch?v=1")
+    let begin = DispatchTime.now()
+    var chain = BrowserMobileLinkChain()
+    #expect(!chain.mayOpenInApp(video, now: begin))
+    chain.navigate(isUserAction: true, now: begin)
+    chain.navigate(isUserAction: false, now: begin + .seconds(3))
+    #expect(chain.mayOpenInApp(video, now: begin + .seconds(15)))
+    #expect(!chain.mayOpenInApp(video, now: begin + .seconds(16)), "A page left alone goes by itself.")
+    chain.leave(now: begin)
+    #expect(!chain.mayOpenInApp(video, now: begin), "An app has opened already.")
+    chain.navigate(isUserAction: true, now: begin + .seconds(1))
+    #expect(chain.hasJustLeft(now: begin), "The page's script still counts as the person.")
+    chain.navigate(isUserAction: true, now: begin + .seconds(3))
+    #expect(!chain.hasJustLeft(now: begin + .seconds(3)))
+    chain.navigate(isUserAction: true, isHistory: true, now: begin)
+    #expect(!chain.mayOpenInApp(video, now: begin))
+
+    for isLoading in [true, false] {
+        chain.load(nil)
+        chain.receive(short, isLoading: isLoading, now: begin)
+        if !isLoading { chain.load(short, now: begin) }
+        chain.navigate(isUserAction: false, now: begin)
+        #expect(chain.mayOpenInApp(video, now: begin))
+        #expect(!chain.mayOpenInApp(URL(string: "https://Short.example/2"), now: begin), "Its own app was passed over.")
+    }
+    chain.navigate(isUserAction: true, now: begin)
+    #expect(chain.mayOpenInApp(short, now: begin), "The person went on from there.")
+    chain.receive(short, isLoading: false, now: begin)
+    chain.load(video, now: begin)
+    #expect(!chain.mayOpenInApp(short, now: begin), "The person typed another address.")
+}
+
 @Test func mobileOtherAppAddressesGoToTheirAppsAndOnlyTappedCallsSkipTheQuestion() throws {
     func url(_ string: String) throws -> URL { try #require(URL(string: string)) }
     for address in ["instagram://media?id=1", "itms-appss://apps.apple.com/app/id1", "tel:+100", "mailto:a@b.c"] {

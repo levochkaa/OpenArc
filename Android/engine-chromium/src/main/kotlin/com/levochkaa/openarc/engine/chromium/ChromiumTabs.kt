@@ -39,6 +39,7 @@ import org.chromium.components.external_intents.ExternalNavigationHandler
 import org.chromium.components.external_intents.ExternalNavigationHandler.OverrideUrlLoadingResult
 import org.chromium.components.external_intents.ExternalNavigationParams
 import org.chromium.content_public.browser.RenderFrameHost
+import org.chromium.ui.base.PageTransition
 import org.chromium.ui.modelutil.MVCListAdapter.ModelList
 import org.chromium.url.GURL
 
@@ -160,7 +161,14 @@ internal class ChromiumNavigationHandler(
 ) : ExternalNavigationHandler(delegate) {
     override fun shouldOverrideUrlLoading(params: ExternalNavigationParams): OverrideUrlLoadingResult {
         val url = params.url.spec
-        val navigation = page()?.navigation(url, params.isMainFrame, params.hasUserGesture(), params.isRendererInitiated)
+        val transition = params.pageTransition
+        val page = page()
+        if (params.isMainFrame) {
+            val isHistory = transition and PageTransition.FORWARD_BACK != 0
+            page?.links?.onNavigation(params.isRendererInitiated, params.hasUserGesture(), params.isRedirect, isHistory)
+        }
+        val isForm = transition and PageTransition.CORE_MASK == PageTransition.FORM_SUBMIT && !params.isRedirect
+        val navigation = page?.navigation(url, params.isMainFrame, params.hasUserGesture(), params.isRendererInitiated, isForm)
             ?: if (preview()?.refusesNavigation(url) == true) Navigation.STAYS else Navigation.LOADS
         return when (navigation) {
             Navigation.LOADS -> OverrideUrlLoadingResult.forNoOverride()

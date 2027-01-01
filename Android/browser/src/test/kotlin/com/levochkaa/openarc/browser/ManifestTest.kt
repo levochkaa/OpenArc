@@ -134,7 +134,9 @@ class ManifestTest {
         val app = Uri.parse("android-app://com.other")
         val tab = checkNotNull(LinkRequest.from(plain, app)).intent(context)
         assertEquals(browser.name, tab.component?.className)
-        assertEquals("https://a.com/x?y#z", (AppRequest.from(tab) as AppRequest.Link).url)
+        assertEquals("https://a.com/x?y#z" to false, (AppRequest.from(tab) as AppRequest.Link).let { it.url to it.isForBrowser })
+        val named = checkNotNull(LinkRequest.from(Intent(plain).setPackage(context.packageName), app)).intent(context)
+        assertTrue((AppRequest.from(named) as AppRequest.Link).isForBrowser)
         assertTrue(tab.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
 
         val window = checkNotNull(LinkRequest.from(CustomTabsIntent.Builder().build().intent.setData(plain.data), app)).intent(context)
@@ -170,7 +172,9 @@ class ManifestTest {
         assertNull(AppRequest.from(Intent(Intent.ACTION_VIEW, Uri.parse("openarc://other"))))
         assertNull(AppRequest.from(Intent(Intent.ACTION_VIEW, Uri.parse("file:///etc/hosts"))))
         assertNull(AppRequest.from(Intent(Intent.ACTION_MAIN)))
-        assertEquals("https://a.com/", (AppRequest.from(Intent(Intent.ACTION_VIEW, Uri.parse("https://a.com/"))) as AppRequest.Link).url)
+        val link = Intent(Intent.ACTION_VIEW, Uri.parse("https://a.com/"))
+        assertEquals("https://a.com/" to false, (AppRequest.from(link) as AppRequest.Link).let { it.url to it.isForBrowser })
+        assertTrue((AppRequest.from(link.setPackage("com.levochkaa.openarc")) as AppRequest.Link).isForBrowser)
         val shared = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "A page https://a.com/x")
         assertEquals("https://a.com/x", (AppRequest.from(shared) as AppRequest.Search).text)
     }

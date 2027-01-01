@@ -1,7 +1,29 @@
+# Links open in apps by default, so a tapped one asks nothing. Neither the app nor the store is here, and the page stays.
 wait browser.searchField
 fill browser.searchField {site}/mobile-app-link.html
 press Enter
 wait --url mobile-app-link.html
+page-tap #open
+! wait "Open this page in another app?" --ms 1500
+expect browser.page --value "{site}/mobile-app-link.html"
+expect browser.showTabs --value 1
+
+# With links kept in the browser it asks.
+click browser.pageMenu
+wait --settled
+click browser.appSettings
+wait browser.settingsList
+reveal browser.settings.appLinks
+wait --settled
+click browser.settings.appLinks
+ios: click menuitem "OpenArc"
+android: click button "OpenArc"
+wait --settled
+click browser.settings.done
+wait browser.settingsList --gone
+click browser.dismissPanel
+wait browser.pageMenuPanel --gone
+wait --settled
 
 # The page asks for the app and, 200 ms later, for the app's page in the store: one question, which stays.
 page-tap #open

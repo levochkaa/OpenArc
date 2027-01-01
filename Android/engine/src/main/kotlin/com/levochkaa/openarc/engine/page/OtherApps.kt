@@ -63,6 +63,12 @@ class OtherApps(private val context: Context, private val texts: PageTexts) {
     /** The name of the app [openWebLink] opens the address in, or null. */
     fun webLinkApp(url: String): String? = claimant(view(url))?.loadLabel(packages)?.toString()?.ifBlank { null }
 
+    /** Whether one app claims both web addresses. */
+    fun isSameApp(url: String, other: String): Boolean {
+        val app = claimant(view(url))?.activityInfo?.packageName ?: return false
+        return app == claimant(view(other))?.activityInfo?.packageName
+    }
+
     /** The one app that takes a web address, unless it is a browser or the system's list to choose from. */
     private fun claimant(intent: Intent): ResolveInfo? {
         val app = resolve(intent) ?: return null
@@ -126,8 +132,9 @@ class OtherApps(private val context: Context, private val texts: PageTexts) {
         private fun isWeb(url: String) = scheme(url).let { it == "https" || it == "http" }
 
         /**
-         * Whether a web link may leave for the app that claims it: a tap, or the page's script run by one, that leads to
-         * another site. Links within a site, typed addresses and redirects a page starts by itself stay in the tab.
+         * Whether a web link may leave for the app that claims it: a tap or another app's link, with the redirects after
+         * it ([LinkChain]), that leads to another site. Links within a site, typed addresses and pages that go by
+         * themselves stay in the tab.
          */
         fun mayLeave(url: String, pageUrl: String?, isUserAction: Boolean, isMainFrame: Boolean): Boolean {
             if (!isUserAction || !isMainFrame || scheme(url) != "https") return false

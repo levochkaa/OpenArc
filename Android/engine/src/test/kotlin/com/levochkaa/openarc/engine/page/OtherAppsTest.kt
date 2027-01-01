@@ -121,6 +121,25 @@ class OtherAppsTest {
     }
 
     @Test
+    fun `a link opens its app without a question only when links open in apps`() {
+        install("Tube", "vnd.tube")
+        fun opens(id: String = "a") = questions.openInOtherApp(id, null, "vnd.tube:1", isUserAction = true, isByPerson = true)
+        assertTrue(opens())
+        assertEquals("vnd.tube:1", started?.dataString)
+        assertFalse("a tab in the background", opens("b"))
+        assertTrue(dialogs.isEmpty())
+        assertFalse(questions.openInOtherApp("a", null, "gone:1", isUserAction = true, isByPerson = true))
+        assertTrue("no app takes it, so there is nothing to ask", dialogs.isEmpty())
+        for (other in listOf(AppLinks.ASK, AppLinks.STAY)) {
+            choice = other
+            assertFalse(opens())
+            questions.answer(dialogs.last().id, PageDialogResponse.Cancel)
+        }
+        assertEquals(2, dialogs.size)
+        assertNull(started)
+    }
+
+    @Test
     fun `a page counts as left only once an app has its address`() {
         install("Chat", "tg")
         install("Dialer", "tel")
@@ -204,6 +223,18 @@ class OtherAppsTest {
         assertTrue(questions.openLinkInApp("a", "https://a.com/", "https://tube.com/1", isUserAction = true, isMainFrame = true))
         val expected = Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT or Intent.FLAG_ACTIVITY_NEW_TASK
         assertEquals(expected, checkNotNull(started).flags)
+    }
+
+    @Test
+    fun `an app passed over for the browser does not get the link back`() {
+        install("Tube", "https", "tube.com")
+        install("Maps", "https", "maps.com")
+        shadowOf(activity.packageManager).setShouldShowActivityChooser(false)
+        fun follows(url: String, sent: String) = questions.openLinkInApp("a", null, url, isUserAction = true, isMainFrame = true, sent)
+        assertFalse(follows("https://tube.com/2", sent = "https://tube.com/1"))
+        assertNull(started)
+        assertTrue(follows("https://tube.com/2", sent = "https://short.com/1"))
+        assertTrue(follows("https://tube.com/2", sent = "https://maps.com/1"))
     }
 
     @Test

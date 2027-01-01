@@ -175,6 +175,12 @@ import WebKit
         // Keep the accepted document URL independently of WKWebView.url and
         // WKFrameInfo, which can already report a fragment target before policy.
         var dialogDocumentURL: URL?
+        /// What led the page to where it is going.
+        var links = BrowserMobileLinkChain()
+        /// The page whose link opened this one.
+        var openerURL: URL?
+        /// A link on its way to its app.
+        var openingOtherApp: OtherAppRequest?
 
         init(id: String, url: URL?, isPrivate: Bool = false) {
             self.id = id
@@ -248,6 +254,12 @@ import WebKit
         }
     }
 
+    /// Whether a link opens in the app that takes it; tests set both.
+    var opensLinksInApps: () -> Bool = { BrowserMobileAppLinksSetting.opensInApps() }
+    var openAddress: (URL, @escaping @MainActor @Sendable (Bool) -> Void) -> Void = { url, completion in
+        UIApplication.shared.open(url, completionHandler: completion)
+    }
+
     /// This engine as an extension window, while it runs extensions.
     private var windowAdapter: AnyObject?
     private var historyObservation: AnyCancellable?
@@ -265,6 +277,7 @@ import WebKit
     private weak var mountedWebView: WKWebView?
     private var isShutDown = false
     private var selectedRuntimeID: String?
+
     private var isDialogPresentationActive = false
     private var pendingDialog: PendingDialog?
     private var pendingOtherApp: (id: UUID, request: OtherAppRequest)?
@@ -529,6 +542,11 @@ import WebKit
     func navigate(id: String, url: URL) {
         guard let record = records[id] else { return }
         navigate(record: record, url: url)
+    }
+
+    func receivedFromApp(id: String, url: URL) {
+        guard let record = records[id] else { return }
+        record.links.receive(url, isLoading: record.webView != nil)
     }
 
     func goBack(id: String) {
@@ -956,7 +974,9 @@ import WebKit
     func webView(for id: String) -> WKWebView? { records[id]?.webView }
 
     /// Shared by WKUIDelegate and tests. WebKit performs the popup load itself.
-    func adoptPopup(configuration: WKWebViewConfiguration, url: URL?) -> WKWebView? {
+    func adoptPopup(
+        configuration: WKWebViewConfiguration, url: URL?, openerID: String? = nil,
+    ) -> WKWebView? {
         guard !isShutDown, let onPopupCreated, url.map(Self.isAllowed) ?? true else { return nil }
         let id = UUID().uuidString
         // WebKit hands a popup its opener's configuration, and with it the
@@ -964,6 +984,10 @@ import WebKit
         let isPrivate = privateDataStore.map { configuration.websiteDataStore === $0 } ?? false
         let record = Record(id: id, url: Self.blankURL, isPrivate: isPrivate)
         record.isPopup = true
+        if let opener = openerID.flatMap({ records[$0] }) {
+            record.links = opener.links
+            record.openerURL = opener.committedURL
+        }
         if let url, url != Self.blankURL {
             record.retryLoad = .url(url)
             // The opener can write into the popup until its page arrives, so
@@ -1352,8 +1376,9 @@ import WebKit
     }
 
     /// Hands an address the browser cannot show to the app that registered
-    /// it: a tapped call, mail or message link at once, anything else once the
-    /// person agrees. A hidden or busy tab drops the request, as a page alert.
+    /// it: a tapped call, mail or message link at once, and any link when
+    /// links open in apps; anything else once the person agrees. A hidden or
+    /// busy tab drops the request, as a page alert.
     ///
     /// One tap asks once. A page tries its app and, when the app does not
     /// open at once, its App Store page; the question stays up through the
@@ -1370,9 +1395,18 @@ import WebKit
             pendingOtherApp.request.fallback = url
             return
         }
-        guard !isShutDown, !isFinishingDialog, !isFinishingAuthentication, isDialogPresentationActive,
+        if let opening = record.openingOtherApp {
+            opening.fallback = url
+            return
+        }
+        guard !record.links.hasJustLeft(),
+              !isShutDown, !isFinishingDialog, !isFinishingAuthentication, isDialogPresentationActive,
               pendingAuthentication == nil, pendingDialog == nil, selectedRuntimeID == record.id, onEvent != nil
         else { return }
+        if !record.isPrivate, opensLinksInApps(), record.links.isByPerson() {
+            openLinkInOtherApp(OtherAppRequest(url: url), from: record)
+            return
+        }
         let request = BrowserMobileJavaScriptDialog(
             id: UUID(), runtimeID: record.id, origin: origin,
             message: BrowserMobileOtherAppAddress.question(for: url), kind: .openApp,
@@ -1388,6 +1422,23 @@ import WebKit
             Self.open(target.url, fallback: target.fallback)
         }
         onEvent?(.javaScriptDialogRequested(request))
+    }
+
+    /// Opens a link's app without a question, or what the page tried after it
+    /// when no app takes the link.
+    private func openLinkInOtherApp(_ request: OtherAppRequest, from record: Record) {
+        record.openingOtherApp = request
+        openAddress(request.url) { [weak self, weak record] isOpened in
+            guard let self, let record else { return }
+            record.openingOtherApp = nil
+            if isOpened {
+                record.links.leave()
+                // The link made this tab, and no page comes into it now.
+                if record.isPopup, record.committedURL == nil { closeTab(id: record.id) }
+            } else if let fallback = request.fallback {
+                openLinkInOtherApp(OtherAppRequest(url: fallback), from: record)
+            }
+        }
     }
 
     private func finishJavaScriptDialog(
@@ -1534,6 +1585,7 @@ import WebKit
             dismissFindInPage()
         }
         record.generation += 1
+        record.links.load(url)
         record.needsReloadAfterTermination = false
         record.isRestoringDownloadedDocument = false
         cancelJavaScriptDialog(runtimeID: record.id)
@@ -1854,6 +1906,12 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
+        if navigationAction.targetFrame?.isMainFrame != false {
+            record.links.navigate(
+                isUserAction: Self.isUserAction(navigationAction),
+                isHistory: navigationAction.navigationType == .backForward,
+            )
+        }
         let scheme = navigationAction.request.url?.scheme?.lowercased()
         let isGeneratedDownload = scheme == "blob" || scheme == "data"
         if navigationAction.shouldPerformDownload, Self.isAllowed(navigationAction) || isGeneratedDownload {
@@ -1947,16 +2005,30 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             cancelHTTPAuthentication(runtimeID: record.id)
         }
         // On a plain allow, WebKit hands a main-frame navigation to another
-        // site to the app that claims it. Only a tap may leave that way, on a
-        // link or through the page's script, and never from Incognito or with
-        // the setting off.
-        let mayOpenApp = !record.isPrivate && BrowserMobileAppLinksSetting.opensInApps()
+        // site to the app that claims it. Only a tap or another app's link may
+        // leave that way, with the redirects after it, and never from
+        // Incognito, with the setting off or with a form's fields. After a
+        // server's redirect `webView.url` is where that leads already.
+        let mayOpenApp = !record.isPrivate && navigationAction.request.httpMethod == "GET"
+            && opensLinksInApps()
             && BrowserMobileAppLinksSetting.mayOpenInApp(
-                navigationAction.request.url, from: webView.url,
-                isUserAction: Self.isUserAction(navigationAction),
+                navigationAction.request.url, from: record.committedURL ?? record.openerURL,
+                isUserAction: record.links.mayOpenInApp(navigationAction.request.url),
                 isMainFrame: navigationAction.targetFrame?.isMainFrame != false,
             )
-        decisionHandler(mayOpenApp ? .allow : Self.allowWithoutTryingAppLink)
+        let isNewTab = record.committedURL == nil
+        guard mayOpenApp, isNewTab || record.links.received != nil, let url = navigationAction.request.url else {
+            decisionHandler(mayOpenApp ? .allow : Self.allowWithoutTryingAppLink)
+            return
+        }
+        // WebKit offers no app what an address the browser itself loaded leads
+        // to, and does not tell when it leaves a new tab empty.
+        UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { [weak self, weak record] isOpened in
+            decisionHandler(isOpened ? .cancel : Self.allowWithoutTryingAppLink)
+            guard isOpened, let self, let record else { return }
+            record.links.leave()
+            if isNewTab { closeTab(id: record.id) }
+        }
     }
 
     func webView(
@@ -2208,7 +2280,7 @@ extension BrowserWebKitEngine: WKUIDelegate {
             )
             return nil
         }
-        return adoptPopup(configuration: configuration, url: navigationAction.request.url)
+        return adoptPopup(configuration: configuration, url: navigationAction.request.url, openerID: record.id)
     }
 
     func webViewDidClose(_ webView: WKWebView) {

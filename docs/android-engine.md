@@ -127,6 +127,8 @@ Things to know when changing it:
 - `ChromiumNavigationHandler` says "external intent" only when another app has opened. Chromium then closes a tab in which
   the person has gone nowhere yet, or goes back a page. While the browser still asks, the answer is "async action", which
   leaves the page alone; a tab that stayed empty is closed by `ChromiumPageEngine.closeAbandoned` after the answer.
+- A tap that leads through a page that only counts the click reaches the app's address without a gesture: a script or a
+  `<meta>` refresh goes there. `LinkChain` remembers what began the way, as Chrome's `RedirectHandler` does.
 - A link another app sends while Chromium starts was dropped, as the page it is for did not exist yet.
   `intent-at-start.patch` keeps it.
 - An extension sees the tabs that have a page, and a tab gets its page when it first shows. With an extension on, the

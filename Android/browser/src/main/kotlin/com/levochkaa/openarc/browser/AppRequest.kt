@@ -9,7 +9,8 @@ import com.levochkaa.openarc.data.workspace.AppLink
 
 /** What an intent asks of the browser. Any app can send one, so nothing in it is trusted. */
 internal sealed interface AppRequest {
-    class Link(val url: String) : AppRequest
+    /** [isForBrowser]: the sender asked for this browser by name, not for whatever opens the address. */
+    class Link(val url: String, val isForBrowser: Boolean) : AppRequest
 
     /** Another app's file to show in a tab. */
     class File(val uri: Uri, val type: String?) : AppRequest
@@ -45,7 +46,7 @@ internal sealed interface AppRequest {
         private fun view(intent: Intent): AppRequest? {
             val uri = intent.data ?: return null
             return when (uri.scheme?.lowercase()) {
-                "http", "https" -> Link(uri.toString())
+                "http", "https" -> Link(uri.toString(), isForBrowser = intent.`package` != null)
                 "content" -> File(uri, intent.type)
                 "openarc-auth" -> SignIn(uri.toString())
                 else -> AppLink.from(uri)?.let(::Action)

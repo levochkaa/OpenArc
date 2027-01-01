@@ -87,6 +87,9 @@ interface PageEngine {
 
     fun load(id: String, url: String)
 
+    /** Another app sent the address [id] was just told to load: where it redirects may open in an app, as after a tap. */
+    fun onSentByApp(id: String, url: String) {}
+
     fun goBack(id: String)
 
     fun goForward(id: String)

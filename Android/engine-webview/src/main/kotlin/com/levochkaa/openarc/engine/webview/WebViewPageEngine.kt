@@ -143,6 +143,10 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
         pages[id]?.load(url)
     }
 
+    override fun onSentByApp(id: String, url: String) {
+        pages[id]?.links?.onSent(url)
+    }
+
     override fun goBack(id: String) {
         pages[id]?.goBack()
     }
@@ -207,8 +211,8 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
         pendingPermissions.values.filter { it.request.pageId == page.id }.forEach { finish(it, emptySet()) }
     }
 
-    fun openInOtherApp(page: WebPage, url: String, isUserAction: Boolean) {
-        questions.openInOtherApp(page.id, page.state.url, url, isUserAction)
+    fun openInOtherApp(page: WebPage, url: String, isUserAction: Boolean, isByPerson: Boolean) {
+        if (questions.openInOtherApp(page.id, page.state.url, url, isUserAction, isByPerson)) page.links.onLeft()
     }
 
     // Permissions

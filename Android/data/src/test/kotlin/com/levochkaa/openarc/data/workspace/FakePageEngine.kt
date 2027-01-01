@@ -49,6 +49,13 @@ class FakePageEngine : PageEngine by unused {
         loads.add(url)
     }
 
+    val sent = mutableListOf<String>()
+
+    override fun onSentByApp(id: String, url: String) {
+        check(page(id).url == url) { "it was told to load something else" }
+        sent.add(url)
+    }
+
     /** The pages gone back from. The test says where that led. */
     val backs = mutableListOf<String>()
 

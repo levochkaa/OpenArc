@@ -10,6 +10,7 @@ import com.levochkaa.openarc.engine.PageHit
 import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageState
 import com.levochkaa.openarc.engine.ServerCertificate
+import com.levochkaa.openarc.engine.page.LinkChain
 import com.levochkaa.openarc.engine.page.OtherApps
 import com.levochkaa.openarc.engine.page.displayOrigin
 import java.nio.ByteBuffer
@@ -90,6 +91,9 @@ internal class ChromiumPage(
     /** The page on screen, while [PageState.url] may already name the one on its way. */
     var documentUrl: String? = null
         private set
+
+    /** What led the page to where it is going. */
+    val links = LinkChain()
     private var failedUrl: String? = null
     private var isCrashed = false
     private var lastCrash = 0L
@@ -127,6 +131,7 @@ internal class ChromiumPage(
             return
         }
         failedUrl = null
+        links.onLoad()
         passwordsGiven.clear()
         owner.questions.cancel(id)
         isAbandoned = false
@@ -292,6 +297,7 @@ internal class ChromiumPage(
         val url = failedUrl
         // A failed address may never have entered the history.
         if (url != null && tab.url.spec != url) return load(url)
+        links.onLoad()
         tab.reload()
     }
 
@@ -355,16 +361,22 @@ internal class ChromiumPage(
         LEFT,
     }
 
-    /** What the browser does with this address in place of the page. [isByPage]: not typed or opened by the browser. */
-    fun navigation(url: String, isMainFrame: Boolean, hasUserGesture: Boolean, isByPage: Boolean): Navigation {
+    /**
+     * What the browser does with this address in place of the page. [isByPage]: not typed or opened by the browser.
+     * [isForm]: it takes a form's fields along, which no app would get.
+     */
+    fun navigation(url: String, isMainFrame: Boolean, hasUserGesture: Boolean, isByPage: Boolean, isForm: Boolean): Navigation {
         if (OtherApps.matches(url) && OtherApps.scheme(url) !in OWN_SCHEMES) {
             val from = when {
                 !isByPage -> state.url
                 isEmpty -> openerUrl ?: state.url
                 else -> documentUrl ?: state.url
             }
-            val isOpened = (isMainFrame || hasUserGesture) && owner.questions.openInOtherApp(id, from, url, hasUserGesture)
-            return if (isOpened) Navigation.LEFT else Navigation.STAYS
+            if (if (isMainFrame) links.hasJustLeft else !hasUserGesture) return Navigation.STAYS
+            val isByPerson = !isPrivate && if (isMainFrame) links.isByPerson else isByPage
+            if (!owner.questions.openInOtherApp(id, from, url, hasUserGesture, isByPerson)) return Navigation.STAYS
+            links.onLeft()
+            return Navigation.LEFT
         }
         if (!isMainFrame) return Navigation.LOADS
         if (OtherApps.scheme(url) == "ftp") {
@@ -376,7 +388,10 @@ internal class ChromiumPage(
             owner.view.post { owner.listener?.onOpenInNewTab(url, inBackground = false, isPrivate = true) }
             return Navigation.LEFT
         }
-        if (!isPrivate && owner.questions.openLinkInApp(id, documentUrl, url, hasUserGesture && isByPage, isMainFrame = true)) {
+        if (!isPrivate && !isForm &&
+            owner.questions.openLinkInApp(id, documentUrl ?: openerUrl, url, links.isByPerson, isMainFrame = true, links.sent)
+        ) {
+            links.onLeft()
             return Navigation.LEFT
         }
         owner.questions.cancel(id, keepsOpenApp = true)

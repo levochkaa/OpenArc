@@ -58,6 +58,35 @@ extension BrowserMobileUITests {
         #expect(fixture.states.keys.sorted() == ["tab"])
     }
 
+    @Test func actualLinkOpensItsAppWithoutAQuestionWhenLinksOpenInApps() async throws {
+        let fixture = try DialogWebKitFixture()
+        defer { fixture.close() }
+        try await fixture.load()
+        fixture.engine.opensLinksInApps = { true }
+        var opened = [String]()
+        var isInstalled = true
+        fixture.engine.openAddress = { url, completion in
+            opened.append(url.absoluteString)
+            completion(isInstalled || url.scheme == "itms-appss")
+        }
+        let tap = """
+        setTimeout(() => { location.href = 'itms-appss://apps.apple.com/app/id1' }, 100);
+        setTimeout(() => { document.title = 'Tried both' }, 300);
+        location.href = 'openarc-test://item'; return true
+        """
+        _ = try await fixture.evaluate(tap)
+        try #require(await fixture.wait { fixture.states["tab"]?.title == "Tried both" })
+        #expect(opened == ["openarc-test://item"], "The store page is for a person without the app.")
+
+        try await fixture.load()
+        isInstalled = false
+        opened = []
+        _ = try await fixture.evaluate(tap)
+        try #require(await fixture.wait { opened.count == 2 })
+        #expect(opened == ["openarc-test://item", "itms-appss://apps.apple.com/app/id1"])
+        #expect(fixture.requests.isEmpty)
+    }
+
     @Test func actualAppQuestionOutlastsThePageFallbackAndAsksOnce() async throws {
         let fixture = try DialogWebKitFixture()
         defer { fixture.close() }
@@ -402,6 +431,8 @@ extension BrowserMobileUITests {
             case .javaScriptDialogFinished(let id): finished.append(id)
             }
         }
+        // A script run from here counts as a tap.
+        engine.opensLinksInApps = { false }
         engine.createTab(id: "tab", url: URL(string: "about:blank")!)
         engine.selectTab(id: "tab")
         let created: WKWebView? = engine.webView(for: "tab")

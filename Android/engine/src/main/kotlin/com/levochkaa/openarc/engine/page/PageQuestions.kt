@@ -143,9 +143,12 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
 
     /**
      * An address no page can show. A web page it brings loads when no app takes the address. True when an app has it
-     * already, not when the person is still being asked.
+     * already, not when the person is still being asked. [isByPerson]: a link led here ([LinkChain]), which needs no
+     * question when links open in apps.
      */
-    fun openInOtherApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean): Boolean {
+    fun openInOtherApp(
+        pageId: String, pageUrl: String?, url: String, isUserAction: Boolean, isByPerson: Boolean = false,
+    ): Boolean {
         if (!otherApps.isValid(url)) {
             owner.onNoPageFollows(pageId)
             return false
@@ -154,7 +157,8 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
             owner.follow(pageId, it)
             return false
         }
-        if (otherApps.opensWithoutAsking(url, isUserAction, client)) return openFirst(pageId, listOf(url))
+        val isAgreed = isByPerson && owner.appLinks == AppLinks.OPEN_APP && canAsk(pageId)
+        if (isAgreed || otherApps.opensWithoutAsking(url, isUserAction, client)) return openFirst(pageId, listOf(url))
         pendingDialog?.takeIf { it.dialog.pageId == pageId && it.dialog.kind == PageDialog.Kind.OpenApp }?.let {
             it.otherAppUrls = listOf(it.otherAppUrls.first(), url)
             return false
@@ -163,10 +167,16 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
         return false
     }
 
-    /** True when a tapped web link went to the app that claims it; the page stays as it is then. */
-    fun openLinkInApp(pageId: String, pageUrl: String?, url: String, isUserAction: Boolean, isMainFrame: Boolean): Boolean {
+    /**
+     * True when a tapped web link went to the app that claims it; the page stays as it is then. [sentUrl]: what another app
+     * sent, if that led here. When the site's own app was passed over for the browser then, a redirect does not go to it.
+     */
+    fun openLinkInApp(
+        pageId: String, pageUrl: String?, url: String, isUserAction: Boolean, isMainFrame: Boolean, sentUrl: String? = null,
+    ): Boolean {
         val choice = owner.appLinks
         if (choice == AppLinks.STAY || !canAsk(pageId) || !OtherApps.mayLeave(url, pageUrl, isUserAction, isMainFrame)) return false
+        if (sentUrl != null && otherApps.isSameApp(sentUrl, url)) return false
         if (choice == AppLinks.OPEN_APP) return otherApps.openWebLink(url)
         otherApps.webLinkApp(url)?.let { app -> owner.listener?.onAppLink(pageId, app) { otherApps.openWebLink(url) } }
         return false

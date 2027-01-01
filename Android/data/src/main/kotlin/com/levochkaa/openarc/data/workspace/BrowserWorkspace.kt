@@ -143,7 +143,7 @@ class BrowserWorkspace internal constructor(
     private var navigationError: String? = null
     private var navigationErrorCount = 0
     private var openedLinkCount = 0
-    private var pendingLinks = listOf<String>()
+    private var pendingLinks = listOf<Pair<String, Boolean>>()
     private val permissions = mutableListOf<PagePermissionRequest>()
 
     /** Pinned private tabs; the profile knows the others. */
@@ -205,7 +205,7 @@ class BrowserWorkspace internal constructor(
             isReady = true
             applyProfile()
             recordActivity()
-            pendingLinks.also { pendingLinks = emptyList() }.forEach(::openLinkFromAnotherApp)
+            pendingLinks.also { pendingLinks = emptyList() }.forEach { (url, isForBrowser) -> openLinkFromAnotherApp(url, isForBrowser) }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -564,14 +564,15 @@ class BrowserWorkspace internal constructor(
         publish()
     }
 
-    override fun openLinkFromAnotherApp(url: String) {
+    override fun openLinkFromAnotherApp(url: String, isForBrowser: Boolean) {
         if (isClosed || !TabAddress.isWeb(url) && !OpenedFiles.isFile(url)) return
         if (!canEdit) {
-            if (!isReady) pendingLinks = pendingLinks + url
+            if (!isReady) pendingLinks = pendingLinks + (url to isForBrowser)
             return
         }
         openedLinkCount++
         if (selected.let { it != null && it.tab.isBlank && !it.tab.isPrivate }) load(url) else openTab(url)
+        if (!isForBrowser) selected?.takeIf { it.isOpen && it.tab.url == url }?.let { engine.onSentByApp(it.tab.pageId, url) }
     }
 
     override fun openChat(id: String) {

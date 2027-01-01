@@ -59,7 +59,7 @@ class BrowserSession private constructor(
 
     private fun handle(intent: Intent) {
         when (val request = AppRequest.from(intent)) {
-            is AppRequest.Link -> workspace.openLinkFromAnotherApp(request.url)
+            is AppRequest.Link -> workspace.openLinkFromAnotherApp(request.url, request.isForBrowser)
             is AppRequest.File -> openFile(request)
             is AppRequest.Search -> window.search(request.text)
             is AppRequest.Action -> window.open(request.link)

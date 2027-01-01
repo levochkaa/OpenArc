@@ -1076,6 +1076,13 @@ struct BrowserMobileClosedTabs {
     }
 
     private func openReceived(_ url: URL) {
+        openTab(received: url)
+        if let tab = selectedTab, !tab.isPrivate, tab.urlString == url.absoluteString {
+            engine.receivedFromApp(id: tab.runtimeID, url: url)
+        }
+    }
+
+    private func openTab(received url: URL) {
         guard canEdit else {
             if !isReady, !isClosed { pendingOpenedLinks.append(url) }
             return

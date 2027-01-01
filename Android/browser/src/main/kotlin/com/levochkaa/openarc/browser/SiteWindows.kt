@@ -14,7 +14,7 @@ internal class SiteWindows(private val context: Context) {
     }
 
     fun openTab(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).setClassName(context, BROWSER)
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).setPackage(context.packageName).setClassName(context, BROWSER)
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 

@@ -96,6 +96,9 @@ enum BrowserMobileEngineEvent {
     func isPrivateTab(id: String) -> Bool
     func selectTab(id: String?)
     func navigate(id: String, url: URL)
+    /// Another app sent the address the tab was just told to load: where it
+    /// redirects may open in an app, as after a tap.
+    func receivedFromApp(id: String, url: URL)
     func goBack(id: String)
     func goForward(id: String)
     func reload(id: String)
@@ -151,6 +154,7 @@ extension BrowserMobileEngine {
     func createPrivateTab(id: String, url: URL) { createTab(id: id, url: url) }
     func isPrivateTab(id _: String) -> Bool { false }
     func setDownloads(_: BrowserMobileDownloads?) {}
+    func receivedFromApp(id _: String, url _: URL) {}
     func resolveHTTPAuthentication(id _: UUID, response _: BrowserMobileHTTPAuthenticationResponse) {}
     func canFindInPage(id _: String) -> Bool { false }
     @discardableResult func presentFindInPage(id _: String) -> Bool { false }

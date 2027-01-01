@@ -75,9 +75,10 @@ enum BrowserMobileAppLinksSetting {
         defaults.set(inApps, forKey: key)
     }
 
-    /// A tap on a web link that leaves the page's site, or a page's script
-    /// run by that tap (an Open in App button); navigation within a site,
-    /// typed addresses and redirects a page starts by itself stay in the tab.
+    /// A tap on a web link or a link from another app, with the redirects
+    /// after it (`BrowserMobileLinkChain`), that leaves the page's site;
+    /// navigation within a site, typed addresses and pages that go by
+    /// themselves stay in the tab.
     static func mayOpenInApp(_ url: URL?, from page: URL?, isUserAction: Bool, isMainFrame: Bool) -> Bool {
         guard isUserAction, isMainFrame, let url, url.scheme?.lowercased() == "https",
               let host = url.host?.lowercased() else { return false }

@@ -904,6 +904,10 @@ class BrowserWorkspaceTest {
         runBlocking { workspace.restore() }
         assertEquals(listOf("https://linked.example/"), workspace.urls)
         assertEquals(1, workspace.state.value.openedLinkCount)
+        assertEquals(listOf("https://linked.example/"), engine.sent)
+        workspace.openLinkFromAnotherApp("https://named.example/", isForBrowser = true)
+        workspace.submit("https://typed.example/")
+        assertEquals("the app named the browser, the person typed the address", 1, engine.sent.size)
         workspace.submit("https://adult.example/")
         assertTrue(workspace.current.isPrivate)
         workspace.shutdown()

@@ -227,8 +227,11 @@ interface Workspace : PageRequests {
 
     fun openLink(url: String, inBackground: Boolean, isPrivate: Boolean = false)
 
-    /** A web address, or a file's from [com.levochkaa.openarc.data.files.OpenedFiles]. */
-    fun openLinkFromAnotherApp(url: String)
+    /**
+     * A web address, or a file's from [com.levochkaa.openarc.data.files.OpenedFiles]. [isForBrowser]: the app named this
+     * browser, so where the link redirects stays here.
+     */
+    fun openLinkFromAnotherApp(url: String, isForBrowser: Boolean = false)
 
     fun openChat(id: String)
 
