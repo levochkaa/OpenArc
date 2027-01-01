@@ -1,0 +1,17 @@
+- Verschieben Sie Tabs im Raster: Halten Sie einen Tab gedrückt und ziehen Sie ihn. Legen Sie ihn bei den angehefteten Tabs ab, um ihn anzuheften. So schalten Sie das Raster ein: Einstellungen ▸ Tabansicht ▸ Raster.
+- Heften Sie einen Tab über das Seitenmenü an: Anheften ▸ Tab anheften.
+- Die schwebende Leiste mit der Adresse hat eine Taste „Neuer Tab“. Wählen Sie die Leiste anhand von Bildern aus: Einstellungen ▸ Untere Leiste.
+- Seiten schimmern durch eine Unschärfe hinter der Statusleiste.
+- Links aus Apps mit integriertem Browser öffnen sich in einem OpenArc-Fenster über der App. Schließen Sie es, um zur App zurückzukehren.
+- Unter „Downloads“ können Sie eine Datei umbenennen, ein Löschen rückgängig machen oder nur Dateien einer Art anzeigen.
+- Links, die über eine Weiterleitung laufen, öffnen sich in ihren Apps.
+- Die Suche folgt dem hellen oder dunklen Erscheinungsbild des Systems.
+- Sie können Seiten langsamer und sanfter scrollen lassen: Einstellungen ▸ Sanftes Scrollen.
+- Seiten scrollen flüssiger.
+- Tabs, Menüs und Fenster reagieren auf Ihre Berührung, während sie sich noch bewegen.
+- Die untere Leiste übernimmt die Farbe des Seitenteils darunter und blitzt beim Tabwechsel nicht mehr auf.
+- Gehen Sie in einem von einer Seite geöffneten Tab zurück, gelangen Sie wieder zu dieser Seite.
+- Eine eingegebene Zahl wird gesucht, statt als Adresse geöffnet zu werden.
+- Wenn Sie alle Tabs schnell wegwischen, kommt der letzte nicht mehr zurück.
+- Die Statusleiste bleibt auf faltbaren Smartphones sichtbar.
+- Sind die „Glaseffekte“ ausgeschaltet, behalten Leiste und Fenster ihre Unschärfe.

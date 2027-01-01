@@ -1,0 +1,17 @@
+- Rendezze át a lapokat a rácsban: tartsa nyomva az egyik lapot, és húzza el. A rögzítéséhez ejtse a rögzített lapok közé. A rács bekapcsolása: Beállítások ▸ Lapok elrendezése ▸ Rács.
+- Lap rögzítése az oldalmenüből: Rögzítés ▸ Lap rögzítése.
+- A lebegő, címet mutató sávon van egy „Új lap” gomb. A sávot képek alapján választhatja ki: Beállítások ▸ Alsó sáv.
+- Az oldalak elmosva átsejlenek az állapotsor mögött.
+- A beépített böngészőt használó appokból nyitott linkek OpenArc-ablakban jelennek meg az app felett. Az ablak bezárásával visszatérhet az appba.
+- A „Letöltések” között átnevezhet egy fájlt, visszavonhat egy törlést, vagy megjelenítheti csak az egyfajta fájlokat.
+- Az átirányításon keresztülmenő linkek a saját appjukban nyílnak meg.
+- A keresés a rendszer világos vagy sötét megjelenését követi.
+- Beállíthatja, hogy az oldalak lassabban és simábban görögjenek: Beállítások ▸ Finom görgetés.
+- Az oldalak simábban görögnek.
+- A lapok, menük és panelek akkor is reagálnak az érintésre, amikor még mozgásban vannak.
+- Az alsó sáv az alatta lévő oldalrész színét veszi fel, és lapváltáskor már nem villan fel.
+- Ha egy oldal által megnyitott lapról visszalép, az adott oldalra jut vissza.
+- Ha számot ír be, a böngésző rákeres, és nem címként nyitja meg.
+- Ha gyorsan elhúzza az összes lapot, az utolsó már nem tér vissza.
+- Az állapotsor látható marad az összehajtható telefonokon.
+- Ha az „Üveghatások” ki van kapcsolva, a sáv és a panelek megtartják az elmosást.

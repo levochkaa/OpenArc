@@ -1,0 +1,17 @@
+- Alihkan tab dalam grid: tekan lama tab dan seretnya. Lepaskannya di antara tab yang disemat untuk menyematnya. Untuk menghidupkan grid: Tetapan ▸ Susun Atur Tab ▸ Grid.
+- Semat tab daripada menu halaman: Semat ▸ Semat Tab.
+- Bar terapung dengan alamat mempunyai butang Tab Baharu. Pilih bar daripada gambar: Tetapan ▸ Bar Bawah.
+- Halaman kelihatan kabur di belakang bar status.
+- Pautan daripada apl yang menggunakan pelayar dalam apl dibuka dalam tetingkap OpenArc di atas apl tersebut. Tutup tetingkap untuk kembali ke apl.
+- Dalam Muat turun, namakan semula fail, buat asal pemadaman atau paparkan fail daripada satu jenis sahaja.
+- Pautan yang melalui ubah hala dibuka dalam aplnya.
+- Carian mengikut penampilan cerah atau gelap sistem.
+- Anda boleh menjadikan halaman menatal dengan lebih perlahan dan lancar: Tetapan ▸ Penatalan Lancar.
+- Halaman menatal dengan lebih lancar.
+- Tab, menu dan panel bertindak balas terhadap sentuhan anda semasa masih bergerak.
+- Bar bawah mengambil warna daripada bahagian halaman di bawahnya dan tidak lagi berkelip apabila anda menukar tab.
+- Berundur daripada tab yang dibuka oleh halaman akan membawa anda kembali ke halaman itu.
+- Menaip nombor akan mencarinya dan bukannya membukanya sebagai alamat.
+- Apabila anda meleret semua tab dengan pantas untuk menutupnya, tab terakhir tidak lagi muncul semula.
+- Bar status kekal kelihatan pada telefon boleh lipat.
+- Apabila Kesan Kaca dimatikan, bar dan panel kekal kabur.

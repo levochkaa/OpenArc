@@ -1,0 +1,17 @@
+- Sekmeleri ızgarada taşıyın: bir sekmeye basılı tutup sürükleyin. Sabitlemek için sabitlenmiş sekmelerin arasına bırakın. Izgarayı açmak için: Ayarlar ▸ Sekme Düzeni ▸ Izgara.
+- Sayfa menüsünden bir sekmeyi sabitleyin: Sabitle ▸ Sekmeyi Sabitle.
+- Adresli yüzen çubukta Yeni Sekme düğmesi var. Çubuğu resimlerden seçin: Ayarlar ▸ Alt Çubuk.
+- Sayfalar, durum çubuğunun arkasındaki bulanıklığın içinden görünür.
+- Uygulama içi tarayıcı kullanan uygulamalardaki bağlantılar, uygulamanın üzerinde bir OpenArc penceresinde açılır. Uygulamaya dönmek için pencereyi kapatın.
+- İndirilenler’de bir dosyayı yeniden adlandırın, silme işlemini geri alın veya yalnızca tek türdeki dosyaları gösterin.
+- Yönlendirmeden geçen bağlantılar kendi uygulamalarında açılır.
+- Arama, sistemin açık veya koyu görünümüne uyar.
+- Sayfaların daha yavaş ve akıcı kaymasını sağlayabilirsiniz: Ayarlar ▸ Yumuşak Kaydırma.
+- Sayfalar daha akıcı kayıyor.
+- Sekmeler, menüler ve paneller hareket ederken de dokunuşunuza yanıt verir.
+- Alt çubuk rengini sayfanın altında kalan bölümünden alıyor ve sekme değiştirdiğinizde artık yanıp sönmüyor.
+- Bir sayfanın açtığı sekmeden geri gitmek sizi o sayfaya döndürür.
+- Bir sayı yazdığınızda adres olarak açılmak yerine aranır.
+- Tüm sekmeleri hızla kaydırarak kapattığınızda sonuncusu artık geri gelmiyor.
+- Durum çubuğu katlanabilir telefonlarda görünür kalıyor.
+- Cam Efektleri kapalıyken çubuk ve paneller bulanıklığını korur.

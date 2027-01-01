@@ -1,16 +1,25 @@
-- Alapalkin painikkeet kelluvat nyt sivun päällä. Näin kiinnität palkin takaisin: Asetukset ▸ Osoitepalkki ▸ Kiinnitetty.
-- Alapalkki voi näyttää sivuston osoitteen: Asetukset ▸ Osoitepalkki ▸ Kelluva, jossa osoite.
+- Siirrä välilehtiä ruudukossa: paina välilehteä pitkään ja vedä sitä. Kiinnitä se pudottamalla se kiinnitettyjen välilehtien joukkoon. Näin otat ruudukon käyttöön: Asetukset ▸ Välilehtien asettelu ▸ Ruudukko.
+- Kiinnitä välilehti sivuvalikosta: Kiinnitä ▸ Kiinnitä välilehti.
+- Kelluvassa palkissa, jossa on osoite, on Uusi välilehti -painike. Valitse palkki kuvien avulla: Asetukset ▸ Alapalkki.
+- Lataukset-näkymässä voit nimetä tiedoston uudelleen, kumota poiston tai näyttää vain yhdenlaiset tiedostot.
+- Uudelleenohjauksen kautta kulkevat linkit avautuvat omissa apeissaan.
+- Haku noudattaa järjestelmän vaaleaa tai tummaa ulkoasua.
+- Välilehdet, valikot ja paneelit reagoivat kosketukseen, vaikka ne vielä liikkuvat.
+- Alapalkki saa värinsä sen alla olevasta sivun kohdasta eikä enää välähdä, kun vaihdat välilehteä.
+- Kun palaat takaisin sivun avaamalta välilehdeltä, päädyt takaisin kyseiselle sivulle.
+- Kun kirjoitat numeron, sitä haetaan eikä sitä avata osoitteena.
+- Alapalkin painikkeet kelluvat nyt sivun päällä. Näin kiinnität palkin takaisin: Asetukset ▸ Alapalkki ▸ Kiinnitetty.
+- Alapalkki voi näyttää sivuston osoitteen: Asetukset ▸ Alapalkki ▸ Kelluva, jossa osoite.
 - Pyyhkäise viimeisellä välilehdellä palkkia vielä kerran, niin voit hakea uudessa välilehdessä.
 - Voit poistaa Liquid Glassin käytöstä: Asetukset ▸ Liquid Glass.
 - Kartan nipistäminen zoomaa karttaa eikä avaa välilehtiä.
 - HTML-, teksti-, PDF- ja kuvatiedostot avautuvat välilehteen sekä kohdasta ”Lataukset” että muista sovelluksista.
 - ”Lataukset” on sivun valikon alareunassa.
 - Tallenna kuvia ja videoita ”Latauksista” Kuviin.
-- Sivu voi täyttää koko näytön, kun vierität alas, eikä alareunaan jää kaistaletta: Asetukset ▸ Piilota alapalkki kokonaan vieritettäessä.
+- Sivu voi täyttää koko näytön, kun vierität alas, eikä alareunaan jää kaistaletta: Asetukset ▸ Alapalkki ▸ Piilota kokonaan.
 - Voit tukea OpenArcia kertaluonteisella tipillä: Asetukset ▸ Tue OpenArcia.
 - Sivujen yhteenvedot tulevat sovelluksen kielellä, eivät sivun kielellä.
 - Vaaleat sivut eivät enää välähdä valkoisina ennen kuin ”Mukautuva tumma tila” tummentaa ne.
-- Tilapalkki ei enää saa väriään sivuston latauspalkista.
 - Asetuksesi säilyvät, kun poistat OpenArcin ja asennat sen uudelleen.
 - Kun sivuston varmenne ei kelpaa, virhesivu kertoo sivuston, syyn ja varmenteen myöntäjän.
 - Lisää lippuja ja kortteja verkkosivustoilta Apple Walletiin.
@@ -21,16 +30,12 @@
 - Kiinnitä sivu minkä tahansa tilan kansioon.
 - Lisää sivu Koti-valikkoon Jaa-toiminnolla.
 - Salli ponnahdusikkunat yksittäiselle sivustolle.
-- Sivut eivät enää jää tummiksi, kun evästeilmoitus on piilotettu.
 - Kiinnitä välilehtiä välilehtien vaihtonäkymässä ja kumoa usean yhtä aikaa suljetun välilehden sulkeminen.
 - Synkronointi käynnistyy, kun kirjaudut sisään. Jos istunto päättyy, sovellus pyytää sinua kirjautumaan uudelleen.
 - Yhdistä tiliisi kirjautumistapoja ja katkaise niiden yhteys.
 - Kopioi latauksen linkki.
 - Sivuilla näkyvät ikkunat estetään oletuksena, ja latautumatta jäänyttä estolistaa voi yrittää ladata uudelleen.
 - Yksityiset välilehdet on piilotettu appien vaihtajassa.
-- Historian tyhjennys poistaa myös sivustokuvakkeet ja välilehtien kuvat.
 - Vierityksen jälkeen sivut päättyvät tilapalkin alapuolelle ja työkalupalkin yläpuolelle.
 - Kenttä, johon kirjoitat, pysyy näkyvissä, kun avaat taitetun iPhone Duon.
-- VoiceOver kertoo pienennetyn työkalupalkin nimen ja löytää tyhjien luetteloiden painikkeet.
-- Tilojen palkki ja Lisää-painike eivät enää sulaudu yhteen.
 - Korjasimme käännöksiä 46 kielellä.

@@ -1,16 +1,25 @@
-- Gumbi spodnje vrstice zdaj lebdijo nad stranjo. Vrstico znova zasidrate tako: Nastavitve ▸ Naslovna vrstica ▸ Zasidrana.
-- Spodnja vrstica lahko prikazuje naslov spletnega mesta: Nastavitve ▸ Naslovna vrstica ▸ Lebdeča z naslovom.
+- Premikajte zavihke v mreži: pridržite zavihek in ga povlecite. Če ga spustite med pripete zavihke, ga pripnete. Mrežo vklopite tako: Nastavitve ▸ Prikaz zavihkov ▸ Mreža.
+- Zavihek lahko pripnete iz menija strani: Pripni ▸ Pripni zavihek.
+- Lebdeča vrstica z naslovom ima gumb »Nov zavihek«. Vrstico izberete s slikami: Nastavitve ▸ Spodnja vrstica.
+- V razdelku »Prenosi« lahko preimenujete datoteko, razveljavite brisanje ali prikažete samo datoteke ene vrste.
+- Povezave, ki gredo prek preusmeritve, se odprejo v svojih aplikacijah.
+- Iskanje sledi svetlemu ali temnemu videzu sistema.
+- Zavihki, meniji in plošče se odzivajo na dotik, tudi ko se še premikajo.
+- Spodnja vrstica prevzame barvo dela strani pod njo in ne utripne več, ko preklapljate med zavihki.
+- Če se z zavihka, ki ga je odprla stran, vrnete nazaj, se vrnete na to stran.
+- Ko vnesete število, ga brskalnik poišče, namesto da bi ga odprl kot naslov.
+- Gumbi spodnje vrstice zdaj lebdijo nad stranjo. Vrstico znova zasidrate tako: Nastavitve ▸ Spodnja vrstica ▸ Zasidrana.
+- Spodnja vrstica lahko prikazuje naslov spletnega mesta: Nastavitve ▸ Spodnja vrstica ▸ Lebdeča z naslovom.
 - Na zadnjem zavihku še enkrat povlecite po vrstici, da poiščete v novem zavihku.
 - Liquid Glass lahko izklopite: Nastavitve ▸ Liquid Glass.
 - Ščipanje zemljevida spremeni povečavo zemljevida, namesto da bi odprlo zavihke.
 - Datoteke HTML, besedilne datoteke, PDF-ji in slike se odprejo v zavihku, iz razdelka »Prenosi« in iz drugih aplikacij.
 - »Prenosi« so na dnu menija strani.
 - Shranjujte slike in videoposnetke iz »Prenosov« v Fotografije.
-- Strani lahko med drsenjem navzdol zavzamejo ves zaslon, brez traku na dnu: Nastavitve ▸ Med drsenjem povsem skrij spodnjo vrstico.
+- Strani lahko med drsenjem navzdol zavzamejo ves zaslon, brez traku na dnu: Nastavitve ▸ Spodnja vrstica ▸ Povsem skrij.
 - OpenArc lahko podprete z enkratno napitnino: Nastavitve ▸ Podpri OpenArc.
 - Povzetki strani so v jeziku aplikacije, ne strani.
 - Svetle strani ne utripnejo več belo, preden jih »Prilagodljiv temni način« zatemni.
-- Vrstica stanja ne prevzame več barve vrstice nalaganja spletnega mesta.
 - Nastavitve se ohranijo, če OpenArc izbrišete in znova namestite.
 - Ko potrdilo spletnega mesta ni veljavno, stran z napako navede mesto, razlog in izdajatelja potrdila.
 - Dodajte vstopnice in kartice s spletnih mest v Apple Wallet.
@@ -21,16 +30,12 @@
 - Pripnite stran v mapo v katerem koli prostoru.
 - Dodajte stran na začetni zaslon prek možnosti Deli.
 - Dovolite pojavna okna samo za eno spletno mesto.
-- Strani po skritju obvestila o piškotkih ne ostanejo več zatemnjene.
 - Pripnite zavihke v preklopniku zavihkov in razveljavite zapiranje več zavihkov hkrati.
 - Sinhronizacija se vklopi, ko se prijavite. Če se seja konča, vas aplikacija prosi, da se znova prijavite.
 - Povežite načine prijave v svoj račun ali prekinite njihovo povezavo.
 - Kopirajte povezavo prenosa.
 - Okna na straneh so privzeto blokirana, seznam za blokiranje, ki se ni naložil, pa lahko poskusite naložiti znova.
 - Zavihki brez beleženja zgodovine so v preklopniku aplikacij skriti.
-- Brisanje zgodovine počisti tudi ikone spletnih mest in slike zavihkov.
 - Strani se po drsenju ustavijo pod vrstico stanja in nad orodno vrstico.
 - Polje, v katero pišete, ostane vidno, ko razprete iPhone Duo.
-- VoiceOver prebere ime strnjene orodne vrstice in doseže gumbe praznih seznamov.
-- Vrstica prostorov in gumb Več se ne zlivata več.
 - Popravili smo prevode v 46 jezikih.

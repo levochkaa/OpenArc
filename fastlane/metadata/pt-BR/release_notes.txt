@@ -1,16 +1,25 @@
-- Os botões da barra inferior agora flutuam sobre a página. Para fixar a barra de novo: Configurações ▸ Barra de Endereço ▸ Fixa.
-- A barra inferior pode mostrar o endereço do site: Configurações ▸ Barra de Endereço ▸ Flutuante com Endereço.
+- Mova as guias na grade: toque e segure uma guia e arraste-a. Solte-a entre as guias fixadas para fixá-la. Para ativar a grade: Configurações ▸ Layout das guias ▸ Grade.
+- Fixe uma guia pelo menu da página: Fixar ▸ Fixar guia.
+- A barra flutuante com o endereço tem um botão “Nova guia”. Escolha a barra por imagens: Configurações ▸ Barra Inferior.
+- Em “Downloads”, renomeie um arquivo, desfaça uma exclusão ou mostre só os arquivos de um tipo.
+- Links que passam por um redirecionamento abrem em seus apps.
+- A busca segue a aparência clara ou escura do sistema.
+- Guias, menus e painéis respondem ao seu toque enquanto ainda estão em movimento.
+- A barra inferior assume a cor da parte da página sob ela e não pisca mais quando você troca de guia.
+- Voltar a partir de uma guia aberta por uma página leva você de volta a essa página.
+- Ao digitar um número, ele é pesquisado em vez de ser aberto como um endereço.
+- Os botões da barra inferior agora flutuam sobre a página. Para fixar a barra de novo: Configurações ▸ Barra Inferior ▸ Fixa.
+- A barra inferior pode mostrar o endereço do site: Configurações ▸ Barra Inferior ▸ Flutuante com Endereço.
 - Na última aba, deslize mais uma vez pela barra para buscar em uma nova aba.
 - Você pode desativar o Liquid Glass: Configurações ▸ Liquid Glass.
 - Pinçar um mapa muda o zoom do mapa em vez de abrir suas abas.
 - Arquivos HTML, de texto, PDF e de imagem abrem em uma guia, em “Downloads” e a partir de outros apps.
 - “Downloads” fica no fim do menu da página.
 - Salve imagens e vídeos de “Downloads” em Fotos.
-- As páginas podem ocupar a tela inteira quando você rola para baixo, sem faixa na parte inferior: Configurações ▸ Ocultar totalmente a barra inferior ao rolar.
+- As páginas podem ocupar a tela inteira quando você rola para baixo, sem faixa na parte inferior: Configurações ▸ Barra Inferior ▸ Ocultar totalmente.
 - Você pode apoiar o OpenArc com uma gorjeta única: Configurações ▸ Apoiar o OpenArc.
 - Os resumos de páginas vêm no idioma do aplicativo, não no da página.
 - Páginas claras não piscam mais em branco antes que o “Modo escuro adaptável” as escureça.
-- A barra de status não assume mais a cor da barra de carregamento de um site.
 - Seus ajustes são mantidos quando você apaga o OpenArc e o instala de novo.
 - Quando o certificado de um site não é válido, a página de erro informa o site, o motivo e quem emitiu o certificado.
 - Adicione ingressos e cartões de sites ao Apple Wallet.
@@ -21,16 +30,12 @@
 - Fixe uma página em uma pasta de qualquer espaço.
 - Adicione uma página à Tela de Início em Compartilhar.
 - Permita pop-ups em um único site.
-- As páginas não ficam mais escurecidas depois que um aviso de cookies é ocultado.
 - Fixe guias no seletor de guias e desfaça o fechamento de várias de uma vez.
 - A sincronização é ativada quando você faz login. Se a sessão terminar, o app pede que você faça login de novo.
 - Conecte e desconecte os métodos de login da sua conta.
 - Copie o link de um download.
 - As janelas nas páginas são bloqueadas por padrão, e você pode tentar de novo quando uma lista de bloqueio não carrega.
 - As guias privadas ficam ocultas no seletor de apps.
-- Limpar o histórico também limpa os ícones dos sites e as imagens das guias.
 - As páginas param abaixo da barra de status e acima da barra de ferramentas depois da rolagem.
 - O campo em que você digita continua visível quando você abre o iPhone Duo.
-- O VoiceOver diz o nome da barra de ferramentas recolhida e alcança os botões das listas vazias.
-- A barra de espaços e o botão Mais não se misturam mais.
 - Corrigimos traduções em 46 idiomas.

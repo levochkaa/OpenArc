@@ -1,16 +1,25 @@
-- Los botones de la barra inferior ahora flotan sobre la página. Para volver a fijar la barra: Configuración ▸ Barra de direcciones ▸ Fija.
-- La barra inferior puede mostrar la dirección del sitio: Configuración ▸ Barra de direcciones ▸ Flotante con dirección.
+- Mueve las pestañas en la cuadrícula: mantén presionada una pestaña y arrástrala. Suéltala entre las pestañas fijadas para fijarla. Para activar la cuadrícula: Configuración ▸ Disposición de pestañas ▸ Cuadrícula.
+- Fija una pestaña desde el menú de la página: Fijar ▸ Fijar pestaña.
+- La barra flotante con la dirección tiene un botón “Nueva pestaña”. Elige la barra a partir de imágenes: Configuración ▸ Barra inferior.
+- En “Descargas”, cambia el nombre de un archivo, deshaz una eliminación o muestra solo los archivos de un tipo.
+- Los enlaces que pasan por una redirección se abren en sus apps.
+- La búsqueda sigue la apariencia clara u oscura del sistema.
+- Las pestañas, los menús y los paneles responden al toque mientras todavía se están moviendo.
+- La barra inferior toma el color de la parte de la página que tiene debajo y ya no parpadea al cambiar de pestaña.
+- Al regresar desde una pestaña que abrió una página, vuelves a esa página.
+- Al escribir un número, se busca en lugar de abrirse como una dirección.
+- Los botones de la barra inferior ahora flotan sobre la página. Para volver a fijar la barra: Configuración ▸ Barra inferior ▸ Fija.
+- La barra inferior puede mostrar la dirección del sitio: Configuración ▸ Barra inferior ▸ Flotante con dirección.
 - En la última pestaña, desliza otra vez por la barra para buscar en una pestaña nueva.
 - Puedes desactivar Liquid Glass: Configuración ▸ Liquid Glass.
 - Al pellizcar un mapa, se acerca o aleja el mapa en lugar de abrirse las pestañas.
 - Los archivos HTML, de texto, PDF y de imagen se abren en una pestaña, desde “Descargas” y desde otras apps.
 - “Descargas” está al final del menú de la página.
 - Guarda imágenes y videos de “Descargas” en Fotos.
-- Las páginas pueden ocupar toda la pantalla al desplazarte hacia abajo, sin franja en la parte inferior: Configuración ▸ Ocultar por completo la barra inferior al desplazarse.
+- Las páginas pueden ocupar toda la pantalla al desplazarte hacia abajo, sin franja en la parte inferior: Configuración ▸ Barra inferior ▸ Ocultar por completo.
 - Puedes apoyar a OpenArc con una propina única: Configuración ▸ Apoyar a OpenArc.
 - Los resúmenes de páginas aparecen en el idioma de la aplicación, no en el de la página.
 - Las páginas claras ya no muestran un destello blanco antes de que “Modo oscuro adaptativo” las oscurezca.
-- La barra de estado ya no toma el color de la barra de carga de un sitio.
 - Tu configuración se conserva si eliminas OpenArc y lo vuelves a instalar.
 - Cuando el certificado de un sitio no es válido, la página de error indica el sitio, el motivo y quién emitió el certificado.
 - Agrega boletos y tarjetas de sitios web a Apple Wallet.
@@ -21,16 +30,12 @@
 - Fija una página en una carpeta de cualquier espacio.
 - Agrega una página a la pantalla de inicio desde Compartir.
 - Permite las ventanas emergentes en un solo sitio.
-- Las páginas ya no se quedan oscurecidas después de ocultar un aviso de cookies.
 - Fija pestañas en el selector de pestañas y deshaz el cierre de varias a la vez.
 - La sincronización se activa al iniciar sesión. Si la sesión termina, la aplicación te pide que vuelvas a iniciarla.
 - Conecta y desconecta los métodos de inicio de sesión de tu cuenta.
 - Copia el enlace de una descarga.
 - Los avisos dentro de las páginas se bloquean de forma predeterminada, y puedes volver a probar una lista de bloqueo que no se cargó.
 - Las pestañas privadas se ocultan en el selector de apps.
-- Al borrar el historial también se borran los íconos de los sitios y las imágenes de las pestañas.
 - Tras desplazarte, las páginas se detienen debajo de la barra de estado y encima de la barra de herramientas.
 - El campo en el que escribes sigue a la vista cuando despliegas el iPhone Duo.
-- VoiceOver dice el nombre de la barra de herramientas contraída y llega a los botones de las listas vacías.
-- La barra de espacios y el botón Más ya no se juntan.
 - Corregimos traducciones en 46 idiomas.

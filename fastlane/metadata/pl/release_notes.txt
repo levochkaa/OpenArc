@@ -1,16 +1,25 @@
-- Przyciski dolnego paska unoszą się teraz nad stroną. Aby znów zadokować pasek: Ustawienia ▸ Pasek adresu ▸ Zadokowany.
-- Dolny pasek może pokazywać adres witryny: Ustawienia ▸ Pasek adresu ▸ Pływający z adresem.
+- Przenoś karty w siatce: przytrzymaj kartę i przeciągnij ją. Upuść ją wśród przypiętych kart, aby ją przypiąć. Aby włączyć siatkę: Ustawienia ▸ Układ kart ▸ Siatka.
+- Przypnij kartę z menu strony: Przypnij ▸ Przypnij kartę.
+- Na pływającym pasku z adresem jest przycisk „Nowa karta”. Pasek wybierzesz na podstawie obrazków: Ustawienia ▸ Dolny pasek.
+- W sekcji „Pobrane” możesz zmienić nazwę pliku, cofnąć usunięcie albo pokazać tylko pliki jednego rodzaju.
+- Linki przechodzące przez przekierowanie otwierają się w swoich aplikacjach.
+- Wyszukiwarka dopasowuje się do jasnego lub ciemnego wyglądu systemu.
+- Karty, menu i panele reagują na dotyk także wtedy, gdy są jeszcze w ruchu.
+- Dolny pasek przyjmuje kolor części strony, która jest pod nim, i nie miga już przy przełączaniu kart.
+- Gdy cofniesz się z karty otwartej przez stronę, wrócisz na tę stronę.
+- Po wpisaniu liczby przeglądarka wyszukuje ją, zamiast otwierać jako adres.
+- Przyciski dolnego paska unoszą się teraz nad stroną. Aby znów zadokować pasek: Ustawienia ▸ Dolny pasek ▸ Zadokowany.
+- Dolny pasek może pokazywać adres witryny: Ustawienia ▸ Dolny pasek ▸ Pływający z adresem.
 - Na ostatniej karcie przesuń palcem po pasku jeszcze raz, aby wyszukać w nowej karcie.
 - Liquid Glass można wyłączyć: Ustawienia ▸ Liquid Glass.
 - Uszczypnięcie mapy zmienia jej powiększenie, zamiast otwierać karty.
 - Pliki HTML, tekstowe, PDF i obrazy otwierają się w karcie, z sekcji „Pobrane” i z innych aplikacji.
 - „Pobrane” są na dole menu strony.
 - Zapisuj obrazy i wideo z „Pobranych” w Zdjęciach.
-- Strony mogą zajmować cały ekran podczas przewijania w dół, bez paska pozostającego na dole: Ustawienia ▸ Całkowicie ukrywaj dolny pasek podczas przewijania.
+- Strony mogą zajmować cały ekran podczas przewijania w dół, bez paska pozostającego na dole: Ustawienia ▸ Dolny pasek ▸ Ukrywaj całkowicie.
 - Możesz wesprzeć OpenArc jednorazowym napiwkiem: Ustawienia ▸ Wesprzyj OpenArc.
 - Podsumowania stron są w języku aplikacji, a nie strony.
 - Jasne strony nie błyskają już na biało, zanim „Adaptacyjny tryb ciemny” je przyciemni.
-- Pasek stanu nie przejmuje już koloru paska ładowania witryny.
 - Ustawienia zostają zachowane, gdy usuniesz OpenArc i zainstalujesz ponownie.
 - Gdy certyfikat witryny jest nieprawidłowy, strona błędu podaje witrynę, przyczynę i wystawcę certyfikatu.
 - Dodawaj bilety i karty z witryn do Apple Wallet.
@@ -21,16 +30,12 @@
 - Przypnij stronę do folderu w dowolnej przestrzeni.
 - Dodaj stronę do ekranu początkowego z menu Udostępnij.
 - Zezwól na wyskakujące okienka tylko w jednej witrynie.
-- Strony nie pozostają już przyciemnione po ukryciu powiadomienia o plikach cookie.
 - Przypinaj karty w przełączniku kart i cofaj zamknięcie kilku kart naraz.
 - Synchronizacja włącza się po zalogowaniu. Jeśli sesja wygaśnie, aplikacja poprosi o ponowne zalogowanie.
 - Możesz podłączać i odłączać metody logowania do swojego konta.
 - Możesz skopiować link pobranego pliku.
 - Nakładki na stronach są domyślnie blokowane, a listę blokad, która się nie wczytała, można spróbować wczytać ponownie.
 - Karty prywatne są ukryte w przełączniku aplikacji.
-- Wyczyszczenie historii usuwa też ikony witryn i obrazy kart.
 - Po przewinięciu strony kończą się pod paskiem stanu i nad paskiem narzędzi.
 - Pole, w którym piszesz, pozostaje widoczne po rozłożeniu iPhone Duo.
-- VoiceOver odczytuje nazwę zwiniętego paska narzędzi i dociera do przycisków na pustych listach.
-- Pasek przestrzeni i przycisk Więcej już się nie zlewają.
 - Poprawiliśmy tłumaczenia w 46 językach.

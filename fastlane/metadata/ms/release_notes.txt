@@ -1,16 +1,25 @@
-- Butang bar bawah kini terapung di atas halaman. Untuk melabuhkan bar semula: Tetapan ▸ Bar Alamat ▸ Berlabuh.
-- Bar bawah boleh memaparkan alamat laman: Tetapan ▸ Bar Alamat ▸ Terapung dengan Alamat.
+- Alihkan tab dalam grid: tekan lama tab dan seretnya. Lepaskannya di antara tab yang disemat untuk menyematnya. Untuk menghidupkan grid: Tetapan ▸ Susun Atur Tab ▸ Grid.
+- Semat tab daripada menu halaman: Semat ▸ Semat Tab.
+- Bar terapung dengan alamat mempunyai butang Tab Baharu. Pilih bar daripada gambar: Tetapan ▸ Bar Bawah.
+- Dalam Muat turun, namakan semula fail, buat asal pemadaman atau paparkan fail daripada satu jenis sahaja.
+- Pautan yang melalui ubah hala dibuka dalam aplnya.
+- Carian mengikut penampilan cerah atau gelap sistem.
+- Tab, menu dan panel bertindak balas terhadap sentuhan anda semasa masih bergerak.
+- Bar bawah mengambil warna daripada bahagian halaman di bawahnya dan tidak lagi berkelip apabila anda menukar tab.
+- Berundur daripada tab yang dibuka oleh halaman akan membawa anda kembali ke halaman itu.
+- Menaip nombor akan mencarinya dan bukannya membukanya sebagai alamat.
+- Butang bar bawah kini terapung di atas halaman. Untuk melabuhkan bar semula: Tetapan ▸ Bar Bawah ▸ Berlabuh.
+- Bar bawah boleh memaparkan alamat laman: Tetapan ▸ Bar Bawah ▸ Terapung dengan Alamat.
 - Pada tab terakhir, leret bar sekali lagi untuk mencari dalam tab baharu.
 - Anda boleh mematikan Liquid Glass: Tetapan ▸ Liquid Glass.
 - Mencubit peta mengezum peta dan bukannya membuka tab anda.
 - Fail HTML, teks, PDF dan imej dibuka dalam tab, daripada Muat turun dan daripada apl lain.
 - Muat turun berada di bahagian bawah menu halaman.
 - Simpan imej dan video daripada Muat turun ke Foto.
-- Halaman boleh memenuhi seluruh skrin semasa anda menatal ke bawah, tanpa jalur yang tinggal di bawah: Tetapan ▸ Sembunyikan Bar Bawah Sepenuhnya Semasa Menatal.
+- Halaman boleh memenuhi seluruh skrin semasa anda menatal ke bawah, tanpa jalur yang tinggal di bawah: Tetapan ▸ Bar Bawah ▸ Sembunyikan Sepenuhnya.
 - Anda boleh menyokong OpenArc dengan tip sekali sahaja: Tetapan ▸ Sokong OpenArc.
 - Ringkasan halaman ditulis dalam bahasa apl, bukan bahasa halaman.
 - Halaman cerah tidak lagi berkelip putih sebelum “Mod Gelap Adaptif” menggelapkannya.
-- Bar status tidak lagi mengikut warna bar pemuatan laman.
 - Tetapan anda kekal apabila anda memadamkan OpenArc dan memasangnya semula.
 - Apabila sijil tapak tidak sah, halaman ralat menyatakan tapak itu, sebabnya dan pengeluar sijil.
 - Tambah tiket dan pas dari laman web ke Apple Wallet.
@@ -21,16 +30,12 @@
 - Semat halaman pada folder dalam mana-mana Ruang.
 - Tambahkan halaman pada Skrin Utama daripada Kongsi.
 - Benarkan pop timbul untuk satu tapak sahaja.
-- Halaman tidak lagi kekal gelap selepas notis kuki disembunyikan.
 - Semat tab dalam penukar tab, dan buat asal penutupan beberapa tab sekali gus.
 - Penyegerakan dihidupkan apabila anda log masuk. Jika sesi tamat, aplikasi meminta anda log masuk semula.
 - Sambungkan dan putuskan sambungan kaedah log masuk ke akaun anda.
 - Salin pautan muat turun.
 - Pop timbul dalam halaman disekat secara lalai, dan senarai sekatan yang gagal dimuatkan boleh dicuba semula.
 - Tab peribadi disembunyikan dalam penukar aplikasi.
-- Mengosongkan sejarah turut mengosongkan ikon tapak dan gambar tab.
 - Halaman berhenti di bawah bar status dan di atas bar alat selepas ditatal.
 - Medan tempat anda menaip kekal kelihatan apabila anda membuka lipatan iPhone Duo.
-- VoiceOver menyebut nama bar alat yang diruntuhkan dan dapat mencapai butang dalam senarai kosong.
-- Jalur Ruang dan butang Lagi tidak lagi bercantum.
 - Kami membetulkan terjemahan dalam 46 bahasa.

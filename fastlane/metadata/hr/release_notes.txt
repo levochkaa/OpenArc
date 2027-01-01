@@ -1,16 +1,25 @@
-- Gumbi donje trake sada lebde iznad stranice. Za ponovno usidravanje trake: Postavke ▸ Adresna traka ▸ Usidrena.
-- Donja traka može prikazivati adresu web-lokacije: Postavke ▸ Adresna traka ▸ Plutajuća s adresom.
+- Premještajte kartice u mreži: dodirnite i držite karticu pa je povucite. Ispustite je među prikvačene kartice da biste je prikvačili. Za uključivanje mreže: Postavke ▸ Raspored kartica ▸ Mreža.
+- Karticu možete prikvačiti iz izbornika stranice: Prikvači ▸ Prikvači karticu.
+- Plutajuća traka s adresom ima gumb „Nova kartica“. Traku odaberite prema slikama: Postavke ▸ Donja traka.
+- U „Preuzimanjima“ možete preimenovati datoteku, poništiti brisanje ili prikazati samo datoteke jedne vrste.
+- Poveznice koje prolaze kroz preusmjeravanje otvaraju se u svojim aplikacijama.
+- Pretraživanje prati svijetli ili tamni izgled sustava.
+- Kartice, izbornici i ploče reagiraju na dodir i dok se još kreću.
+- Donja traka preuzima boju dijela stranice ispod sebe i više ne bljesne kada mijenjate kartice.
+- Povratak s kartice koju je otvorila stranica vraća vas na tu stranicu.
+- Kada upišete broj, preglednik ga pretražuje umjesto da ga otvori kao adresu.
+- Gumbi donje trake sada lebde iznad stranice. Za ponovno usidravanje trake: Postavke ▸ Donja traka ▸ Usidrena.
+- Donja traka može prikazivati adresu web-lokacije: Postavke ▸ Donja traka ▸ Plutajuća s adresom.
 - Na zadnjoj kartici još jednom povucite po traci za pretraživanje u novoj kartici.
 - Liquid Glass možete isključiti: Postavke ▸ Liquid Glass.
 - Štipanje karte mijenja zumiranje karte umjesto da otvara kartice.
 - HTML, tekstne, PDF i slikovne datoteke otvaraju se u kartici, iz odjeljka „Preuzimanja“ i iz drugih aplikacija.
 - „Preuzimanja“ je na dnu izbornika stranice.
 - Spremajte slike i videozapise iz „Preuzimanja“ u Foto.
-- Stranice mogu zauzeti cijeli zaslon dok se pomičete prema dolje, bez trake pri dnu: Postavke ▸ Potpuno sakrij donju traku pri pomicanju.
+- Stranice mogu zauzeti cijeli zaslon dok se pomičete prema dolje, bez trake pri dnu: Postavke ▸ Donja traka ▸ Potpuno sakrij.
 - OpenArc možete podržati jednokratnom napojnicom: Postavke ▸ Podrži OpenArc.
 - Sažeci stranica dolaze na jeziku aplikacije, a ne na jeziku stranice.
 - Svijetle stranice više ne bljesnu bijelo prije nego što ih „Prilagodljivi tamni način rada” zatamni.
-- Traka stanja više ne preuzima boju trake učitavanja web-lokacije.
 - Postavke ostaju sačuvane kad izbrišete OpenArc i ponovno ga instalirate.
 - Kad certifikat web-lokacije nije valjan, stranica s pogreškom navodi web-lokaciju, razlog i izdavatelja certifikata.
 - Dodajte ulaznice i kartice s web-lokacija u Apple Wallet.
@@ -21,16 +30,12 @@
 - Prikvačite stranicu u mapu u bilo kojem prostoru.
 - Dodajte stranicu na početni zaslon iz izbornika Podijeli.
 - Dopustite skočne prozore za pojedino web-mjesto.
-- Stranice više ne ostaju zatamnjene nakon skrivanja obavijesti o kolačićima.
 - Prikvačite kartice u izmjenjivaču kartica i poništite zatvaranje više kartica odjednom.
 - Sinkronizacija se uključuje kada se prijavite. Ako sesija završi, aplikacija traži da se ponovno prijavite.
 - Povežite načine prijave na svoj račun ili prekinite vezu s njima.
 - Kopirajte vezu preuzimanja.
 - Prozorčići na stranicama blokiraju se prema zadanim postavkama, a popis za blokiranje koji se nije učitao možete pokušati učitati ponovno.
 - Anonimne kartice skrivene su u izmjenjivaču aplikacija.
-- Brisanjem povijesti brišu se i ikone web-mjesta i slike kartica.
 - Nakon pomicanja stranice završavaju ispod trake stanja i iznad alatne trake.
 - Polje u koje pišete ostaje vidljivo kada rasklopite iPhone Duo.
-- VoiceOver izgovara naziv sažete alatne trake i dolazi do gumba praznih popisa.
-- Traka prostora i gumb Više više se ne stapaju.
 - Ispravili smo prijevode na 46 jezika.

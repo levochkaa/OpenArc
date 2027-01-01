@@ -1,0 +1,17 @@
+- Mueve las pestañas en la cuadrícula: mantén presionada una pestaña y arrástrala. Suéltala entre las pestañas fijadas para fijarla. Para activar la cuadrícula: Configuración ▸ Disposición de pestañas ▸ Cuadrícula.
+- Fija una pestaña desde el menú de la página: Fijar ▸ Fijar pestaña.
+- La barra flotante con la dirección tiene un botón “Nueva pestaña”. Elige la barra a partir de imágenes: Configuración ▸ Barra inferior.
+- Las páginas se ven difuminadas detrás de la barra de estado.
+- Los enlaces de las apps que usan un navegador integrado se abren en una ventana de OpenArc sobre la app. Ciérrala para volver a la app.
+- En “Descargas”, cambia el nombre de un archivo, deshaz una eliminación o muestra solo los archivos de un tipo.
+- Los enlaces que pasan por una redirección se abren en sus apps.
+- La búsqueda sigue la apariencia clara u oscura del sistema.
+- Puedes hacer que las páginas se desplacen más lento y con más suavidad: Configuración ▸ Desplazamiento suave.
+- Las páginas se desplazan con más fluidez.
+- Las pestañas, los menús y los paneles responden al toque mientras todavía se están moviendo.
+- La barra inferior toma el color de la parte de la página que tiene debajo y ya no parpadea al cambiar de pestaña.
+- Al regresar desde una pestaña que abrió una página, vuelves a esa página.
+- Al escribir un número, se busca en lugar de abrirse como una dirección.
+- Cuando cierras rápidamente todas las pestañas deslizándolas, la última ya no vuelve a aparecer.
+- La barra de estado permanece visible en los teléfonos plegables.
+- Con “Efectos de vidrio” desactivado, la barra y los paneles conservan el desenfoque.

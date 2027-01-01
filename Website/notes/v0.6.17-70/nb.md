@@ -1,0 +1,17 @@
+- Flytt faner i rutenettet: hold på en fane og dra den. Slipp den blant de festede fanene for å feste den. Slik slår du på rutenettet: Innstillinger ▸ Fanevisning ▸ Rutenett.
+- Fest en fane fra sidemenyen: Fest ▸ Fest fane.
+- Den flytende linjen med adressen har knappen «Ny fane». Velg linjen ut fra bilder: Innstillinger ▸ Bunnlinje.
+- Sider skinner gjennom en uskarphet bak statuslinjen.
+- Lenker fra apper med innebygd nettleser åpnes i et OpenArc-vindu over appen. Lukk det for å gå tilbake til appen.
+- I «Nedlastinger» kan du gi en fil nytt navn, angre en sletting eller bare vise filer av én type.
+- Lenker som går via en omdirigering, åpnes i appene sine.
+- Søk følger systemets lyse eller mørke utseende.
+- Du kan få sider til å rulle saktere og jevnere: Innstillinger ▸ Jevn rulling.
+- Sider ruller jevnere.
+- Faner, menyer og paneler reagerer på berøringen din mens de fortsatt beveger seg.
+- Den nederste linjen tar farge etter delen av siden under den og blinker ikke lenger når du bytter fane.
+- Går du tilbake fra en fane som en side har åpnet, kommer du tilbake til den siden.
+- Når du skriver inn et tall, søkes det etter det i stedet for at det åpnes som en adresse.
+- Når du raskt sveiper bort alle fanene, kommer den siste ikke lenger tilbake.
+- Statuslinjen forblir synlig på brettbare telefoner.
+- Når «Glasseffekter» er slått av, beholder linjen og panelene uskarpheten.

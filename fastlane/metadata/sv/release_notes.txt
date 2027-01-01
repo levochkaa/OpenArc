@@ -1,16 +1,25 @@
-- Knapparna i det nedre fältet svävar nu över sidan. Så här dockar du fältet igen: Inställningar ▸ Adressfält ▸ Dockat.
-- Det nedre fältet kan visa webbplatsens adress: Inställningar ▸ Adressfält ▸ Flytande med adress.
+- Flytta flikar i rutnätet: håll på en flik och dra den. Släpp den bland de fästa flikarna för att fästa den. Så här slår du på rutnätet: Inställningar ▸ Fliklayout ▸ Rutnät.
+- Fäst en flik från sidmenyn: Fäst ▸ Fäst flik.
+- Det flytande fältet med adressen har knappen ”Ny flik”. Välj fält utifrån bilder: Inställningar ▸ Nedre fält.
+- I ”Nedladdningar” kan du byta namn på en fil, ångra en borttagning eller visa bara filer av en viss sort.
+- Länkar som går via en omdirigering öppnas i sina appar.
+- Sökningen följer systemets ljusa eller mörka utseende.
+- Flikar, menyer och paneler reagerar på din beröring medan de fortfarande rör sig.
+- Det nedre fältet tar färg efter den del av sidan som ligger under det och blinkar inte längre när du byter flik.
+- Går du bakåt från en flik som en sida har öppnat kommer du tillbaka till den sidan.
+- När du skriver in ett tal söker webbläsaren efter det i stället för att öppna det som en adress.
+- Knapparna i det nedre fältet svävar nu över sidan. Så här dockar du fältet igen: Inställningar ▸ Nedre fält ▸ Dockat.
+- Det nedre fältet kan visa webbplatsens adress: Inställningar ▸ Nedre fält ▸ Flytande med adress.
 - På den sista fliken sveper du en gång till längs fältet för att söka i en ny flik.
 - Du kan stänga av Liquid Glass: Inställningar ▸ Liquid Glass.
 - När du nyper på en karta zoomas kartan i stället för att flikarna öppnas.
 - HTML-, text-, PDF- och bildfiler öppnas i en flik, både från Nedladdningar och från andra appar.
 - Nedladdningar finns längst ner i sidans meny.
 - Spara bilder och videor från Nedladdningar i Bilder.
-- Sidor kan fylla hela skärmen när du rullar nedåt, utan någon remsa längst ned: Inställningar ▸ Dölj nedre fältet helt vid rullning.
+- Sidor kan fylla hela skärmen när du rullar nedåt, utan någon remsa längst ned: Inställningar ▸ Nedre fält ▸ Dölj helt.
 - Du kan stödja OpenArc med engångsdricks: Inställningar ▸ Stöd OpenArc.
 - Sammanfattningar av sidor är på appens språk, inte sidans.
 - Ljusa sidor blinkar inte längre vitt innan ”Adaptivt mörkt läge” gör dem mörka.
-- Statusfältet får inte längre samma färg som en webbplats laddningsfält.
 - Dina inställningar finns kvar när du raderar OpenArc och installerar appen igen.
 - När en webbplats certifikat är ogiltigt visar felsidan webbplatsen, orsaken och vem som utfärdat certifikatet.
 - Lägg till biljetter och kort från webbplatser i Apple Wallet.
@@ -21,16 +30,12 @@
 - Fäst en sida i en mapp i valfritt utrymme.
 - Lägg till en sida på hemskärmen från Dela.
 - Tillåt popup-fönster för en enskild webbplats.
-- Sidor förblir inte längre mörka när ett cookiemeddelande har dolts.
 - Fäst flikar i flikväxlaren och ångra stängningen av flera på en gång.
 - Synkroniseringen slås på när du loggar in. Om sessionen avslutas ber appen dig att logga in igen.
 - Anslut och koppla från olika sätt att logga in på ditt konto.
 - Kopiera länken till en hämtning.
 - Rutor på sidor blockeras som standard, och du kan försöka igen med en blockeringslista som inte gick att läsa in.
 - Privata flikar är dolda i appväxlaren.
-- När du rensar historiken rensas även webbplatsikoner och flikbilder.
 - Sidor stannar under statusfältet och ovanför verktygsfältet efter att du har rullat.
 - Fältet du skriver i förblir synligt när du viker upp iPhone Duo.
-- VoiceOver läser upp namnet på det hopfällda verktygsfältet och når knapparna i tomma listor.
-- Raden med utrymmen och knappen Mer flyter inte längre ihop.
 - Vi har rättat översättningar på 46 språk.

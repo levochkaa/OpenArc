@@ -1,16 +1,25 @@
-- De knoppen van de onderste balk zweven nu boven de pagina. Zo zet je de balk weer vast: Instellingen ▸ Adresbalk ▸ Vast.
-- De onderste balk kan het adres van de site tonen: Instellingen ▸ Adresbalk ▸ Zwevend met adres.
+- Verplaats tabbladen in het raster: houd een tabblad ingedrukt en sleep het. Zet het bij de vastgezette tabbladen neer om het vast te zetten. Zo zet je het raster aan: Instellingen ▸ Tabbladweergave ▸ Raster.
+- Zet een tabblad vast via het paginamenu: Vastzetten ▸ Tabblad vastzetten.
+- De zwevende balk met het adres heeft een knop ‘Nieuw tabblad’. Kies de balk aan de hand van afbeeldingen: Instellingen ▸ Onderste balk.
+- In ‘Downloads’ kun je de naam van een bestand wijzigen, verwijderen ongedaan maken of alleen bestanden van één soort tonen.
+- Links die via een omleiding gaan, openen in hun apps.
+- Zoeken volgt de lichte of donkere weergave van het systeem.
+- Tabbladen, menu’s en panelen reageren op je aanraking terwijl ze nog bewegen.
+- De onderste balk neemt de kleur over van het deel van de pagina eronder en knippert niet meer als je van tabblad wisselt.
+- Ga je terug vanaf een tabblad dat een pagina heeft geopend, dan kom je weer op die pagina.
+- Als je een getal typt, wordt ernaar gezocht in plaats van het als adres te openen.
+- De knoppen van de onderste balk zweven nu boven de pagina. Zo zet je de balk weer vast: Instellingen ▸ Onderste balk ▸ Vast.
+- De onderste balk kan het adres van de site tonen: Instellingen ▸ Onderste balk ▸ Zwevend met adres.
 - Veeg op het laatste tabblad nog een keer over de balk om in een nieuw tabblad te zoeken.
 - Je kunt Liquid Glass uitzetten: Instellingen ▸ Liquid Glass.
 - Knijpen op een kaart zoomt de kaart in plaats van je tabbladen te openen.
 - HTML-, tekst-, pdf- en afbeeldingsbestanden openen in een tabblad, vanuit Downloads en vanuit andere apps.
 - Downloads staat onder aan het paginamenu.
 - Bewaar afbeeldingen en video’s uit Downloads in Foto’s.
-- Pagina’s kunnen het hele scherm vullen als je naar beneden scrolt, zonder strook onderaan: Instellingen ▸ Onderste balk volledig verbergen bij scrollen.
+- Pagina’s kunnen het hele scherm vullen als je naar beneden scrolt, zonder strook onderaan: Instellingen ▸ Onderste balk ▸ Volledig verbergen.
 - Je kunt OpenArc steunen met een eenmalige fooi: Instellingen ▸ OpenArc steunen.
 - Samenvattingen van pagina’s zijn in de taal van de app, niet in die van de pagina.
 - Lichte pagina’s flitsen niet meer wit op voordat ‘Adaptieve donkere modus’ ze donker maakt.
-- De statusbalk neemt niet meer de kleur over van de laadbalk van een site.
 - Je instellingen blijven bewaard als je OpenArc verwijdert en opnieuw installeert.
 - Als het certificaat van een site ongeldig is, noemt de foutpagina de site, de reden en wie het certificaat heeft uitgegeven.
 - Voeg tickets en passen van websites toe aan Apple Wallet.
@@ -21,16 +30,12 @@
 - Zet een pagina vast in een map in elke ruimte.
 - Zet een pagina op je beginscherm via Delen.
 - Sta pop-ups toe voor één site.
-- Pagina's blijven niet meer donker nadat een cookiemelding is verborgen.
 - Zet tabbladen vast in de tabbladwisselaar en maak het ongedaan als je er meerdere tegelijk hebt gesloten.
 - Synchronisatie gaat aan als je inlogt. Als de sessie verloopt, vraagt de app je om opnieuw in te loggen.
 - Koppel en ontkoppel de manieren waarop je inlogt bij je account.
 - Kopieer de link van een download.
 - Vensters op pagina’s worden standaard geblokkeerd, en een blokkeerlijst die niet kon worden geladen, kun je opnieuw proberen.
 - Privétabbladen zijn verborgen in de appkiezer.
-- Als je de geschiedenis wist, worden ook sitepictogrammen en afbeeldingen van tabbladen gewist.
 - Pagina’s stoppen na het scrollen onder de statusbalk en boven de werkbalk.
 - Het veld waarin je typt, blijft in beeld als je iPhone Duo openvouwt.
-- VoiceOver noemt de naam van de samengevouwen werkbalk en bereikt de knoppen van lege lijsten.
-- De balk met ruimtes en de knop Meer lopen niet meer in elkaar over.
 - We hebben vertalingen in 46 talen verbeterd.

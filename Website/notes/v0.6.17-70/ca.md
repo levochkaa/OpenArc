@@ -1,0 +1,17 @@
+- Mou les pestanyes a la quadrícula: mantén premuda una pestanya i arrossega-la. Deixa-la anar entre les pestanyes fixades per fixar-la. Per activar la quadrícula: Configuració ▸ Disposició de les pestanyes ▸ Quadrícula.
+- Fixa una pestanya des del menú de la pàgina: Fixa ▸ Fixa la pestanya.
+- La barra flotant amb l’adreça té un botó «Pestanya nova». Tria la barra a partir d’imatges: Configuració ▸ Barra inferior.
+- Les pàgines es veuen difuminades darrere la barra d’estat.
+- Els enllaços de les aplicacions que fan servir un navegador integrat s’obren en una finestra de l’OpenArc per damunt de l’aplicació. Tanca-la per tornar a l’aplicació.
+- A «Baixades», canvia el nom d’un fitxer, desfés una supressió o mostra només els fitxers d’un tipus.
+- Els enllaços que passen per una redirecció s’obren a les seves aplicacions.
+- La cerca segueix l’aparença clara o fosca del sistema.
+- Pots fer que les pàgines es desplacin més a poc a poc i amb més suavitat: Configuració ▸ Desplaçament suau.
+- Les pàgines es desplacen amb més fluïdesa.
+- Les pestanyes, els menús i els plafons responen al tacte mentre encara s’estan movent.
+- La barra inferior agafa el color de la part de la pàgina que té a sota i ja no parpelleja quan canvies de pestanya.
+- En tornar enrere des d’una pestanya que ha obert una pàgina, tornes a aquella pàgina.
+- En escriure un número, se cerca en lloc d’obrir-se com una adreça.
+- Quan fas lliscar ràpidament totes les pestanyes per tancar-les, l’última ja no torna a aparèixer.
+- La barra d’estat es manté visible als telèfons plegables.
+- Amb «Efectes de vidre» desactivat, la barra i els plafons conserven el desenfocament.

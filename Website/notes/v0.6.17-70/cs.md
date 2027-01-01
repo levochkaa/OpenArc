@@ -1,0 +1,17 @@
+- Přesouvejte karty v mřížce: podržte kartu a přetáhněte ji. Přetažením mezi připnuté karty ji připnete. Mřížku zapnete takto: Nastavení ▸ Rozložení karet ▸ Mřížka.
+- Kartu můžete připnout z nabídky stránky: Připnout ▸ Připnout kartu.
+- Plovoucí lišta s adresou má tlačítko „Nová karta“. Lištu si vyberete podle obrázků: Nastavení ▸ Spodní lišta.
+- Stránky prosvítají přes rozostření za stavovým řádkem.
+- Odkazy z aplikací, které používají vestavěný prohlížeč, se otevírají v okně OpenArc nad aplikací. Zavřením okna se vrátíte do aplikace.
+- Ve „Stahování“ můžete přejmenovat soubor, vrátit smazání nebo zobrazit jen soubory jednoho druhu.
+- Odkazy, které vedou přes přesměrování, se otevírají ve svých aplikacích.
+- Vyhledávání se řídí světlým nebo tmavým vzhledem systému.
+- Stránky se mohou posouvat pomaleji a plynuleji: Nastavení ▸ Plynulé posouvání.
+- Stránky se posouvají plynuleji.
+- Karty, nabídky a panely reagují na dotyk, i když se ještě pohybují.
+- Spodní lišta přebírá barvu té části stránky, která je pod ní, a při přepínání karet už neblikne.
+- Když se vrátíte zpět z karty, kterou otevřela stránka, dostanete se na tuto stránku.
+- Po zadání čísla ho prohlížeč vyhledá, místo aby ho otevřel jako adresu.
+- Když rychle odsunete všechny karty, poslední už se nevrací.
+- Stavový řádek zůstává na skládacích telefonech viditelný.
+- Když jsou „Efekty skla“ vypnuté, lišta a panely si zachovají rozostření.

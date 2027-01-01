@@ -1,16 +1,25 @@
-- Tlačidlá dolnej lišty sa teraz vznášajú nad stránkou. Lištu znova ukotvíte takto: Nastavenia ▸ Panel s adresou ▸ Ukotvený.
-- Dolná lišta môže zobrazovať adresu webu: Nastavenia ▸ Panel s adresou ▸ Plávajúci s adresou.
+- Presúvajte karty v mriežke: podržte kartu a potiahnite ju. Potiahnutím medzi pripnuté karty ju pripnete. Mriežku zapnete takto: Nastavenia ▸ Rozloženie kariet ▸ Mriežka.
+- Kartu môžete pripnúť z ponuky stránky: Pripnúť ▸ Pripnúť kartu.
+- Plávajúca lišta s adresou má tlačidlo „Nová karta“. Lištu si vyberiete podľa obrázkov: Nastavenia ▸ Spodná lišta.
+- V časti „Sťahovanie“ môžete premenovať súbor, vrátiť odstránenie alebo zobraziť len súbory jedného druhu.
+- Odkazy, ktoré vedú cez presmerovanie, sa otvárajú vo svojich aplikáciách.
+- Vyhľadávanie sa riadi svetlým alebo tmavým vzhľadom systému.
+- Karty, ponuky a panely reagujú na dotyk, aj keď sa ešte pohybujú.
+- Dolná lišta preberá farbu tej časti stránky, ktorá je pod ňou, a pri prepínaní kariet už neblikne.
+- Keď sa vrátite späť z karty, ktorú otvorila stránka, dostanete sa na túto stránku.
+- Po zadaní čísla ho prehliadač vyhľadá, namiesto aby ho otvoril ako adresu.
+- Tlačidlá dolnej lišty sa teraz vznášajú nad stránkou. Lištu znova ukotvíte takto: Nastavenia ▸ Spodná lišta ▸ Ukotvený.
+- Dolná lišta môže zobrazovať adresu webu: Nastavenia ▸ Spodná lišta ▸ Plávajúci s adresou.
 - Na poslednom paneli potiahnite po lište ešte raz a môžete hľadať v novom paneli.
 - Liquid Glass môžete vypnúť: Nastavenia ▸ Liquid Glass.
 - Zovretie prstov na mape mení priblíženie mapy namiesto otvorenia panelov.
 - Súbory HTML, textové súbory, PDF a obrázky sa otvárajú na karte, zo sekcie „Sťahovanie“ aj z iných aplikácií.
 - „Sťahovanie“ nájdete dole v ponuke stránky.
 - Ukladajte obrázky a videá zo „Sťahovania“ do Fotiek.
-- Stránka môže pri posúvaní nadol zabrať celú obrazovku, bez pruhu dole: Nastavenia ▸ Pri posúvaní úplne skryť spodnú lištu.
+- Stránka môže pri posúvaní nadol zabrať celú obrazovku, bez pruhu dole: Nastavenia ▸ Spodná lišta ▸ Úplne skryť.
 - OpenArc môžete podporiť jednorazovým sprepitným: Nastavenia ▸ Podporiť OpenArc.
 - Zhrnutia stránok sú v jazyku aplikácie, nie stránky.
 - Svetlé stránky už nebliknú nabielo, kým ich „Adaptívny tmavý režim“ stmaví.
-- Stavový riadok už nepreberá farbu ukazovateľa načítania webu.
 - Nastavenia zostanú zachované, keď OpenArc vymažete a znova nainštalujete.
 - Keď certifikát webu nie je platný, chybová stránka uvádza web, dôvod a vydavateľa certifikátu.
 - Pridávajte vstupenky a karty z webov do Apple Wallet.
@@ -21,16 +30,12 @@
 - Pripnite stránku do priečinka v ktoromkoľvek priestore.
 - Pridajte stránku na plochu z ponuky Zdieľať.
 - Povoľte vyskakovacie okná len pre jeden web.
-- Stránky už po skrytí oznámenia o súboroch cookie nezostávajú stmavené.
 - Pripínajte karty v prepínači kariet a vráťte späť zatvorenie viacerých kariet naraz.
 - Synchronizácia sa zapne, keď sa prihlásite. Ak sa relácia skončí, aplikácia vás požiada o nové prihlásenie.
 - Pripájajte a odpájajte spôsoby, ktorými sa prihlasujete do účtu.
 - Skopírujte odkaz na stiahnutý súbor.
 - Okná na stránkach sú predvolene blokované a blokovací zoznam, ktorý sa nenačítal, môžete skúsiť načítať znova.
 - Karty inkognito sú v prepínači aplikácií skryté.
-- Vymazanie histórie vymaže aj ikony webov a obrázky kariet.
 - Stránky sa po posunutí zastavia pod stavovým riadkom a nad panelom s nástrojmi.
 - Pole, do ktorého píšete, zostane viditeľné, keď rozložíte iPhone Duo.
-- VoiceOver prečíta názov zbaleného panela s nástrojmi a dostane sa k tlačidlám prázdnych zoznamov.
-- Pás priestorov a tlačidlo Viac už nesplývajú.
 - Opravili sme preklady v 46 jazykoch.

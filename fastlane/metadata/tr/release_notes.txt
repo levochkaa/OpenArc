@@ -1,16 +1,25 @@
-- Alt çubuğun düğmeleri artık sayfanın üzerinde yüzüyor. Çubuğu yeniden sabitlemek için: Ayarlar ▸ Adres Çubuğu ▸ Sabit.
-- Alt çubuk sitenin adresini gösterebilir: Ayarlar ▸ Adres Çubuğu ▸ Adresli Yüzen.
+- Sekmeleri ızgarada taşıyın: bir sekmeye basılı tutup sürükleyin. Sabitlemek için sabitlenmiş sekmelerin arasına bırakın. Izgarayı açmak için: Ayarlar ▸ Sekme Düzeni ▸ Izgara.
+- Sayfa menüsünden bir sekmeyi sabitleyin: Sabitle ▸ Sekmeyi Sabitle.
+- Adresli yüzen çubukta Yeni Sekme düğmesi var. Çubuğu resimlerden seçin: Ayarlar ▸ Alt Çubuk.
+- İndirilenler’de bir dosyayı yeniden adlandırın, silme işlemini geri alın veya yalnızca tek türdeki dosyaları gösterin.
+- Yönlendirmeden geçen bağlantılar kendi uygulamalarında açılır.
+- Arama, sistemin açık veya koyu görünümüne uyar.
+- Sekmeler, menüler ve paneller hareket ederken de dokunuşunuza yanıt verir.
+- Alt çubuk rengini sayfanın altında kalan bölümünden alıyor ve sekme değiştirdiğinizde artık yanıp sönmüyor.
+- Bir sayfanın açtığı sekmeden geri gitmek sizi o sayfaya döndürür.
+- Bir sayı yazdığınızda adres olarak açılmak yerine aranır.
+- Alt çubuğun düğmeleri artık sayfanın üzerinde yüzüyor. Çubuğu yeniden sabitlemek için: Ayarlar ▸ Alt Çubuk ▸ Sabit.
+- Alt çubuk sitenin adresini gösterebilir: Ayarlar ▸ Alt Çubuk ▸ Adresli Yüzen.
 - Son sekmede çubuğu bir kez daha kaydırarak yeni sekmede arama yapın.
 - Liquid Glass’ı kapatabilirsiniz: Ayarlar ▸ Liquid Glass.
 - Haritada iki parmağı kıstırmak sekmeleri açmak yerine haritayı yakınlaştırır veya uzaklaştırır.
 - HTML, metin, PDF ve görüntü dosyaları sekmede açılır: hem “İndirilenler” bölümünden hem de diğer uygulamalardan.
 - “İndirilenler” sayfa menüsünün en altında.
 - “İndirilenler”deki görselleri ve videoları Fotoğraflar’a kaydedin.
-- Aşağı kaydırırken sayfalar altta şerit kalmadan tüm ekranı kaplayabilir: Ayarlar ▸ Kaydırırken Alt Çubuğu Tamamen Gizle.
+- Aşağı kaydırırken sayfalar altta şerit kalmadan tüm ekranı kaplayabilir: Ayarlar ▸ Alt Çubuk ▸ Tamamen Gizle.
 - OpenArc’ı tek seferlik bir bahşişle destekleyebilirsiniz: Ayarlar ▸ OpenArc’ı Destekle.
 - Sayfa özetleri sayfanın değil, uygulamanın dilinde gelir.
 - Açık renkli sayfalar, “Uyarlanabilir Koyu Mod” onları koyulaştırmadan önce artık beyaz parlamıyor.
-- Durum çubuğu artık sitenin yükleme çubuğunun rengini almıyor.
 - OpenArc’ı silip yeniden yüklediğinizde ayarlarınız korunur.
 - Bir sitenin sertifikası geçersiz olduğunda hata sayfası siteyi, nedeni ve sertifikayı vereni gösterir.
 - Web sitelerindeki biletleri ve kartları Apple Wallet’a ekleyin.
@@ -21,16 +30,12 @@
 - Bir sayfayı istediğiniz Alandaki bir klasöre sabitleyin.
 - Paylaş menüsünden bir sayfayı Ana Ekrana ekleyin.
 - Açılır pencerelere tek bir site için izin verin.
-- Çerez bildirimi gizlendikten sonra sayfalar artık karanlık kalmıyor.
 - Sekme değiştiricide sekmeleri sabitleyin ve birden fazla sekmeyi aynı anda kapatmayı geri alın.
 - Oturum açtığınızda senkronizasyon da açılıyor. Oturum sona ererse uygulama yeniden oturum açmanızı istiyor.
 - Hesabınızda oturum açma yöntemlerini bağlayın veya bağlantılarını kesin.
 - Bir indirmenin bağlantısını kopyalayın.
 - Sayfa içi pencereler varsayılan olarak engelleniyor ve yüklenemeyen bir engelleme listesi yeniden denenebiliyor.
 - Özel sekmeler uygulama değiştiricide gizleniyor.
-- Geçmişi temizlemek site simgelerini ve sekme görüntülerini de temizliyor.
 - Sayfalar kaydırmadan sonra durum çubuğunun altında ve araç çubuğunun üstünde duruyor.
 - iPhone Duo’yu açtığınızda yazdığınız alan görünür kalıyor.
-- VoiceOver, daraltılmış araç çubuğunun adını okuyor ve boş listelerdeki düğmelere ulaşıyor.
-- Alanlar şeridi ile Daha Fazla düğmesi artık birbirine karışmıyor.
 - 46 dildeki çevirileri düzelttik.

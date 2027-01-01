@@ -1,16 +1,25 @@
-- Os botões da barra inferior flutuam agora sobre a página. Para ancorar de novo a barra: Definições ▸ Barra de endereço ▸ Ancorada.
-- A barra inferior pode mostrar o endereço do site: Definições ▸ Barra de endereço ▸ Flutuante com endereço.
+- Mova os separadores na grelha: mantenha premido um separador e arraste-o. Largue-o entre os separadores fixados para o fixar. Para ativar a grelha: Definições ▸ Vista dos separadores ▸ Grelha.
+- Fixe um separador a partir do menu da página: Fixar ▸ Fixar separador.
+- A barra flutuante com o endereço tem um botão “Novo separador”. Escolha a barra através de imagens: Definições ▸ Barra inferior.
+- Em “Transferências”, mude o nome de um ficheiro, anule uma eliminação ou mostre apenas os ficheiros de um tipo.
+- Os links que passam por um redirecionamento abrem nas respetivas aplicações.
+- A pesquisa segue o aspeto claro ou escuro do sistema.
+- Os separadores, menus e painéis respondem ao toque enquanto ainda estão em movimento.
+- A barra inferior assume a cor da parte da página que está por baixo e já não pisca quando muda de separador.
+- Retroceder a partir de um separador aberto por uma página leva-o de volta a essa página.
+- Ao escrever um número, este é pesquisado em vez de ser aberto como um endereço.
+- Os botões da barra inferior flutuam agora sobre a página. Para ancorar de novo a barra: Definições ▸ Barra inferior ▸ Ancorada.
+- A barra inferior pode mostrar o endereço do site: Definições ▸ Barra inferior ▸ Flutuante com endereço.
 - No último separador, deslize mais uma vez na barra para pesquisar num novo separador.
 - Pode desativar o Liquid Glass: Definições ▸ Liquid Glass.
 - Beliscar um mapa altera o zoom do mapa em vez de abrir os separadores.
 - Os ficheiros HTML, de texto, PDF e de imagem abrem num separador, a partir de “Transferências” e de outras aplicações.
 - “Transferências” está no fundo do menu da página.
 - Guarde imagens e vídeos de “Transferências” em Fotografias.
-- As páginas podem ocupar o ecrã inteiro quando desloca para baixo, sem faixa na parte inferior: Definições ▸ Ocultar totalmente a barra inferior ao deslocar.
+- As páginas podem ocupar o ecrã inteiro quando desloca para baixo, sem faixa na parte inferior: Definições ▸ Barra inferior ▸ Ocultar totalmente.
 - Pode apoiar o OpenArc com uma gorjeta única: Definições ▸ Apoiar o OpenArc.
 - Os resumos de páginas surgem no idioma da aplicação e não no da página.
 - As páginas claras já não piscam a branco antes de o «Modo escuro adaptável» as escurecer.
-- A barra de estado já não assume a cor da barra de carregamento de um site.
 - As suas definições mantêm-se se apagar o OpenArc e o instalar de novo.
 - Quando o certificado de um site não é válido, a página de erro indica o site, o motivo e quem emitiu o certificado.
 - Adicione bilhetes e cartões de sites ao Apple Wallet.
@@ -21,16 +30,12 @@
 - Fixe uma página numa pasta de qualquer espaço.
 - Adicione uma página ao ecrã principal a partir de Partilhar.
 - Permita pop-ups num único site.
-- As páginas já não ficam escurecidas depois de ocultar um aviso de cookies.
 - Fixe separadores no seletor de separadores e anule o fecho de vários de uma vez.
 - A sincronização é ativada quando inicia sessão. Se a sessão terminar, a aplicação pede-lhe que inicie sessão novamente.
 - Associe e desassocie os métodos de início de sessão da sua conta.
 - Copie o link de uma transferência.
 - As janelas nas páginas são bloqueadas por predefinição, e pode tentar novamente quando uma lista de bloqueio não carrega.
 - Os separadores privados ficam ocultos no seletor de aplicações.
-- Limpar o histórico também limpa os ícones dos sites e as imagens dos separadores.
 - As páginas param abaixo da barra de estado e acima da barra de ferramentas depois do deslocamento.
 - O campo em que escreve mantém-se visível quando abre o iPhone Duo.
-- O VoiceOver diz o nome da barra de ferramentas recolhida e chega aos botões das listas vazias.
-- A barra de espaços e o botão Mais já não se misturam.
 - Corrigimos traduções em 46 idiomas.

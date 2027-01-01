@@ -1,16 +1,25 @@
-- Butoanele barei de jos plutesc acum deasupra paginii. Pentru a ancora din nou bara: Setări ▸ Bară de adrese ▸ Ancorată.
-- Bara de jos poate afișa adresa site-ului: Setări ▸ Bară de adrese ▸ Flotantă cu adresă.
+- Mutați filele în grilă: țineți apăsat pe o filă și trageți-o. Plasați-o între filele fixate pentru a o fixa. Pentru a activa grila: Setări ▸ Aspectul filelor ▸ Grilă.
+- Fixați o filă din meniul paginii: Fixează ▸ Fixează fila.
+- Bara flotantă cu adresa are un buton „Filă nouă”. Alegeți bara după imagini: Setări ▸ Bara de jos.
+- În „Descărcări” puteți redenumi un fișier, anula o ștergere sau afișa doar fișierele de un singur tip.
+- Linkurile care trec printr-o redirecționare se deschid în aplicațiile lor.
+- Căutarea urmează aspectul luminos sau întunecat al sistemului.
+- Filele, meniurile și panourile reacționează la atingere chiar și în timp ce încă se mișcă.
+- Bara de jos preia culoarea porțiunii de pagină de sub ea și nu mai clipește când comutați între file.
+- Dacă reveniți înapoi dintr-o filă deschisă de o pagină, ajungeți din nou la acea pagină.
+- Când introduceți un număr, acesta este căutat în loc să fie deschis ca adresă.
+- Butoanele barei de jos plutesc acum deasupra paginii. Pentru a ancora din nou bara: Setări ▸ Bara de jos ▸ Ancorată.
+- Bara de jos poate afișa adresa site-ului: Setări ▸ Bara de jos ▸ Flotantă cu adresă.
 - Pe ultima filă, glisați încă o dată pe bară pentru a căuta într-o filă nouă.
 - Puteți dezactiva Liquid Glass: Setări ▸ Liquid Glass.
 - Ciupirea unei hărți schimbă zoomul hărții în loc să deschidă filele.
 - Fișierele HTML, text, PDF și imaginile se deschid într-o filă, din „Descărcări” și din alte aplicații.
 - „Descărcări” se află în partea de jos a meniului paginii.
 - Salvați imagini și videoclipuri din „Descărcări” în Poze.
-- Paginile pot ocupa tot ecranul când derulezi în jos, fără nicio bandă în partea de jos: Setări ▸ Ascunde complet bara de jos la derulare.
+- Paginile pot ocupa tot ecranul când derulezi în jos, fără nicio bandă în partea de jos: Setări ▸ Bara de jos ▸ Ascunde complet.
 - Poți susține OpenArc cu un bacșiș unic: Setări ▸ Susține OpenArc.
 - Rezumatele paginilor sunt în limba aplicației, nu în cea a paginii.
 - Paginile deschise la culoare nu mai clipesc alb înainte ca „Modul întunecat adaptiv” să le întunece.
-- Bara de stare nu mai preia culoarea barei de încărcare a unui site.
 - Configurările se păstrează când ștergeți OpenArc și îl instalați din nou.
 - Când certificatul unui site nu este valid, pagina de eroare indică site-ul, motivul și cine a emis certificatul.
 - Adăugați bilete și carduri de pe site-uri în Apple Wallet.
@@ -21,16 +30,12 @@
 - Fixați o pagină într-un dosar din orice spațiu.
 - Adăugați o pagină pe ecranul principal din Distribuie.
 - Permiteți ferestrele pop-up pentru un singur site.
-- Paginile nu mai rămân întunecate după ascunderea unei notificări despre cookie-uri.
 - Fixează file în comutatorul de file și anulează închiderea mai multor file deodată.
 - Sincronizarea se activează când te autentifici. Dacă sesiunea se încheie, aplicația îți cere să te autentifici din nou.
 - Conectează și deconectează metodele prin care te autentifici în cont.
 - Copiază linkul unei descărcări.
 - Ferestrele din pagini sunt blocate în mod prestabilit, iar o listă de blocare care nu s-a încărcat poate fi încercată din nou.
 - Filele private sunt ascunse în comutatorul de aplicații.
-- Ștergerea istoricului șterge și pictogramele site-urilor și imaginile filelor.
 - După derulare, paginile se opresc sub bara de stare și deasupra barei de instrumente.
 - Câmpul în care scrii rămâne vizibil când deschizi iPhone Duo.
-- VoiceOver rostește numele barei de instrumente restrânse și ajunge la butoanele listelor goale.
-- Bara de spații și butonul Mai multe nu se mai contopesc.
 - Am corectat traducerile în 46 de limbi.

@@ -1,16 +1,25 @@
-- I pulsanti della barra inferiore ora fluttuano sopra la pagina. Per ancorare di nuovo la barra: Impostazioni ▸ Barra degli indirizzi ▸ Ancorata.
-- La barra inferiore può mostrare l’indirizzo del sito: Impostazioni ▸ Barra degli indirizzi ▸ Fluttuante con indirizzo.
+- Sposta le schede nella griglia: tieni premuta una scheda e trascinala. Rilasciala tra le schede fissate per fissarla. Per attivare la griglia: Impostazioni ▸ Disposizione schede ▸ Griglia.
+- Fissa una scheda dal menu della pagina: Fissa ▸ Fissa scheda.
+- La barra fluttuante con l’indirizzo ha un pulsante “Nuova scheda”. Scegli la barra dalle immagini: Impostazioni ▸ Barra inferiore.
+- In “Download” puoi rinominare un file, annullare un’eliminazione o mostrare solo i file di un tipo.
+- I link che passano da un reindirizzamento si aprono nelle rispettive app.
+- La ricerca segue l’aspetto chiaro o scuro del sistema.
+- Schede, menu e pannelli rispondono al tocco mentre sono ancora in movimento.
+- La barra inferiore prende il colore della parte di pagina che si trova sotto e non lampeggia più quando cambi scheda.
+- Tornando indietro da una scheda aperta da una pagina, torni a quella pagina.
+- Se digiti un numero, viene cercato invece di essere aperto come indirizzo.
+- I pulsanti della barra inferiore ora fluttuano sopra la pagina. Per ancorare di nuovo la barra: Impostazioni ▸ Barra inferiore ▸ Ancorata.
+- La barra inferiore può mostrare l’indirizzo del sito: Impostazioni ▸ Barra inferiore ▸ Fluttuante con indirizzo.
 - Nell’ultimo pannello, scorri ancora una volta sulla barra per cercare in un nuovo pannello.
 - Puoi disattivare Liquid Glass: Impostazioni ▸ Liquid Glass.
 - Pizzicando una mappa si ingrandisce o riduce la mappa invece di aprire i pannelli.
 - I file HTML, di testo, PDF e le immagini si aprono in un pannello, da “Download” e da altre app.
 - “Download” è in fondo al menu della pagina.
 - Salva immagini e video da “Download” su Foto.
-- Le pagine possono occupare tutto lo schermo quando scorri verso il basso, senza strisce in fondo: Impostazioni ▸ Nascondi del tutto la barra inferiore durante lo scorrimento.
+- Le pagine possono occupare tutto lo schermo quando scorri verso il basso, senza strisce in fondo: Impostazioni ▸ Barra inferiore ▸ Nascondi del tutto.
 - Puoi sostenere OpenArc con una mancia una tantum: Impostazioni ▸ Sostieni OpenArc.
 - I riepiloghi delle pagine sono nella lingua dell’app, non in quella della pagina.
 - Le pagine chiare non lampeggiano più in bianco prima che «Modalità scura adattiva» le scurisca.
-- La barra di stato non prende più il colore della barra di caricamento di un sito.
 - Le impostazioni restano se elimini OpenArc e lo installi di nuovo.
 - Quando il certificato di un sito non è valido, la pagina di errore indica il sito, il motivo e chi ha emesso il certificato.
 - Aggiungi biglietti e tessere dai siti web ad Apple Wallet.
@@ -21,16 +30,12 @@
 - Fissa una pagina in una cartella di qualsiasi spazio.
 - Aggiungi una pagina alla schermata Home da Condividi.
 - Consenti i popup per un singolo sito.
-- Le pagine non restano più oscurate dopo aver nascosto un avviso sui cookie.
 - Fissa le schede nel selettore delle schede e annulla la chiusura di più schede insieme.
 - La sincronizzazione si attiva quando accedi. Se la sessione termina, l’app ti chiede di accedere di nuovo.
 - Collega e scollega i metodi con cui accedi al tuo account.
 - Copia il collegamento di un download.
 - Le finestre nelle pagine sono bloccate per impostazione predefinita, e puoi riprovare a caricare una lista di blocco non riuscita.
 - Le schede private sono nascoste nel selettore delle app.
-- Quando cancelli la cronologia, si cancellano anche le icone dei siti e le immagini delle schede.
 - Dopo lo scorrimento, le pagine si fermano sotto la barra di stato e sopra la barra degli strumenti.
 - Il campo in cui scrivi resta visibile quando apri iPhone Duo.
-- VoiceOver legge il nome della barra degli strumenti ridotta e raggiunge i pulsanti degli elenchi vuoti.
-- La barra degli spazi e il pulsante Altro non si fondono più.
 - Abbiamo corretto le traduzioni in 46 lingue.

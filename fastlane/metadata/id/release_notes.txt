@@ -1,16 +1,25 @@
-- Tombol bilah bawah kini mengambang di atas halaman. Untuk menempelkan bilah lagi: Pengaturan ▸ Bilah Alamat ▸ Menempel.
-- Bilah bawah dapat menampilkan alamat situs: Pengaturan ▸ Bilah Alamat ▸ Mengambang dengan Alamat.
+- Pindahkan tab di kisi: tekan lama sebuah tab lalu seret. Letakkan di antara tab yang disematkan untuk menyematkannya. Untuk menyalakan kisi: Pengaturan ▸ Tata Letak Tab ▸ Kisi.
+- Sematkan tab dari menu halaman: Sematkan ▸ Sematkan Tab.
+- Bilah mengambang dengan alamat memiliki tombol Tab Baru. Pilih bilah dari gambar: Pengaturan ▸ Bilah Bawah.
+- Di Unduhan, ganti nama file, urungkan penghapusan, atau tampilkan hanya file dari satu jenis.
+- Tautan yang melewati pengalihan terbuka di aplikasinya.
+- Pencarian mengikuti tampilan terang atau gelap sistem.
+- Tab, menu, dan panel merespons sentuhan Anda saat masih bergerak.
+- Bilah bawah mengambil warna dari bagian halaman di bawahnya dan tidak lagi berkedip saat Anda berpindah tab.
+- Kembali dari tab yang dibuka oleh halaman akan membawa Anda ke halaman tersebut.
+- Mengetik angka akan mencarinya, bukan membukanya sebagai alamat.
+- Tombol bilah bawah kini mengambang di atas halaman. Untuk menempelkan bilah lagi: Pengaturan ▸ Bilah Bawah ▸ Menempel.
+- Bilah bawah dapat menampilkan alamat situs: Pengaturan ▸ Bilah Bawah ▸ Mengambang dengan Alamat.
 - Di tab terakhir, usap bilah sekali lagi untuk mencari di tab baru.
 - Anda dapat mematikan Liquid Glass: Pengaturan ▸ Liquid Glass.
 - Mencubit peta memperbesar atau memperkecil peta, bukan membuka tab Anda.
 - File HTML, teks, PDF, dan gambar terbuka di tab, dari Unduhan dan dari aplikasi lain.
 - Unduhan ada di bagian bawah menu halaman.
 - Simpan gambar dan video dari Unduhan ke Foto.
-- Halaman dapat memenuhi seluruh layar saat Anda menggulir ke bawah, tanpa sisa strip di bagian bawah: Pengaturan ▸ Sembunyikan Bilah Bawah Sepenuhnya Saat Menggulir.
+- Halaman dapat memenuhi seluruh layar saat Anda menggulir ke bawah, tanpa sisa strip di bagian bawah: Pengaturan ▸ Bilah Bawah ▸ Sembunyikan Sepenuhnya.
 - Anda dapat mendukung OpenArc dengan tip sekali bayar: Pengaturan ▸ Dukung OpenArc.
 - Ringkasan halaman ditulis dalam bahasa aplikasi, bukan bahasa halaman.
 - Halaman terang tidak lagi berkedip putih sebelum digelapkan oleh “Mode Gelap Adaptif”.
-- Bilah status tidak lagi mengikuti warna bilah pemuatan situs.
 - Pengaturan Anda tetap tersimpan saat Anda menghapus OpenArc dan menginstalnya lagi.
 - Saat sertifikat situs tidak valid, halaman kesalahan menyebutkan situsnya, alasannya, dan penerbit sertifikat.
 - Tambahkan tiket dan kartu dari situs web ke Apple Wallet.
@@ -21,16 +30,12 @@
 - Sematkan halaman ke folder di Ruang mana pun.
 - Tambahkan halaman ke Layar Beranda dari Bagikan.
 - Izinkan pop-up untuk satu situs saja.
-- Halaman tidak lagi tetap gelap setelah pemberitahuan cookie disembunyikan.
 - Sematkan tab di pengalih tab, dan urungkan penutupan beberapa tab sekaligus.
 - Sinkronisasi aktif saat Anda masuk. Jika sesi berakhir, aplikasi meminta Anda masuk lagi.
 - Hubungkan dan putuskan metode masuk ke akun Anda.
 - Salin tautan unduhan.
 - Pop-up di dalam halaman diblokir secara default, dan daftar blokir yang gagal dimuat dapat dicoba lagi.
 - Tab privat disembunyikan di pengalih aplikasi.
-- Menghapus riwayat juga menghapus ikon situs dan gambar tab.
 - Halaman berhenti di bawah bilah status dan di atas toolbar setelah digulir.
 - Kolom tempat Anda mengetik tetap terlihat saat Anda membuka lipatan iPhone Duo.
-- VoiceOver menyebutkan nama toolbar yang diciutkan dan menjangkau tombol di daftar kosong.
-- Bilah Ruang dan tombol Lainnya tidak lagi menyatu.
 - Kami memperbaiki terjemahan dalam 46 bahasa.

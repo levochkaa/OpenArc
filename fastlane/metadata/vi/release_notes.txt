@@ -1,16 +1,25 @@
-- Các nút của thanh dưới cùng giờ nổi trên trang. Để gắn cố định lại thanh: Cài đặt ▸ Thanh địa chỉ ▸ Gắn cố định.
-- Thanh dưới cùng có thể hiện địa chỉ của trang web: Cài đặt ▸ Thanh địa chỉ ▸ Nổi kèm địa chỉ.
+- Di chuyển tab trong lưới: nhấn giữ một tab rồi kéo. Thả vào giữa các tab đã ghim để ghim tab đó. Để bật lưới: Cài đặt ▸ Bố cục tab ▸ Lưới.
+- Ghim tab từ menu trang: Ghim ▸ Ghim tab.
+- Thanh nổi kèm địa chỉ có nút “Tab mới”. Chọn thanh qua hình minh họa: Cài đặt ▸ Thanh dưới cùng.
+- Trong “Tải xuống”, bạn có thể đổi tên tệp, hoàn tác việc xóa hoặc chỉ hiện một loại tệp.
+- Liên kết đi qua chuyển hướng sẽ mở trong ứng dụng tương ứng.
+- Tìm kiếm theo giao diện sáng hoặc tối của hệ thống.
+- Tab, menu và bảng phản hồi thao tác chạm ngay cả khi vẫn đang chuyển động.
+- Thanh dưới cùng lấy màu từ phần trang bên dưới và không còn nhấp nháy khi bạn chuyển tab.
+- Quay lại từ tab do một trang mở sẽ đưa bạn về trang đó.
+- Khi nhập một số, trình duyệt sẽ tìm kiếm số đó thay vì mở như một địa chỉ.
+- Các nút của thanh dưới cùng giờ nổi trên trang. Để gắn cố định lại thanh: Cài đặt ▸ Thanh dưới cùng ▸ Gắn cố định.
+- Thanh dưới cùng có thể hiện địa chỉ của trang web: Cài đặt ▸ Thanh dưới cùng ▸ Nổi kèm địa chỉ.
 - Ở tab cuối cùng, vuốt dọc thanh thêm một lần để tìm kiếm trong tab mới.
 - Bạn có thể tắt Liquid Glass: Cài đặt ▸ Liquid Glass.
 - Chụm ngón tay trên bản đồ sẽ thu phóng bản đồ thay vì mở các tab.
 - Tệp HTML, văn bản, PDF và hình ảnh mở trong thẻ, từ “Tải xuống” và từ các ứng dụng khác.
 - “Tải xuống” nằm ở cuối menu trang.
 - Lưu hình ảnh và video từ “Tải xuống” vào Ảnh.
-- Trang có thể chiếm toàn bộ màn hình khi bạn cuộn xuống, không còn dải nào ở dưới cùng: Cài đặt ▸ Ẩn hoàn toàn thanh dưới cùng khi cuộn.
+- Trang có thể chiếm toàn bộ màn hình khi bạn cuộn xuống, không còn dải nào ở dưới cùng: Cài đặt ▸ Thanh dưới cùng ▸ Ẩn hoàn toàn.
 - Bạn có thể ủng hộ OpenArc bằng tiền tip một lần: Cài đặt ▸ Ủng hộ OpenArc.
 - Bản tóm tắt trang dùng ngôn ngữ của ứng dụng, không phải của trang.
 - Trang nền sáng không còn lóe trắng trước khi “Chế độ tối thích ứng” làm tối trang.
-- Thanh trạng thái không còn đổi theo màu thanh tải của trang web.
 - Cài đặt của bạn được giữ lại khi bạn xóa OpenArc rồi cài lại.
 - Khi chứng chỉ của trang web không hợp lệ, trang lỗi cho biết trang web, lý do và đơn vị cấp chứng chỉ.
 - Thêm vé và thẻ từ trang web vào Apple Wallet.
@@ -21,16 +30,12 @@
 - Ghim trang vào thư mục trong bất kỳ không gian nào.
 - Thêm trang vào Màn hình chính từ mục Chia sẻ.
 - Cho phép cửa sổ bật lên cho riêng một trang web.
-- Trang không còn bị tối sau khi thông báo cookie được ẩn.
 - Ghim tab trong trình chuyển đổi tab và hoàn tác việc đóng nhiều tab cùng lúc.
 - Đồng bộ hóa được bật khi bạn đăng nhập. Nếu phiên kết thúc, ứng dụng sẽ yêu cầu bạn đăng nhập lại.
 - Liên kết và hủy liên kết các phương thức đăng nhập vào tài khoản của bạn.
 - Sao chép liên kết của một mục tải về.
 - Khung bật lên trong trang bị chặn theo mặc định, và bạn có thể thử tải lại danh sách chặn chưa tải được.
 - Tab ẩn danh được ẩn trong trình chuyển đổi ứng dụng.
-- Khi xóa lịch sử, biểu tượng trang web và hình ảnh của tab cũng được xóa.
 - Sau khi cuộn, trang dừng bên dưới thanh trạng thái và bên trên thanh công cụ.
 - Trường bạn đang nhập vẫn nằm trong tầm nhìn khi bạn mở iPhone Duo ra.
-- VoiceOver đọc tên thanh công cụ thu gọn và đến được các nút trong danh sách trống.
-- Thanh Không gian và nút Thêm không còn dính vào nhau.
 - Chúng tôi đã sửa bản dịch ở 46 ngôn ngữ.

@@ -1,16 +1,25 @@
-- Els botons de la barra inferior ara floten sobre la pàgina. Per tornar a ancorar la barra: Configuració ▸ Barra d’adreces ▸ Ancorada.
-- La barra inferior pot mostrar l’adreça del lloc: Configuració ▸ Barra d’adreces ▸ Flotant amb adreça.
+- Mou les pestanyes a la quadrícula: mantén premuda una pestanya i arrossega-la. Deixa-la anar entre les pestanyes fixades per fixar-la. Per activar la quadrícula: Configuració ▸ Disposició de les pestanyes ▸ Quadrícula.
+- Fixa una pestanya des del menú de la pàgina: Fixa ▸ Fixa la pestanya.
+- La barra flotant amb l’adreça té un botó «Pestanya nova». Tria la barra a partir d’imatges: Configuració ▸ Barra inferior.
+- A «Baixades», canvia el nom d’un fitxer, desfés una supressió o mostra només els fitxers d’un tipus.
+- Els enllaços que passen per una redirecció s’obren a les seves aplicacions.
+- La cerca segueix l’aparença clara o fosca del sistema.
+- Les pestanyes, els menús i els plafons responen al tacte mentre encara s’estan movent.
+- La barra inferior agafa el color de la part de la pàgina que té a sota i ja no parpelleja quan canvies de pestanya.
+- En tornar enrere des d’una pestanya que ha obert una pàgina, tornes a aquella pàgina.
+- En escriure un número, se cerca en lloc d’obrir-se com una adreça.
+- Els botons de la barra inferior ara floten sobre la pàgina. Per tornar a ancorar la barra: Configuració ▸ Barra inferior ▸ Ancorada.
+- La barra inferior pot mostrar l’adreça del lloc: Configuració ▸ Barra inferior ▸ Flotant amb adreça.
 - A l’última pestanya, llisca un cop més per la barra per cercar en una pestanya nova.
 - Pots desactivar Liquid Glass: Configuració ▸ Liquid Glass.
 - En pinçar un mapa, s’amplia o es redueix el mapa en lloc d’obrir-se les pestanyes.
 - Els fitxers HTML, de text, PDF i d’imatge s’obren en una pestanya, des de «Baixades» i des d’altres aplicacions.
 - «Baixades» és a la part inferior del menú de la pàgina.
 - Deseu imatges i vídeos de «Baixades» a Fotos.
-- Les pàgines poden ocupar tota la pantalla quan us desplaceu cap avall, sense cap franja a baix: Configuració ▸ Amaga del tot la barra inferior en desplaçar-se.
+- Les pàgines poden ocupar tota la pantalla quan us desplaceu cap avall, sense cap franja a baix: Configuració ▸ Barra inferior ▸ Amaga del tot.
 - Podeu donar suport a l’OpenArc amb una propina única: Configuració ▸ Dona suport a l’OpenArc.
 - Els resums de les pàgines es fan en l’idioma de l’aplicació, no en el de la pàgina.
 - Les pàgines clares ja no fan un flaix blanc abans que «Mode fosc adaptatiu» les enfosqueixi.
-- La barra d’estat ja no agafa el color de la barra de càrrega d’un lloc web.
 - La configuració es conserva si suprimeixes l’OpenArc i el tornes a instal·lar.
 - Quan el certificat d’un lloc web no és vàlid, la pàgina d’error indica el lloc, el motiu i qui ha emès el certificat.
 - Afegiu entrades i targetes dels llocs web a l’Apple Wallet.
@@ -21,16 +30,12 @@
 - Fixeu una pàgina en una carpeta de qualsevol espai.
 - Afegiu una pàgina a la pantalla d'inici des de Comparteix.
 - Permeteu les finestres emergents en un sol lloc.
-- Les pàgines ja no es queden fosques després d'amagar un avís de galetes.
 - Fixa pestanyes al selector de pestanyes i desfés el tancament de diverses alhora.
 - La sincronització s’activa quan inicies la sessió. Si la sessió s’acaba, l’aplicació et demana que tornis a iniciar-la.
 - Connecta i desconnecta els mètodes d’inici de sessió del teu compte.
 - Copia l’enllaç d’una baixada.
 - Les finestres dins de les pàgines es bloquegen per defecte, i es pot tornar a provar una llista de bloqueig que no s’ha carregat.
 - Les pestanyes privades s’amaguen al selector d’apps.
-- En esborrar l’historial també s’esborren les icones dels llocs i les imatges de les pestanyes.
 - Després de desplaçar-te, les pàgines s’aturen sota la barra d’estat i damunt de la barra d’eines.
 - El camp on escrius es manté a la vista quan desplegues l’iPhone Duo.
-- VoiceOver diu el nom de la barra d’eines reduïda i arriba als botons de les llistes buides.
-- La barra d’espais i el botó Més ja no s’ajunten.
 - Hem corregit traduccions en 46 idiomes.

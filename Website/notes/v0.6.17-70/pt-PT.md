@@ -1,0 +1,17 @@
+- Mova os separadores na grelha: mantenha premido um separador e arraste-o. Largue-o entre os separadores fixados para o fixar. Para ativar a grelha: Definições ▸ Vista dos separadores ▸ Grelha.
+- Fixe um separador a partir do menu da página: Fixar ▸ Fixar separador.
+- A barra flutuante com o endereço tem um botão “Novo separador”. Escolha a barra através de imagens: Definições ▸ Barra inferior.
+- As páginas aparecem desfocadas atrás da barra de estado.
+- Os links de aplicações que usam um navegador integrado abrem numa janela do OpenArc por cima da aplicação. Feche-a para voltar à aplicação.
+- Em “Transferências”, mude o nome de um ficheiro, anule uma eliminação ou mostre apenas os ficheiros de um tipo.
+- Os links que passam por um redirecionamento abrem nas respetivas aplicações.
+- A pesquisa segue o aspeto claro ou escuro do sistema.
+- Pode fazer com que as páginas se desloquem mais devagar e com mais suavidade: Definições ▸ Deslocamento suave.
+- As páginas deslocam-se com mais suavidade.
+- Os separadores, menus e painéis respondem ao toque enquanto ainda estão em movimento.
+- A barra inferior assume a cor da parte da página que está por baixo e já não pisca quando muda de separador.
+- Retroceder a partir de um separador aberto por uma página leva-o de volta a essa página.
+- Ao escrever um número, este é pesquisado em vez de ser aberto como um endereço.
+- Quando fecha rapidamente todos os separadores ao deslizar, o último já não volta a aparecer.
+- A barra de estado mantém-se visível nos telemóveis dobráveis.
+- Com “Efeitos de vidro” desativado, a barra e os painéis mantêm o desfoque.
