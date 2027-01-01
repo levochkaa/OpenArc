@@ -193,6 +193,12 @@ final class BrowserMobilePhoneBarView: UIView {
     /// The bar with an address shrinks into a pill as the page scrolls; the buttons slide away as the docked bar does.
     private var shrink: CGFloat { style == .address ? collapse : 0 }
 
+    /// How far below its place in the sliding bar the buttons' glass is. Liquid Glass barely fades and is gone at once
+    /// with no alpha left, so it has to be off the screen by then, over the strip the bar stops at too.
+    private var glassSink: CGFloat {
+        style == .floating && !vanishes ? Self.height(safeBottom: safeBottom, collapsed: true) * collapse : 0
+    }
+
     private var pieces: [BrowserMobileFloatingGlass.Piece] { [glass.leading, glass.trailing, glass.address] }
 
     /// The controls over the glass, back to front.
@@ -807,6 +813,7 @@ final class BrowserMobilePhoneBarView: UIView {
     private func placePlus() {
         let layout = floatingLayout
         let place = BrowserMobileFloatingBarLayout.mix(layout.pulled(pull), pill(in: layout), shrink)
+            .offsetBy(dx: 0, dy: glassSink)
         plusButton.bounds.size = showsAddress
             ? CGSize(width: BrowserMobileFloatingBarLayout.side, height: BrowserMobileFloatingBarLayout.side)
             : CGSize(width: Self.plusWidth, height: Self.controlHeight)
@@ -839,9 +846,9 @@ final class BrowserMobilePhoneBarView: UIView {
         let mini = pill(in: layout)
         // The side pieces run into the address and melt away inside it.
         let core = CGRect(x: mini.midX - 12, y: mini.midY - 12, width: 24, height: 24)
-        let address = Layout.mix(layout.pulled(pull), mini, share)
-        let leading = Layout.mix(layout.leading, core, share)
-        let trailing = Layout.mix(layout.trailing, core, share)
+        let address = Layout.mix(layout.pulled(pull), mini, share).offsetBy(dx: 0, dy: glassSink)
+        let leading = Layout.mix(layout.leading, core, share).offsetBy(dx: 0, dy: glassSink)
+        let trailing = Layout.mix(layout.trailing, core, share).offsetBy(dx: 0, dy: glassSink)
         glass.address.place(address)
         glass.leading.place(leading)
         glass.trailing.place(trailing)

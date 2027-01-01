@@ -489,6 +489,26 @@ struct BrowserMobileFloatingBarTests {
         #expect(shown == [whole, (whole + left) / 2, left])
     }
 
+    /// Liquid Glass does not fade: what is left of it on the screen would go in one frame.
+    @Test(arguments: [false, true]) @MainActor func glassOfTheButtonsSlidesOffTheScreen(vanishes: Bool) {
+        let screen: CGFloat = 874
+        let bar = floatingBar(.floating)
+        bar.vanishes = vanishes
+        let height = bar.bounds.height
+        let strip = vanishes ? 0 : BrowserMobilePhoneBarView.height(safeBottom: 34, collapsed: true)
+        var last: CGFloat = 0
+        for share in [0, 0.5, 0.9, 1] as [CGFloat] {
+            bar.frame.origin.y = screen - height + (height - strip) * share
+            bar.setCollapseProgress(share)
+            let tops = [bar.glass.leading, bar.glass.address, bar.glass.trailing].map { bar.frame.minY + $0.frame.minY }
+            #expect(Set(tops).count == 1 && tops[0] > last)
+            #expect(abs(bar.plusButton.center.y - bar.glass.address.center.y) < 0.01)
+            #expect(abs(bar.moreButton.center.y - bar.glass.trailing.center.y) < 0.01)
+            last = tops[0]
+        }
+        #expect(last >= screen)
+    }
+
     @Test @MainActor func edgeBlurGoesWithTheBarAndOverTheCardStack() {
         let bar = floatingBar(.floating)
         #expect(bar.edgeBlur.share == 1)
