@@ -41,8 +41,8 @@ Touching. Each prints what it changed: + added, ~ changed, - removed
   page-tap <css selector>  A finger on an element of the page, scrolled into view first
   tap <x>,<y> | touch <x>,<y> <x>,<y> … [+ <x>,<y> …] [--hold <ms>] [--ms <ms>] [--taps <n>]
                            Raw fingers, + between them. A number with % is a share of the screen, in drag too
-  tap <x>,<y> --then <x>,<y> [--after <ms>]
-                           A second tap so soon after the first (100 ms) that things still move
+  tap <x>,<y> --then <x>,<y> [--after <ms>] | touch <x>,<y> <x>,<y> --then <x>,<y> <x>,<y> [--ms <ms>]
+                           The next tap or flick so soon after the last (100 ms) that things still move; --then again adds more
 
 The browser and the device
   open <url> | navigate <url> | select <tab> | close <tab>|all | eval <javascript> [--is <value>]

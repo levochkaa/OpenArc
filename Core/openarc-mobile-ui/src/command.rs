@@ -57,15 +57,23 @@ pub fn parse(arguments: &[String]) -> Result<Command, String> {
     let words = &options.words;
     match name.as_str() {
         "tap" | "touch" => {
-            let mut fingers = Vec::new();
-            for finger in words.split(|word| word == "+") {
-                let path = finger.iter().map(|word| point(word)).collect::<Result<Vec<_>, _>>()?;
-                if path.is_empty() {
-                    return Err(format!("{name} needs a point: 200,400."));
+            let mut touches = Vec::new();
+            for touch in words.split(|word| word == "--then") {
+                let mut fingers = Vec::new();
+                for finger in touch.split(|word| word == "+") {
+                    let path = finger.iter().map(|word| point(word)).collect::<Result<Vec<_>, _>>()?;
+                    if path.is_empty() {
+                        return Err(format!("{name} needs a point: 200,400."));
+                    }
+                    fingers.push(Value::from(path));
                 }
-                fingers.push(Value::from(path));
+                touches.push(Value::from(fingers));
             }
-            params.insert("fingers".into(), fingers.into());
+            let next = touches.split_off(1);
+            params.insert("fingers".into(), touches.remove(0));
+            if !next.is_empty() {
+                params.insert("then".into(), next.into());
+            }
         }
         "swipe" => {
             let Some((direction, target)) = words.split_first() else {
@@ -267,10 +275,6 @@ impl Options {
                 "--annotate" => return Err("--annotate is the desktop's; `snapshot` lists the refs.".into()),
                 "--hold" => drop(params.insert("hold".into(), milliseconds(argument, arguments.next())?.into())),
                 "--ms" => drop(params.insert("duration".into(), milliseconds(argument, arguments.next())?.into())),
-                "--then" => {
-                    let next = arguments.next().ok_or_else(|| format!("{argument} needs a point."))?;
-                    params.insert("then".into(), point(next)?);
-                }
                 "--after" => drop(params.insert("after".into(), milliseconds(argument, arguments.next())?.into())),
                 "--taps" => drop(params.insert("count".into(), number(argument, arguments.next())?.into())),
                 "--in" | "--element" | "--is" => {
@@ -358,8 +362,17 @@ mod tests {
             ),
             (
                 "tap 10%,20 --then 30,40 --after 120",
-                json!(["tap", {"fingers": [[["10%", 20.0]]], "then": [30.0, 40.0], "after": 0.12}]),
+                json!(["tap", {"fingers": [[["10%", 20.0]]], "then": [[[[30.0, 40.0]]]], "after": 0.12}]),
             ),
+            (
+                "touch 1,9 1,2 --then 3,9 3,2 --then 5,6 --ms 80",
+                json!(["touch", {
+                    "fingers": [[[1.0, 9.0], [1.0, 2.0]]],
+                    "then": [[[[3.0, 9.0], [3.0, 2.0]]], [[[5.0, 6.0]]]],
+                    "duration": 0.08,
+                }]),
+            ),
+            ("tap 1,2 --then", json!("tap needs a point: 200,400.")),
             ("swipe from-left-edge", json!(["swipe", {"to": "from-left-edge"}])),
             ("swipe left row Mail", json!(["swipe", {"to": "left", "target": "row \"Mail\""}])),
             ("pinch out browser.page", json!(["pinch", {"to": "out", "target": "browser.page"}])),

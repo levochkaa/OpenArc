@@ -481,17 +481,26 @@ impl<'a> Checker<'a> {
                         }
                     }
                 };
-                let mut touch = Value::from(params.clone());
-                for path in touch["fingers"].as_array_mut().into_iter().flatten() {
-                    path.as_array_mut().into_iter().flatten().for_each(place);
-                }
-                self.app.ask("touch", touch)?;
-                // A hurried person's next tap, which waits for nothing to come to rest.
-                if let Some(mut next) = params.get("then").cloned() {
-                    place(&mut next);
-                    let after = params.get("after").and_then(Value::as_f64).unwrap_or(0.1);
+                let place_all = |fingers: &mut Value| {
+                    for path in fingers.as_array_mut().into_iter().flatten() {
+                        path.as_array_mut().into_iter().flatten().for_each(place);
+                    }
+                };
+                let mut touch = params.clone();
+                let next = touch.remove("then");
+                let after = touch.remove("after").and_then(|after| after.as_f64()).unwrap_or(0.1);
+                touch.get_mut("fingers").map(place_all);
+                let duration = touch.get("duration").cloned();
+                self.app.ask("touch", touch.into())?;
+                // A hurried person's next touch, which waits for nothing to come to rest.
+                for mut fingers in next.as_ref().and_then(Value::as_array).into_iter().flatten().cloned() {
+                    place_all(&mut fingers);
+                    let mut touch = json!({"fingers": fingers});
+                    if let Some(duration) = &duration {
+                        touch["duration"] = duration.clone();
+                    }
                     std::thread::sleep(Duration::from_secs_f64(after));
-                    self.app.ask("touch", json!({"fingers": [[next]]}))?;
+                    self.app.ask("touch", touch)?;
                 }
             }
             // Android's gesture is the system's, which takes no finger an app makes: it gives the app Back.
@@ -906,6 +915,16 @@ mod tests {
         let asked = app.asked.borrow();
         assert_eq!(asked.len(), 2);
         assert_eq!(asked[1].1["fingers"], json!([[[200.0, 80.0]]]));
+    }
+
+    #[test]
+    fn flicks_follow_each_other_at_the_same_speed() {
+        let app = Fake::default();
+        run(&app, "touch 5,50 5,5 --then 50%,50 50%,5 --then 7,7 --ms 80 --after 10").unwrap();
+        let asked = app.asked.borrow();
+        assert_eq!(asked.len(), 3);
+        assert_eq!(asked[1].1, json!({"fingers": [[[200.0, 50.0], [200.0, 5.0]]], "duration": 0.08}));
+        assert_eq!(asked[2].1["fingers"], json!([[[7.0, 7.0]]]));
     }
 
     #[test]
