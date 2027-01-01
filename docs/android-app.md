@@ -36,6 +36,9 @@ reads itself: the manifest, themes, strings, vector icons, and the widget's `Rem
 - Glass is blur, a tint and light from above on the edge. From Android 13 a floating pane also bends what is behind its
   rounded rim (`GlassLens`), over a weak blur that leaves shapes to bend; Android 12 has the blur alone, and older ones a
   small blurred picture.
+- A blur that changes its strength along the height, under the floating bar and the clock, is one `GradedBlur`, not a
+  `GlassView` for each strength. These are drawn with every frame of a page that scrolls, so what they cost the phone's
+  graphics the page loses in frames. From Android 13 on one shader makes all of it out of a small picture.
 - The bar and the panels are glass over the page (`WindowView.content`); menus and questions, over the page and those
   (`scene`). A menu out of a panel takes the panel's light or dark look (`isDark`), not the system's.
 - iOS points are dp, one to one. Timings and curves are the iOS ones.

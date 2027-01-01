@@ -130,14 +130,14 @@ enum class GlassLevel {
 class GlassBackdrop(context: Context) : FrameLayout(context) {
     internal var layer: PageLayer? = null
     private val node = RenderNode("backdrop")
-    private val surfaces = mutableSetOf<GlassView>()
+    private val surfaces = mutableSetOf<View>()
     private var isDrawingPicture = false
 
-    internal fun add(surface: GlassView) {
+    internal fun add(surface: View) {
         if (surfaces.add(surface)) invalidate()
     }
 
-    internal fun remove(surface: GlassView) {
+    internal fun remove(surface: View) {
         if (surfaces.remove(surface)) invalidate()
     }
 
@@ -202,6 +202,89 @@ class GlassBackdrop(context: Context) : FrameLayout(context) {
     }
 }
 
+/** Where [view] lies over [backdrop], and so what of it is behind. */
+internal class PlaceOver(private val view: View, private val backdrop: GlassBackdrop) {
+    private val here = IntArray(2)
+    private val there = IntArray(2)
+    private val area = RectF()
+
+    fun update() {
+        view.getLocationInWindow(here)
+        backdrop.getLocationInWindow(there)
+    }
+
+    /** It moved since [update]. */
+    fun isOld(): Boolean {
+        val x = here[0]
+        val y = here[1]
+        view.getLocationInWindow(here)
+        return x != here[0] || y != here[1]
+    }
+
+    /** The system makes the pictures for a blur even where nothing of it shows, such as of a bar that scrolling took away. */
+    val isInWindow: Boolean
+        get() {
+            val window = view.rootView
+            return here[0] < window.width && here[0] + view.width * view.scaleX > 0 &&
+                here[1] < window.height && here[1] + view.height * view.scaleY > 0
+        }
+
+    /** What a blur takes in from around the view does not show: its edges mirror the view itself. */
+    fun wantPage() {
+        area.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+        area.offset((here[0] - there[0]).toFloat(), (here[1] - there[1]).toFloat())
+        backdrop.wantPage(area)
+    }
+
+    /** What is behind, in the view's pixels; false when there is nothing yet. */
+    fun drawBehind(canvas: Canvas): Boolean {
+        val color = Palette.of(view.context).background
+        if (backdrop.layer == null) canvas.drawColor(color)
+        canvas.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
+        return backdrop.drawNode(canvas).also { if (it) backdrop.fillHole(canvas, color) }
+    }
+
+    /** The same by the processor, into a picture of [width] by [height]. */
+    fun drawBehind(canvas: Canvas, width: Int, height: Int) {
+        canvas.drawColor(Palette.of(view.context).background)
+        canvas.scale(width / view.width.toFloat(), height / view.height.toFloat())
+        canvas.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
+        backdrop.drawPicture(canvas)
+    }
+
+    val width get() = view.width
+    val height get() = view.height
+}
+
+/** For Android 11 and older, and for a picture of the window: an eighth of the size, blurred on the processor. */
+internal class BlurredPicture {
+    private var picture: GlassPicture? = null
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.SRC_OVER }
+    private val rect = RectF()
+
+    fun forget() {
+        picture = null
+    }
+
+    fun draw(canvas: Canvas, place: PlaceOver, blur: Float, alpha: Float = 1f, tone: GlassTone? = null) {
+        val w = max(1, place.width / SCALE)
+        val h = max(1, place.height / SCALE)
+        val small = picture?.takeIf { it.width == w && it.height == h } ?: GlassPicture(w, h).also { picture = it }
+        val saved = small.canvas.save()
+        place.drawBehind(small.canvas, w, h)
+        small.canvas.restoreToCount(saved)
+        small.blur(max(1, (blur / SCALE).roundToInt()))
+        paint.alpha = (255 * alpha).roundToInt()
+        paint.colorFilter = tone?.let { android.graphics.ColorMatrixColorFilter(it.matrix()) }
+        rect.set(0f, 0f, place.width.toFloat(), place.height.toFloat())
+        canvas.drawBitmap(small.bitmap, null, rect, paint)
+    }
+
+    private companion object {
+        const val SCALE = 8
+    }
+}
+
 /**
  * A translucent surface: a pane of [style] over [backdrop], with its children on top. Everything see-through in the app
  * is one of these, so how glass is drawn is decided here alone. The surface must not be inside its own backdrop.
@@ -220,6 +303,7 @@ class GlassView(context: Context) : FrameLayout(context) {
             if (field === value) return
             if (isAttachedToWindow) field?.remove(this)
             field = value
+            place = value?.let { PlaceOver(this, it) }
             if (isAttachedToWindow) value?.add(this)
             invalidate()
         }
@@ -267,14 +351,13 @@ class GlassView(context: Context) : FrameLayout(context) {
     private val rim = GlassRim(resources.displayMetrics.density)
     private val shape = Path()
     private val rect = RectF()
-    private val here = IntArray(2)
-    private val there = IntArray(2)
-    private var picture: GlassPicture? = null
+    private var place: PlaceOver? = null
+    private val picture = BlurredPicture()
     private val level get() = GlassLevel.current
 
     /** The backdrop's children redraw without a word to this view, so it draws again with every frame that changes. */
     private val redraw = ViewTreeObserver.OnPreDrawListener {
-        if (backdrop?.isDirty == true || moved()) invalidate()
+        if (backdrop?.isDirty == true || place?.isOld() == true) invalidate()
         true
     }
 
@@ -316,29 +399,25 @@ class GlassView(context: Context) : FrameLayout(context) {
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnPreDrawListener(redraw)
         backdrop?.remove(this)
-        picture = null
+        picture.forget()
         super.onDetachedFromWindow()
-    }
-
-    private fun moved(): Boolean {
-        val x = here[0]
-        val y = here[1]
-        getLocationInWindow(here)
-        return x != here[0] || y != here[1]
     }
 
     override fun onDraw(canvas: Canvas) {
         if (paneAlpha <= 0f || clarity >= 1f || width == 0 || height == 0) return
-        val source = backdrop
+        val place = place?.takeIf { backdrop?.isAttachedToWindow == true }
+        place?.update()
+        if (place?.isInWindow == false) return
+        place?.wantPage()
         val level = level
         // A blur the processor made stays as rough as it is, and a solid color hides: those can only fade, and late.
         val late = min((1 - clarity) / FADE, 1f)
         var isClear = false
-        val blurred = source != null && source.isAttachedToWindow && when {
+        val blurred = place != null && when {
             level == GlassLevel.SOLID -> false
             level != GlassLevel.PICTURE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated ->
-                drawNode(canvas, source, level == GlassLevel.LENS).also { isClear = it }
-            else -> drawPicture(canvas, source, paneAlpha * late)
+                drawNode(canvas, place, level == GlassLevel.LENS).also { isClear = it }
+            else -> true.also { picture.draw(canvas, place, dp(style.blur), paneAlpha * late, style.tone) }
         }
         val tintAlpha = paneAlpha * if (isClear) 1 - clarity else late
         drawTint(
@@ -367,7 +446,7 @@ class GlassView(context: Context) : FrameLayout(context) {
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun drawNode(canvas: Canvas, source: GlassBackdrop, withLens: Boolean): Boolean {
+    private fun drawNode(canvas: Canvas, place: PlaceOver, withLens: Boolean): Boolean {
         val small = small ?: return false
         val bends = withLens && style.lens > 0f
         val size = width.toLong() shl 32 or height.toLong()
@@ -381,15 +460,7 @@ class GlassView(context: Context) : FrameLayout(context) {
                 lens.setRenderEffect(GlassLens.effect(rect, topRadius, dp(style.lens), light = 0.12f))
             }
         }
-        getLocationInWindow(here)
-        source.getLocationInWindow(there)
-        wantPage(source)
-        val isDrawn = small.record(width, height) { recording ->
-            val color = Palette.of(context).background
-            if (source.layer == null) recording.drawColor(color)
-            recording.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
-            source.drawNode(recording).also { if (it) source.fillHole(recording, color) }
-        }
+        val isDrawn = small.record(width, height, place::drawBehind)
         if (!isDrawn) return false
         small.alpha = if (bends) 1f else paneAlpha
         if (bends) {
@@ -402,13 +473,6 @@ class GlassView(context: Context) : FrameLayout(context) {
             small.draw(canvas)
         }
         return true
-    }
-
-    /** What the blur takes in from around the pane does not show: its edges mirror the pane itself. */
-    private fun wantPage(source: GlassBackdrop) {
-        rect.set(0f, 0f, width.toFloat(), height.toFloat())
-        rect.offset((here[0] - there[0]).toFloat(), (here[1] - there[1]).toFloat())
-        source.wantPage(rect)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -429,34 +493,7 @@ class GlassView(context: Context) : FrameLayout(context) {
         return RenderEffect.createColorFilterEffect(colors, blur)
     }
 
-    /** For Android 11 and older, and for a picture of the window: an eighth of the size, blurred on the processor. */
-    private fun drawPicture(canvas: Canvas, source: GlassBackdrop, alpha: Float): Boolean {
-        val w = max(1, width / PICTURE_SCALE)
-        val h = max(1, height / PICTURE_SCALE)
-        val small = this.picture?.takeIf { it.width == w && it.height == h } ?: GlassPicture(w, h).also { this.picture = it }
-        getLocationInWindow(here)
-        source.getLocationInWindow(there)
-        wantPage(source)
-        val picture = small.canvas
-        val saved = picture.save()
-        picture.drawColor(Palette.of(context).background)
-        picture.scale(w / width.toFloat(), h / height.toFloat())
-        picture.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
-        source.drawPicture(picture)
-        picture.restoreToCount(saved)
-        small.blur(max(1, (dp(style.blur) / PICTURE_SCALE).roundToInt()))
-        paint.alpha = (255 * alpha).roundToInt()
-        paint.colorFilter = style.tone?.let { android.graphics.ColorMatrixColorFilter(it.matrix()) }
-        rect.set(0f, 0f, width.toFloat(), height.toFloat())
-        canvas.drawBitmap(small.bitmap, null, rect, paint)
-        return true
-    }
-
-    private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.SRC_OVER }
-
     private companion object {
-        const val PICTURE_SCALE = 8
-
         /** The last part of [clarity], on which a pane that cannot clear fades. */
         const val FADE = 0.125f
     }

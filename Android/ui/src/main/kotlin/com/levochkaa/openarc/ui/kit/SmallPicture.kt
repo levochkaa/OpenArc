@@ -33,11 +33,17 @@ internal class SmallPicture {
 
     /** [effect] makes the blur, or what stands in for one, from a radius in the small picture's pixels. */
     fun setBlur(radius: Float, effect: (Float) -> RenderEffect) {
-        shrink = shrinkUnder(radius)
+        val shrink = shrinkUnder(radius)
+        setEffect(shrink, effect(radiusIn(radius, shrink)))
+    }
+
+    /** [effect] of its own, in the pixels of a picture [shrink] times smaller. */
+    fun setEffect(shrink: Int, effect: RenderEffect) {
+        this.shrink = shrink
         halves = List(maxOf(shrink.countTrailingZeroBits() - 1, 0)) { index ->
             halves.getOrNull(index) ?: RenderNode("half").apply { setUseCompositingLayer(true, null) }
         }
-        node.setRenderEffect(effect(radiusIn(radius, shrink)))
+        node.setRenderEffect(effect)
     }
 
     /** Keeps what [draw] draws at full size, [width] by [height]; false when it draws nothing. */
