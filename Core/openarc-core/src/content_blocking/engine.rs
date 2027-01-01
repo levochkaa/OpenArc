@@ -176,11 +176,16 @@ pub fn glob_match(pattern: &[u8], text: &[u8], start: usize) -> bool {
 
 impl Compiled {
     fn new(filter: &CoreNetworkFilter) -> Self {
-        let mut pattern = filter.pattern.as_bytes().to_vec();
-        if filter.anchor == CoreFilterAnchor::None && pattern.first() != Some(&b'*') {
-            pattern.insert(0, b'*');
+        let given = filter.pattern.as_bytes();
+        let opens = filter.anchor == CoreFilterAnchor::None && given.first() != Some(&b'*');
+        let closes = !filter.end_anchor && given.last() != Some(&b'*') && !(given.is_empty() && opens);
+        // Exactly the room it takes, so that boxing it moves nothing.
+        let mut pattern = Vec::with_capacity(given.len() + usize::from(opens) + usize::from(closes));
+        if opens {
+            pattern.push(b'*');
         }
-        if !filter.end_anchor && pattern.last() != Some(&b'*') {
+        pattern.extend_from_slice(given);
+        if closes {
             pattern.push(b'*');
         }
         Self {
@@ -248,9 +253,13 @@ fn is_token_byte(byte: u8) -> bool {
 
 /// Whole words of the pattern: a word that touches `*`, or the pattern's unanchored edge, may be part of a
 /// longer word in the URL.
-fn pattern_tokens(filter: &CoreNetworkFilter) -> Vec<u64> {
-    let pattern = filter.pattern.to_ascii_lowercase().into_bytes();
-    let mut tokens = Vec::new();
+fn push_pattern_tokens(filter: &CoreNetworkFilter, tokens: &mut Vec<u64>) {
+    // Only a pattern that minds its case has any capitals.
+    let pattern = if filter.match_case {
+        Cow::Owned(filter.pattern.to_ascii_lowercase().into_bytes())
+    } else {
+        Cow::Borrowed(filter.pattern.as_bytes())
+    };
     let mut start: Option<usize> = None;
     for index in 0..=pattern.len() {
         if index < pattern.len() && is_token_byte(pattern[index]) {
@@ -266,7 +275,6 @@ fn pattern_tokens(filter: &CoreNetworkFilter) -> Vec<u64> {
             tokens.push(hash(&pattern[begin..index]));
         }
     }
-    tokens
 }
 
 pub(crate) struct FilterSet {
@@ -279,26 +287,31 @@ pub(crate) struct FilterSet {
 impl FilterSet {
     fn new(filters: &[&CoreNetworkFilter]) -> Self {
         let mut by_host: FastMap<u64, Vec<u32>> = FastMap::default();
-        let mut candidates = vec![Vec::new(); filters.len()];
+        // The words of every filter in one list, and where each filter's are in it; none for one that is found by its host.
+        let mut tokens: Vec<u64> = Vec::new();
+        let mut candidates = Vec::with_capacity(filters.len());
         let mut frequency: FastMap<u64, usize> = FastMap::default();
         for (index, filter) in filters.iter().enumerate() {
             if let Some(host) = filter.host_only_pattern() {
                 by_host.entry(hash(host.as_bytes())).or_default().push(index as u32);
+                candidates.push(None);
                 continue;
             }
-            let tokens = pattern_tokens(filter);
-            for token in &tokens {
+            let start = tokens.len();
+            push_pattern_tokens(filter, &mut tokens);
+            for token in &tokens[start..] {
                 *frequency.entry(*token).or_default() += 1;
             }
-            candidates[index] = tokens;
+            candidates.push(Some(start..tokens.len()));
         }
         let mut by_token: FastMap<u64, Vec<u32>> = FastMap::default();
         let mut fallback = Vec::new();
-        for (index, filter) in filters.iter().enumerate() {
-            if filter.host_only_pattern().is_some() {
+        for (index, candidates) in candidates.into_iter().enumerate() {
+            let Some(candidates) = candidates else {
                 continue;
-            }
-            let rarest = candidates[index].iter().min_by_key(|token| frequency.get(token).copied().unwrap_or_default());
+            };
+            let rarest =
+                tokens[candidates].iter().min_by_key(|token| frequency.get(token).copied().unwrap_or_default());
             match rarest {
                 Some(token) => by_token.entry(*token).or_default().push(index as u32),
                 None => fallback.push(index as u32),
