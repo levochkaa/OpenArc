@@ -60,6 +60,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     let backdrop = BrowserMobileAppBackdrop()
 
     private(set) var entries = [Entry]()
+    /// The last tab of the grid, let go and still open: it closes once its card is gone, as search comes up then.
+    private(set) var closingID: String?
     /// Index of the card in the middle, fractional while scrolling.
     private(set) var position: CGFloat = 0
     /// The grid is laid out before it has a window. Use the page's complete
@@ -973,6 +975,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         // Keep the old view alive while the surviving cards move into their new cells.
         entries.removeAll { $0.id == id }
         let last = entries.isEmpty
+        if last { closingID = id }
         let reduce = UIAccessibility.isReduceMotionEnabled
         let duration = reduce ? 0.15 : 0.28
         card.isAccessibilityElement = false
@@ -1000,10 +1003,12 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             } else {
                 card.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
             }
-        } completion: { [onClose] _ in
+        } completion: { [weak self, onClose] _ in
             card.removeFromSuperview()
+            guard last else { return }
+            self?.closingID = nil
             // Closing the last tab tears down the whole selector.
-            if last { onClose?(id) }
+            onClose?(id)
         }
         if !last { onClose?(id) }
     }

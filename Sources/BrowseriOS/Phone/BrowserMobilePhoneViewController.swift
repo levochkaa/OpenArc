@@ -3343,7 +3343,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     private func switcherEntries() -> [BrowserMobileTabSwitcherView.Entry] {
-        workspace.switcherTabs.map {
+        workspace.switcherTabs.filter { $0.id != switcher?.closingID }.map {
             // A page that failed to load keeps the title of the one before it.
             let name = $0.chatID.flatMap { chatTitles[$0] } ?? $0.title
             let title = $0.state.error == nil ? name : String(mobile: "Cannot Load Page")
@@ -3815,7 +3815,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// the others fly into the tab stack, the way they came.
     private func returnFromSwitcher() {
         takeOpeningSwitcher()
-        guard let switcher, mode == .switcher, !isAnimatingSwitcher else { return }
+        // With the last card on its way out there is no page to go to: search comes up in a moment.
+        guard let switcher, mode == .switcher, !isAnimatingSwitcher, switcher.closingID == nil else { return }
         let selected = workspace.selectedTabID.flatMap { switcher.card(for: $0) == nil ? nil : $0 }
         guard let id = selected ?? switcher.entries.last?.id, let card = switcher.card(for: id) else {
             finishSwitcher()

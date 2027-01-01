@@ -90,6 +90,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     internal val tabs = ArrayList<TabCard>()
     private var cardCount = 0
 
+    /** The last tabs, let go and still open: they close once every card is gone, as search comes up then, or with the switcher. */
+    private val closingLast = ArrayList<String>()
+
     internal var isGrid = false
         private set
     private var row = TabRow(1f, 1f, 0f, 0, 1f)
@@ -292,7 +295,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     /** Goes to the page of [tabId]; null goes back to the open tab, as a tap beside the cards does. */
     fun close(tabId: String?) {
         take()
-        if (phase != Phase.OPEN) return
+        // With the last card on its way out there is no page to go to: search comes up in a moment.
+        if (phase != Phase.OPEN || closingLast.isNotEmpty() && tabs.isEmpty()) return
         val state = workspace.state.value
         val card = tabs.firstOrNull { it.id == (tabId ?: state.selectedTabId) } ?: tabs.lastOrNull() ?: return closeInstantly()
         // A tab opened from its menu grows on from where the menu holds it.
@@ -487,6 +491,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     private fun finish() {
         pending = null
         phase = Phase.CLOSED
+        // Before the page under the cards shows.
+        closeLast()
         touch.cancel()
         scroll.stop()
         backReturn.stop()
@@ -556,7 +562,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     private fun refresh(state: WorkspaceState) {
         // A tile under the finger has the order until it is put down.
         if (phase != Phase.OPEN || move != null) return
-        val entries = entries(state)
+        // A tab is open until its card is gone, or nearly.
+        val gone = cards.mapNotNullTo(HashSet()) { card -> card.id.takeIf { card.isLeaving } }
+        val entries = entries(state).filter { it.id !in gone }
         if (entries.size == tabs.size && entries.indices.all { entries[it] == tabs[it].entry }) return
         val focused = focusedIndex()
         val focusId = tabs.getOrNull(focused)?.id
@@ -1074,7 +1082,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (phase != Phase.OPEN || card.isLeaving) return
         val index = tabs.indexOf(card)
         updatePoses()
-        val end = { leave(card) { closeTabs(listOf(card.id)) } }
+        val end = { leave(card) }
         val to = Pose().apply { set(card.pose) }
         val motion = when {
             !Motion.isOn -> null
@@ -1103,6 +1111,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         keepPicture(card)
         tabs.remove(card)
         if (tabs.isEmpty()) {
+            closingLast += card.id
             if (motion == null) end() else card.start(motion, to)
             return
         }
@@ -1127,15 +1136,24 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (card.live == null) card.live = thumbnails.image(card.id)
     }
 
-    /** [close] waits for the card to go when no other tab is left: search comes up then. */
-    private fun leave(card: TabCard, close: () -> Unit) {
+    /** The card is out of sight. The last of them closes its tab, whichever was let go first, and makes way for search. */
+    private fun leave(card: TabCard) {
         cards.remove(card)
         card.motion = null
-        if (tabs.isEmpty() && phase == Phase.OPEN) {
-            close()
-            lastClosed()
+        if (phase == Phase.OPEN && cards.none { it.isLeaving }) {
+            // Asked first: a window without tabs gets a blank one at once.
+            val isEmpty = tabs.isEmpty()
+            closeLast()
+            if (isEmpty) lastClosed()
         }
         changed()
+    }
+
+    private fun closeLast() {
+        if (closingLast.isEmpty()) return
+        val ids = closingLast.toList()
+        closingLast.clear()
+        closeTabs(ids)
     }
 
     /** Closes the tabs in the workspace and offers several back; one is in the Archive, private and blank ones are gone. */
@@ -1172,11 +1190,10 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         val going = tabs.filter { it.id in ids && !it.isLeaving }
         if (going.isEmpty()) return
         updatePoses()
-        val close = { closeTabs(ids, showing) }
         tabs.removeAll(going.toSet())
         val fade = if (Motion.isOn) Glide.curve(0.24f, Curves.easeOut, onChange = ::changed, onEnd = {
             cards.removeAll(going.toSet())
-            leave(going.last(), close)
+            leave(going.last())
         }) else null
         for (card in going) {
             keepPicture(card)
@@ -1196,11 +1213,13 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             measureCards()
             lookAt(tabs.indexOfFirst { it.id == showing }.takeIf { it >= 0 } ?: tabs.lastIndex)
             access.invalidateRoot()
-            post(close)
+            post { closeTabs(ids, showing) }
+        } else {
+            closingLast += ids
         }
         if (fade == null) {
             cards.removeAll(going.toSet())
-            leave(going.last(), close)
+            leave(going.last())
         }
         changed()
     }

@@ -1,0 +1,52 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/green.html
+press Enter
+wait --url green.html
+click browser.newTab
+fill browser.searchField {site}/blue.html
+press Enter
+wait --url blue.html
+
+# Every card goes while the one before it still flies, the open tab's last. Nothing is left under search.
+click browser.showTabs
+wait --settled
+phone: touch 30%,60% 30%,15% --then 30%,60% 30%,15% --then 50%,60% 50%,15% --ms 80 --after 60
+tablet: rclick button "Blue"
+tablet: ios: click menuitem "Close All Tabs"
+tablet: android: click button "Close All Tabs"
+wait browser.searchPanel
+wait --settled
+! expect row "Blue, Tab"
+click browser.dismissPanel
+wait browser.searchPanel --gone
+expect browser.showTabs --gone
+
+# A tap beside the last card does not bring it back, in the row and in the grid.
+click browser.newTab
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.showTabs
+wait --settled
+phone: touch 50%,60% 50%,15% --then 8%,75% --ms 80 --after 20
+tablet: swipe left button "Red"
+wait browser.searchPanel
+wait --settled
+fill browser.searchField {site}/green.html
+press Enter
+wait --url green.html
+expect browser.showTabs --value 1
+click browser.showTabs
+phone: pinch in
+wait --settled
+phone: touch 60%,30% 10%,30% --then 50%,75% --ms 80 --after 20
+tablet: swipe left button "Green"
+wait browser.searchPanel
+wait --settled
+click browser.dismissPanel
+wait browser.searchPanel --gone
+expect browser.showTabs --gone

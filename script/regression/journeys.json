@@ -18252,6 +18252,36 @@
       "status": {"ios": "covered", "android": "covered"}
     },
     {
+      "id": "ios-switcher-tabs-flicked-away-in-a-hurry-stay-closed",
+      "area": "ios",
+      "title": "Tabs closed one right after another in the tab switcher stay closed, the last of them too",
+      "platforms": ["ios", "android"],
+      "priority": "p1",
+      "preconditions": ["Three tabs: Red, Green and Blue, Blue showing; Tab Layout is Tab Cards"],
+      "steps": [
+        {"do": "tap", "target": "Tabs at the left of the bottom bar (`browser.showTabs`)"},
+        {"do": "swipe", "target": "each card up in turn", "detail": "the next one while the last still flies off"},
+        {
+          "do": "swipe",
+          "target": "the only card of a switcher with one tab",
+          "detail": "then tap beside it within 0.1 s; once in the row, once in the grid"
+        }
+      ],
+      "expect": [
+        "Search comes up over the empty window, and none of the pages shows behind it",
+        "No tab is left once search is dismissed",
+        "The tap brings no page back: search comes up all the same"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-switcher-tabs-flicked-away-in-a-hurry-stay-closed.ui"],
+        "android": ["script/regression/journeys/mobile/ios-switcher-tabs-flicked-away-in-a-hurry-stay-closed.ui"]
+      },
+      "status": {"ios": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-hurried-touches-count-on-the-bar",
       "area": "ios",
       "title": "The bar takes a touch while a swipe still lands or a panel still closes",
