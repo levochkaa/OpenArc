@@ -474,17 +474,25 @@ impl<'a> Checker<'a> {
             }
             "tap" | "touch" => {
                 let screen = self.whole()?.screen;
-                let mut touch = Value::from(params.clone());
-                for path in touch["fingers"].as_array_mut().into_iter().flatten() {
-                    for point in path.as_array_mut().into_iter().flatten() {
-                        for (axis, size) in [screen.width, screen.height].into_iter().enumerate() {
-                            if let Some(length) = point[axis].as_str().and_then(|text| length(text, size)) {
-                                point[axis] = length.into();
-                            }
+                let place = |point: &mut Value| {
+                    for (axis, size) in [screen.width, screen.height].into_iter().enumerate() {
+                        if let Some(length) = point[axis].as_str().and_then(|text| length(text, size)) {
+                            point[axis] = length.into();
                         }
                     }
+                };
+                let mut touch = Value::from(params.clone());
+                for path in touch["fingers"].as_array_mut().into_iter().flatten() {
+                    path.as_array_mut().into_iter().flatten().for_each(place);
                 }
                 self.app.ask("touch", touch)?;
+                // A hurried person's next tap, which waits for nothing to come to rest.
+                if let Some(mut next) = params.get("then").cloned() {
+                    place(&mut next);
+                    let after = params.get("after").and_then(Value::as_f64).unwrap_or(0.1);
+                    std::thread::sleep(Duration::from_secs_f64(after));
+                    self.app.ask("touch", json!({"fingers": [[next]]}))?;
+                }
             }
             // Android's gesture is the system's, which takes no finger an app makes: it gives the app Back.
             "swipe" if self.app.platform() == "android" && needed(params, "to")?.starts_with("from-") => {
@@ -889,6 +897,15 @@ mod tests {
         assert_eq!(Checker { app: &app, shown: HashMap::new() }.here().unwrap(), ["ios", "phone"]);
         run(&app, "touch 50%,10% 25,600").unwrap();
         assert_eq!(app.asked.borrow()[0].1["fingers"], json!([[[200.0, 80.0], [25.0, 600.0]]]));
+    }
+
+    #[test]
+    fn a_second_tap_follows_the_first() {
+        let app = Fake::default();
+        run(&app, "tap 5,5 --then 50%,10% --after 10").unwrap();
+        let asked = app.asked.borrow();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[1].1["fingers"], json!([[[200.0, 80.0]]]));
     }
 
     #[test]

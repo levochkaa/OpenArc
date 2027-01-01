@@ -38,6 +38,8 @@ script/mobile_ui.sh stop --delete
   points; with one side it is where that side lies or how wide the control is, and `screen` is a target too.
   `pixel 50%,1% --is #000000` is the color drawn there. Use them for gaps, columns and bands a report was about.
 - `drag <target> 0,300` stops before it lifts; `--ms 120` makes it a flick that lifts at its speed.
+- `tap 12%,95% --then 30%,45% --after 120` taps again that soon after the first finger lifts, while things still move:
+  every other touch waits for rest, so none of them finds a tap that an animation swallows.
 - `run <file>` plays commands from a file and stops at the first that fails. A line that starts with `!` must be refused.
   `ios:`, `android:`, `phone:` and `tablet:` in front, or two of them, keep a line to where it holds. In `tap`, `touch`
   and `drag` a number with `%` is a share of the screen.

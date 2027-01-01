@@ -267,6 +267,11 @@ impl Options {
                 "--annotate" => return Err("--annotate is the desktop's; `snapshot` lists the refs.".into()),
                 "--hold" => drop(params.insert("hold".into(), milliseconds(argument, arguments.next())?.into())),
                 "--ms" => drop(params.insert("duration".into(), milliseconds(argument, arguments.next())?.into())),
+                "--then" => {
+                    let next = arguments.next().ok_or_else(|| format!("{argument} needs a point."))?;
+                    params.insert("then".into(), point(next)?);
+                }
+                "--after" => drop(params.insert("after".into(), milliseconds(argument, arguments.next())?.into())),
                 "--taps" => drop(params.insert("count".into(), number(argument, arguments.next())?.into())),
                 "--in" | "--element" | "--is" => {
                     let value = arguments.next().ok_or_else(|| format!("{argument} needs a value."))?;
@@ -350,6 +355,10 @@ mod tests {
             (
                 "touch 10,20 30,40 + 5,6 --hold 500 --ms 200",
                 json!(["touch", {"fingers": [[[10.0, 20.0], [30.0, 40.0]], [[5.0, 6.0]]], "hold": 0.5, "duration": 0.2}]),
+            ),
+            (
+                "tap 10%,20 --then 30,40 --after 120",
+                json!(["tap", {"fingers": [[["10%", 20.0]]], "then": [30.0, 40.0], "after": 0.12}]),
             ),
             ("swipe from-left-edge", json!(["swipe", {"to": "from-left-edge"}])),
             ("swipe left row Mail", json!(["swipe", {"to": "left", "target": "row \"Mail\""}])),
