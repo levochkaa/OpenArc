@@ -44,14 +44,16 @@ click browser.dismissPanel
 wait --settled
 measure right browser.bar.reload left browser.newTab --is 60..600
 measure right browser.newTab left browser.pageMenu --is 4..60
-drag browser.address -160,0
+phone: drag browser.address -160,0
+tablet: drag browser.address -400,0
 wait browser.searchField
 click browser.dismissPanel
 wait --settled
 measure right browser.bar.reload left browser.newTab --is 60..600
 measure right browser.newTab left browser.pageMenu --is 4..60
 # A tab opened from the search a swipe pulled out has the whole bar too.
-drag browser.address -160,0
+phone: drag browser.address -160,0
+tablet: drag browser.address -400,0
 wait browser.searchField
 fill browser.searchField {site}/green.html
 press Enter

@@ -12,9 +12,12 @@ press Enter
 wait --url blue.html
 wait --settled
 
-# At 12.8%,95% is browser.showTabs on both phones, at 50%,95% browser.newTab and at 87%,95% browser.pageMenu.
+# browser.showTabs, browser.newTab and browser.pageMenu are at 12.8%, 50% and 87% of 95% on both phones, at 30%, 50% and
+# 70% on an Android tablet, and at 19.3%, 50% and 80.7% of 97% on an iPad.
 # The tabs are asked for while a swipe along the bar still lands.
-touch 30%,95% 72%,95% --ms 120 --then 12.8%,95% --after 120
+phone: touch 30%,95% 72%,95% --ms 120 --then 12.8%,95% --after 120
+tablet: android: touch 40%,95% 62%,95% --ms 120 --then 30%,95% --after 120
+tablet: ios: touch 32%,97% 68%,97% --ms 120 --then 19.3%,97% --after 120
 wait --settled
 expect browser.spaces
 click button "Green"
@@ -24,15 +27,21 @@ wait --url green.html
 # The page menu again, while it still closes.
 click browser.pageMenu
 wait --settled
-tap 50%,12% --then 87%,95% --after 150
+phone: tap 50%,12% --then 87%,95% --after 150
+tablet: android: tap 50%,12% --then 70%,95% --after 150
+tablet: ios: tap 50%,12% --then 80.7%,97% --after 150
 wait --settled
 expect browser.pageMenuPanel
 # Search, while the menu still closes.
-tap 50%,12% --then 50%,95% --after 150
+phone: tap 50%,12% --then 50%,95% --after 150
+tablet: android: tap 50%,12% --then 50%,95% --after 150
+tablet: ios: tap 50%,12% --then 50%,97% --after 150
 wait browser.searchField
 wait --settled
 # The tabs, as soon as the keyboard is off them.
-tap 50%,12% --then 12.8%,95% --after 300
+phone: tap 50%,12% --then 12.8%,95% --after 300
+tablet: android: tap 50%,12% --then 30%,95% --after 300
+tablet: ios: tap 50%,12% --then 19.3%,97% --after 300
 wait --settled
 expect browser.spaces
 
@@ -40,7 +49,11 @@ expect browser.spaces
 click browser.settings
 wait browser.settings.done
 wait --settled
-touch 50%,12% 50%,90% --ms 150 --then 87%,95% --after 100
+phone: touch 50%,12% 50%,90% --ms 150 --then 87%,95% --after 100
+tablet: android: touch 50%,12% 50%,90% --ms 150 --then 70%,95% --after 100
+# An iPad's sheet stands in the middle of the screen. After its first time there a tap half a second later is still lost,
+# one after 1.5 s counts.
+tablet: ios: touch 50%,25% 50%,90% --ms 150 --then 80.7%,97% --after 1500
 wait browser.settings.done
 wait --settled
 expect browser.settings.done

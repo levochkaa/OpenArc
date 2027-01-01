@@ -4,7 +4,7 @@ press Enter
 wait --url long-title.html
 click browser.newTab
 expect browser.searchField --state focused
-pixel 1%,8% --is #e9e9f1
+pixel 0.3%,8% --is #e9e9f1
 ios: expect system.keyboard
 ios: leave 1
 ios: expect browser.searchField --state focused
@@ -18,6 +18,6 @@ expect browser.showTabs --value 1
 appearance dark
 click browser.newTab
 wait browser.searchField
-pixel 1%,8% --is #161625
+pixel 0.3%,8% --is #161625
 click browser.dismissPanel
 appearance light

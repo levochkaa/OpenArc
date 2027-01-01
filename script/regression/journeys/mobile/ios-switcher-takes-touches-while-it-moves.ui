@@ -12,15 +12,20 @@ press Enter
 wait --url blue.html
 wait --settled
 
-# A card is chosen while the cards still fly out of the stack. At 12.8%,95% is browser.showTabs on both phones.
-tap 12.8%,95% --then 30%,45% --after 100
+# A card is chosen while the cards still fly out of the stack. browser.showTabs is at 12.8%,95% on both phones and at
+# 30%,95% on an Android tablet and 19.3%,97% on an iPad, which have the grid alone.
+phone: tap 12.8%,95% --then 30%,45% --after 100
+tablet: android: tap 30%,95% --then 50%,27% --after 100
+tablet: ios: tap 19.3%,97% --then 75%,22% --after 100
 wait browser.showTabs
 wait --url green.html
 
 # The tabs are asked for again while the chosen card still grows.
 click browser.showTabs
 wait --settled
-tap 30%,45% --then 12.8%,95% --after 150
+phone: tap 30%,45% --then 12.8%,95% --after 150
+tablet: android: tap 50%,27% --then 30%,95% --after 150
+tablet: ios: tap 75%,22% --then 19.3%,97% --after 150
 wait --settled
 expect browser.spaces
 expect button "Green"
@@ -28,17 +33,17 @@ click button "Green"
 wait browser.showTabs
 wait --url green.html
 
-# The same in the grid, where the page flies alone.
-click browser.showTabs
-pinch in
-wait --settled
-tap 25%,25% --then 12.8%,95% --after 200
-wait --settled
-expect browser.spaces
-click button "Green"
-wait browser.showTabs
-wait --url green.html
-wait --settled
-tap 12.8%,95% --then 25%,25% --after 100
-wait browser.showTabs
-wait --url red.html
+# The same in the grid of a phone, where the page flies alone.
+phone: click browser.showTabs
+phone: pinch in
+phone: wait --settled
+phone: tap 25%,25% --then 12.8%,95% --after 200
+phone: wait --settled
+phone: expect browser.spaces
+phone: click button "Green"
+phone: wait browser.showTabs
+phone: wait --url green.html
+phone: wait --settled
+phone: tap 12.8%,95% --then 25%,25% --after 100
+phone: wait browser.showTabs
+phone: wait --url red.html
