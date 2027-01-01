@@ -92,6 +92,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         let cover = UIView()
         var pages = [String: UIView]()
         var titles = [String: UILabel]()
+        /// Which names show while the row settles; nil under a finger, when every name goes with its page.
+        var handover: BrowserMobileTitleHandover?
         /// Holds the names in the bar, cut off where the close button starts.
         let titleClip = UIView()
         /// How far the selected Space's page is from its place, positive to the right.
@@ -103,6 +105,12 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         /// The slide onto the selected Space after a release.
         var settle: (start: CFTimeInterval, from: CGFloat, velocity: CGFloat)?
         var link: CADisplayLink?
+
+        /// How far a name is from its place, in pages, with the row at `position`.
+        func titleDistance(of id: String, at index: Int, position: CGFloat) -> CGFloat {
+            guard let handover else { return CGFloat(index) - position }
+            return handover.distance(of: id, at: position) ?? 1
+        }
     }
 
     static let phoneSheetColor = UIColor(white: 0.2, alpha: 1)
@@ -906,6 +914,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     private func setPhoneTitle(_ title: String) {
+        guard phoneTitleButton.configuration?.attributedTitle.map({ String($0.characters) }) != title else { return }
         var configuration = UIButton.Configuration.plain()
         configuration.attributedTitle = AttributedString(
             title,
@@ -913,9 +922,15 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 .font: UIFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: UIColor.white,
             ]),
         )
-        configuration.contentInsets = .init(top: 0, leading: 12, bottom: 0, trailing: 0)
+        // The bar rounds the button's corners, so the last letter keeps clear of them.
+        configuration.contentInsets = .init(top: 0, leading: 12, bottom: 0, trailing: 12)
         configuration.titleLineBreakMode = .byTruncatingTail
-        phoneTitleButton.configuration = configuration
+        // A button fades from one title to the next by itself, after the pages have brought the new one.
+        UIView.performWithoutAnimation {
+            phoneTitleButton.configuration = configuration
+            phoneTitleButton.updateConfiguration()
+            phoneTitleButton.layoutIfNeeded()
+        }
     }
 
     private func phoneSpaceTitle(_ id: String?) -> String {
@@ -933,6 +948,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             if gesture.state == .began {
                 // A page caught while it settles goes on from where it is.
                 stopSettlingPhonePager()
+                pager.handover = nil
                 pager.dragStart = pager.offset
             }
             // Past the first or the last Space the row gives only a little.
@@ -989,9 +1005,20 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private func settlePhonePager(on target: Int, velocity: CGFloat) {
         guard let pager = phonePager else { return }
         let spaces = workspace.spaces
-        if let index = spaces.firstIndex(where: { $0.id == workspace.selectedSpaceID }), target != index,
-           spaces.indices.contains(target)
-        {
+        let base = spaces.firstIndex { $0.id == workspace.selectedSpaceID }
+        if let base, spaces.indices.contains(target), phonePageWidth > 0 {
+            let position = CGFloat(base) - pager.offset / phonePageWidth
+            let distances = spaces.enumerated().map { index, space in
+                (id: space.id, distance: pager.titleDistance(of: space.id, at: index, position: position))
+            }
+            if let leaving = distances.min(by: { abs($0.distance) < abs($1.distance) }) {
+                pager.handover = .init(
+                    leaving: leaving.id, coming: spaces[target].id, lead: leaving.distance,
+                    start: position, target: CGFloat(target),
+                )
+            }
+        }
+        if let index = base, target != index, spaces.indices.contains(target) {
             // The pages stay where they are while the Space under them changes.
             pager.offset += CGFloat(target - index) * phonePageWidth
             workspace.dismissFindInPage()
@@ -1042,12 +1069,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         let width = phonePageWidth
         pager.cover.frame = tableView.bounds
         placePhonePagerCover(pager.cover)
-        let host = (navigationController?.navigationBar).map { phonePagerTitleClip(pager, in: $0) }
+        layoutPhonePagerTitles(pager, base: base)
         for (index, space) in spaces.enumerated() {
             let x = CGFloat(index - base) * width + pager.offset
             guard abs(x) < tableView.bounds.width else {
                 pager.pages[space.id]?.removeFromSuperview()
-                pager.titles[space.id]?.isHidden = true
                 continue
             }
             let page = pager.pages[space.id] ?? phoneSpacePreview(for: space.id)
@@ -1056,15 +1082,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 pager.cover.addSubview(page)
             }
             page.frame.origin = CGPoint(x: x, y: 0)
-            guard let host, phoneTitleButton.window != nil else { continue }
-            let title = pager.titles[space.id] ?? phoneTitleLabel(space.id, in: host)
-            pager.titles[space.id] = title
-            title.isHidden = false
-            // The name stays in the bar: it moves an eighth of its page's way
-            // and is gone by half a page, so the next one comes in over the
-            // second half without the two crossing.
-            title.transform = CGAffineTransform(translationX: x / 8, y: 0)
-            title.alpha = max(0, 1 - 2 * abs(x) / width)
         }
         let nearest = base + Int((-pager.offset / width).rounded())
         spaceBar.select(
@@ -1072,6 +1089,27 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 ? spaces[min(max(nearest, 0), spaces.count - 1)].id
                 : workspace.selectedSpaceID,
         )
+    }
+
+    /// The name stays in the bar: it moves an eighth of its page's way and is gone by half a page, so the next one
+    /// comes in over the second half without the two crossing.
+    private func layoutPhonePagerTitles(_ pager: PhonePager, base: Int) {
+        guard let bar = navigationController?.navigationBar, phoneTitleButton.window != nil else { return }
+        let host = phonePagerTitleClip(pager, in: bar)
+        let width = phonePageWidth
+        let position = CGFloat(base) - pager.offset / width
+        for (index, space) in workspace.spaces.enumerated() {
+            let distance = pager.titleDistance(of: space.id, at: index, position: position)
+            guard abs(distance) < 0.5 else {
+                pager.titles[space.id]?.isHidden = true
+                continue
+            }
+            let title = pager.titles[space.id] ?? phoneTitleLabel(space.id, in: host)
+            pager.titles[space.id] = title
+            title.isHidden = false
+            title.transform = CGAffineTransform(translationX: distance * width / 8, y: 0)
+            title.alpha = 1 - 2 * abs(distance)
+        }
     }
 
     /// The names slide in and out from under the close button, whose

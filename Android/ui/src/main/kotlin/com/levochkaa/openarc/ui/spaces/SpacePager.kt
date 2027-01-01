@@ -44,6 +44,17 @@ internal class SpacePager(context: Context, private val makePage: (String) -> Sp
     fun distance(spaceId: String): Float =
         if (width == 0) 0f else (index(spaceId) - index(selectedId)) + offset.value / width
 
+    private var handover: TitleHandover? = null
+
+    /** As [distance] for a Space's name, which skips the pages between the one left and the one chosen. */
+    fun titleDistance(spaceId: String): Float {
+        val handover = handover ?: return distance(spaceId)
+        return if (width == 0) 0f else handover.distance(spaceId, position) ?: HIDDEN
+    }
+
+    /** The page in the middle, by its place in the list. */
+    private val position get() = index(selectedId) - offset.value / width
+
     private fun index(id: String?) = spaces.indexOfFirst { it.id == id }
 
     /** The Space nearest the middle. */
@@ -60,6 +71,7 @@ internal class SpacePager(context: Context, private val makePage: (String) -> Sp
         if (selectedId != this.selectedId) {
             // Chosen elsewhere: another window, a menu or a deleted Space.
             this.selectedId = selectedId
+            handover = null
             if (!isDragged) offset.snapTo(0f)
         }
         place()
@@ -125,6 +137,7 @@ internal class SpacePager(context: Context, private val makePage: (String) -> Sp
 
     private fun beginDrag(event: MotionEvent) {
         isDragged = true
+        handover = null
         parent.requestDisallowInterceptTouchEvent(true)
         downX = event.x
         // A page caught while it settles goes on from where it is.
@@ -171,6 +184,9 @@ internal class SpacePager(context: Context, private val makePage: (String) -> Sp
     private fun settle(target: Int, velocity: Float) {
         val from = index(selectedId)
         var distance = offset.value
+        val leaving = spaces.minByOrNull { abs(titleDistance(it.id)) }
+        handover = if (width == 0 || leaving == null) null
+        else TitleHandover(leaving.id, spaces[target].id, titleDistance(leaving.id), position, target)
         if (target != from) {
             // The pages stay where they are while the Space under them changes.
             distance += (target - from) * width
@@ -185,5 +201,8 @@ internal class SpacePager(context: Context, private val makePage: (String) -> Sp
 
     private companion object {
         val SETTLE = Spring(0.2f)
+
+        /** Farther than any name shows. */
+        const val HIDDEN = 1f
     }
 }

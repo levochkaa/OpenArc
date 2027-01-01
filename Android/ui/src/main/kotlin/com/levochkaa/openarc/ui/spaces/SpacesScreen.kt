@@ -256,7 +256,7 @@ private class SpaceHeader(context: Context, onClick: (View) -> Unit) : FrameLayo
     fun show(spaces: List<Space>, pager: SpacePager) {
         for (id in names.keys.filter { id -> spaces.none { it.id == id } }) removeView(names.remove(id))
         for (space in spaces) {
-            val distance = pager.distance(space.id)
+            val distance = pager.titleDistance(space.id)
             val opacity = max(0f, 1 - 2 * abs(distance))
             val name = names[space.id] ?: if (opacity == 0f) continue else name().also { names[space.id] = it }
             name.isVisible = opacity > 0f

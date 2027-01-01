@@ -149,6 +149,32 @@ extension BrowserMobileUITests {
         #expect(await f.workspace.shutdown())
     }
 
+    /// The pages have brought the new name already when the button takes over, so it must not fade to it once more.
+    @Test func theNameOfAnotherSpaceStandsAtOnce() async throws {
+        let f = try SharedSidebarFixture()
+        defer { f.cleanup() }
+        await f.workspace.restore()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = UINavigationController(rootViewController: f.sidebar)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        f.workspace.selectSpace(id: "first")
+        f.sidebar.render()
+        window.layoutIfNeeded()
+        let button = try #require(f.sidebar.navigationItem.leftBarButtonItems?.first?.customView as? UIButton)
+        #expect(button.titleLabel?.text == "First")
+        try await Task.sleep(for: .milliseconds(50))
+
+        f.workspace.selectSpace(id: "second")
+        f.sidebar.render()
+        #expect(button.titleLabel?.text == "Second")
+        func fades(_ layer: CALayer) -> Bool {
+            layer.animationKeys()?.isEmpty == false || (layer.sublayers ?? []).contains(where: fades)
+        }
+        #expect(!fades(button.layer))
+        #expect(await f.workspace.shutdown())
+    }
+
     @Test func contextActionsPinFavoriteAndMoveTheSameStableTab() async throws {
         let f = try SharedSidebarFixture()
         defer { f.cleanup() }
@@ -202,6 +228,26 @@ extension BrowserMobileUITests {
         #expect(try f.store.loadSnapshotStrict() == f.document.snapshot)
         #expect(await f.workspace.shutdown())
     }
+}
+
+@Test func aJumpOverSpacesShowsOnlyTheNamesAtItsEnds() {
+    let jump = BrowserMobileTitleHandover(leaving: "one", coming: "four", lead: 0, start: 0, target: 3)
+    #expect(jump.distance(of: "one", at: 0) == 0)
+    #expect(jump.distance(of: "four", at: 0) == 1)
+    // Half way one name is gone and the other has not begun to show.
+    #expect(jump.distance(of: "one", at: 1.5) == -0.5)
+    #expect(jump.distance(of: "four", at: 1.5) == 0.5)
+    #expect(jump.distance(of: "four", at: 3) == 0)
+    #expect(jump.distance(of: "two", at: 1) == nil)
+
+    let back = BrowserMobileTitleHandover(leaving: "three", coming: "one", lead: 0, start: 2, target: 0)
+    #expect(back.distance(of: "three", at: 1) == 0.5)
+    #expect(back.distance(of: "one", at: 1) == -0.5)
+
+    // A page let go half way takes its name back from where it is.
+    let returned = BrowserMobileTitleHandover(leaving: "one", coming: "one", lead: -0.25, start: 0.25, target: 0)
+    #expect(returned.distance(of: "one", at: 0.25) == -0.25)
+    #expect(returned.distance(of: "one", at: 0) == 0)
 }
 
 @MainActor private func performSidebarAction(_ action: UIAction) {
