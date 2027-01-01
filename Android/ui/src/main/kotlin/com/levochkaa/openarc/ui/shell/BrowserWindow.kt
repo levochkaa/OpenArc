@@ -170,9 +170,7 @@ class BrowserWindow(
     internal val barTop: Float get() = (view.height - barHeight).toFloat()
 
     /** Nothing else has the window: a sheet, the assistant, a page's full screen or a card on its way. */
-    internal val canAct: Boolean get() = !view.hasOverlays && isFree
-
-    private val isFree: Boolean get() = voice == null && !isFullscreen && !swipes.isActive
+    internal val canAct: Boolean get() = !view.isCovered && voice == null && !isFullscreen && !swipes.isActive
 
     internal var isFullscreen = false
         private set
@@ -295,7 +293,7 @@ class BrowserWindow(
             override fun onPageOpensTab() {
                 val tab = tab ?: return
                 // The link's menu, which may have asked for the tab, is still on its way out.
-                val canFly = mode == Mode.BROWSING && !view.isCovered && isFree && !panels.isOpen && showsWebPage
+                val canFly = mode == Mode.BROWSING && canAct && !panels.isOpen && showsWebPage
                 if (canFly) picture(tab) { taken ->
                     taken?.let { keep(tab, it) }
                     flights.intoStack(taken ?: lastPicture(tab))
@@ -829,7 +827,7 @@ class BrowserWindow(
     // The voice assistant
 
     private fun startVoice() {
-        if (voice != null || view.hasOverlays) return
+        if (voice != null || view.isCovered) return
         panels.closeInstantly()
         val assistant = VoiceAssistantView(activity, this)
         voice = assistant

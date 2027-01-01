@@ -321,7 +321,13 @@ final class BrowserMobileTipView: UIView {
         barGlow.alpha = 0
         card.transform = CGAffineTransform(translationX: 0, y: 12)
         counterBackground.transform = card.transform
-        UIView.browserSpring(springDuration: 0.35, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(
+            springDuration: 0.35,
+            bounce: 0,
+            initialSpringVelocity: 0,
+            delay: 0,
+            options: [.allowUserInteraction],
+        ) {
             self.alpha = 1
             self.glow.alpha = 1
             self.barGlow.alpha = 1
@@ -333,7 +339,11 @@ final class BrowserMobileTipView: UIView {
     /// Fades out and removes itself.
     func dismiss() {
         isUserInteractionEnabled = false
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+        UIView.animate(
+            withDuration: 0.2,
+            delay: 0,
+            options: [.allowUserInteraction, .curveEaseOut, .beginFromCurrentState],
+        ) {
             self.alpha = 0
             self.glow.alpha = 0
             self.barGlow.alpha = 0

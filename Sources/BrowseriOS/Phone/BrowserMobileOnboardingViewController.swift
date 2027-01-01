@@ -124,10 +124,16 @@ final class BrowserMobileOnboardingViewController: UIViewController {
             return
         }
         next.alpha = 0
-        UIView.animate(withDuration: 0.25, animations: { next.alpha = 1 }, completion: { _ in
-            previous.removeFromSuperview()
-            UIAccessibility.post(notification: .screenChanged, argument: next)
-        })
+        UIView.animate(
+            withDuration: 0.25,
+            delay: 0,
+            options: [.allowUserInteraction],
+            animations: { next.alpha = 1 },
+            completion: { _ in
+                previous.removeFromSuperview()
+                UIAccessibility.post(notification: .screenChanged, argument: next)
+            },
+        )
     }
 
     private func makeView(for step: Step) -> UIView {

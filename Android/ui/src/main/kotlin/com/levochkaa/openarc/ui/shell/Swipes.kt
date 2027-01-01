@@ -48,6 +48,31 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
     private val coverTimeout = Runnable { uncover() }
 
     val isActive: Boolean get() = swipe != null
+
+    /** The tab the last swipe let go onto; null where it went back. */
+    private var landedId: String? = null
+
+    /** Something else is asked for while the cards of a swipe are on their way: they are there at once. */
+    fun finishSettling() {
+        val swipe = swipe?.takeIf { it.isSettling } ?: return
+        swipe.abandon()
+        finish(landedId)
+    }
+
+    /** The next swipe takes the page's card where the last one has it. */
+    private fun takeOver(): PageCard? {
+        val swipe = swipe?.takeIf { it.isSettling } ?: return null
+        val card = swipe.handOver(keepsIncoming = landedId != null) ?: return null
+        loose?.clearRest()
+        loose = swipe
+        this.swipe = null
+        picture = null
+        reopened = null
+        return card
+    }
+
+    /** A swipe cut short whose other card is still on its way. */
+    private var loose: TabSwipe? = null
     val isRow: Boolean get() = swipe?.run { isRow && !isSettling } == true
 
     /** Whether the tab's last picture stands in for its page. */
@@ -68,12 +93,13 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
     }
 
     override fun begin(x: Float, y: Float, isSideways: Boolean, isForward: Boolean, isOnStack: Boolean): Boolean {
-        if (!window.canAct) return false
+        if (!window.canAct && swipe?.isSettling != true) return false
         val isBrowsing = window.mode == BrowserWindow.Mode.BROWSING
         if (isBrowsing && !window.panels.isOpen && (isSideways || isOnStack)) {
             return beginSwipe(if (isSideways) TabSwipe.Kind.SIDEWAYS else TabSwipe.Kind.UP, if (isSideways && isForward) -1 else 1)
         }
         if (isSideways) return false
+        finishSettling()
         if (isBrowsing && !window.panels.isOpen && window.bar.panelShowsAddress) {
             isDragging = window.switching.beginDrag(x, y)
             return isDragging
@@ -165,6 +191,8 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
     }
 
     private fun beginSwipe(kind: TabSwipe.Kind, direction: Int): Boolean {
+        val carried = takeOver()
+        val from = carried?.let { card -> CardPose().also { it.set(card.pose) } }
         if (swipe != null) return false
         val state = workspace.state.value
         val current = state.selectedTab ?: return false
@@ -176,7 +204,7 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         reopened = closed.lastOrNull()?.takeIf {
             kind == TabSwipe.Kind.SIDEWAYS && direction < 0 && target == null && it.revealedId == current.id
         }
-        window.capture()
+        if (carried == null) window.capture()
         uncover(isAnimated = false)
         this.kind = kind
         fromId = current.id
@@ -186,12 +214,12 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         }
         pullsNewTab = kind == TabSwipe.Kind.SIDEWAYS && direction < 0 && target == null && reopened == null && window.bar.isFloating
         if (pullsNewTab) window.motion.expand()
-        val outgoing = card(current)
+        val outgoing = carried ?: card(current)
         if (pictureId == current.id) picture?.let { outgoing.picture = it }
         if (kind == TabSwipe.Kind.UP && incoming != null) stack.hide(front = true, back = false)
         swipe = TabSwipe(
             window.geometry(), kind, direction, outgoing, incoming, window.view.resources.displayMetrics.density,
-            window.cards, window.flightCards, window.bar, give = if (pullsNewTab) 0.4f else 1f,
+            window.cards, window.flightCards, window.bar, give = if (pullsNewTab) 0.4f else 1f, from = from,
         ) { window.look.updateIcons() }
         window.updateBackdrop()
         return true
@@ -204,12 +232,13 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
         val landed = select()
         if (landed == null) return cancel()
         toId = landed
+        landedId = landed
         val others = window.stackTabs()
         val isBack = others.back?.id == fromId
         val isHidden = !isBack && others.front?.id != fromId
         window.render()
         if (kind == TabSwipe.Kind.UP || swipe.direction < 0) stack.hide(front = !isBack && !isHidden, back = isBack)
-        swipe.land(isBack, isHidden) { finish(landed) }
+        swipe.land(isBack, isHidden) { ended(swipe, landed) }
         settleName()
         window.look.match(landed, usesPicture = true)
         window.look.updateIcons()
@@ -248,14 +277,25 @@ internal class Swipes(private val window: BrowserWindow) : BarView.Drag {
 
     private fun cancel() {
         val swipe = swipe ?: return
-        swipe.cancel { finish(null) }
+        landedId = null
+        swipe.cancel { ended(swipe, null) }
         settleName()
         settlePull()
         window.look.updateIcons()
     }
 
+    private fun ended(swipe: TabSwipe, landed: String?) {
+        if (this.swipe === swipe) return finish(landed)
+        if (loose !== swipe) return
+        swipe.clearRest()
+        loose = null
+        if (kind != TabSwipe.Kind.UP || this.swipe == null) stack.hide(front = false, back = false)
+    }
+
     private fun finish(landed: String?) {
         val swipe = swipe ?: return
+        loose?.clearRest()
+        loose = null
         this.swipe = null
         picture = null
         reopened = null

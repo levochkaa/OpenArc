@@ -44,6 +44,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         controlPoint1: CGPoint(x: 0.25, y: 1), controlPoint2: CGPoint(x: 0.2, y: 1),
     )
 
+    /// By then the second tap of a double tap on a card has come. Sooner, it would hit a link of the page.
+    private static let cardPassesTouches: CFTimeInterval = 0.22
+
     override var canBecomeFirstResponder: Bool { true }
 
     override var keyCommands: [UIKeyCommand]? {
@@ -103,7 +106,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
             // The mark sinks behind search and the panels, and comes back with the backdrop.
             if (mode == .browsing) != (oldValue == .browsing) {
                 let visible = mode == .browsing
-                UIView.animate(withDuration: visible ? 0.25 : 0.15, delay: 0, options: [.beginFromCurrentState]) {
+                UIView.animate(
+                    withDuration: visible ? 0.25 : 0.15,
+                    delay: 0,
+                    options: [.allowUserInteraction, .beginFromCurrentState],
+                ) {
                     self.homeLogo.alpha = visible ? 1 : 0
                 }
             }
@@ -112,7 +119,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
             bar.loadingLine.isHidden = mode != .browsing
             if (mode == .browsing) != (oldValue == .browsing) {
                 let visible = mode == .browsing
-                UIView.animate(withDuration: visible ? 0.2 : 0.1, delay: 0, options: [.beginFromCurrentState]) {
+                UIView.animate(
+                    withDuration: visible ? 0.2 : 0.1,
+                    delay: 0,
+                    options: [.allowUserInteraction, .beginFromCurrentState],
+                ) {
                     self.downloadToasts.alpha = visible ? 1 : 0
                 }
             }
@@ -196,7 +207,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// No page is open: the backdrop shows, with Spaces and Settings in the bar.
     private var showsHome = false
     /// The switcher's chosen card is growing into the page.
-    private var isLeavingSwitcher = false
+    private var isLeavingSwitcher = false {
+        didSet { leavingSwitcherSince = isLeavingSwitcher ? CACurrentMediaTime() : 0 }
+    }
+
+    private var leavingSwitcherSince: CFTimeInterval = 0
     private var statusCorner: CGRect?
     private var appliedObscuredInsets: UIEdgeInsets?
     private var appliedViewportInsets: (minimum: UIEdgeInsets, maximum: UIEdgeInsets)?
@@ -313,6 +328,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var pageZoomAnimator: UIViewPropertyAnimator?
 
     private weak var presentedTabs: BrowserMobileTabsViewController?
+
+    /// The panel on its way back into the bar, and what follows.
+    private var closingPanel: (surface: UIView, isPageMenu: Bool, completion: (() -> Void)?)?
+    /// One that was let go of midway, until it has faded.
+    private weak var leavingSurface: UIView?
 
     /// Bar swipe between tabs.
     private var swipe: BarSwipe?
@@ -483,6 +503,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Over the switcher the bar stays dark, search opened over it included.
     private var isOverSwitcher: Bool { mode == .switcher || (mode == .search && searchOverSwitcher) }
 
+    private var isPanelUp: Bool { surface != nil && closingPanel == nil }
+
     init(workspace: BrowserMobileWorkspace, contentView: UIView) {
         self.workspace = workspace
         self.contentView = contentView
@@ -599,6 +621,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let holdMore = UILongPressGestureRecognizer(target: self, action: #selector(moreHeld(_:)))
         holdMore.minimumPressDuration = 0.5
         bar.moreButton.addGestureRecognizer(holdMore)
+        bar.onTouch = { [weak self] in self?.letGoOfClosingPanel() }
         bar.spacesButton.addAction(UIAction { [weak self] _ in self?.showSpaces() }, for: .touchUpInside)
         bar.settingsButton.addAction(UIAction { [weak self] _ in self?.showSettings() }, for: .touchUpInside)
         bar.expandRecognizer.addTarget(self, action: #selector(expandBar))
@@ -1644,7 +1667,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // moves lags behind its frame and shows a square of the page.
         let floats = bar.style.isFloating
         let resting = floats ? restingBarFrame : bar.frame
-        let surface = UIView(frame: resting)
+        let surface = BrowserMobilePanelSurface(frame: resting)
         var ownGlass: BrowserMobilePanelGlass?
         // The bar's own piece, grown. A plain blur of a light or dark panel is the material's alone.
         if floats, bar.glass.isLiquid || dark {
@@ -1705,11 +1728,27 @@ final class BrowserMobilePhoneViewController: UIViewController {
         surface.addSubview(content)
         addSurfaceGhosts(to: surface)
         view.insertSubview(surface, aboveSubview: bar)
+        if let leaving = leavingSurface, leaving.superview != nil, !followsFinger {
+            // Out of the panel that was still closing, and not out of the bar.
+            let shown = leaving.layer.presentation() ?? leaving.layer
+            UIView.performWithoutAnimation {
+                surface.frame = shown.frame
+                content.frame.origin.x = -shown.frame.minX
+                round(surface, shown.cornerRadius)
+                leaving.removeFromSuperview()
+                surface.layoutIfNeeded()
+            }
+        }
+        leavingSurface = nil
         self.surface = surface
         bar.hideControls(duration: 0.1, followsFinger: followsFinger)
         if !followsFinger {
             let ghosts = surfaceGhosts
-            UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            UIView.animate(
+                withDuration: 0.12,
+                delay: 0,
+                options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut],
+            ) {
                 ghosts.forEach { $0.alpha = 0 }
             }
         }
@@ -1770,6 +1809,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
             completion?()
             return
         }
+        // Already on its way down.
+        guard closingPanel == nil else {
+            completion?()
+            return
+        }
         let closingMode = mode
         if closingMode == .search { dropTurnedMenu() }
         mode = closingMode == .search && searchOverSwitcher ? .switcher : .browsing
@@ -1786,7 +1830,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         if let catcher = dismissCatcher {
             catcher.isUserInteractionEnabled = false
-            UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState]) {
+            UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 catcher.alpha = 0
             } completion: { _ in
                 catcher.removeFromSuperview()
@@ -1867,7 +1911,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 if !floats { returnPage() }
             }
         }
+        closingPanel = (surface, isPageMenu, completion)
+        (surface as? BrowserMobilePanelSurface)?.bar = bar
         let finish = {
+            guard self.closingPanel?.surface === surface else { return }
+            self.closingPanel = nil
             if self.surface === surface {
                 self.removeSurface(surface, isPageMenu: isPageMenu)
                 self.applyBarStyle()
@@ -1911,12 +1959,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
             // The panel gives way to the glass over the last of its way.
             let start = (isPageMenu && velocity == nil ? 0.5 : duration) * 0.6
-            UIView.animate(withDuration: 0.16, delay: start * 0.6, options: [.beginFromCurrentState]) {
+            UIView.animate(
+                withDuration: 0.16,
+                delay: start * 0.6,
+                options: [.allowUserInteraction, .beginFromCurrentState],
+            ) {
                 self.bar.restoreSides()
             }
             // One glass all the way: the bar takes over from it once it has landed.
             let content = isPageMenu ? pagePanel : searchPanel as UIView
-            UIView.animate(withDuration: 0.14, delay: start, options: [.beginFromCurrentState]) {
+            UIView.animate(withDuration: 0.14, delay: start, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 self.bar.restoreSource()
                 // The menu has New Tab's own plus, all it still shows, and gives it back as it lands.
                 if !isPageMenu || self.bar.showsAddress { content.alpha = 0 }
@@ -1930,22 +1982,42 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
         }
         if isPageMenu || isFingerSearchClose {
-            UIView.animate(withDuration: 0.12, delay: 0.03, options: [.beginFromCurrentState]) {
+            UIView.animate(withDuration: 0.12, delay: 0.03, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 ghosts.forEach { $0.alpha = 1 }
             }
         } else {
-            UIView.animate(withDuration: 0.25, delay: 0.04, options: [.beginFromCurrentState]) {
+            UIView.animate(withDuration: 0.25, delay: 0.04, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 ghosts.forEach { $0.alpha = 1 }
             }
         }
         setNeedsStatusBarAppearanceUpdate()
     }
 
+    /// A finger comes down on the bar, or something is asked for, while a panel still closes: the bar is whole at once,
+    /// and the panel fades on its way, or hands its place to the next one (`makeSurface`).
+    private func letGoOfClosingPanel() {
+        guard let closing = closingPanel, surface === closing.surface else { return }
+        closingPanel = nil
+        let surface = closing.surface
+        UIView.performWithoutAnimation {
+            removeSurface(surface, isPageMenu: closing.isPageMenu, keepsView: true)
+            applyBarStyle()
+        }
+        leavingSurface = surface
+        surface.isUserInteractionEnabled = false
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+            surface.alpha = 0
+        } completion: { _ in
+            surface.removeFromSuperview()
+        }
+        closing.completion?()
+    }
+
     /// The panel is the bar again.
-    private func removeSurface(_ surface: UIView, isPageMenu: Bool) {
+    private func removeSurface(_ surface: UIView, isPageMenu: Bool, keepsView: Bool = false) {
         if isPageMenu { pagePanel.returnCapsule() }
         bar.restoreControls()
-        surface.removeFromSuperview()
+        if !keepsView { surface.removeFromSuperview() }
         self.surface = nil
         hasLightBase = false
         dropSurfaceGhosts()
@@ -2075,6 +2147,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     // MARK: Page menu
 
     private func openPageMenu() {
+        letGoOfClosingPanel()
+        finishSettlingSwipe()
         guard mode == .browsing, surface == nil, workspace.isReady else { return }
         workspace.dismissFindInPage()
         bar.panelSource = .address
@@ -2388,6 +2462,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     ) -> Bool {
         guard workspace.isReady else { return false }
         takeOpeningSwitcher()
+        letGoOfClosingPanel()
+        let hasSwiped = finishSettlingSwipe()
         let overSwitcher = mode == .switcher && switcher != nil && !isAnimatingSwitcher
         if mode == .switcher, !overSwitcher {
             closeSwitcherInstantly()
@@ -2396,7 +2472,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         isSearchKeyboardDismissed = false
         // The page is still full screen: its picture is right for the switcher
         // only now, before it shrinks behind the panel.
-        if !overSwitcher, let tab = workspace.selectedTab, !tab.state.isLoading {
+        if !overSwitcher, !hasSwiped, let tab = workspace.selectedTab, !tab.state.isLoading {
             capturePageIfFullScreen(tab.id)
         }
         workspace.dismissFindInPage()
@@ -2801,7 +2877,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pageDim.alpha = 1
         let target = bar.tabStack.convert(bar.tabStack.front.center, to: view)
         let scale = BrowserMobileTabStackButton.cardSize.width * bar.tabStack.cardScale / bounds.width
-        UIView.browserSpring(springDuration: 0.25, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(
+            springDuration: 0.25,
+            bounce: 0,
+            initialSpringVelocity: 0,
+            delay: 0,
+            options: [.allowUserInteraction],
+        ) {
             mover.transform = CGAffineTransform(translationX: target.x - bounds.midX, y: 0)
             card.transform = CGAffineTransform(rotationAngle: BrowserMobileTabStackButton.frontAngle)
                 .scaledBy(x: scale, y: scale)
@@ -2810,7 +2892,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
             mover.removeFromSuperview()
             self.bar.tabStack.front.isHidden = false
         }
-        UIView.browserSpring(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(
+            springDuration: 0.18,
+            bounce: 0,
+            initialSpringVelocity: 0,
+            delay: 0,
+            options: [.allowUserInteraction],
+        ) {
             card.center.y = target.y
         }
         // The new page clears out of the black, fast at first.
@@ -2895,13 +2983,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
         } else {
             workspace.submitInNewTab(text)
         }
-        UIView.animate(withDuration: 0.24, delay: 0, options: [.curveEaseOut]) {
+        UIView.animate(withDuration: 0.24, delay: 0, options: [.allowUserInteraction, .curveEaseOut]) {
             surface.transform = CGAffineTransform(translationX: 0, y: -400)
         }
-        UIView.animate(withDuration: 0.12, delay: 0.1, options: [.curveEaseIn]) {
+        UIView.animate(withDuration: 0.12, delay: 0.1, options: [.allowUserInteraction, .curveEaseIn]) {
             surface.alpha = 0
         }
-        UIView.animate(withDuration: 0.17, delay: 0, options: [.curveEaseOut]) {
+        UIView.animate(withDuration: 0.17, delay: 0, options: [.allowUserInteraction, .curveEaseOut]) {
             dim.alpha = 0.7
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { [weak self] in
@@ -3049,7 +3137,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard surface == nil else { return }
         setBarCollapsed(false, animated: false)
         closeTip()
-        UIView.transition(with: bar, duration: 0.25, options: [.transitionCrossDissolve]) {
+        UIView.transition(with: bar, duration: 0.25, options: [.allowUserInteraction, .transitionCrossDissolve]) {
             self.bar.glass.isLiquid = isLiquid
             self.bar.style = .current()
             self.layoutBar()
@@ -3258,6 +3346,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// out of the tab stack's cards into the row, centered on the previous tab.
     /// `pinchCenter`: where fingers took the page, which follows them; `isDrag`, one finger up out of the bar.
     private func openSwitcher(pinchCenter: CGPoint? = nil, isDrag: Bool = false) {
+        letGoOfClosingPanel()
+        let hasSwiped = finishSettlingSwipe()
         if pinchCenter == nil { reopenSwitcher() }
         guard mode == .browsing, workspace.isReady, switcher == nil else { return }
         workspace.dismissFindInPage()
@@ -3271,7 +3361,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         setBarCollapsed(false, animated: false)
         mode = .switcher
         let currentID = workspace.selectedTabID
-        if let currentID {
+        if let currentID, !hasSwiped {
             capturePageIfFullScreen(currentID)
         }
         let switcher = BrowserMobileTabSwitcherView(frame: view.bounds)
@@ -3284,7 +3374,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         for entry in entries {
             switcher.setPicture(thumbnails.image(for: entry.id), for: entry.id)
         }
-        let live = currentID.flatMap { _ in pageContainer.snapshotView(afterScreenUpdates: false) }
+        // A page a swipe has just landed on has not drawn yet: its picture shows.
+        let live = hasSwiped ? nil : currentID.flatMap { _ in pageContainer.snapshotView(afterScreenUpdates: false) }
         if let currentID, let live {
             live.frame = view.bounds
             switcher.setLivePicture(live, for: currentID)
@@ -3307,7 +3398,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self, weak switcher] in
                     guard let self, let switcher, self.switcher === switcher,
                           case .page = tabPinch?.origin else { return }
-                    UIView.animate(withDuration: 0.1, delay: 0, options: [.beginFromCurrentState]) {
+                    UIView.animate(
+                        withDuration: 0.1,
+                        delay: 0,
+                        options: [.allowUserInteraction, .beginFromCurrentState],
+                    ) {
                         self.bar.alpha = 0
                     } completion: { finished in
                         if finished, self.tabPinch != nil { self.setBackdropDark(true) }
@@ -3406,7 +3501,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         ]) {
             self.bar.setShowsSwitcherControls(true)
         }
-        UIView.animate(withDuration: 0.15) {
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) {
             for card in entries.compactMap({ switcher.card(for: $0.id) }) where card.alpha == 0 {
                 card.alpha = 1
             }
@@ -3548,6 +3643,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             if isArchived, mode == .switcher { requestReviewAfterPause() }
         }
         switcher.onDismiss = { [weak self] in self?.returnFromSwitcher() }
+        switcher.passesTouch = { [weak self] in self?.passTouchToPage(isSamePlace: $0) == true }
         switcher.onTake = { [weak self] in self?.takeOpeningSwitcher() }
     }
 
@@ -3894,14 +3990,23 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// The cards the stack does not show fade as they go behind its back card.
     private func fadeHiddenStackCards(_ cards: [(card: BrowserMobileTabSwitcherView.Card, slot: Int)]) {
-        UIView.animate(withDuration: 0.12, delay: 0.1) {
+        UIView.animate(withDuration: 0.12, delay: 0.1, options: [.allowUserInteraction]) {
             for (card, slot) in cards where slot >= Self.hiddenStackSlot {
                 card.alpha = 0
             }
         }
     }
 
-    private func finishSwitcher() {
+    /// A finger comes down while the chosen card grows: the page gets it.
+    private func passTouchToPage(isSamePlace: Bool) -> Bool {
+        guard mode == .switcher, isLeavingSwitcher, !isSamePlace
+            || CACurrentMediaTime() - leavingSwitcherSince > Self.cardPassesTouches else { return false }
+        finishSwitcher(fades: true)
+        return true
+    }
+
+    /// `fades`: the cards are not quite there, and go in a fade and not in one frame.
+    private func finishSwitcher(fades: Bool = false) {
         let id = workspace.selectedTabID
         // The page that was live before the switcher opened needs no cover.
         let picture = id.flatMap { switcher?.card(for: $0)?.livePicture == nil ? pagePicture(for: $0) : nil }
@@ -3911,7 +4016,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pageZoomAnimator = nil
         tabPinch = nil
         bar.alpha = 1
-        switcher?.removeFromSuperview()
+        if fades, let switcher {
+            let leaving = [switcher, switcherFlight].compactMap(\.self)
+            leaving.forEach { $0.isUserInteractionEnabled = false }
+            UIView.animate(withDuration: 0.08, delay: 0, options: [.allowUserInteraction]) {
+                leaving.forEach { $0.alpha = 0 }
+            } completion: { _ in
+                leaving.forEach { $0.removeFromSuperview() }
+            }
+            switcherFlight = nil
+        } else { switcher?.removeFromSuperview() }
         switcher = nil
         isLeavingSwitcher = false
         removeSwitcherFlight()
@@ -3933,8 +4047,21 @@ final class BrowserMobilePhoneViewController: UIViewController {
         finishSwitcher()
     }
 
+    /// UIKit shows no sheet while the last one is still on its way out: one asked for then comes right after it.
+    private func hasRoomForSheet(_ askAgain: @escaping @MainActor () -> Void) -> Bool {
+        guard let presented = presentedViewController else { return true }
+        guard presented.isBeingDismissed, let coordinator = presented.transitionCoordinator else { return false }
+        coordinator.animate(alongsideTransition: nil) { [weak self] context in
+            guard !context.isCancelled else { return }
+            DispatchQueue.main.async {
+                if self?.presentedViewController == nil { askAgain() }
+            }
+        }
+        return false
+    }
+
     private func showSpaces() {
-        guard presentedViewController == nil else { return }
+        guard hasRoomForSheet({ [weak self] in self?.showSpaces() }) else { return }
         let controller = BrowserMobileTabsViewController(workspace: workspace)
         controller.didSelectTab = { [weak self, weak controller] in
             controller?.dismiss(animated: true)
@@ -3980,7 +4107,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Settings over the switcher or the page menu.
     private func showSettings() {
-        guard presentedViewController == nil else { return }
+        guard hasRoomForSheet({ [weak self] in self?.showSettings() }) else { return }
         presentSettings(opening: nil, from: self, source: mode == .pageMenu ? nil : bar.glass.trailing)
     }
 
@@ -4091,7 +4218,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         view.addSubview(overlay)
         overlay.layoutIfNeeded()
         overlay.present()
-        UIView.animate(withDuration: 0.2) { self.bar.alpha = 0 }
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction]) { self.bar.alpha = 0 }
         voiceAssistant = assistant
         voiceAssistantView = overlay
         overlay.onDismiss = { [weak self] in self?.endVoiceAssistant() }
@@ -4130,7 +4257,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         assistant.stop()
         voiceAssistantView?.dismiss()
         voiceAssistantView = nil
-        UIView.animate(withDuration: 0.2) { self.bar.alpha = 1 }
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction]) { self.bar.alpha = 1 }
     }
 
     // MARK: Tips
@@ -4466,7 +4593,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         isDroppingToast = true
         let toasts = downloadToasts
         let drop = barFrame.maxY - toasts.frame.minY
-        UIView.animate(withDuration: 0.06, delay: 0, options: [.curveEaseIn, .beginFromCurrentState]) {
+        UIView.animate(
+            withDuration: 0.06,
+            delay: 0,
+            options: [.allowUserInteraction, .curveEaseIn, .beginFromCurrentState],
+        ) {
             toasts.transform = CGAffineTransform(translationX: 0, y: drop)
         } completion: { [weak self] _ in
             guard let self, isDroppingToast else { return }
@@ -4575,6 +4706,12 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         var isRow = false
         /// The finger has let go and the cards are on their way.
         var isSettling = false
+        /// Ends the swipe once they are there, or at once when something else is asked for.
+        var finish: (() -> Void)?
+        /// The tab the swipe let go onto.
+        var landedID: String?
+        /// The page's card is its picture from the swipe before, which this one cut short.
+        var isCarriedOn = false
         /// Where the finger is, and where it first touched.
         var finger = CGPoint.zero
         var fingerStart: CGPoint?
@@ -4602,7 +4739,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
 
         init(
             kind: Kind, fromID: String, toID: String?, direction: CGFloat,
-            incoming: UIView, outgoing: UIView, backdrop: UIView,
+            incoming: UIView, outgoing: UIView, outgoingCard: UIView? = nil, backdrop: UIView,
         ) {
             self.kind = kind
             self.fromID = fromID
@@ -4612,7 +4749,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             self.outgoing = outgoing
             self.backdrop = backdrop
             self.incomingCard = Self.card(holding: incoming)
-            self.outgoingCard = Self.card(holding: outgoing)
+            self.outgoingCard = outgoingCard ?? Self.card(holding: outgoing)
         }
 
         private static func card(holding picture: UIView) -> UIView {
@@ -4660,8 +4797,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         if let pinch = gesture as? UIPinchGestureRecognizer {
-            guard !isAnimatingSwitcher || isOpeningSwitcher, presentedViewController == nil, surface == nil,
-                  swipe == nil else { return false }
+            guard !isAnimatingSwitcher || isOpeningSwitcher, presentedViewController == nil, !isPanelUp,
+                  !isSwiping else { return false }
             if mode == .switcher { return usesTabGrid ? pinch.scale > 1 : pinch.scale < 1 }
             if mode == .browsing, currentChat != nil { return pinch.scale < 1 }
             // Leave zoomed pages and sites that handle their own pinches alone.
@@ -4690,11 +4827,11 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
                 : searchPanel.dragMovesPanel(at: start(in: searchPanel), downward: velocity.y > 0)
         }
         if mode == .switcher {
-            return (!isAnimatingSwitcher || isOpeningSwitcher) && swipe == nil && surface == nil
+            return (!isAnimatingSwitcher || isOpeningSwitcher) && !isSwiping && !isPanelUp
                 && velocity.y < -abs(velocity.x)
         }
         // The bar: sideways for tabs, up for search or the previous tab.
-        guard mode == .browsing, swipe == nil, surface == nil else { return false }
+        guard mode == .browsing, !isSwiping, !isPanelUp else { return false }
         return abs(velocity.x) > abs(velocity.y) || velocity.y < 0
     }
 
@@ -4743,7 +4880,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     /// only tab; with none to go forward to, one from the right brings back
     /// the tab it closed, the same way reversed.
     private func edgeAction(for edges: UIRectEdge) -> BarSwipe.EdgeAction? {
-        guard mode == .browsing, swipe == nil, surface == nil, voiceAssistant == nil,
+        guard mode == .browsing, !isSwiping, !isPanelUp, voiceAssistant == nil,
               let tab = workspace.selectedTab
         else { return nil }
         if edges == .left {
@@ -4995,7 +5132,10 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     }
 
     private func beginTabSwipe(_ kind: BarSwipe.Kind, toPrevious: Bool, edge: BarSwipe.EdgeAction? = nil) {
-        guard mode == .browsing, swipe == nil, let current = workspace.selectedTabID else { return }
+        guard mode == .browsing, let current = workspace.selectedTabID else { return }
+        letGoOfClosingPanel()
+        let carried = takeSettlingSwipe()
+        guard swipe == nil else { return }
         closeTip()
         let tabs = workspace.switcherTabs
         let index = tabs.firstIndex { $0.id == current }
@@ -5018,19 +5158,20 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
                     return tabs.indices.contains(next) ? tabs[next].id : nil
                 }
             }
-        thumbnails.capture(current, workspace: workspace, width: thumbnailWidth)
+        if carried == nil { thumbnails.capture(current, workspace: workspace, width: thumbnailWidth) }
         // The app's backdrop shows behind the cards.
         let backdrop = BrowserMobileAppBackdrop(frame: view.bounds)
         view.insertSubview(backdrop, belowSubview: pageContainer)
-        let outgoing = pageContainer.snapshotView(afterScreenUpdates: false) ?? UIView()
-        outgoing.frame = view.bounds
+        let outgoing = carried?.picture ?? pageContainer.snapshotView(afterScreenUpdates: false) ?? UIView()
+        if carried == nil { outgoing.frame = view.bounds }
         let incoming = target.flatMap { pagePicture(for: $0) } ?? UIView(frame: view.bounds)
         incoming.backgroundColor = incoming.backgroundColor ?? .white
         let swipe = BarSwipe(
             kind: kind, fromID: current, toID: target, direction: toPrevious ? 1 : -1,
-            incoming: incoming, outgoing: outgoing, backdrop: backdrop,
+            incoming: incoming, outgoing: outgoing, outgoingCard: carried?.card, backdrop: backdrop,
         )
         swipe.edgeAction = edge
+        swipe.isCarriedOn = carried != nil
         swipe.pullsNewTab = kind == .sideways && !toPrevious && target == nil && edge == nil && bar.style.isFloating
         if swipe.pullsNewTab { setBarCollapsed(false, animated: true) }
         swipe.incomingCard.isHidden = target == nil
@@ -5048,6 +5189,40 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         }
         updateSwipe(progress: 0)
     }
+
+    /// The cards of a swipe are still on their way when the next one begins: it takes the card of the page that stays,
+    /// and the finger adds to its motion; the other one goes on by itself.
+    private func takeSettlingSwipe() -> (picture: UIView, card: UIView)? {
+        guard let swipe, swipe.isSettling, swipe.finish != nil else { return nil }
+        let lands = swipe.landedID != nil
+        // The only tab closed: the home has no card.
+        guard lands || workspace.selectedTabID == swipe.fromID else {
+            finishSettlingSwipe()
+            return nil
+        }
+        let stays = lands ? swipe.incomingCard : swipe.outgoingCard
+        let other = lands ? swipe.outgoingCard : swipe.incomingCard
+        swipe.finish = { [weak self, weak swipe] in
+            swipe?.finish = nil
+            other.removeFromSuperview()
+            guard let self, self.swipe?.kind != .up else { return }
+            bar.tabStack.front.isHidden = false
+            bar.tabStack.back.isHidden = false
+        }
+        swipe.backdrop.removeFromSuperview()
+        self.swipe = nil
+        return (lands ? swipe.incoming : swipe.outgoing, stays)
+    }
+
+    /// Something other than a swipe is asked for while the last one's cards are on their way: they are there at once.
+    /// Returns whether there were any: the page has not drawn then.
+    @discardableResult private func finishSettlingSwipe() -> Bool {
+        guard let swipe, swipe.isSettling, let finish = swipe.finish else { return false }
+        finish()
+        return true
+    }
+
+    private var isSwiping: Bool { swipe.map { !$0.isSettling } ?? false }
 
     private func swipeProgress(_ swipe: BarSwipe, translation: CGPoint) -> CGFloat {
         let width = view.bounds.width
@@ -5130,7 +5305,30 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             matchBackdrop(toPictureOf: landedID)
             updateStatusBand()
         }
-        UIView.animate(withDuration: 0.2) { self.setNeedsStatusBarAppearanceUpdate() }
+        swipe.landedID = landedID
+        swipe.finish = { [weak self, weak swipe] in
+            guard let self, let swipe else { return }
+            swipe.finish = nil
+            swipe.backdrop.removeFromSuperview()
+            bar.tabStack.front.isHidden = false
+            bar.tabStack.back.isHidden = false
+            pageContainer.isHidden = showsHome
+            // The picture keeps covering the page before the swipe lets go of it.
+            if let landedID {
+                coverWhileLoading(landedID, with: swipe.incomingCard)
+                swipe.outgoingCard.removeFromSuperview()
+            } else {
+                swipe.incomingCard.removeFromSuperview()
+                if swipe.isCarriedOn, !showsHome { coverWhileLoading(swipe.fromID, with: swipe.outgoingCard) }
+                else { swipe.outgoingCard.removeFromSuperview() }
+            }
+            if self.swipe === swipe { self.swipe = nil }
+            render()
+        }
+        UIView
+            .animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction]) {
+                self.setNeedsStatusBarAppearanceUpdate()
+            }
         // A page with no tab behind it comes back a little faster and firmer.
         let backFromNothing = swipe.kind == .sideways && !swipe.hasDestination
         UIView.browserSpring(
@@ -5150,19 +5348,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
                 self.updateSwipe(progress: 0)
             }
         } completion: { _ in
-            swipe.outgoingCard.removeFromSuperview()
-            swipe.backdrop.removeFromSuperview()
-            self.bar.tabStack.front.isHidden = false
-            self.bar.tabStack.back.isHidden = false
-            self.pageContainer.isHidden = self.showsHome
-            // The picture keeps covering the page before the swipe lets go of it.
-            if let landedID {
-                self.coverWhileLoading(landedID, with: swipe.incomingCard)
-            } else {
-                swipe.incomingCard.removeFromSuperview()
-            }
-            if self.swipe === swipe { self.swipe = nil }
-            self.render()
+            swipe.finish?()
         }
     }
 
@@ -5195,7 +5381,12 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             swipe.incomingCard.removeFromSuperview()
         }
         finishOpeningSearch()
-        UIView.animate(withDuration: 0.2, animations: { swipe.backdrop.alpha = 0 }) { _ in
+        UIView.animate(
+            withDuration: 0.2,
+            delay: 0,
+            options: [.allowUserInteraction],
+            animations: { swipe.backdrop.alpha = 0 },
+        ) { _ in
             swipe.backdrop.removeFromSuperview()
         }
     }
@@ -5274,7 +5465,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             cover.removeFromSuperview()
             return
         }
-        UIView.animate(withDuration: 0.15) {
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) {
             cover.alpha = 0
         } completion: { _ in
             cover.removeFromSuperview()
@@ -5453,7 +5644,10 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         }
         swipe.isRow = isRow
         rowSnapHaptic.impactOccurred()
-        UIView.animate(withDuration: 0.2) { self.setNeedsStatusBarAppearanceUpdate() }
+        UIView
+            .animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction]) {
+                self.setNeedsStatusBarAppearanceUpdate()
+            }
         swipe.incomingCard.alpha = 1
         UIView.browserSpring(
             springDuration: fromEdge ? 0.25 : 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0,
@@ -5524,11 +5718,18 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             // The page leaves within a couple of frames, so the tab coming in
             // grows over the backdrop rather than over the page it replaces.
             UIView.animate(withDuration: 0.05, delay: 0, options: [
-                .curveEaseIn, .overrideInheritedDuration, .overrideInheritedCurve, .beginFromCurrentState,
+                .allowUserInteraction,
+                .curveEaseIn,
+                .overrideInheritedDuration,
+                .overrideInheritedCurve,
+                .beginFromCurrentState,
             ]) {
                 self.place(
                     swipe.outgoingCard, content: content,
-                    center: CGPoint(x: bounds.midX + content.width * scale + Self.rowCardGap, y: self.rowCardCenterY),
+                    center: CGPoint(
+                        x: bounds.midX + content.width * scale + Self.rowCardGap,
+                        y: self.rowCardCenterY,
+                    ),
                     scale: scale, radius: Self.rowCardRadius,
                 )
             }

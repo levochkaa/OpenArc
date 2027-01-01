@@ -18252,6 +18252,34 @@
       "status": {"ios": "covered", "android": "covered"}
     },
     {
+      "id": "ios-hurried-touches-count-on-the-bar",
+      "area": "ios",
+      "title": "The bar takes a touch while a swipe still lands or a panel still closes",
+      "platforms": ["ios", "android"],
+      "priority": "p1",
+      "preconditions": ["Three tabs: Red, Green and Blue, Blue showing"],
+      "steps": [
+        {"do": "swipe", "target": "along the bottom bar, to the tab before", "detail": "then Tabs within 0.12 s"},
+        {"do": "tap", "target": "the page beside the open page menu", "detail": "then Page Menu within 0.15 s"},
+        {"do": "tap", "target": "the page beside the open page menu", "detail": "then New Tab within 0.15 s"},
+        {"do": "tap", "target": "the page above search", "detail": "then Tabs as the keyboard leaves"}
+      ],
+      "expect": [
+        "Tabs pressed after the swipe opens the switcher",
+        "The page menu is open again",
+        "Search is open",
+        "The switcher is open and its cards open pages"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-hurried-touches-count-on-the-bar.ui"],
+        "android": ["script/regression/journeys/mobile/ios-hurried-touches-count-on-the-bar.ui"]
+      },
+      "status": {"ios": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-switcher-menu-only-in-the-grid",
       "area": "ios",
       "title": "Only a tile of the grid has a menu; a card held among the cards opens as with a tap",

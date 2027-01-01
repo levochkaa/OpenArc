@@ -48,7 +48,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     var onDismiss: (() -> Void)?
     /// A finger drags the cards, which may still be on their way in.
     var onTake: (() -> Void)?
-
+    /// Asked as a finger comes down, with whether the last one came down there too: the page under the cards gets it.
+    var passesTouch: ((_ isSamePlace: Bool) -> Bool)?
     /// The app's backdrop behind the cards.
     let backdrop = BrowserMobileAppBackdrop()
 
@@ -79,6 +80,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private(set) var isGrid = false
 
     private(set) var zoomIndex = 0
+
+    private var lastTouch: (time: TimeInterval, point: CGPoint, isSamePlace: Bool)?
 
     /// Laying out for a new size: the scroll view's offset moves with it and
     /// no longer tells the card in the middle.
@@ -195,6 +198,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             scroller.contentOffset = CGPoint(x: position * step, y: 0)
         }
         layoutCards()
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let event, event.type == .touches, passesTouch?(isSamePlace(point, event.timestamp)) == true { return nil }
+        return super.hitTest(point, with: event)
     }
 
     override func willMove(toWindow newWindow: UIWindow?) {
@@ -531,7 +539,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         scroller.decelerationRate = enabled ? .normal : .fast
         setNeedsLayout()
         if animated, !UIAccessibility.isReduceMotionEnabled {
-            UIView.animate(withDuration: 0.28, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+            UIView.animate(
+                withDuration: 0.28,
+                delay: 0,
+                options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseInOut],
+            ) {
                 self.layoutIfNeeded()
             }
         } else {
@@ -726,6 +738,14 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         if isGrid { closeGridTab(id) } else { onClose?(id) }
     }
 
+    /// UIKit asks more than once about one touch.
+    private func isSamePlace(_ point: CGPoint, _ time: TimeInterval) -> Bool {
+        if let lastTouch, lastTouch.time == time { return lastTouch.isSamePlace }
+        let isSamePlace = lastTouch.map { hypot(point.x - $0.point.x, point.y - $0.point.y) < 44 } ?? false
+        lastTouch = (time, point, isSamePlace)
+        return isSamePlace
+    }
+
     /// The blur goes on fading over the cards by itself: cut off, they would turn sharp in one frame.
     private func clearBlur() {
         guard let blurAnimator else { return }
@@ -751,7 +771,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             next.copy.alpha = 0
             next.copy.layoutIfNeeded()
         }
-        UIView.animate(withDuration: 0.06) { next.copy.alpha = 1 }
+        UIView.animate(withDuration: 0.06, delay: 0, options: [.allowUserInteraction]) { next.copy.alpha = 1 }
     }
 
     /// A neighbor beside the page is not also among the cards behind it. The page under the fingers is on top of
@@ -766,7 +786,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     private func fadeOut(_ card: Card, removes: Bool = true) {
         card.isAccessibilityElement = false
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+        UIView.animate(
+            withDuration: 0.2,
+            delay: 0,
+            options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut],
+        ) {
             card.alpha = 0
             if !UIAccessibility.isReduceMotionEnabled { card.transform = CGAffineTransform(scaleX: 0.8, y: 0.8) }
         } completion: { _ in

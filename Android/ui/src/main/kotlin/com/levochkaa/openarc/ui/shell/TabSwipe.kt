@@ -35,6 +35,8 @@ internal class TabSwipe(
     private val haptics: View,
     /** How much of the finger's way the page goes: less while the finger pulls New Tab. */
     private val give: Float = 1f,
+    /** Where the swipe before this one left the page's card, which goes on from there under the finger. */
+    from: CardPose? = null,
     private val onRow: () -> Unit,
 ) {
     enum class Kind { SIDEWAYS, UP, BACK }
@@ -74,6 +76,9 @@ internal class TabSwipe(
     private var isRunning = false
     private val frame = Choreographer.FrameCallback(::step)
 
+    /** The card another swipe has taken over. */
+    private var taken: PageCard? = null
+
     init {
         incoming?.let { card ->
             (if (kind == Kind.UP) flights else cards).show(card)
@@ -82,6 +87,14 @@ internal class TabSwipe(
         cards.show(outgoing)
         geometry.full(outgoing.pose)
         if (kind == Kind.UP) incoming?.let { geometry.stack(it.pose, isBack = false) }
+        from?.let {
+            outgoing.pose.set(it)
+            outFrom.set(it)
+            incoming?.let { card -> inFrom.set(card.pose) }
+            snap.snapTo(0f)
+            snap.animateTo(1f, Spring(0.2f), threshold = 0.001f)
+            start()
+        }
     }
 
     fun move(x: Float, y: Float, dx: Float, dy: Float) {
@@ -156,7 +169,8 @@ internal class TabSwipe(
     }
 
     private fun stepUp(time: Float) {
-        geometry.lifted(outgoing.pose, lift)
+        geometry.lifted(outTarget, lift)
+        outgoing.pose.blend(outFrom, outTarget, snap.value)
         val card = incoming ?: return
         geometry.pulled(inTarget, min(lift, 1f), fingerX, fingerY, startX, startY)
         val pose = card.pose
@@ -193,10 +207,10 @@ internal class TabSwipe(
             geometry.gone(outTarget)
             leaves = true
             // Gone within a couple of frames, so the other tab grows over the backdrop and not over this page.
-            animate(0.05f, Curves.easeIn) { outgoing.pose.blend(outFrom, outTarget, it) }
+            animate(0.05f, Curves.easeIn) { if (outgoing !== taken) outgoing.pose.blend(outFrom, outTarget, it) }
         }
         settle(Spring(if (kind == Kind.UP) 0.3f else 0.2f), onEnd) { share ->
-            card.pose.blend(inFrom, inTarget, share)
+            if (card !== taken) card.pose.blend(inFrom, inTarget, share)
             if (!leaves) outgoing.pose.blend(outFrom, outTarget, share)
         }
     }
@@ -213,7 +227,7 @@ internal class TabSwipe(
             else -> Spring(0.32f, 0.15f)
         }
         settle(spring, onEnd) { share ->
-            outgoing.pose.blend(outFrom, outTarget, share)
+            if (outgoing !== taken) outgoing.pose.blend(outFrom, outTarget, share)
             incoming?.pose?.blend(inFrom, inTarget, share)
         }
     }
@@ -243,6 +257,27 @@ internal class TabSwipe(
     fun abandon() {
         capture()
         settling?.stop()
+    }
+
+    /**
+     * The next swipe begins while the cards are on their way: it takes the page's card, [keepsIncoming] telling which,
+     * and the other one goes on by itself.
+     */
+    fun handOver(keepsIncoming: Boolean): PageCard? {
+        val card = (if (keepsIncoming) incoming else outgoing) ?: return null
+        taken = card
+        cards.remove(card)
+        flights.remove(card)
+        return card
+    }
+
+    /** Takes off what is left after [handOver]. */
+    fun clearRest() {
+        for (card in listOfNotNull(outgoing, incoming)) {
+            if (card === taken) continue
+            cards.remove(card)
+            flights.remove(card)
+        }
     }
 
     /** Takes the cards off the screen, the other tab's only when [keepsIncoming] is false. */

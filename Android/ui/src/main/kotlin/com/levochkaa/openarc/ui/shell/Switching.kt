@@ -56,6 +56,7 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
             if (it.reopen()) window.look.update()
             return
         }
+        window.swipes.finishSettling()
         val tab = window.tab
         if (tab == null || window.isHome) return start()
         window.picture(tab) { picture ->
@@ -97,6 +98,7 @@ internal class Switching(private val window: BrowserWindow) : SwitcherStage {
     fun beginPinch(x: Float, y: Float): Boolean = hold(x, y, isDrag = false)
 
     private fun hold(x: Float, y: Float, isDrag: Boolean): Boolean {
+        window.swipes.finishSettling()
         val tab = window.tab?.takeIf { !window.isHome } ?: return false
         pagePicture = window.lastPicture(tab)
         // Kept too: the card at rest and the page on its way back show the tab's own picture.

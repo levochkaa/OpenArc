@@ -181,7 +181,11 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
                 if (isSearch && keyboard > 0) pull.drag(y, view.height - keyboard)
             }
 
-            override fun touchedBar() = finish()
+            // The bar takes the finger at once, and the panel goes on closing over it.
+            override fun touchedBar() {
+                bar.isCovered = false
+                bar.sides = 1f
+            }
 
             override val highest: Float get() = view.edges.bars.top.toFloat()
         }
@@ -226,9 +230,16 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
         window.catcher.setOnClickListener { close() }
     }
 
+    /** Where a panel that was still closing stood when the next one was asked for. */
+    private var leaving: PanelState? = null
+
     private fun canRaise(): Boolean {
-        if (surface != null) {
+        window.swipes.finishSettling()
+        leaving = null
+        surface?.let {
             if (!isClosing) return false
+            // The next panel goes on from where this one is.
+            if (!isLifted) leaving = PanelState().also { state -> state.set(it.state) }
             finish()
         }
         return window.canAct && window.workspace.state.value.isReady
@@ -265,7 +276,9 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
             top = surface.barTop
             controls = 1f
             spread = 0f
+            leaving?.takeIf { !isLifted }?.let(::set)
         }
+        leaving = null
         window.look.updateIcons()
         return surface
     }
@@ -299,7 +312,11 @@ internal class Panels(private val window: BrowserWindow) : SearchHost {
             top = surface.barTop
             controls = 1f
             spread = 0f
+            leaving?.let(::set)
+            this.card = 0f
+            this.lift = 0f
         }
+        leaving = null
         surface.open(0.42f, Curves.cubic(0.3f, 1f, 0.3f, 1f))
         dimPage(0.2f)
         window.look.updateIcons()

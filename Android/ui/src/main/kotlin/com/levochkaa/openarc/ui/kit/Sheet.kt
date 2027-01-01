@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
+import android.os.SystemClock
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -143,6 +144,7 @@ class Sheet(
     }
     override var isClosing = false
         private set
+    private var closingSince = 0L
     private var isShown = false
     private var edges = WindowEdges()
 
@@ -421,8 +423,8 @@ class Sheet(
             dismiss()
             return
         }
-        // Back's pull goes on from where the finger left it.
-        val from = if (isPulled) motionShare else 0f
+        // A page caught on its way in goes back from where it is, and so does one Back's pull has let go of.
+        val from = if (isPulled || moving === stack.last()) motionShare else 0f
         finishMove()
         val page = stack.removeAt(stack.lastIndex)
         screens.removeAt(screens.lastIndex).onHide()
@@ -439,6 +441,9 @@ class Sheet(
     /** How far the upper page is off to the side: 0 is in its place and 1 out of the sheet. */
     private var motionShare = 0f
     private var motion: SpringValue? = null
+
+    /** The page that comes in or goes out. */
+    private var moving: Page? = null
     private var endMove: (() -> Unit)? = null
 
     /** The finger of Back holds the top page, or has just let go of it. */
@@ -452,8 +457,10 @@ class Sheet(
 
     private fun move(upper: Page, lower: Page, from: Float, to: Float, onEnd: () -> Unit) {
         lower.isVisible = true
+        moving = upper
         val end = {
             motion = null
+            moving = null
             endMove = null
             isPulled = false
             place(upper, lower, to)
@@ -494,6 +501,7 @@ class Sheet(
     private fun close(velocity: Float, onEnd: (() -> Unit)? = null) {
         if (isClosing) return
         isClosing = true
+        closingSince = SystemClock.uptimeMillis()
         window.hideKeyboard()
         topScreen.onHide()
         afterClose = onEnd
@@ -513,10 +521,22 @@ class Sheet(
     /** Nothing of the sheet is in the window any more. */
     private fun leave() {
         offset.stop()
+        growth.stop()
         origin?.setOut(0f)
         window.remove(this)
         afterClose.also { afterClose = null }?.invoke()
         onDismiss?.invoke()
+    }
+
+    override fun endClosing() = leave()
+
+    /** What is under a sheet on its way out gets the finger, all but the second tap of a double tap on Done. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val isNew = event.actionMasked == MotionEvent.ACTION_DOWN
+        if (!isNew || !isClosing || !window.passesTouch(closingSince)) return super.dispatchTouchEvent(event)
+        // On the circle it folds into: that is a button again only once the sheet is gone.
+        if (origin != null && circle.contains(event.x, event.y)) leave()
+        return false
     }
 
     override fun onBack(): Boolean {

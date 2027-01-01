@@ -112,7 +112,7 @@ import WebKit
         let reloads = gesture.state == .ended && pull >= Self.threshold
         if reloads {
             isReleased = true
-            UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState]) {
+            UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 self.ring.alpha = 0
             }
         }

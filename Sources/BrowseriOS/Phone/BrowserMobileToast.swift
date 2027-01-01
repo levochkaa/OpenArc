@@ -150,7 +150,11 @@ final class BrowserMobileToast: UIView {
         isHiding = true
         isUserInteractionEnabled = false
         end()
-        UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .curveEaseIn]) {
+        UIView.animate(
+            withDuration: 0.12,
+            delay: 0,
+            options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseIn],
+        ) {
             self.alpha = 0
             self.transform = CGAffineTransform(translationX: 0, y: 16).scaledBy(x: 0.9, y: 0.9)
         } completion: { _ in

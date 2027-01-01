@@ -667,20 +667,33 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
             return
         }
         UIView.animate(withDuration: expanded ? 0.12 : 0.2, delay: expanded ? 0 : 0.08, options: [
-            .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
+            .allowUserInteraction,
+            .beginFromCurrentState,
+            .overrideInheritedDuration,
+            .overrideInheritedCurve,
         ]) {
             self.plusGlyph.alpha = expanded ? 0 : 1
             self.showTitle(self.plusGlyph.alpha)
         }
         UIView.animate(withDuration: expanded ? 0.2 : 0.1, delay: expanded ? 0.08 : 0, options: [
-            .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
+            .allowUserInteraction,
+            .beginFromCurrentState,
+            .overrideInheritedDuration,
+            .overrideInheritedCurve,
         ]) {
             self.field.alpha = expanded ? 1 : 0
             self.accessories.alpha = self.field.alpha
         }
-        UIView.animate(withDuration: showsSuggestions ? 0.2 : 0.08, delay: showsSuggestions ? 0.16 : 0, options: [
-            .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
-        ]) {
+        UIView.animate(
+            withDuration: showsSuggestions ? 0.2 : 0.08,
+            delay: showsSuggestions ? 0.16 : 0,
+            options: [
+                .allowUserInteraction,
+                .beginFromCurrentState,
+                .overrideInheritedDuration,
+                .overrideInheritedCurve,
+            ],
+        ) {
             self.suggestionsClip.alpha = showsSuggestions ? 1 : 0
         }
     }
@@ -733,10 +746,18 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     /// What the menu had no place for comes in as its rows leave.
     func fadeInAfterMenu() {
-        UIView.animate(withDuration: 0.12, delay: 0.04, options: [.beginFromCurrentState, .curveEaseInOut]) {
+        UIView.animate(
+            withDuration: 0.12,
+            delay: 0.04,
+            options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseInOut],
+        ) {
             self.field.alpha = 1
         }
-        UIView.animate(withDuration: 0.18, delay: 0.1, options: [.beginFromCurrentState, .curveEaseOut]) {
+        UIView.animate(
+            withDuration: 0.18,
+            delay: 0.1,
+            options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut],
+        ) {
             self.accessories.alpha = 1
             self.suggestionsClip.alpha = 1
         }
@@ -756,7 +777,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         plusEcho.frame = plusGlyph.frame
         plusEcho.alpha = plusGlyph.alpha
         fieldBackground.addSubview(plusEcho)
-        UIView.animate(withDuration: 0.1) { self.plusEcho.alpha = 0 }
+        UIView.animate(withDuration: 0.1, delay: 0, options: [.allowUserInteraction]) { self.plusEcho.alpha = 0 }
         setNeedsLayout()
         // Out of the open field it comes in as the field closes. Here it still shows, and the layer's own fade starts
         // it from nothing.
@@ -1329,7 +1350,12 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         if site != nil, !UIAccessibility.isReduceMotionEnabled {
             scope.transform = CGAffineTransform(translationX: 0, y: 22).scaledBy(x: 0.86, y: 0.86)
         }
-        UIView.browserSpring(springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.32, bounce: 0.15) {
+        UIView.browserSpring(
+            springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.32,
+            bounce: 0.15,
+            delay: 0,
+            options: [.allowUserInteraction],
+        ) {
             self.scope.alpha = site == nil ? 0 : 1
             self.scope.transform = .identity
             self.layoutIfNeeded()

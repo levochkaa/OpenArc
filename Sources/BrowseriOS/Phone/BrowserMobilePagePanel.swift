@@ -445,13 +445,21 @@ final class BrowserMobilePagePanel: UIView {
     func fadeIntoField() {
         guard let bar = sourceBar else { return }
         let row = capsule(of: bar)
-        UIView.animate(withDuration: 0.1, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+        UIView.animate(
+            withDuration: 0.1,
+            delay: 0,
+            options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut],
+        ) {
             self.body.alpha = 0
             for view in [self.backButton, self.forwardButton, self.copyButton, self.reloadButton, self.insecureLabel] {
                 view.alpha = 0
             }
         }
-        UIView.animate(withDuration: 0.12, delay: 0.06, options: [.beginFromCurrentState, .curveEaseInOut]) {
+        UIView.animate(
+            withDuration: 0.12,
+            delay: 0.06,
+            options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseInOut],
+        ) {
             row.alpha = 0
         }
     }
@@ -761,9 +769,14 @@ final class BrowserMobilePagePanel: UIView {
         for other in groups where other.isExpanded || other === group {
             let isExpanded = other === group && expands
             other.isExpanded = isExpanded
-            UIView.animate(withDuration: isExpanded ? 0.15 : 0.1, delay: isExpanded ? 0.03 : 0, options: [
-                .beginFromCurrentState,
-            ]) {
+            UIView.animate(
+                withDuration: isExpanded ? 0.15 : 0.1,
+                delay: isExpanded ? 0.03 : 0,
+                options: [
+                    .allowUserInteraction,
+                    .beginFromCurrentState,
+                ],
+            ) {
                 other.showRows(isExpanded)
             }
         }

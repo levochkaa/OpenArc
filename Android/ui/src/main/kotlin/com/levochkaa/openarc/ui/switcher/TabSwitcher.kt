@@ -13,6 +13,7 @@ import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Build
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Choreographer
 import android.view.KeyEvent
@@ -79,6 +80,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     private val prefersGrid: Boolean get() = settings.tabLayout.value == "grid"
 
     private var phase = Phase.CLOSED
+    private var leavingSince = 0L
 
     /** What to do once the view has its size. */
     private var pending: (() -> Unit)? = null
@@ -297,6 +299,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         endPreview()
         touch.cancel()
         phase = Phase.LEAVING
+        leavingSince = SystemClock.uptimeMillis()
         clearing?.cancel()
         page = card
         if (isGrid) {
@@ -1197,6 +1200,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     private fun letGo(target: Int?) {
         phase = if (target == null) Phase.OPENING else Phase.LEAVING
+        leavingSince = SystemClock.uptimeMillis()
         settleZoom(target)
     }
 
@@ -1640,6 +1644,17 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     @SuppressLint("ClickableViewAccessibility") // The cards are virtual views, which take clicks in TabAccess.
     override fun onTouchEvent(event: MotionEvent): Boolean = touch.onTouch(event)
+
+    /** The page under the chosen card gets the finger, all but the second tap of a double tap on the card. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (phase == Phase.LEAVING && event.actionMasked == MotionEvent.ACTION_DOWN &&
+            context.window.passesTouch(leavingSince)
+        ) {
+            post(::closeInstantly)
+            return false
+        }
+        return super.dispatchTouchEvent(event)
+    }
 
     /** Whether a finger may take the cards. */
     internal val takesTouches: Boolean get() = phase == Phase.OPEN && preview == null

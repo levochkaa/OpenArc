@@ -124,12 +124,18 @@ final class BrowserMobileVoiceAssistantView: UIView {
         let link = CADisplayLink(target: self, selector: #selector(step))
         link.add(to: .main, forMode: .common)
         self.link = link
-        UIView.browserSpring(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.browserSpring(
+            springDuration: 0.3,
+            bounce: 0,
+            initialSpringVelocity: 0,
+            delay: 0,
+            options: [.allowUserInteraction],
+        ) {
             self.dim.alpha = 1
             self.glow.alpha = 1
             self.glow.transform = .identity
         }
-        UIView.animate(withDuration: 0.2, delay: 0.1, options: [.curveEaseOut]) {
+        UIView.animate(withDuration: 0.2, delay: 0.1, options: [.allowUserInteraction, .curveEaseOut]) {
             self.label.alpha = 1
             self.capsule.alpha = 1
         }
@@ -139,7 +145,7 @@ final class BrowserMobileVoiceAssistantView: UIView {
     func dismiss() {
         link?.invalidate()
         link = nil
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction, .curveEaseOut]) {
             self.alpha = 0
             self.glow.transform = CGAffineTransform(translationX: 0, y: self.bounds.height * 0.2)
         } completion: { _ in

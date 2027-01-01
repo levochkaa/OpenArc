@@ -1,9 +1,12 @@
 package com.levochkaa.openarc.ui.ai
 
+import android.animation.Animator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
@@ -108,16 +111,38 @@ internal abstract class AnswerOverlay(context: Context, title: String) :
         isClosing = true
         window.hideKeyboard()
         onClosing()
+        closingSince = SystemClock.uptimeMillis()
         val from = presence
-        animate(0.32f, onEnd = {
-            context.activity.window.hasDarkStatusIcons = hadDarkIcons
-            window.remove(this)
-            onClosed()
-        }) {
+        leaving = animate(0.32f, onEnd = ::leave) {
             presence = from * (1 - it)
             for (child in listOf(heading, closeButton) + appearing) child.alpha = minOf(child.alpha, 1 - it)
             moveOut(it)
         }
+    }
+
+    private var closingSince = 0L
+    private var leaving: Animator? = null
+
+    private fun leave() {
+        leaving = null
+        context.activity.window.hasDarkStatusIcons = hadDarkIcons
+        window.remove(this)
+        onClosed()
+    }
+
+    override fun endClosing() {
+        val animation = leaving ?: return
+        animation.cancel()
+        leave()
+    }
+
+    /** What is under it gets the finger on its way out, all but the second tap of a double tap on Close. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val isNew = event.actionMasked == MotionEvent.ACTION_DOWN
+        if (!isNew || !isClosing || !window.passesTouch(closingSince)) return super.dispatchTouchEvent(event)
+        // What the finger asks for under it comes up at once, and the page's picture must not land over it.
+        if (alpha == 1f) animate(0.12f) { alpha = 1 - it }
+        return false
     }
 
     protected open fun moveIn(share: Float) {}

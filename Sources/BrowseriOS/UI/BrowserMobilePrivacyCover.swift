@@ -94,7 +94,7 @@ import UIKit
         }
         guard let window else { return }
         self.window = nil
-        UIView.animate(withDuration: 0.15) {
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) {
             window.alpha = 0
         } completion: { _ in
             window.isHidden = true
@@ -133,7 +133,7 @@ import UIKit
                 return
             }
             window.alpha = 0
-            UIView.animate(withDuration: 0.15) { window.alpha = 1 }
+            UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) { window.alpha = 1 }
         }
     }
 }

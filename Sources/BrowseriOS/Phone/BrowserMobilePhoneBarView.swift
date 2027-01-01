@@ -100,6 +100,9 @@ final class BrowserMobilePhoneBarView: UIView {
 
     var panelSource = PanelSource.address
 
+    /// A finger comes down on the bar; a panel still closing over it gives way first.
+    var onTouch: (() -> Void)?
+
     /// Off over the card stack, whose backdrop needs none, as the docked bar's material is.
     private var blursEdge = true
     private var collapse: CGFloat = 0
@@ -315,7 +318,10 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if event?.type == .touches { seat() }
+        if event?.type == .touches {
+            if self.point(inside: point, with: event) { onTouch?() }
+            seat()
+        }
         guard isSeated, isUserInteractionEnabled, alpha > 0.01, self.point(inside: point, with: event) else {
             return super.hitTest(point, with: event)
         }
@@ -479,7 +485,7 @@ final class BrowserMobilePhoneBarView: UIView {
         guard style.isFloating else {
             plusButton.alpha = 0
             let controls = sideControls
-            UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState]) {
+            UIView.animate(withDuration: duration, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 controls.forEach { $0.alpha = 0 }
             }
             return
@@ -491,7 +497,11 @@ final class BrowserMobilePhoneBarView: UIView {
         UIView.performWithoutAnimation { layoutFloating() }
         guard !followsFinger else { return }
         sideCover = 1
-        UIView.animate(withDuration: duration * 1.6, delay: 0, options: [.beginFromCurrentState]) {
+        UIView.animate(
+            withDuration: duration * 1.6,
+            delay: 0,
+            options: [.allowUserInteraction, .beginFromCurrentState],
+        ) {
             self.layoutFloating()
         }
     }

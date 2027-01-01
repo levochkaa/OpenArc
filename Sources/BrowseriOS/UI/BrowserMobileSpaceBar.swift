@@ -44,7 +44,13 @@ import UIKit
             let animated = UIView.inheritedAnimationDuration > 0 && !UIAccessibility.isReduceMotionEnabled
             UIView.animate(
                 withDuration: animated ? 0.1 : 0, delay: animated && expanded ? 0.1 : 0,
-                options: [.beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve, .curveEaseOut],
+                options: [
+                    .allowUserInteraction,
+                    .beginFromCurrentState,
+                    .overrideInheritedDuration,
+                    .overrideInheritedCurve,
+                    .curveEaseOut,
+                ],
             ) { self.caption.alpha = opacity }
         }
     }

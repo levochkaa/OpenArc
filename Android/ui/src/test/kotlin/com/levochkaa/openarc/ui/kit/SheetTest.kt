@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.RectF
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
@@ -13,6 +14,8 @@ import kotlin.math.abs
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -171,5 +174,58 @@ class SheetTest {
         }
         assertTrue("Faded over $faded frames", faded > 3)
         assertEquals("The bar has its symbol again", 0f, circle.glass, 0f)
+    }
+
+    /** A finger comes down at [y] of the window; false where what is under the sheet gets it. */
+    private fun sheetTakesTouch(y: Float): Boolean {
+        val event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, window.width / 2f, y, 0)
+        return window.dispatchTouchEvent(event).also { event.recycle() }
+    }
+
+    @Test
+    fun `a sheet on its way out lets the finger through, all but the second tap of a double tap`() {
+        val sheet = Sheet.show(activity, Plain(activity, list), origin = Circle())
+        idle(2000)
+        assertTrue(sheetTakesTouch(y = 200f))
+        sheet.dismiss()
+        idle(100)
+        assertTrue("The second tap", sheetTakesTouch(y = 210f))
+        assertFalse("Elsewhere", sheetTakesTouch(y = 600f))
+        idle(160)
+        assertNotNull("Still to be seen", sheet.parent)
+        assertFalse("In the same place, but later", sheetTakesTouch(y = 600f))
+    }
+
+    @Test
+    fun `a sheet opens at once over one that is still closing`() {
+        var closed = 0
+        val first = Sheet.show(activity, Plain(activity, list), origin = Circle(), onDismiss = { closed++ })
+        idle(2000)
+        first.dismiss { closed++ }
+        idle(100)
+        val second = Sheet.show(activity, Listed(activity))
+        assertNull(first.parent)
+        assertEquals(2, closed)
+        idle(2000)
+        assertNotNull(second.parent)
+        assertEquals("Each callback runs once", 2, closed)
+    }
+
+    @Test
+    fun `Back on a page that still comes in takes it from where it is`() {
+        val sheet = Sheet.show(activity, Listed(activity))
+        idle(2000)
+        val page = Listed(activity)
+        sheet.push(page)
+        idle(100)
+        val container = page.view.parent as View
+        val reached = container.translationX
+        assertTrue("On its way: $reached", reached > 20f && reached < sheet.width - 20f)
+        sheet.pop()
+        assertEquals(reached, container.translationX, 0f)
+        idle(16)
+        assertTrue(container.translationX > reached)
+        idle(2000)
+        assertNull("Gone with its page", container.parent)
     }
 }

@@ -1,0 +1,50 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/green.html
+press Enter
+wait --url green.html
+click browser.newTab
+fill browser.searchField {site}/blue.html
+press Enter
+wait --url blue.html
+wait --settled
+
+# At 12.8%,95% is browser.showTabs on both phones, at 50%,95% browser.newTab and at 87%,95% browser.pageMenu.
+# The tabs are asked for while a swipe along the bar still lands.
+touch 30%,95% 72%,95% --ms 120 --then 12.8%,95% --after 120
+wait --settled
+expect browser.spaces
+click button "Green"
+wait browser.showTabs
+wait --url green.html
+
+# The page menu again, while it still closes.
+click browser.pageMenu
+wait --settled
+tap 50%,12% --then 87%,95% --after 150
+wait --settled
+expect browser.pageMenuPanel
+# Search, while the menu still closes.
+tap 50%,12% --then 50%,95% --after 150
+wait browser.searchField
+wait --settled
+# The tabs, as soon as the keyboard is off them.
+tap 50%,12% --then 12.8%,95% --after 300
+wait --settled
+expect browser.spaces
+
+# Settings again, while the sheet a finger threw down still goes.
+click browser.settings
+wait browser.settings.done
+wait --settled
+touch 50%,12% 50%,90% --ms 150 --then 87%,95% --after 100
+wait browser.settings.done
+wait --settled
+expect browser.settings.done
+click browser.settings.done
+wait browser.settings.done --gone
+click button "Green"
+wait --url green.html

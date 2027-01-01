@@ -5,12 +5,16 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.PointF
 import android.graphics.Rect
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Build
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -28,6 +32,7 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.levochkaa.openarc.engine.PageLayer
 import com.levochkaa.openarc.ui.R
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -94,6 +99,9 @@ class WindowView(
         /** On its way out: it no longer stands in the way of what comes next. */
         val isClosing: Boolean get() = false
 
+        /** Something else comes up while this is on its way out: it is gone at once. */
+        fun endClosing() {}
+
         /** Fills the window up to the system's bars and says how their icons look on it; null leaves that to what is below. */
         val hasDarkIcons: Boolean? get() = null
 
@@ -156,17 +164,18 @@ class WindowView(
 
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            val top = overlays.lastOrNull() ?: shellBack
+            // Nothing but a sheet on its way out: a hurried second Back does not leave the app.
+            val top = topOverlay ?: shellBack ?: overlays.lastOrNull()
             top?.onBackProgress(null)
             if (top?.onBack() != true) context.activity.moveTaskToBack(true)
         }
 
         override fun handleOnBackProgressed(backEvent: BackEventCompat) {
-            (overlays.lastOrNull() ?: shellBack)?.onBackProgress(backEvent.progress)
+            (topOverlay ?: shellBack)?.onBackProgress(backEvent.progress)
         }
 
         override fun handleOnBackCancelled() {
-            (overlays.lastOrNull() ?: shellBack)?.onBackProgress(null)
+            (topOverlay ?: shellBack)?.onBackProgress(null)
         }
     }
 
@@ -291,10 +300,32 @@ class WindowView(
         }, 100)
     }
 
+    private var lastDown: PointF? = null
+
+    /** The finger came down where it did the last time. */
+    private var isSamePlace = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val slop = ViewConfiguration.get(context).scaledDoubleTapSlop
+            isSamePlace = lastDown?.let { hypot(event.x - it.x, event.y - it.y) < slop } == true
+            lastDown = PointF(event.x, event.y)
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    /**
+     * Whether what has been leaving since [start], in uptime milliseconds, lets the finger that came down through to
+     * what is under it. Only the second tap of a double tap has to wait, or it would hit a link.
+     */
+    fun passesTouch(start: Long): Boolean =
+        !isSamePlace || SystemClock.uptimeMillis() - start > DOUBLE_TAP * Motion.scale
+
     /** What had the focus under the first overlay. */
     private var focusBelow: View? = null
 
     fun show(overlay: Overlay) {
+        overlays.filter { it.isClosing }.forEach(Overlay::endClosing)
         if (overlays.isEmpty()) {
             markReading()
             focusBelow = content.findFocus()
@@ -415,6 +446,11 @@ class WindowView(
 
     /** A window this wide shows sheets as cards in its middle, whatever the device is. */
     val isWide: Boolean get() = width >= dp(600)
+
+    private companion object {
+        /** In milliseconds: the second tap of a hurried pair has come by then. */
+        const val DOUBLE_TAP = 220f
+    }
 }
 
 /** Not every maker names the feature, so the sensor itself counts too. */
