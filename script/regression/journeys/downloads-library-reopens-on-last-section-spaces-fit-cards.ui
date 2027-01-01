@@ -3,6 +3,8 @@ openarc space new Second
 wait --settled
 openarc open {site}/blue.html
 click browser.sidebar.library
+# In a scenario's copy the steps before may have left another section.
+click browser.library.section.archive
 wait browser.library.section.archive --state selected
 wait --settled
 mark page

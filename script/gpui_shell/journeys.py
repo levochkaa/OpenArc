@@ -25,6 +25,8 @@ ROW_LOOKS = 5
 # pointer drags the sidebar's edge.
 LEFT_OUT = {
     "windows": {
+        "other-easel-objects-duplicate-delete-and-undo": "script/quick_tests.py, in memory: it copies and pastes, and "
+                                                         "the laptop's clipboard is the person's",
         "shortcuts-tab-switcher": "switcher-from-page, switcher-chosen",
         "split-add-shows-empty-pane-with-command-bar": "split-alt-shift-equals (--split-keys)",
         "split-entry-points": "split-alt-shift-equals (--split-keys)",
