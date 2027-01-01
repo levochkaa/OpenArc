@@ -1,0 +1,1 @@
+- OpenArc tidak lagi tertutup pada Android 13 apabila anda membuka menu halaman atau carian.

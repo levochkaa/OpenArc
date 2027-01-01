@@ -1,0 +1,1 @@
+- OpenArc ei enää sulkeudu Android 13:ssa, kun avaat sivun valikon tai haun.

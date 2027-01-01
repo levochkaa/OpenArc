@@ -1,0 +1,1 @@
+- OpenArc se na Androidu 13 više ne zatvara kad otvorite izbornik stranice ili pretraživanje.

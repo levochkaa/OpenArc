@@ -1,0 +1,1 @@
+- OpenArc stängs inte längre på Android 13 när du öppnar sidmenyn eller sökningen.

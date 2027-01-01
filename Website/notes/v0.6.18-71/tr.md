@@ -1,0 +1,1 @@
+- Sayfa menüsünü veya aramayı açtığınızda OpenArc artık Android 13’te kapanmıyor.

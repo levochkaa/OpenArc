@@ -1,0 +1,1 @@
+- Az OpenArc Android 13 rendszeren már nem záródik be, amikor megnyitja az oldal menüjét vagy a keresést.

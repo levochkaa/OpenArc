@@ -1,0 +1,1 @@
+- OpenArc sluit op Android 13 niet meer af als je het paginamenu of de zoekfunctie opent.

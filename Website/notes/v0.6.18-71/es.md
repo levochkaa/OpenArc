@@ -1,0 +1,1 @@
+- OpenArc ya no se cierra en Android 13 al abrir el menú de la página o la búsqueda.
