@@ -28,6 +28,33 @@ import UIKit
         #expect(await workspace.shutdown())
     }
 
+    @Test func aTabMovedByHandKeepsItsPlaceAndPinnedTabsStayFirst() async throws {
+        let f = try MobileTabsFixture(spaces: false)
+        defer { f.cleanup() }
+        let (workspace, ids) = try await open(f, count: 5)
+        workspace.moveTab(id: ids[4], before: ids[1], isPinned: false)
+        #expect(workspace.switcherTabs.map(\.id) == [ids[0], ids[4], ids[1], ids[2], ids[3]])
+        workspace.moveTab(id: ids[0], before: nil, isPinned: false)
+        workspace.moveTab(id: ids[1], before: ids[1], isPinned: false)
+        workspace.moveTab(id: "gone", before: ids[1], isPinned: true)
+        #expect(workspace.switcherTabs.map(\.id) == [ids[4], ids[1], ids[2], ids[3], ids[0]])
+        workspace.setTabPinned(true, id: ids[3])
+        workspace.moveTab(id: ids[1], before: ids[3], isPinned: true)
+        workspace.moveTab(id: ids[2], before: nil, isPinned: true)
+        #expect(workspace.switcherTabs.map(\.id) == [ids[1], ids[3], ids[2], ids[4], ids[0]])
+        workspace.moveTab(id: ids[2], before: nil, isPinned: false)
+        workspace.moveTab(id: ids[0], before: ids[4], isPinned: false)
+        let order = [ids[1], ids[3], ids[0], ids[4], ids[2]]
+        #expect(workspace.switcherTabs.map(\.id) == order)
+        #expect(f.preferences.stringArray(forKey: BrowserMobileTabPins.key) == [ids[1], ids[3]])
+        #expect(await workspace.shutdown())
+
+        let relaunched = f.workspace("scene").workspace
+        await relaunched.restore()
+        #expect(relaunched.switcherTabs.map(\.id) == order)
+        #expect(await relaunched.shutdown())
+    }
+
     @Test func pinsAreSharedByWindowsSavedOnTheDeviceAndNeverSynced() async throws {
         let f = try MobileTabsFixture(spaces: false)
         defer { f.cleanup() }
@@ -203,6 +230,55 @@ import UIKit
         .init(id: "other", title: "", urlString: ""), .init(id: "pinned", title: "Page", urlString: ""),
     ], focus: 0, animated: true)
     #expect(view.card(for: "pinned")?.accessibilityValue == nil)
+}
+
+@MainActor @Test func theNearestPlacePinsAMovedTile() {
+    func pinned(at place: Int, was: Bool, now: Bool) -> Bool {
+        BrowserMobileTabSwitcherView.isPinned(at: place, pins: 2, wasPinned: was, isPinned: now)
+    }
+    #expect(pinned(at: 0, was: false, now: false) && pinned(at: 1, was: false, now: false))
+    #expect(!pinned(at: 3, was: true, now: true))
+    #expect(!pinned(at: 2, was: false, now: false), "an unpinned tab may stand right after them")
+    #expect(pinned(at: 2, was: false, now: true), "it goes on to the last place among them")
+    #expect(pinned(at: 2, was: true, now: false), "a pinned one is back where it was")
+}
+
+@MainActor @Test func aHeldTileShowsThePagesPictureInsteadOfWebKitsLayer() {
+    let view = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    view.setEntries([.init(id: "a", title: "", urlString: "")], focus: 0)
+    let page = UIView(), picture = UIImage()
+    view.setLivePicture(page, for: "a")
+    view.replaceLivePicture(for: "a")
+    #expect(view.card(for: "a")?.livePicture === page, "without a picture the layer is better than nothing")
+    view.pictureForTab = { $0 == "a" ? picture : nil }
+    view.replaceLivePicture(for: "a")
+    #expect(view.card(for: "a")?.livePicture == nil)
+    #expect(view.card(for: "a")?.picture === picture)
+}
+
+@MainActor @Test func aScreenReaderMovesATileAmongItsKind() throws {
+    let view = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    view.setEntries([
+        .init(id: "pinned", title: "", urlString: "", isPinned: true), .init(id: "a", title: "", urlString: ""),
+        .init(id: "b", title: "", urlString: ""), .init(id: "c", title: "", urlString: ""),
+    ], focus: 0)
+    func names(_ id: String) -> [String]? { view.card(for: id)?.accessibilityCustomActions?.map(\.name) }
+    let close = String(mobile: "Close Tab"), left = String(mobile: "Move Left"), right = String(mobile: "Move Right")
+    #expect(names("b") == [close], "the cards come in the order of their use")
+    view.setGrid(true, animated: false)
+    #expect(names("pinned") == [close])
+    #expect(names("a") == [close, right])
+    #expect(names("b") == [close, left, right])
+    #expect(names("c") == [close, left])
+    var moves = [[String?]]()
+    view.onMove = { id, other, isPinned in
+        moves.append([id, other])
+        #expect(!isPinned)
+    }
+    for action in try #require(view.card(for: "b")?.accessibilityCustomActions).dropFirst() {
+        _ = action.actionHandler?(action)
+    }
+    #expect(moves == [["b", "a"], ["b", nil]])
 }
 
 @MainActor @Test func reorderedCardsMoveAndNewOnesStartInPlace() throws {

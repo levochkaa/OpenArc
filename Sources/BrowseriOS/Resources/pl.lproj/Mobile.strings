@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Usunięcie %@ powoduje usunięcie przypiętych kart, folderów i kart z sekcji Dzisiaj. Ulubione zostaną zachowane.";
 "Expanded" = "Rozwinięty";
 "Favorites" = "Ulubione";
+"Move Left" = "Przesuń w lewo";
+"Move Right" = "Przesuń w prawo";
 "Move To" = "Przenieś do";
 "New Folder" = "Nowy folder";
 "New Space" = "Nowa przestrzeń";

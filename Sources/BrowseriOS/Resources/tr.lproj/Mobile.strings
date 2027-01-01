@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "%@ silindiğinde sabitlenmiş sekmeleri, klasörleri ve bugünkü sekmeleri de silinir. Favoriler korunur.";
 "Expanded" = "Genişletilmiş";
 "Favorites" = "Favoriler";
+"Move Left" = "Sola Taşı";
+"Move Right" = "Sağa Taşı";
 "Move To" = "Şuraya Taşı";
 "New Folder" = "Yeni Klasör";
 "New Space" = "Yeni Alan";

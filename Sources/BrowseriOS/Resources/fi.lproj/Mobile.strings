@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Tilan %@ poistaminen poistaa myös sen kiinnitetyt välilehdet, kansiot ja Tänään-välilehdet. Suosikit säilytetään.";
 "Expanded" = "Laajennettu";
 "Favorites" = "Suosikit";
+"Move Left" = "Siirrä vasemmalle";
+"Move Right" = "Siirrä oikealle";
 "Move To" = "Siirrä kohteeseen";
 "New Folder" = "Uusi kansio";
 "New Space" = "Uusi tila";

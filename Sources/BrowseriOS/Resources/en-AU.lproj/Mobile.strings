@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favourites are kept.";
 "Expanded" = "Expanded";
 "Favorites" = "Favourites";
+"Move Left" = "Move Left";
+"Move Right" = "Move Right";
 "Move To" = "Move To";
 "New Folder" = "New Folder";
 "New Space" = "New Space";

@@ -2,6 +2,8 @@
 
 import Foundation
 
+// MARK: - BrowserMobileTabPins
+
 /// The tabs pinned to the start of the tab switcher, in the order they were
 /// pinned. Pins stay on this device: the server knows no such field of a
 /// mobile tab. A private tab's pin is never saved.
@@ -42,6 +44,16 @@ import Foundation
         onChange?()
     }
 
+    /// Puts a tab before another pinned one, or last, and pins it if it was not.
+    func move(_ id: String, isPrivate: Bool, before other: String?) {
+        let moved = (contains(id) ? ids : ids + [id]).moving(id, before: other)
+        guard moved != ids else { return }
+        if isPrivate { privateIDs.insert(id) }
+        ids = moved
+        save()
+        onChange?()
+    }
+
     /// Drops the pins of closed tabs without telling the windows, which hear
     /// of the closing itself.
     func forget(_ closed: Set<String>) {
@@ -58,5 +70,15 @@ import Foundation
 
     private func save() {
         preferences?.set(ids.filter { !privateIDs.contains($0) }, forKey: Self.key)
+    }
+}
+
+extension [String] {
+    /// The same with `id` before `other`; last when that is nil or not here.
+    func moving(_ id: String, before other: String?) -> [String] {
+        guard contains(id), id != other else { return self }
+        var moved = filter { $0 != id }
+        moved.insert(id, at: other.flatMap(moved.firstIndex) ?? moved.count)
+        return moved
     }
 }

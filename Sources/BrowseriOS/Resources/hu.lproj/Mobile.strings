@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "A(z) %@ törlésével a rögzített lapjai, a mappái és a mai lapjai is törlődnek. A kedvencek megmaradnak.";
 "Expanded" = "Kibontva";
 "Favorites" = "Kedvencek";
+"Move Left" = "Áthelyezés balra";
+"Move Right" = "Áthelyezés jobbra";
 "Move To" = "Áthelyezés ide";
 "New Folder" = "Új mappa";
 "New Space" = "Új tér";

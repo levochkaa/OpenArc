@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "%@ মুছলে এর পিন করা ট্যাব, ফোল্ডার ও আজকের ট্যাবগুলি সরে যায়। ফেভারিট থেকে যায়।";
 "Expanded" = "প্রসারিত";
 "Favorites" = "ফেভারিট";
+"Move Left" = "বামে সরান";
+"Move Right" = "ডানদিকে সরান";
 "Move To" = "যেখানে সরাবেন";
 "New Folder" = "নতুন ফোল্ডার";
 "New Space" = "নতুন স্পেস";

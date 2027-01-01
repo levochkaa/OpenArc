@@ -255,6 +255,9 @@ interface Workspace : PageRequests {
     /** Keeps a tab at the start of the switcher, or lets it go. */
     fun setTabPinned(id: String, isPinned: Boolean)
 
+    /** Puts a tab before another one of the switcher, or last with null: among the pinned tabs or the others, which pins or unpins it. */
+    fun moveTab(id: String, before: String?, isPinned: Boolean)
+
     fun duplicateTab(id: String)
 
     /** Forgets where each tab has been, as the person clears the history; the engine does it for the pages it holds. */

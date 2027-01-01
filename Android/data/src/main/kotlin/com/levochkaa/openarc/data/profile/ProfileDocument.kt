@@ -201,6 +201,12 @@ class ProfileDocument internal constructor(
         notifyObservers()
     }
 
+    internal fun movePinnedTab(id: String, before: String?) {
+        if (!canEdit || tab(id) == null) return
+        pins.move(id, before)
+        notifyObservers()
+    }
+
     /** Adds a tab after the others and returns its id. */
     internal fun createTab(url: String, title: String? = null): String? {
         if (!canEdit || url.isBlank()) return null

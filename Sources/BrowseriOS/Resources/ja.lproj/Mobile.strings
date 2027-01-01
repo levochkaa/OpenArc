@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "%@ を削除すると、その固定タブ、フォルダー、今日のタブが削除されます。お気に入りは残ります。";
 "Expanded" = "展開済み";
 "Favorites" = "お気に入り";
+"Move Left" = "左に移動";
+"Move Right" = "右に移動";
 "Move To" = "移動先";
 "New Folder" = "新しいフォルダー";
 "New Space" = "新しいスペース";

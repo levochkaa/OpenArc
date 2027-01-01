@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Odstránením %@ sa odstránia jeho pripnuté karty, priečinky a karty v sekcii Dnes. Obľúbené položky zostanú zachované.";
 "Expanded" = "Rozbalené";
 "Favorites" = "Obľúbené";
+"Move Left" = "Presunúť doľava";
+"Move Right" = "Presunúť doprava";
 "Move To" = "Presunúť do";
 "New Folder" = "Nový priečinok";
 "New Space" = "Nový priestor";

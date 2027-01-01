@@ -193,4 +193,30 @@ class TabPlacesTest {
             assertEquals(820f - travel, y, 0.05f)
         }
     }
+
+    @Test
+    fun `a tile under the finger takes the nearest place`() {
+        val grid = grid(400, 800, 9)
+        for (index in 0..8) {
+            grid.place(index, 120f, pose)
+            assertEquals(index, grid.nearest(pose.x + pose.width * 0.4f, pose.y - pose.height * 0.4f, 120f))
+        }
+    }
+
+    @Test
+    fun `its place pins a tile or lets it go`() {
+        fun tab(isPinned: Boolean, isPrivate: Boolean = false) = TabEntry("", "", "", isPrivate, isChat = false, isPinned)
+        val others = listOf(tab(true), tab(true), tab(false), tab(false))
+        fun spot(nearest: Int, was: Boolean, now: Boolean) = TileSpot.at(nearest, others, tab(now), was)
+        assertEquals(TileSpot(0, true), spot(0, was = false, now = false))
+        assertEquals(TileSpot(1, true), spot(1, was = false, now = false))
+        assertEquals(TileSpot(3, false), spot(3, was = true, now = true))
+        assertEquals("an unpinned tab may stand right after them", TileSpot(2, false), spot(2, was = false, now = false))
+        assertEquals("it goes on to the last place among them", TileSpot(2, true), spot(2, was = false, now = true))
+        assertEquals("a pinned one is back where it was", TileSpot(2, true), spot(2, was = true, now = false))
+
+        val mixed = listOf(tab(true), tab(true, isPrivate = true), tab(false))
+        assertEquals("a private one comes after the others' pins", TileSpot(1, true), TileSpot.at(0, mixed, tab(false, isPrivate = true), false))
+        assertEquals(TileSpot(1, true), TileSpot.at(2, mixed, tab(true), true))
+    }
 }

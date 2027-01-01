@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Durch das Löschen von %@ werden die angehefteten Tabs, Ordner und Heute-Tabs entfernt. Favoriten bleiben erhalten.";
 "Expanded" = "Erweitert";
 "Favorites" = "Favoriten";
+"Move Left" = "Nach links verschieben";
+"Move Right" = "Nach rechts verschieben";
 "Move To" = "Verschieben nach";
 "New Folder" = "Neuer Ordner";
 "New Space" = "Neuer Space";

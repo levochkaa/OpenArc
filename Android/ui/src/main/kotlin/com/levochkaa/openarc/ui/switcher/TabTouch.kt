@@ -7,9 +7,10 @@ import android.view.ViewConfiguration
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/** Tells apart the switcher's touches: a tap, a scroll, a card pulled away, a hold and two fingers. */
+/** Tells apart the switcher's touches: a tap, a scroll, a card pulled away, a hold, a tile taken elsewhere and two fingers. */
 internal class TabTouch(private val switcher: TabSwitcher) {
-    private enum class Mode { NONE, DOWN, SCROLL, CARD, PINCH }
+    /** HELD: the tile's menu is open, and the finger that opened it is still down. MOVE: it takes the tile along. */
+    private enum class Mode { NONE, DOWN, SCROLL, CARD, HELD, MOVE, PINCH }
 
     private val configuration = ViewConfiguration.get(switcher.context)
     private val slop = configuration.scaledTouchSlop
@@ -27,7 +28,7 @@ internal class TabTouch(private val switcher: TabSwitcher) {
     private val hold = Runnable {
         val held = card
         if (mode == Mode.DOWN && held != null) {
-            mode = Mode.NONE
+            mode = Mode.HELD
             switcher.showMenu(held)
         }
     }
@@ -74,7 +75,7 @@ internal class TabTouch(private val switcher: TabSwitcher) {
             if (event.pointerCount >= 2) switcher.pinch(span(event) / pinchSpan, middle(event, x = true), middle(event, x = false))
             return
         }
-        if (event.pointerCount >= 2 && span > 0 && mode != Mode.CARD) {
+        if (event.pointerCount >= 2 && span > 0 && (mode == Mode.DOWN || mode == Mode.SCROLL)) {
             val now = span(event)
             // Spreading makes cards of the grid, closing makes a grid of the cards; the other way means nothing.
             if (if (switcher.isGrid) now - span > slop else span - now > slop) {
@@ -91,6 +92,8 @@ internal class TabTouch(private val switcher: TabSwitcher) {
             Mode.DOWN -> begin(x, y)
             Mode.SCROLL -> switcher.scrollBy(x - lastX, y - lastY)
             Mode.CARD -> card?.let { switcher.drag(it, x - startX, y - startY) }
+            Mode.HELD -> takeUp(x, y)
+            Mode.MOVE -> switcher.moveTile(x - startX, y - startY)
             else -> Unit
         }
         lastX = x
@@ -112,6 +115,14 @@ internal class TabTouch(private val switcher: TabSwitcher) {
             switcher.beginScroll()
         }
         // From here on, so nothing jumps by the distance that told a drag from a tap.
+        startX = x
+        startY = y
+    }
+
+    /** The finger leaves the place it held: the menu goes and the tile comes along. A finger that only trembles keeps the menu. */
+    private fun takeUp(x: Float, y: Float) {
+        if (hypot(x - startX, y - startY) < 2 * slop) return
+        mode = if (card?.let { switcher.takeUp(it, y) } == true) Mode.MOVE else Mode.NONE
         startX = x
         startY = y
     }
@@ -143,8 +154,9 @@ internal class TabTouch(private val switcher: TabSwitcher) {
             Mode.DOWN -> if (!cancelled && !caughtScroll) switcher.tap(startX, startY)
             Mode.SCROLL -> switcher.endScroll(vx, vy)
             Mode.CARD -> card?.let { switcher.drop(it, lastX - startX, lastY - startY, vx, vy, cancelled) }
+            Mode.MOVE -> switcher.putDown(cancelled)
             Mode.PINCH -> switcher.endPinch(cancelled)
-            Mode.NONE -> Unit
+            Mode.HELD, Mode.NONE -> Unit
         }
         card = null
     }
@@ -153,7 +165,9 @@ internal class TabTouch(private val switcher: TabSwitcher) {
     fun cancel() {
         leaveDown()
         switcher.removeCallbacks(rest)
+        val wasMoving = mode == Mode.MOVE
         mode = Mode.NONE
+        if (wasMoving) switcher.putDown(cancelled = true)
         card = null
         tracker?.recycle()
         tracker = null

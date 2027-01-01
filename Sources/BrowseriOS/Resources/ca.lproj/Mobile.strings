@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "En suprimir %@, s'eliminen les pestanyes fixades, les carpetes i les pestanyes d'Avui. Els preferits es conserven.";
 "Expanded" = "Desplegada";
 "Favorites" = "Preferits";
+"Move Left" = "Mou a l'esquerra";
+"Move Right" = "Mou a la dreta";
 "Move To" = "Mou a";
 "New Folder" = "Carpeta nova";
 "New Space" = "Espai nou";

@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "การลบ %@ จะลบแท็บที่ปักหมุด โฟลเดอร์ และแท็บของวันนี้ในพื้นที่ รายการโปรดจะยังอยู่";
 "Expanded" = "ขยายแล้ว";
 "Favorites" = "รายการโปรด";
+"Move Left" = "ย้ายไปทางซ้าย";
+"Move Right" = "ย้ายไปทางขวา";
 "Move To" = "ย้ายไปที่";
 "New Folder" = "โฟลเดอร์ใหม่";
 "New Space" = "พื้นที่ใหม่";

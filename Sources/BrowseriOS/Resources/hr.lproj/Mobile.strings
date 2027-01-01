@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Brisanjem prostora %@ uklanjaju se njegove prikvačene kartice, mape i kartice u odjeljku Danas. Favoriti ostaju.";
 "Expanded" = "Prošireno";
 "Favorites" = "Favoriti";
+"Move Left" = "Pomakni lijevo";
+"Move Right" = "Pomakni desno";
 "Move To" = "Premjesti u";
 "New Folder" = "Nova mapa";
 "New Space" = "Novi prostor";

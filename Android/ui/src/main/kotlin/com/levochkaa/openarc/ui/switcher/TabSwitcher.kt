@@ -135,6 +135,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     private var zoom: Zoom? = null
     private var preview: Preview? = null
+    private var move: Move? = null
     private var back = 0f
     private val backReturn = SpringValue {
         back = it
@@ -503,6 +504,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         clearing?.cancel()
         zoom?.end()
         zoom = null
+        move?.stop()
+        move = null
         endPreview()
         blur = 0f
         baseScale = 1f
@@ -551,7 +554,8 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     /** Brings the cards up to date with the workspace; the tab in the middle stays there. */
     private fun refresh(state: WorkspaceState) {
-        if (phase != Phase.OPEN) return
+        // A tile under the finger has the order until it is put down.
+        if (phase != Phase.OPEN || move != null) return
         val entries = entries(state)
         if (entries.size == tabs.size && entries.indices.all { entries[it] == tabs[it].entry }) return
         val focused = focusedIndex()
@@ -567,7 +571,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         cards.clear()
         for (entry in entries) {
             known[entry.id]?.let {
-                it.entry = entry
+                it.update(entry)
                 cards += it
                 tabs += it
             } ?: addCard(entry)
@@ -738,6 +742,10 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         for (index in tabs.indices) {
             val card = tabs[index]
             place(index, scratch)
+            move?.takeIf { it.card === card }?.let {
+                scratch.x = it.x
+                scratch.y = it.y
+            }
             if (back > 0f && card.id == workspace.state.value.selectedTabId) {
                 scratch2.set(scratch)
                 scratch.mix(scratch2, fullPage(Pose()), back * 0.12f)
@@ -893,6 +901,160 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     internal fun hold(card: TabCard) {
         card.falling?.stop()
         card.lifting?.cancel()
+    }
+
+    // Another place for a tile
+
+    /** A tile under the finger, its middle in the view's pixels. It stays where the finger has it while the grid scrolls. */
+    private inner class Move(val card: TabCard, private val fingerY: Float) {
+        private val fromX = card.pose.x
+        private val fromY = card.pose.y
+        private val order = tabs.toList()
+        private val wasPinned = card.entry.isPinned
+        var x = fromX
+            private set
+        var y = fromY
+            private set
+        private val scrolling = object : Choreographer.FrameCallback {
+            private var last = 0L
+
+            override fun doFrame(now: Long) {
+                if (move !== this@Move) return
+                val seconds = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.05f)
+                last = now
+                scrollOn(seconds)
+                Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+
+        init {
+            Choreographer.getInstance().postFrameCallback(scrolling)
+        }
+
+        fun stop() = Choreographer.getInstance().removeFrameCallback(scrolling)
+
+        fun to(dx: Float, dy: Float) {
+            x = fromX + dx
+            y = fromY + dy
+            settleIn()
+        }
+
+        /** With the finger near the top or the bottom, where it has moved to, the grid goes on under the tile. */
+        private fun scrollOn(seconds: Float) {
+            val zone = 100 * density
+            val finger = fingerY + y - fromY
+            val top = min(edges.bars.top + zone, fingerY)
+            val bottom = max(height - 80 * density - edges.bars.bottom - zone, fingerY)
+            val past = if (finger < top) finger - top else if (finger > bottom) finger - bottom else return
+            val by = (past / zone).coerceIn(-1f, 1f) * 1100 * density * seconds
+            val offset = (scroll.offset + by).coerceIn(0f, max(0f, scroll.max))
+            if (offset == scroll.offset) return
+            scroll.jumpTo(offset)
+            settleIn()
+        }
+
+        /** The others make room at the place nearest to the tile, which is pinned there or not. */
+        private fun settleIn() {
+            val others = (tabs - card).map { it.entry }
+            val nearest = grid.nearest(if (painter.isRtl) width - x else x, y, scroll.offset)
+            val spot = TileSpot.at(nearest, others, card.entry, wasPinned)
+            val index = spot.place
+            if (tabs.indexOf(card) != index || card.entry.isPinned != spot.isPinned) {
+                updatePoses()
+                card.pin(spot.isPinned)
+                tabs.remove(card)
+                tabs.add(index, card)
+                shiftOthers(card)
+                Haptics.selection(this@TabSwitcher)
+            }
+            changed()
+        }
+
+        fun putBack() {
+            card.pin(wasPinned)
+            tabs.clear()
+            tabs.addAll(order)
+            shiftOthers(card)
+        }
+    }
+
+    private fun shiftOthers(card: TabCard) {
+        if (!Motion.isOn) return
+        val moving = Glide.spring(Spring(0.34f), onChange = ::changed)
+        for (other in tabs) if (other !== card) other.start(moving)
+    }
+
+    private fun TabCard.pin(isPinned: Boolean) {
+        update(entry.copy(isPinned = isPinned))
+    }
+
+    /** What the tab has become. Its pin grows in or shrinks away. */
+    private fun TabCard.update(to: TabEntry) {
+        val share = pinShare
+        val isPinChanged = to.isPinned != entry.isPinned
+        entry = to
+        if (!isPinChanged) return
+        pinning?.cancel()
+        pinning = null
+        if (!Motion.isOn) return
+        pinFrom = share
+        pinning = Glide.spring(Spring(0.3f), onChange = ::changed, onEnd = { pinning = null })
+    }
+
+    /** The places among the tabs of its kind, which a screen reader takes it through. Pinned private tabs come after the other pinned ones. */
+    private fun places(card: TabCard): IntRange {
+        val isMate = { other: TabCard ->
+            other.entry.isPinned == card.entry.isPinned && (!card.entry.isPinned || other.entry.isPrivate == card.entry.isPrivate)
+        }
+        return tabs.indexOfFirst(isMate)..tabs.indexOfLast(isMate)
+    }
+
+    /** The finger goes on from the tile's menu and takes the tile along; false when it has nowhere to go. */
+    internal fun takeUp(card: TabCard, fingerY: Float): Boolean {
+        if (phase != Phase.OPEN || !isGrid || preview?.card !== card || card !in tabs || tabs.size < 2) return false
+        updatePoses()
+        scroll.stop()
+        preview?.end()
+        raise(card)
+        move = Move(card, fingerY)
+        lift(card)
+        return true
+    }
+
+    internal fun moveTile(dx: Float, dy: Float) = move?.to(dx, dy) ?: Unit
+
+    internal fun putDown(cancelled: Boolean) {
+        val move = move ?: return
+        val card = move.card
+        updatePoses()
+        move.stop()
+        if (cancelled) move.putBack()
+        this.move = null
+        card.lifting?.cancel()
+        card.lift = 1f
+        if (Motion.isOn) card.start(Glide.spring(Spring(0.34f), onChange = ::changed, onEnd = ::restoreOrder)) else restoreOrder()
+        if (!cancelled) save(card)
+        refresh(workspace.state.value)
+        access.invalidateRoot()
+        changed()
+    }
+
+    private fun save(card: TabCard) {
+        val next = tabs.getOrNull(tabs.indexOf(card) + 1)
+        workspace.moveTab(card.id, before = next?.takeIf { it.entry.isPinned == card.entry.isPinned }?.id, card.entry.isPinned)
+    }
+
+    /** Whether a screen reader or the keyboard can move the card [by] places. */
+    internal fun canMove(card: TabCard, by: Int): Boolean = isGrid && card in tabs && tabs.indexOf(card) + by in places(card)
+
+    internal fun moveBy(card: TabCard, by: Int): Boolean {
+        if (!takesTouches || !canMove(card, by)) return false
+        val index = tabs.indexOf(card) + by
+        val before = (tabs - card).getOrNull(index)?.takeIf { it.entry.isPinned == card.entry.isPinned }
+        workspace.moveTab(card.id, before?.id, card.entry.isPinned)
+        refresh(workspace.state.value)
+        reveal(tabs.indexOf(card))
+        return true
     }
 
     private fun restoreOrder() {

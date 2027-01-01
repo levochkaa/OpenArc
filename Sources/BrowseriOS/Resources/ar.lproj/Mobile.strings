@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "يؤدي حذف %@ إلى إزالة علامات التبويب المثبتة والمجلدات وعلامات تبويب اليوم فيها. يتم الاحتفاظ بالمفضلة.";
 "Expanded" = "موسّع";
 "Favorites" = "المفضلة";
+"Move Left" = "نقل إلى اليسار";
+"Move Right" = "نقل إلى اليمين";
 "Move To" = "نقل إلى";
 "New Folder" = "مجلد جديد";
 "New Space" = "مساحة جديدة";

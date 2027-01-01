@@ -1,0 +1,61 @@
+wait browser.searchField
+fill browser.searchField {site}/red.html
+press Enter
+wait --url red.html
+click browser.newTab
+fill browser.searchField {site}/green.html
+press Enter
+wait --url green.html
+click browser.newTab
+fill browser.searchField {site}/blue.html
+press Enter
+wait --url blue.html
+click browser.newTab
+fill browser.searchField {site}/orange.html
+press Enter
+wait --url orange.html
+click browser.showTabs
+phone: pinch in
+wait --settled
+
+# The finger that opened the menu goes on and takes the tile along.
+drag button "Orange" button "Red" --hold 900
+wait button "Orange"
+wait --settled
+expect "Close Other Tabs" --gone
+measure left button "Orange" left button "Red" --is 80..600
+measure top button "Orange" top button "Red" --is 0
+
+# Held in place, it has its menu as before. A pinned tab goes first.
+rclick button "Blue"
+ios: click menuitem "Pin Tab"
+android: click button "Pin Tab"
+wait --settled
+measure left button "Blue" left button "Orange" --is 80..600
+expect button "Red" --value "Red"
+
+# Among the pinned tabs it is pinned, among the others it is let go.
+drag button "Red" button "Blue" --hold 900
+wait button "Red" --value "Pinned"
+wait --settled
+measure left button "Red" left button "Blue" --is 80..600
+measure top button "Red" top button "Blue" --is 0
+# The finger still leads the tile long after the menu has gone.
+drag button "Blue" button "Green" --hold 900 --ms 2500
+wait button "Blue" --value "Blue"
+wait --settled
+measure left button "Red" left button "Orange" --is 80..600
+measure top button "Red" top button "Orange" --is 0
+
+# The order and the pin outlive the app.
+click button "Orange"
+wait --url orange.html
+relaunch
+wait --url orange.html
+click browser.dismissPanel
+click browser.showTabs
+wait --settled
+measure left button "Red" left button "Orange" --is 80..600
+measure top button "Red" top button "Orange" --is 0
+expect button "Red" --value "Pinned"
+expect button "Blue" --value "Blue"

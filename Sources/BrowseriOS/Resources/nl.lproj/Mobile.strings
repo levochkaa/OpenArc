@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Als je %@ verwijdert, worden de bijbehorende vastgezette tabbladen, mappen en Vandaag-tabbladen verwijderd. Favorieten blijven bewaard.";
 "Expanded" = "Uitgevouwen";
 "Favorites" = "Favorieten";
+"Move Left" = "Naar links verplaatsen";
+"Move Right" = "Naar rechts verplaatsen";
 "Move To" = "Verplaatsen naar";
 "New Folder" = "Nieuwe map";
 "New Space" = "Nieuwe ruimte";

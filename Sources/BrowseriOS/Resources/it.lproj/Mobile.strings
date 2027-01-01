@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "L'eliminazione di %@ rimuove le schede fissate, le cartelle e le schede Oggi. I preferiti vengono mantenuti.";
 "Expanded" = "Espansa";
 "Favorites" = "Preferiti";
+"Move Left" = "Sposta a sinistra";
+"Move Right" = "Sposta a destra";
 "Move To" = "Sposta in";
 "New Folder" = "Nuova cartella";
 "New Space" = "Nuovo spazio";

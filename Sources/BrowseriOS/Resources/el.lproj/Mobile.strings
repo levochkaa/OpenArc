@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Η διαγραφή του %@ καταργεί τις καρφιτσωμένες καρτέλες, τους φακέλους και τις καρτέλες της ενότητας «Σήμερα». Τα αγαπημένα διατηρούνται.";
 "Expanded" = "Ανεπτυγμένο";
 "Favorites" = "Αγαπημένα";
+"Move Left" = "Μετακίνηση αριστερά";
+"Move Right" = "Μετακίνηση δεξιά";
 "Move To" = "Μετακίνηση σε";
 "New Folder" = "Νέος φάκελος";
 "New Space" = "Νέος χώρος";

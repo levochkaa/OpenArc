@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Вместе с пространством «%@» удалятся его закреплённые вкладки, папки и вкладки «Сегодня». Избранное останется.";
 "Expanded" = "Развёрнуто";
 "Favorites" = "Избранное";
+"Move Left" = "Переместить влево";
+"Move Right" = "Переместить вправо";
 "Move To" = "Переместить в";
 "New Folder" = "Новая папка";
 "New Space" = "Новое пространство";

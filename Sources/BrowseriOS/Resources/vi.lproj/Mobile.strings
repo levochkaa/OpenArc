@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Việc xóa %@ sẽ xóa các tab đã ghim, thư mục và tab hôm nay trong đó. Mục yêu thích được giữ lại.";
 "Expanded" = "Đã mở rộng";
 "Favorites" = "Mục yêu thích";
+"Move Left" = "Di chuyển sang trái";
+"Move Right" = "Di chuyển sang phải";
 "Move To" = "Di chuyển đến";
 "New Folder" = "Thư mục mới";
 "New Space" = "Không gian mới";

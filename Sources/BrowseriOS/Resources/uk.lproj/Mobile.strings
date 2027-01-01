@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Якщо видалити %@, буде видалено його закріплені вкладки, папки та вкладки «Сьогодні». Вибране залишиться.";
 "Expanded" = "Розгорнуто";
 "Favorites" = "Вибране";
+"Move Left" = "Перемістити ліворуч";
+"Move Right" = "Перемістити праворуч";
 "Move To" = "Перемістити до";
 "New Folder" = "Нова папка";
 "New Space" = "Новий простір";

@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "%@ ਨੂੰ ਮਿਟਾਉਣ ਨਾਲ ਇਸਦੀਆਂ ਪਿੰਨ ਕੀਤੀਆਂ ਟੈਬਾਂ, ਫੋਲਡਰ ਅਤੇ ਅੱਜ ਦੀਆਂ ਟੈਬਾਂ ਹਟ ਜਾਂਦੀਆਂ ਹਨ। ਮਨਪਸੰਦ ਰੱਖੇ ਜਾਂਦੇ ਹਨ।";
 "Expanded" = "ਫੈਲਾਇਆ ਹੋਇਆ";
 "Favorites" = "ਮਨਪਸੰਦ";
+"Move Left" = "ਖੱਬੇ ਮੂਵ ਕਰੋ";
+"Move Right" = "ਸੱਜੇ ਮੂਵ ਕਰੋ";
 "Move To" = "ਇੱਥੇ ਮੂਵ ਕਰੋ";
 "New Folder" = "ਨਵਾਂ ਫੋਲਡਰ";
 "New Space" = "ਨਵੀਂ ਸਪੇਸ";

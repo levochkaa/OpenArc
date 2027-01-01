@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Dacă ștergi %@, se elimină filele fixate, dosarele și filele din Astăzi ale acestuia. Favoritele se păstrează.";
 "Expanded" = "Extins";
 "Favorites" = "Favorite";
+"Move Left" = "Mută la stânga";
+"Move Right" = "Mută la dreapta";
 "Move To" = "Mută la";
 "New Folder" = "Dosar nou";
 "New Space" = "Spațiu nou";

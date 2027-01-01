@@ -20,6 +20,9 @@ internal class PinnedTabs(context: Context) {
 
     fun unpin(id: String) = save(ids - id)
 
+    /** Puts a tab before another pinned one, or last with null, and pins it if it was not. */
+    fun move(id: String, before: String?) = save((if (id in ids) ids else ids + id).moved(id, before))
+
     fun close(id: String, archiveId: String?) {
         val index = ids.indexOf(id)
         if (index < 0) return
@@ -44,4 +47,12 @@ internal class PinnedTabs(context: Context) {
     private companion object {
         const val KEY = "pinned"
     }
+}
+
+/** The same with [id] before [before]; last when that is null or not here. */
+internal fun List<String>.moved(id: String, before: String?): List<String> {
+    if (id !in this || id == before) return this
+    val rest = this - id
+    val index = rest.indexOf(before).takeIf { it >= 0 } ?: rest.size
+    return rest.take(index) + id + rest.drop(index)
 }

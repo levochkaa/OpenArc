@@ -334,6 +334,17 @@ struct BrowserMobileClosedTabs {
         }
     }
 
+    /// Puts a tab before another one of the switcher, or last: among the pinned tabs or among the others,
+    /// which pins or unpins it.
+    func moveTab(id: String, before other: String?, isPinned: Bool) {
+        guard canEdit, let tab = tabs.first(where: { $0.id == id }) else { return }
+        if isPinned { return tabPins.move(id, isPrivate: tab.isPrivate, before: other) }
+        reconcileSwitcher()
+        switcherIDs = switcherIDs.moving(id, before: other)
+        saveSwitcher()
+        if tabPins.contains(id) { tabPins.unpin(id) } else { notify() }
+    }
+
     func openChat(id: UUID) {
         guard canEdit else { return }
         navigationError = nil

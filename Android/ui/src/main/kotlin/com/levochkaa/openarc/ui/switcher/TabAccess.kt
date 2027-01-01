@@ -18,6 +18,9 @@ import com.levochkaa.openarc.ui.kit.isRtl
 internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelper(switcher) {
     private val bounds = Rect()
 
+    /** One place toward the right of the window. */
+    private val forward: Int get() = if (switcher.isRtl) -1 else 1
+
     private fun card(number: Int): TabCard? = switcher.tabs.firstOrNull { it.number == number }
 
     fun isFocused(card: TabCard): Boolean = card.number == keyboardFocusedVirtualViewId && switcher.isFocused && !switcher.isInTouchMode
@@ -45,10 +48,13 @@ internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelp
         node.uniqueId = "browser.tabCard.${card.id}"
         node.contentDescription =
             if (card.entry.isPrivate) context.getString(R.string.oa_arg_incognito, card.entry.title) else card.entry.title
+        if (card.entry.isPinned) node.stateDescription = context.getString(R.string.oa_pinned)
         node.isFocusable = true
         node.addAction(AccessibilityActionCompat.ACTION_CLICK)
         if (switcher.isGrid) node.addAction(AccessibilityActionCompat.ACTION_LONG_CLICK)
         node.addAction(AccessibilityActionCompat(R.id.tab_close, context.getString(R.string.oa_close_tab)))
+        if (switcher.canMove(card, -forward)) node.addAction(AccessibilityActionCompat(R.id.tab_move_left, context.getString(R.string.oa_move_left)))
+        if (switcher.canMove(card, forward)) node.addAction(AccessibilityActionCompat(R.id.tab_move_right, context.getString(R.string.oa_move_right)))
         switcher.bounds(card, bounds)
         @Suppress("DEPRECATION") // The helper asks for them in the parent.
         node.setBoundsInParent(bounds)
@@ -68,6 +74,8 @@ internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelp
             AccessibilityNodeInfoCompat.ACTION_CLICK -> switcher.close(card.id)
             AccessibilityNodeInfoCompat.ACTION_LONG_CLICK -> if (switcher.isGrid) switcher.showMenu(card) else return false
             R.id.tab_close -> switcher.requestClose(card.id)
+            R.id.tab_move_left -> return switcher.moveBy(card, -forward)
+            R.id.tab_move_right -> return switcher.moveBy(card, forward)
             else -> return false
         }
         return true
@@ -88,7 +96,6 @@ internal class TabAccess(private val switcher: TabSwitcher) : ExploreByTouchHelp
     fun onKey(event: KeyEvent): Boolean {
         val focused = switcher.tabs.indexOfFirst { it.number == keyboardFocusedVirtualViewId }
         val isDown = event.action == KeyEvent.ACTION_DOWN
-        val forward = if (switcher.isRtl) -1 else 1
         val by = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> -forward
             KeyEvent.KEYCODE_DPAD_RIGHT -> forward

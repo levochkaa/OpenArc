@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "מחיקת %@ מסירה את הכרטיסיות המוצמדות, התיקיות והכרטיסיות של היום. המועדפים נשמרים.";
 "Expanded" = "מורחב";
 "Favorites" = "מועדפים";
+"Move Left" = "העבר שמאלה";
+"Move Right" = "העבר ימינה";
 "Move To" = "העבר אל";
 "New Folder" = "תיקייה חדשה";
 "New Space" = "מרחב חדש";

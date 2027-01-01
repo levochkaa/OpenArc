@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Om du tar bort %@ försvinner dess fästa flikar, mappar och Idag-flikar. Favoriter behålls.";
 "Expanded" = "Expanderad";
 "Favorites" = "Favoriter";
+"Move Left" = "Flytta åt vänster";
+"Move Right" = "Flytta åt höger";
 "Move To" = "Flytta till";
 "New Folder" = "Ny mapp";
 "New Space" = "Nytt utrymme";

@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Memadamkan %@ akan mengalih keluar tab yang disematkan, folder dan tab Hari Ini di dalamnya. Kegemaran dikekalkan.";
 "Expanded" = "Dikembangkan";
 "Favorites" = "Kegemaran";
+"Move Left" = "Alih ke Kiri";
+"Move Right" = "Alih ke Kanan";
 "Move To" = "Alihkan Ke";
 "New Folder" = "Folder Baharu";
 "New Space" = "Ruang Baharu";

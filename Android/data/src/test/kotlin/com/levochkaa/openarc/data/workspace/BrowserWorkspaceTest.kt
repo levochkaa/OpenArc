@@ -634,6 +634,41 @@ class BrowserWorkspaceTest {
     }
 
     @Test
+    fun `a tab moved by hand keeps its place through a launch, and its place pins it or lets it go`() {
+        val (before, _) = process.window()
+        process.settings.tabLayout.value = "grid"
+        before.submit("https://one.example/")
+        for (name in listOf("two", "three", "four", "five")) before.submitInNewTab("https://$name.example/")
+        val (one, two, three, four, five) = before.state.value.tabs.map { it.id }
+        before.moveTab(five, before = two, isPinned = false)
+        assertEquals(listOf(one, five, two, three, four), before.state.value.switcherTabIds)
+        before.moveTab(one, before = null, isPinned = false)
+        before.moveTab(two, before = two, isPinned = false)
+        before.moveTab("gone", before = two, isPinned = true)
+        assertEquals(listOf(five, two, three, four, one), before.state.value.switcherTabIds)
+        before.selectTab(three)
+        assertEquals("the grid leaves tabs in place", listOf(five, two, three, four, one), before.state.value.switcherTabIds)
+
+        before.setTabPinned(four, true)
+        before.moveTab(two, before = four, isPinned = true)
+        before.moveTab(one, before = null, isPinned = true)
+        assertEquals(listOf(two, four, one, five, three), before.state.value.switcherTabIds)
+        before.moveTab(one, before = five, isPinned = false)
+        assertEquals(listOf(two, four), before.state.value.tabs.filter { it.isPinned }.map { it.id })
+        before.submitInNewTab("https://secret.example/", isPrivate = true)
+        val secret = before.current.id
+        before.moveTab(secret, before = null, isPinned = true)
+        assertEquals("its pin is this window's", listOf(two, four, secret, one, five, three), before.state.value.switcherTabIds)
+        assertTrue(before.current.isPinned)
+        before.moveTab(secret, before = five, isPinned = false)
+        assertEquals(listOf(two, four, one, secret, five, three), before.state.value.switcherTabIds)
+        assertFalse(before.current.isPinned)
+
+        val (after, _) = relaunch()
+        assertEquals(listOf(two, four, one, five, three), after.state.value.switcherTabIds)
+    }
+
+    @Test
     fun `pinned tabs stay first, through a launch and an undone close`() {
         val (before, _) = process.window()
         before.submit("https://one.example/")

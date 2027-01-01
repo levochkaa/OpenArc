@@ -34,6 +34,7 @@ import com.levochkaa.openarc.data.profile.deleteSpace
 import com.levochkaa.openarc.data.profile.drop
 import com.levochkaa.openarc.data.profile.folders
 import com.levochkaa.openarc.data.profile.move
+import com.levochkaa.openarc.data.profile.moved
 import com.levochkaa.openarc.data.profile.page
 import com.levochkaa.openarc.data.profile.pageNames
 import com.levochkaa.openarc.data.profile.pageTitle
@@ -403,8 +404,13 @@ class BrowserWorkspace internal constructor(
         val privateIds = entries.filter { it.tab.isPrivate }.mapTo(HashSet()) { it.id }
         if (selectedTabId !in privateIds) window.tabId = selectedTabId
         window.recent = recent.filter { it !in privateIds }
-        window.switcher = switcher.filter { it !in privateIds }
+        saveSwitcher()
         updateLease()
+    }
+
+    private fun saveSwitcher() {
+        val privateIds = entries.filter { it.tab.isPrivate }.mapTo(HashSet()) { it.id }
+        window.switcher = switcher.filter { it !in privateIds }
     }
 
     private fun showPermission() {
@@ -663,6 +669,25 @@ class BrowserWorkspace internal constructor(
         if (!entry.tab.isPrivate) return document?.setTabPinned(id, isPinned) ?: Unit
         privatePins = if (isPinned) privatePins - id + id else privatePins - id
         pinnedFirst()
+        publish()
+    }
+
+    override fun moveTab(id: String, before: String?, isPinned: Boolean) {
+        val entry = entries.firstOrNull { it.id == id }
+        if (!canEdit || entry == null || id !in switcher) return
+        if (isPinned) {
+            if (!entry.tab.isPrivate) return document?.movePinnedTab(id, before) ?: Unit
+            privatePins = (if (id in privatePins) privatePins else privatePins + id).moved(id, before)
+        } else {
+            switcher = switcher.moved(id, before)
+            privatePins = privatePins - id
+            if (id in pinned) {
+                saveSwitcher()
+                return document?.setTabPinned(id, false) ?: Unit
+            }
+        }
+        pinnedFirst()
+        saveSwitcher()
         publish()
     }
 

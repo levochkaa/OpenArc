@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "%@ ବିଲୋପ କଲେ ଏହାର ପିନ୍ ହୋଇଥିବା ଟ୍ୟାବ୍, ଫୋଲ୍ଡର ଏବଂ ‘ଆଜି’ ଟ୍ୟାବ୍ ଅପସାରଣ ହୁଏ। ପସନ୍ଦଗୁଡ଼ିକ ରହେ।";
 "Expanded" = "ପ୍ରସାରିତ";
 "Favorites" = "ପସନ୍ଦଗୁଡ଼ିକ";
+"Move Left" = "ବାମକୁ ଘୁଞ୍ଚାନ୍ତୁ";
+"Move Right" = "ଡାହାଣକୁ ଘୁଞ୍ଚାନ୍ତୁ";
 "Move To" = "ଏଠାକୁ ଘୁଞ୍ଚାନ୍ତୁ";
 "New Folder" = "ନୂଆ ଫୋଲ୍ଡର";
 "New Space" = "ନୂଆ ସ୍ପେସ୍";

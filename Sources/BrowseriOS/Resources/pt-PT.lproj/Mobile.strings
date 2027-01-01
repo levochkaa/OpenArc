@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Apagar %@ remove os seus separadores fixados, pastas e separadores de Hoje. Os favoritos são mantidos.";
 "Expanded" = "Expandido";
 "Favorites" = "Favoritos";
+"Move Left" = "Mover para a esquerda";
+"Move Right" = "Mover para a direita";
 "Move To" = "Mover para";
 "New Folder" = "Nova pasta";
 "New Space" = "Novo espaço";

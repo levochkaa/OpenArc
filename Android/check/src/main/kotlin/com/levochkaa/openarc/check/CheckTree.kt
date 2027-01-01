@@ -241,7 +241,8 @@ internal class CheckTree(private val workspace: Workspace) {
             val frame = RectF(bounds).also(toScreen::mapRect)
             controls += Control(
                 view, part, depth, if (info.isClickable || info.actionList.isNotEmpty()) "button" else "label",
-                info.contentDescription?.toString() ?: info.text?.toString().orEmpty(), info.uniqueId.orEmpty(), null,
+                info.contentDescription?.toString() ?: info.text?.toString().orEmpty(), info.uniqueId.orEmpty(),
+                info.stateDescription?.toString()?.takeIf(String::isNotEmpty),
                 if (info.isSelected) listOf("selected") else emptyList(), info.actionList.isNotEmpty(), frame,
                 RectF(frame).takeIf { it.intersect(clip) },
             )

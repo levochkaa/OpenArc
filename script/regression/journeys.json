@@ -18307,6 +18307,37 @@
       "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
     },
     {
+      "id": "ios-switcher-tile-moves-in-the-grid",
+      "area": "ios",
+      "title": "A held tile of the grid goes along with the finger to another place, the others make room, and the order outlives the app",
+      "platforms": ["ios", "ipados", "android"],
+      "priority": "p1",
+      "preconditions": ["Four tabs: Red, Green, Blue and Orange; the switcher shows the grid"],
+      "steps": [
+        {"do": "drag", "target": "tile Orange in the grid", "detail": "hold 0.9 s, then onto Red"},
+        {"do": "long-press", "target": "tile Blue in the grid", "detail": "choose Pin Tab"},
+        {"do": "drag", "target": "tile Red in the grid", "detail": "hold 0.9 s, then onto Blue"},
+        {"do": "drag", "target": "tile Blue in the grid", "detail": "hold 0.9 s, then in 2.5 s onto Green"},
+        {"do": "relaunch", "target": "the app", "detail": "then open the switcher"}
+      ],
+      "expect": [
+        "The menu closes as the finger leaves, and Orange takes the place of Red, which moves on by one",
+        "A hold without a move leaves the menu open",
+        "Red takes the place of Blue, which is pinned, and is pinned too",
+        "Blue is unpinned among the unpinned tabs",
+        "After the relaunch the tiles have the same places and Red is still pinned"
+      ],
+      "needs": ["device"],
+      "sources": [],
+      "reported_dates": 1,
+      "automated_by": {
+        "ios": ["script/regression/journeys/mobile/ios-switcher-tile-moves-in-the-grid.ui"],
+        "ipados": ["script/regression/journeys/mobile/ios-switcher-tile-moves-in-the-grid.ui"],
+        "android": ["script/regression/journeys/mobile/ios-switcher-tile-moves-in-the-grid.ui"]
+      },
+      "status": {"ios": "covered", "ipados": "covered", "android": "covered"}
+    },
+    {
       "id": "ios-switcher-one-closed-tab-is-quiet-several-offer-undo",
       "area": "ios",
       "title": "One closed tab goes to the Archive without a toast; several closed at once offer Undo, which leaves when a page or search opens",

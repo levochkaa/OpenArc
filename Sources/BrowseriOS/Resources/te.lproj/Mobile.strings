@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "%@ను తొలగిస్తే దానిలోని పిన్ చేసిన ట్యాబ్‌లు, ఫోల్డర్‌లు మరియు ‘ఈరోజు’ ట్యాబ్‌లు తీసివేయబడతాయి. ఇష్టమైనవి అలాగే ఉంటాయి.";
 "Expanded" = "విస్తరించబడింది";
 "Favorites" = "ఇష్టమైనవి";
+"Move Left" = "ఎడమకు తరలించండి";
+"Move Right" = "కుడికి తరలించండి";
 "Move To" = "ఇక్కడికి తరలించండి";
 "New Folder" = "కొత్త ఫోల్డర్";
 "New Space" = "కొత్త స్పేస్";

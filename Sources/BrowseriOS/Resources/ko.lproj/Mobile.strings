@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "%@을(를) 삭제하면 고정된 탭, 폴더, 오늘 탭이 제거됩니다. 즐겨찾기는 유지됩니다.";
 "Expanded" = "펼쳐짐";
 "Favorites" = "즐겨찾기";
+"Move Left" = "왼쪽으로 이동";
+"Move Right" = "오른쪽으로 이동";
 "Move To" = "다음으로 이동";
 "New Folder" = "새 폴더";
 "New Space" = "새 공간";

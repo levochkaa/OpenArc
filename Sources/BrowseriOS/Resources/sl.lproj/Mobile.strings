@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Če izbrišete %@, odstranite njegove pripete zavihke, mape in zavihke v razdelku Danes. Priljubljene se ohranijo.";
 "Expanded" = "Razširjeno";
 "Favorites" = "Priljubljene";
+"Move Left" = "Premakni levo";
+"Move Right" = "Premakni desno";
 "Move To" = "Premakni v";
 "New Folder" = "Nova mapa";
 "New Space" = "Nov prostor";

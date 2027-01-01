@@ -42,8 +42,14 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     static let settleRate: CGFloat = 10.7
 
     var menuForTab: ((String, UIView) -> UIMenu?)?
+    /// The last picture taken of a tab's page.
+    var pictureForTab: ((String) -> UIImage?)?
     var onOpen: ((String) -> Void)?
     var onClose: ((String) -> Void)?
+    /// A tab took its place before another one, or last, among the pinned tabs or among the others.
+    var onMove: ((_ id: String, _ before: String?, _ isPinned: Bool) -> Void)?
+    /// The finger let go of a tile it moved: what changed in the tabs meanwhile may show.
+    var onMoveEnd: (() -> Void)?
     /// A tap outside the cards.
     var onDismiss: (() -> Void)?
     /// A finger drags the cards, which may still be on their way in.
@@ -91,9 +97,19 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private let cardsLayer = UIView()
     private let scroller = UIScrollView()
     private lazy var gridMenu = UIContextMenuInteraction(delegate: self)
+    /// The finger on the grid, also once a menu has taken it from every gesture.
+    private let finger = Finger()
+    /// The held tile, where the finger took it, and from there to the tile's middle.
+    private var heldTile: (id: String, point: CGPoint, grip: CGSize)?
+    private var tileMove: TileMove?
+    private var tileLink: BrowserFrameLink?
+    /// What the open menu shows of its tile.
+    private weak var menuPreview: Card?
     private var cards = [String: Card]()
     /// The grid's context menu is open or still closing.
     private var isMenuOpen = false
+    /// The finger took the tile out of the menu, which has nothing to close onto.
+    private var isMenuLeft = false
     private var menuFollowUp: (() -> Void)?
     private weak var liftGesture: UIPanGestureRecognizer?
     private var liftedCard: Card?
@@ -118,6 +134,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private var zoomTracking: BrowserFrameLink?
     private var zoomTarget: BrowserMobileTabPinch?
     private var zoomMotion = BrowserMobilePageZoom()
+
+    /// A tile is under the finger: the order of `entries` is the finger's.
+    var isMovingTile: Bool { tileMove != nil }
 
     var cardSize: CGSize {
         // A card is the page below the status bar, as wide as that is for
@@ -160,6 +179,12 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         scroller.addGestureRecognizer(lift)
         scroller.panGestureRecognizer.require(toFail: lift)
         self.liftGesture = lift
+        scroller.addGestureRecognizer(finger)
+        finger.onHold = { [weak self] point in
+            guard let self, isGrid, !isMenuOpen, !scroller.isDragging, let index = entryIndex(at: point),
+                  cardFrame(index: index, position: position).contains(point) else { return }
+            hold(entries[index].id)
+        }
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -212,6 +237,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             zoomStart?.isEnabled = false
             zoomStart = nil
             stopTrackingPageZoom()
+            endTileMove(isDropped: false)
         }
     }
 
@@ -529,8 +555,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             liftGesture?.isEnabled = true
         }
         isGrid = enabled
-        if enabled { scroller.addInteraction(gridMenu) }
-        else { scroller.removeInteraction(gridMenu) }
+        if enabled {
+            scroller.addInteraction(gridMenu)
+        } else {
+            scroller.removeInteraction(gridMenu)
+        }
         revealFocus = enabled
         scroller.alwaysBounceHorizontal = !enabled
         scroller.alwaysBounceVertical = enabled
@@ -568,21 +597,15 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             card.show(entry)
             card.openTab = { [weak self] in self?.onOpen?(entry.id) }
             card.closeTab = { [weak self] in self?.requestClose(entry.id) }
+            card.canMove = { [weak self] in self?.place(of: entry.id, movedBy: $0) != nil }
+            card.moveTab = { [weak self] in self?.move(entry.id, by: $0) }
             applyCrop(card)
             if cards[entry.id] == nil {
                 cards[entry.id] = card
                 cardsLayer.addSubview(card)
             }
         }
-        // Newer cards over older ones. Cards already in that order stay where
-        // they are, so one leaving keeps its place among them.
-        let current = Set(cards.values.map(ObjectIdentifier.init))
-        let views = cardsLayer.subviews.filter { current.contains(ObjectIdentifier($0)) }
-        if views.count != entries.count || !zip(views, entries).allSatisfy({ $0 === cards[$1.id] }) {
-            for entry in entries {
-                if let card = cards[entry.id] { cardsLayer.bringSubviewToFront(card) }
-            }
-        }
+        orderCards()
         guard moves else {
             position = clampedPosition(focus)
             setNeedsLayout()
@@ -635,6 +658,14 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func setPicture(_ image: UIImage?, for id: String) { cards[id]?.picture = image }
 
     func setLivePicture(_ view: UIView?, for id: String) { cards[id]?.livePicture = view }
+
+    /// The page that was open shows WebKit's own layer, which comes out black in a copy, such as a menu's preview or a
+    /// tile under the finger: before one the card takes the page's picture, as the other cards have.
+    func replaceLivePicture(for id: String) {
+        guard let card = cards[id], card.livePicture != nil, let picture = pictureForTab?(id) else { return }
+        card.picture = picture
+        card.livePicture = nil
+    }
 
     func reloadIcons() { cards.values.forEach { $0.reloadIcon() } }
 
@@ -758,6 +789,17 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         blurAnimator.addCompletion { _ in blur.removeFromSuperview() }
         if blurAnimator.isRunning { blurAnimator.pauseAnimation() }
         blurAnimator.continueAnimation(withTimingParameters: nil, durationFactor: 0.5)
+    }
+
+    /// Newer cards over older ones. Cards already in that order stay where
+    /// they are, so one leaving keeps its place among them.
+    private func orderCards() {
+        let current = Set(cards.values.map(ObjectIdentifier.init))
+        let views = cardsLayer.subviews.filter { current.contains(ObjectIdentifier($0)) }
+        guard views.count != entries.count || !zip(views, entries).allSatisfy({ $0 === cards[$1.id] }) else { return }
+        for entry in entries {
+            if let card = cards[entry.id] { cardsLayer.bringSubviewToFront(card) }
+        }
     }
 
     /// The next card of the row lies over the page's card. It comes to the front while it still stands beside the page,
@@ -1125,6 +1167,26 @@ extension BrowserMobileTabSwitcherView {
         private static let blurredCloseGlyph = blurred(closeGlyph)
         private static let blurredPinGlyph = blurred(pinGlyph)
 
+        /// A screen reader cannot drag a tile, so it moves one by these.
+        override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+            get {
+                var actions = [UIAccessibilityCustomAction(name: String(mobile: "Close Tab")) { [weak self] _ in
+                    self?.closeTab?()
+                    return self != nil
+                }]
+                for (name, step) in [(String(mobile: "Move Left"), -1), (String(mobile: "Move Right"), 1)]
+                    where canMove?(step) == true
+                {
+                    actions.append(UIAccessibilityCustomAction(name: name) { [weak self] _ in
+                        self?.moveTab?(step)
+                        return self != nil
+                    })
+                }
+                return actions
+            }
+            set {}
+        }
+
         // MARK: Internal
 
         var isDetached = false
@@ -1178,6 +1240,9 @@ extension BrowserMobileTabSwitcherView {
 
         var openTab: (() -> Void)?
         var closeTab: (() -> Void)?
+        /// Whether the tab may go so many places on, and what takes it there.
+        var canMove: ((Int) -> Bool)?
+        var moveTab: ((Int) -> Void)?
 
         var gridShare: CGFloat = 0 {
             didSet {
@@ -1193,7 +1258,7 @@ extension BrowserMobileTabSwitcherView {
         fileprivate var cornerAlpha: CGFloat = 0 {
             didSet {
                 closeIcon.alpha = cornerAlpha
-                pinIcon.alpha = cornerAlpha
+                pinIcon.alpha = entry?.isPinned == true ? cornerAlpha : 0
             }
         }
 
@@ -1261,7 +1326,6 @@ extension BrowserMobileTabSwitcherView {
             stackPin.tintColor = UIColor(white: 1, alpha: 0.75)
             stackPin.contentMode = .center
             stackPin.isHidden = true
-            pinIcon.isHidden = true
             for corner in [closeIcon, pinIcon] {
                 corner.alpha = 0
                 corner.contentMode = .scaleAspectFit
@@ -1301,7 +1365,9 @@ extension BrowserMobileTabSwitcherView {
                 height: 20,
             )
             closeIcon.frame = CGRect(x: bounds.width - 34, y: 7, width: 27, height: 27)
-            pinIcon.frame = CGRect(x: 7, y: 7, width: 27, height: 27)
+            // Its frame means nothing while it grows or shrinks.
+            pinIcon.bounds.size = CGSize(width: 27, height: 27)
+            pinIcon.center = CGPoint(x: 20.5, y: 20.5)
             icon.frame = CGRect(x: 0, y: 0, width: 20, height: 20)
             // A private tab's eyes and, in the stack, a pinned tab's pin sit
             // between the icon and the title.
@@ -1350,6 +1416,7 @@ extension BrowserMobileTabSwitcherView {
         }
 
         func show(_ entry: Entry) {
+            let isPinChanged = self.entry.map { $0.id == entry.id && $0.isPinned != entry.isPinned } ?? false
             self.entry = entry
             let title = entry.title.isEmpty
                 ? BrowserMobileFavicons.host(forPage: entry.urlString) ?? String(mobile: "New Tab")
@@ -1359,21 +1426,15 @@ extension BrowserMobileTabSwitcherView {
             accessibilityLabel = entry.isPrivate
                 ? String(mobile: "\(title), Incognito")
                 : title
-            pinIcon.isHidden = !entry.isPinned
+            showPin(entry.isPinned, animated: isPinChanged)
             stackPin.isHidden = !entry.isPinned
             accessibilityValue = entry.isPinned ? String(mobile: "Pinned") : nil
             accessibilityIdentifier = "browser.tabCard." + entry.id
-            accessibilityCustomActions =
-                [UIAccessibilityCustomAction(name: String(mobile: "Close Tab")) { [weak self] _ in
-                    guard let self else { return false }
-                    closeTab?()
-                    return true
-                }]
             setNeedsLayout()
             reloadIcon()
         }
 
-        func previewCopy(movingLivePicture: Bool = false) -> Card {
+        func previewCopy(movingLivePicture: Bool = false, blursCorners: Bool = true) -> Card {
             let copy = Card()
             if let entry { copy.show(entry) }
             // The caption stays in the grid. The close glyph travels with the
@@ -1381,6 +1442,8 @@ extension BrowserMobileTabSwitcherView {
             copy.header.isHidden = true
             if !movingLivePicture {
                 copy.gridShare = gridShare
+            }
+            if !movingLivePicture, blursCorners {
                 copy.closeIcon.image = Self.blurredCloseGlyph
                 copy.pinIcon.image = Self.blurredPinGlyph
                 copy.closeIcon.contentMode = .center
@@ -1422,6 +1485,22 @@ extension BrowserMobileTabSwitcherView {
         fileprivate func setPreviewHidden(_ hidden: Bool) {
             clip.isHidden = hidden
             setShadowShown(!hidden)
+        }
+
+        /// The pin grows in and shrinks away.
+        private func showPin(_ isPinned: Bool, animated: Bool) {
+            let small = CGAffineTransform(scaleX: 0.3, y: 0.3)
+            guard animated, !UIAccessibility.isReduceMotionEnabled else {
+                pinIcon.transform = isPinned ? .identity : small
+                pinIcon.alpha = isPinned ? cornerAlpha : 0
+                return
+            }
+            UIView.browserSpring(
+                springDuration: 0.3, options: [.allowUserInteraction, .beginFromCurrentState],
+            ) {
+                self.pinIcon.transform = isPinned ? .identity : small
+                self.pinIcon.alpha = isPinned ? self.cornerAlpha : 0
+            }
         }
 
         private func updatePicture() {
@@ -1478,22 +1557,353 @@ extension BrowserMobileTabSwitcherView {
     }
 }
 
-// MARK: UIContextMenuInteractionDelegate
+// MARK: A tile under the finger
+
+/// A held tile opens its menu; the finger that goes on from there takes the
+/// tile along, and the others make room for it. The system's own drag will not
+/// do: out of an open menu it hangs the tile by the middle of its top, and a
+/// finger that goes down only closes the menu.
+extension BrowserMobileTabSwitcherView {
+    fileprivate struct TileMove {
+        let id: String
+        let order: [Entry]
+        let wasPinned: Bool
+        /// What the finger carries.
+        let picture: Card
+        /// Where the picture started: in the menu, or in the tile's own place.
+        var start = CGRect.zero
+        let began = CACurrentMediaTime()
+        /// The view of the menu the finger came out of.
+        var menu: UIView?
+        var center: CGPoint
+    }
+
+    /// Keeps the finger's touch and recognizes nothing. An open menu cancels every gesture of the view and the window,
+    /// while the touch itself goes on telling where the finger is and when it leaves.
+    fileprivate final class Finger: UIGestureRecognizer {
+        private(set) var touch: UITouch?
+        /// The finger has stayed where it went down, in the view's own points.
+        var onHold: ((CGPoint) -> Void)?
+
+        private var wait: DispatchWorkItem?
+
+        init() {
+            super.init(target: nil, action: nil)
+            cancelsTouchesInView = false
+            delaysTouchesEnded = false
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with _: UIEvent) {
+            wait?.cancel()
+            touch = touch?.isDown == true || touches.count > 1 ? nil : touches.first
+            guard let touch, let view = view?.superview else { return }
+            let start = touch.location(in: view)
+            let wait = DispatchWorkItem { [weak self] in
+                guard let self, self.touch === touch, touch.isDown else { return }
+                let point = touch.location(in: view)
+                if hypot(point.x - start.x, point.y - start.y) <= 10 { onHold?(point) }
+            }
+            self.wait = wait
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: wait)
+        }
+
+        override func touchesEnded(_: Set<UITouch>, with _: UIEvent) { state = .failed }
+
+        override func touchesCancelled(_: Set<UITouch>, with _: UIEvent) { state = .failed }
+    }
+
+    /// How much larger the tile is under the finger.
+    private static let carriedScale: CGFloat = 1.05
+
+    /// Whether a moved tab is pinned at a place, with so many other pinned tabs before the rest. Right after them it
+    /// may be either: pinned if it was, or came there from among them.
+    static func isPinned(at place: Int, pins: Int, wasPinned: Bool, isPinned: Bool) -> Bool {
+        place == pins ? wasPinned || isPinned : place < pins
+    }
+
+    /// The places among the tabs of its kind, pinned or not, which a screen reader takes it through.
+    private func places(of id: String) -> Range<Int> {
+        guard let entry = entries.first(where: { $0.id == id }),
+              let first = entries.firstIndex(where: { $0.isPinned == entry.isPinned }),
+              let last = entries.lastIndex(where: { $0.isPinned == entry.isPinned }) else { return 0..<0 }
+        return first..<last + 1
+    }
+
+    private func place(of id: String, movedBy step: Int) -> Int? {
+        guard isGrid, !holdsCards, !isMovingTile, let index = entries.firstIndex(where: { $0.id == id }),
+              places(of: id).contains(index + step) else { return nil }
+        return index + step
+    }
+
+    private func move(_ id: String, by step: Int) {
+        guard let index = place(of: id, movedBy: step) else { return }
+        var moved = entries
+        moved.insert(moved.remove(at: moved.firstIndex { $0.id == id } ?? index), at: index)
+        onMove?(id, next(after: index, in: moved), moved[index].isPinned)
+    }
+
+    /// The tab that comes after the one at `index`, if it is of its kind, pinned or not.
+    private func next(after index: Int, in entries: [Entry]) -> String? {
+        guard entries.indices.contains(index + 1), entries[index + 1].isPinned == entries[index].isPinned
+        else { return nil }
+        return entries[index + 1].id
+    }
+
+    /// The finger has stayed on a tile, whose menu is open or about to, and may go on with the tile.
+    private func hold(_ id: String) {
+        guard isGrid, !holdsCards, heldTile == nil, entries.count > 1, let touch = finger.touch, touch.isDown,
+              let frame = cardFrame(for: id) else { return }
+        let point = touch.location(in: self)
+        heldTile = (id, point, CGSize(width: frame.midX - point.x, height: frame.midY - point.y))
+        var last = CACurrentMediaTime()
+        let link = BrowserFrameLink(view: self) { [weak self] _ in
+            let now = CACurrentMediaTime()
+            self?.followFinger(seconds: min(now - last, 0.05))
+            last = now
+        }
+        tileLink = link
+        link.isEnabled = true
+    }
+
+    private func followFinger(seconds: CFTimeInterval) {
+        guard let heldTile, let touch = finger.touch, touch.isDown else {
+            return endTileMove(isDropped: finger.touch?.phase == .ended)
+        }
+        // The touch is over when its view leaves the window, and never says so.
+        if tileMove?.menu != nil, touch.window == nil { return endTileMove(isDropped: true) }
+        let point = touch.location(in: self)
+        if !isMovingTile {
+            guard hypot(point.x - heldTile.point.x, point.y - heldTile.point.y) > 10 else { return }
+            // A menu that opens takes the finger a moment later.
+            if isMenuOpen, touch.view?.isDescendant(of: self) != false { return }
+            takeUp(heldTile.id)
+        }
+        follow(point)
+        makeRoomForTile()
+        scrollUnderTile(seconds: seconds)
+    }
+
+    private func takeUp(_ id: String) {
+        guard let card = cards[id], let entry = entries.first(where: { $0.id == id }), let frame = cardFrame(for: id)
+        else { return }
+        onTake?()
+        stopSettle()
+        replaceLivePicture(for: id)
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        let picture = card.previewCopy(blursCorners: false)
+        picture.isUserInteractionEnabled = false
+        picture.isAccessibilityElement = false
+        picture.bounds.size = card.bounds.size
+        tileMove = TileMove(
+            id: id, order: entries, wasPinned: entry.isPinned, picture: picture, center: center,
+        )
+        var start = frame
+        if isMenuOpen, let menu = finger.touch?.view, !isDescendant(of: menu) {
+            // The menu shows an image of its preview, and the preview itself is off the screen.
+            if let size = menuPreview?.bounds.size, let shown = menu.descendant(sizedAbout: size) {
+                start = shown.convert(shown.bounds, to: self)
+            }
+            // The finger is the menu's, and closed, the menu would take it along. It goes out of sight and closes when
+            // the finger lets go.
+            tileMove?.menu = menu
+            isMenuLeft = true
+            menu.disableGestures()
+            UIView.animate(withDuration: 0.16) { menu.alpha = 0 }
+        } else {
+            // The menu that was about to open and the scroll lose the finger.
+            scroller.removeInteraction(gridMenu)
+            scroller.addInteraction(gridMenu)
+            for pan in [scroller.panGestureRecognizer, liftGesture] {
+                pan?.isEnabled = false
+                pan?.isEnabled = true
+            }
+        }
+        tileMove?.start = start
+        // Over the menu as it fades, and over the bar, which covers the last row: a tile goes there too.
+        (window ?? self).addSubview(picture)
+        card.alpha = 0
+    }
+
+    /// The tile comes under the finger on a critically damped 0.34 s spring. There it stays by the point it was taken
+    /// at.
+    private func follow(_ point: CGPoint) {
+        guard let heldTile, let move = tileMove, let card = cards[move.id] else { return }
+        let center = CGPoint(x: point.x + heldTile.grip.width, y: point.y + heldTile.grip.height)
+        tileMove?.center = center
+        let time = (CACurrentMediaTime() - move.began) * 2 * .pi / 0.34
+        let rest = UIAccessibility.isReduceMotionEnabled ? 0 : (1 + time) * exp(-time)
+        let scale = 1 + (Self.carriedScale - 1) * (1 - rest)
+        let picture = move.picture
+        picture.transform = CGAffineTransform(scaleX: scale, y: scale)
+        picture.bounds.size = CGSize(
+            width: card.bounds.width + (move.start.width - card.bounds.width) * rest,
+            height: card.bounds.height + (move.start.height - card.bounds.height) * rest,
+        )
+        picture.center = convert(
+            CGPoint(
+                x: center.x + (move.start.midX - center.x) * rest, y: center.y + (move.start.midY - center.y) * rest,
+            ),
+            to: picture.superview,
+        )
+    }
+
+    private func endTileMove(isDropped: Bool) {
+        tileLink?.isEnabled = false
+        tileLink = nil
+        heldTile = nil
+        guard let move = tileMove else { return }
+        if !isDropped { putTileBack() }
+        tileMove = nil
+        if let menu = move.menu {
+            menu.isHidden = true
+            gridMenu.dismissMenu()
+        }
+        orderCards()
+        land(move)
+        if isDropped, let index = entries.firstIndex(where: { $0.id == move.id }) {
+            onMove?(move.id, next(after: index, in: entries), entries[index].isPinned)
+        }
+        onMoveEnd?()
+    }
+
+    /// The carried tile goes to its place, over the others, and the card shows there again.
+    private func land(_ move: TileMove) {
+        let picture = move.picture
+        let arrive = { [weak self] in
+            guard let self else { return picture.removeFromSuperview() }
+            // Until the menu has closed the card in its place is empty.
+            afterMenu { [weak self] in
+                picture.removeFromSuperview()
+                guard let self, tileMove?.id != move.id else { return }
+                cards[move.id]?.setPreviewHidden(false)
+            }
+        }
+        guard window != nil, let index = entries.firstIndex(where: { $0.id == move.id }) else {
+            cards[move.id]?.alpha = 1
+            return arrive()
+        }
+        let frame = grid.frame(at: index)
+        // The title shows as the tile comes down, the page once it is there.
+        let card = cards[move.id]
+        card?.setPreviewHidden(true)
+        picture.center = cardsLayer.convert(picture.center, from: picture.superview)
+        cardsLayer.addSubview(picture)
+        UIView.browserSpring(
+            springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.34, options: [.allowUserInteraction],
+        ) {
+            card?.alpha = 1
+            picture.transform = .identity
+            picture.bounds.size = frame.size
+            picture.layoutIfNeeded()
+            picture.center = CGPoint(x: frame.midX, y: frame.midY)
+        } completion: { _ in arrive() }
+    }
+
+    /// A tile that was not dropped goes back where it was.
+    private func putTileBack() {
+        guard let move = tileMove, entries != move.order else { return }
+        showPin(move.wasPinned)
+        arrange(move.order)
+    }
+
+    /// The tile under the finger and the card that waits in its place get the pin or lose it.
+    private func showPin(_ isPinned: Bool) {
+        guard let move = tileMove, var entry = entries.first(where: { $0.id == move.id }), entry.isPinned != isPinned
+        else { return }
+        entry.isPinned = isPinned
+        cards[move.id]?.show(entry)
+        move.picture.show(entry)
+        move.picture.layoutIfNeeded()
+    }
+
+    private func makeRoomForTile() {
+        guard let move = tileMove, let from = entries.firstIndex(where: { $0.id == move.id }) else { return }
+        let grid = grid
+        let point = CGPoint(x: move.center.x, y: move.center.y + scroller.contentOffset.y)
+        func distance(_ index: Int) -> CGFloat {
+            let frame = grid.frame(at: index)
+            return hypot(frame.midX - point.x, frame.midY - point.y)
+        }
+        guard let to = entries.indices.min(by: { distance($0) < distance($1) }), to != from else { return }
+        var moved = entries
+        var entry = moved.remove(at: from)
+        let isPinned = Self.isPinned(
+            at: to, pins: moved.count(where: \.isPinned), wasPinned: move.wasPinned, isPinned: entry.isPinned,
+        )
+        showPin(isPinned)
+        entry.isPinned = isPinned
+        moved.insert(entry, at: to)
+        arrange(moved)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func arrange(_ moved: [Entry]) {
+        entries = moved
+        UIView.browserSpring(
+            springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.34, bounce: 0, initialSpringVelocity: 0,
+            delay: 0, options: [.allowUserInteraction, .beginFromCurrentState],
+        ) { self.layoutCards() }
+    }
+
+    /// With the finger near the top or the bottom, where it has moved to, the grid goes on under the tile.
+    private func scrollUnderTile(seconds: CFTimeInterval) {
+        guard let move = tileMove, let heldTile else { return }
+        let zone: CGFloat = 100
+        let start = heldTile.point.y
+        let finger = move.center.y - heldTile.grip.height
+        let top = min(pageInsets.top + zone, start)
+        let bottom = max(bounds.height - 80 - pageInsets.bottom - zone, start)
+        let past = finger < top ? finger - top : max(finger - bottom, 0)
+        guard past != 0 else { return }
+        let by = min(max(past / zone, -1), 1) * 1100 * seconds
+        let end = max(0, scroller.contentSize.height - bounds.height)
+        let offset = min(max(scroller.contentOffset.y + by, 0), end)
+        guard offset != scroller.contentOffset.y else { return }
+        scroller.contentOffset.y = offset
+        makeRoomForTile()
+    }
+}
+
+private extension UIView {
+    func disableGestures() {
+        gestureRecognizers?.forEach { $0.isEnabled = false }
+        subviews.forEach { $0.disableGestures() }
+    }
+
+    func descendant(sizedAbout size: CGSize) -> UIView? {
+        for view in subviews {
+            let shown = view.convert(view.bounds, to: nil).size
+            if abs(shown.width - size.width) < size.width * 0.15, abs(shown.height - size.height) < size.height * 0.15 {
+                return view
+            }
+            if let found = view.descendant(sizedAbout: size) { return found }
+        }
+        return nil
+    }
+}
+
+private extension UITouch {
+    var isDown: Bool { phase != .ended && phase != .cancelled }
+}
+
+// MARK: - BrowserMobileTabSwitcherView + UIContextMenuInteractionDelegate
 
 extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
     func contextMenuInteraction(
         _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint,
     ) -> UIContextMenuConfiguration? {
-        guard isGrid, !holdsCards, let point = interaction.view?.convert(location, to: self),
+        guard isGrid, !holdsCards, !isMovingTile, let point = interaction.view?.convert(location, to: self),
               let index = entryIndex(at: point),
               cardFrame(index: index, position: position).contains(point) else { return nil }
         stopSettle()
         let entry = entries[index]
         guard let card = cards[entry.id], let menu = menuForTab?(entry.id, card) else { return nil }
-        return UIContextMenuConfiguration(identifier: entry.id as NSString, previewProvider: { [weak card] in
+        replaceLivePicture(for: entry.id)
+        return UIContextMenuConfiguration(identifier: entry.id as NSString, previewProvider: { [weak self, weak card] in
             guard let card else { return nil }
             let controller = UIViewController()
             let preview = card.previewCopy()
+            self?.menuPreview = preview
             // When the menu fits alongside the preview, keep the preview
             // within its tile so the title above it stays readable.
             let availableWidth = card.window?.safeAreaLayoutGuide.layoutFrame.width ?? 0
@@ -1514,10 +1924,11 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
     }
 
     func contextMenuInteraction(
-        _: UIContextMenuInteraction, willDisplayMenuFor _: UIContextMenuConfiguration,
+        _: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
         animator _: (any UIContextMenuInteractionAnimating)?,
     ) {
         isMenuOpen = true
+        if let id = configuration.identifier as? String { hold(id) }
     }
 
     func contextMenuInteraction(
@@ -1559,13 +1970,15 @@ extension BrowserMobileTabSwitcherView: UIContextMenuInteractionDelegate {
 
     private func menuClosed() {
         isMenuOpen = false
+        isMenuLeft = false
         let followUp = menuFollowUp
         menuFollowUp = nil
         followUp?()
     }
 
     private func menuTarget(_ configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
-        guard isGrid, let id = configuration.identifier as? String, let card = cards[id] else { return nil }
+        guard isGrid, !isMenuLeft, let id = configuration.identifier as? String, let card = cards[id]
+        else { return nil }
         let parameters = UIPreviewParameters()
         parameters.visiblePath = UIBezierPath(
             roundedRect: card.clip.bounds, cornerRadius: card.clip.layer.cornerRadius,

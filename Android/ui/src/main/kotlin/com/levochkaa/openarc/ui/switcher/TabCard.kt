@@ -65,6 +65,15 @@ class TabCard(entry: TabEntry, val number: Int) {
     var falling: SpringValue? = null
     var lifting: Glide? = null
 
+    /** The pin on its way in or out, and how much of it showed as that began. */
+    var pinning: Glide? = null
+    var pinFrom = 0f
+    val pinShare: Float
+        get() {
+            val to = if (entry.isPinned) 1f else 0f
+            return pinning?.let { lerp(pinFrom, to, it.share) } ?: to
+        }
+
     /** Closed, and flying off. The others close the gap. */
     var isLeaving = false
 
@@ -190,7 +199,8 @@ class CardPainter(private val context: Context) {
         if (isFocused) canvas.drawRoundRect(rect, pose.radius, pose.radius, ring)
         if (pose.cross <= 0f) return
         drawBadge(canvas, pose, cross, 1, pose.cross * pose.alpha)
-        if (card.entry.isPinned) drawBadge(canvas, pose, pin, -1, pose.cross * pose.alpha)
+        val pinShare = card.pinShare.coerceIn(0f, 1f)
+        if (pinShare > 0f) drawBadge(canvas, pose, pin, -1, pose.cross * pose.alpha * pinShare, lerp(0.3f, 1f, pinShare))
     }
 
     /**
@@ -236,14 +246,14 @@ class CardPainter(private val context: Context) {
     }
 
     /** The cross at the picture's trailing corner, [side] 1, or a pinned tab's pin at the leading one, -1. */
-    private fun drawBadge(canvas: Canvas, pose: Pose, glyph: Drawable, side: Int, alpha: Float) {
-        val radius = 13.5f * density * pose.scale
+    private fun drawBadge(canvas: Canvas, pose: Pose, glyph: Drawable, side: Int, alpha: Float, size: Float = 1f) {
+        val radius = 13.5f * density * pose.scale * size
         val middle = 20.5f * density * pose.scale
         val x = (pose.width / 2 - middle) * if (isRtl) -side else side
         val y = -pose.height / 2 + middle
         fill.color = alpha(0xFF000000.toInt(), 0.66f * alpha)
         canvas.drawCircle(x, y, radius, fill)
-        drawGlyph(canvas, glyph, x, y, 14 * density * pose.scale, alpha)
+        drawGlyph(canvas, glyph, x, y, 14 * density * pose.scale * size, alpha)
     }
 
     private fun drawGlyph(canvas: Canvas, glyph: Drawable, x: Float, y: Float, side: Float, alpha: Float) {

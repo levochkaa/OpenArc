@@ -3330,7 +3330,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     private func refreshSwitcherEntries() {
-        guard let switcher else { return }
+        guard let switcher, !switcher.isMovingTile else { return }
         let entries = switcherEntries()
         guard entries != switcher.entries else { return }
         let index = Int(switcher.position.rounded())
@@ -3653,6 +3653,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
             reviewTask?.cancel()
             let isArchived = closeTabs([id]) { workspace.closeTabs(ids: [id]) }
             if isArchived, mode == .switcher { requestReviewAfterPause() }
+        }
+        switcher.pictureForTab = { [weak self] in self?.thumbnails.image(for: $0) }
+        switcher.onMove = { [weak self] id, other, isPinned in
+            self?.changingSwitcher { self?.workspace.moveTab(id: id, before: other, isPinned: isPinned) }
+        }
+        switcher.onMoveEnd = { [weak self] in
+            guard let self, mode == .switcher, !isAnimatingSwitcher else { return }
+            refreshSwitcherEntries()
         }
         switcher.onDismiss = { [weak self] in self?.returnFromSwitcher() }
         switcher.passesTouch = { [weak self] in self?.passTouchToPage(isSamePlace: $0) == true }

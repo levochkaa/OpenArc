@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "删除 %@ 会移除其固定标签页、文件夹和“今日”标签页。收藏夹会保留。";
 "Expanded" = "已展开";
 "Favorites" = "收藏夹";
+"Move Left" = "向左移动";
+"Move Right" = "向右移动";
 "Move To" = "移至";
 "New Folder" = "新建文件夹";
 "New Space" = "新建空间";

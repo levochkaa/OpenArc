@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "%@ ഇല്ലാതാക്കിയാൽ അതിലെ പിൻ ചെയ്‌ത ടാബുകളും ഫോൾഡറുകളും ‘ഇന്ന്’ ടാബുകളും നീക്കം ചെയ്യപ്പെടും. പ്രിയപ്പെട്ടവ നിലനിർത്തും.";
 "Expanded" = "വികസിപ്പിച്ചു";
 "Favorites" = "പ്രിയപ്പെട്ടവ";
+"Move Left" = "ഇടത്തേക്ക് നീക്കുക";
+"Move Right" = "വലത്തേക്ക് നീക്കുക";
 "Move To" = "ഇതിലേക്ക് നീക്കുക";
 "New Folder" = "പുതിയ ഫോൾഡർ";
 "New Space" = "പുതിയ സ്‌പെയ്‌സ്";

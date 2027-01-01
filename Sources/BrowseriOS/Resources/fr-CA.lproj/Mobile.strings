@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Supprimer %@ efface ses onglets épinglés, ses dossiers et ses onglets d'aujourd'hui. Les favoris sont conservés.";
 "Expanded" = "Développé";
 "Favorites" = "Favoris";
+"Move Left" = "Déplacer vers la gauche";
+"Move Right" = "Déplacer vers la droite";
 "Move To" = "Déplacer vers";
 "New Folder" = "Nouveau dossier";
 "New Space" = "Nouvel espace";

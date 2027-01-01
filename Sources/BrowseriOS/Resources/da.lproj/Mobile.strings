@@ -41,6 +41,8 @@
 "Deleting %@ removes its pinned tabs, folders, and Today tabs. Favorites are kept." = "Hvis du sletter %@, fjernes de fastgjorte faner, mapper og I dag-faner. Favoritter bevares.";
 "Expanded" = "Foldet ud";
 "Favorites" = "Favoritter";
+"Move Left" = "Flyt til venstre";
+"Move Right" = "Flyt til højre";
 "Move To" = "Flyt til";
 "New Folder" = "Ny mappe";
 "New Space" = "Nyt rum";

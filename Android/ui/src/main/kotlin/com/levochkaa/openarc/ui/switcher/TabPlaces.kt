@@ -7,6 +7,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -180,7 +181,7 @@ class TabGrid(
     private val width: Float,
     private val height: Float,
     insets: Insets,
-    count: Int,
+    private val count: Int,
     private val density: Float,
     isFoldable: Boolean,
     /** What a large font adds to the title's height. */
@@ -255,6 +256,15 @@ class TabGrid(
         pose.titleRoom = Float.MAX_VALUE
     }
 
+    /** The place nearest to a point of the window. */
+    fun nearest(x: Float, y: Float, scroll: Float): Int {
+        val pose = Pose()
+        return (0 until count).minBy {
+            place(it, scroll, pose)
+            hypot(pose.x - x, pose.y - y)
+        }
+    }
+
     companion object {
         const val RADIUS = 16f
 
@@ -262,5 +272,23 @@ class TabGrid(
         const val CAPTION_TOP = 29f
         private const val CAPTION = 50f
         private const val BAR = 80f
+    }
+}
+
+/** Where a tile under the finger goes among the other tabs, and whether it is pinned there. */
+internal data class TileSpot(val place: Int, val isPinned: Boolean) {
+    companion object {
+        /**
+         * At the place [nearest] to the finger. Among the pinned tabs the tile is pinned, among the others it is not. Right after
+         * the pinned ones it may be either: pinned if it was, or came there from among them. Pinned private tabs come after the
+         * other pinned ones.
+         */
+        fun at(nearest: Int, others: List<TabEntry>, tile: TabEntry, wasPinned: Boolean): TileSpot {
+            val pins = others.count { it.isPinned }
+            val isPinned = if (nearest == pins) wasPinned || tile.isPinned else nearest < pins
+            if (!isPinned) return TileSpot(nearest, false)
+            val open = others.count { it.isPinned && !it.isPrivate }
+            return TileSpot(if (tile.isPrivate) nearest.coerceIn(open, pins) else nearest.coerceAtMost(open), true)
+        }
     }
 }
