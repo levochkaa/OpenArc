@@ -39,6 +39,7 @@ class GlassPictureTest {
     @After
     fun restore() {
         GlassLevel.override = null
+        GlassLevel.hasEffects = true
     }
 
     private fun pane() = GlassView(activity).also {
@@ -122,5 +123,18 @@ class GlassPictureTest {
         }
         assertTrue(edge(GlassStyle.floatingLight, Color.WHITE) >= 24)
         assertTrue(edge(GlassStyle.floatingDark, Color.BLACK) in 24..90)
+    }
+
+    @Test
+    fun `without glass effects a pane loses the light on its edge and keeps its blur`() {
+        val pane = pane()
+        fun picture() = pane.picture(300, 100, GlassStyle.floatingLight, Color.BLACK, Color.WHITE)
+        val lit = picture()
+        GlassLevel.hasEffects = false
+        val plain = picture()
+        assertTrue((0..3).maxOf { Color.red(lit.getPixel(20, it)) } > (0..3).maxOf { Color.red(plain.getPixel(20, it)) })
+        assertEquals(lit.getPixel(150, 50), plain.getPixel(150, 50))
+        GlassLevel.override = null
+        assertEquals(maxOf(GlassLevel.best, GlassLevel.BLUR), GlassLevel.current)
     }
 }

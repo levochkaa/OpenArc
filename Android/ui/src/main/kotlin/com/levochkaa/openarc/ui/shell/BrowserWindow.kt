@@ -370,13 +370,8 @@ class BrowserWindow(
         scope.launch(Dispatchers.Main) { services.settings.desktopUnfolded.flow.collect { chooseSites() } }
         scope.launch(Dispatchers.Main) { services.sites.bars.collect { chooseBar() } }
         scope.launch(Dispatchers.Main) { services.settings.hidesBottomBar.flow.collect { edgesChanged(view.edges) } }
-        scope.launch(Dispatchers.Main) {
-            services.settings.glassEffects.flow.collect {
-                // Before Android 12 the system blurs nothing, and the clock would not read on a sharp page.
-                workspace.engine.reachesBehindTop = it && workspace.engine.canReachBehindTop && GlassLevel.best <= GlassLevel.BLUR
-                look.update()
-            }
-        }
+        // Before Android 12 the system blurs nothing, and the clock would not read on a sharp page.
+        workspace.engine.reachesBehindTop = workspace.engine.canReachBehindTop && GlassLevel.best <= GlassLevel.BLUR
         scope.launch(Dispatchers.Main) { services.settings.barStyle.flow.collect { chooseBarStyle() } }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             when (event) {

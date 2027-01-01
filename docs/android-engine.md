@@ -89,7 +89,7 @@ Things to know when changing it:
   `page-behind-status-bar.patch` draws the page above its own top, behind the strip, by moving the whole page down in its
   frame (`LayerTreeImpl::HeightBehindTopBar`). The browser lifts that frame by as much (`SurfaceLayer::SetHeightAboveOrigin`),
   and every point that goes between the two still counts from the strip's lower edge. Without the strip the patch does
-  nothing: a video in full screen, a web app's window, Android 10 and 11 and Glass Effects off have none, and the page
+  nothing: a video in full screen, a web app's window, and Android 10 and 11 have none, and the page
   ends below an opaque band. Every tab of a window has it or none does, a PDF's too, whose viewer keeps below it: a page
   shown in a view that only just changed its size stands off by the strip for a few frames.
 - Chromium's compositor alone decides where that bar stands while a page scrolls, by the browser's rules

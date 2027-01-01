@@ -62,7 +62,7 @@ class Settings(context: Context) {
     /** The app's language as a BCP 47 tag; empty follows the system. */
     val appLanguage = text("browser.settings.appLanguage", "")
 
-    /** Android's own: whether the glass is drawn and whether motion is off. */
+    /** Android's own: whether the glass bends and shines over its blur and whether motion is off. */
     val glassEffects = flag("BrowserMobileSettings.glassEffects", true)
     val reduceMotion = flag("BrowserMobileSettings.reduceMotion", false)
 

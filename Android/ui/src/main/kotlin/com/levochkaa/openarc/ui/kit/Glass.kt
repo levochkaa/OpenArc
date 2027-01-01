@@ -106,10 +106,13 @@ enum class GlassLevel {
     SOLID;
 
     companion object {
-        /** Null is [best]. */
+        /** Null is [best], or without [hasEffects] the blur alone. */
         var override: GlassLevel? = null
 
-        val current: GlassLevel get() = override ?: best
+        /** Whether glass bends what is behind it and catches light on its edge. It blurs either way. */
+        var hasEffects = true
+
+        val current: GlassLevel get() = override ?: if (hasEffects) best else maxOf(best, BLUR)
 
         /** The most this Android version can draw. */
         val best: GlassLevel = when {
@@ -489,14 +492,16 @@ internal class GlassRim(density: Float) {
     private var lightColor = 0
 
     fun draw(canvas: Canvas, bounds: RectF, radius: Float, edge: Int, outline: Int, alpha: Float) {
-        if (lightHeight != bounds.height() || lightColor != edge) {
-            lightHeight = bounds.height()
-            lightColor = edge
-            light.shader = edgeLight(lightHeight, edge)
+        if (GlassLevel.hasEffects) {
+            if (lightHeight != bounds.height() || lightColor != edge) {
+                lightHeight = bounds.height()
+                lightColor = edge
+                light.shader = edgeLight(lightHeight, edge)
+            }
+            light.shader.setLocalMatrix(matrix.apply { setTranslate(0f, bounds.top) })
+            light.alpha = (255 * alpha).roundToInt()
+            stroke(canvas, bounds, radius, line.strokeWidth + light.strokeWidth / 2, light)
         }
-        light.shader.setLocalMatrix(matrix.apply { setTranslate(0f, bounds.top) })
-        light.alpha = (255 * alpha).roundToInt()
-        stroke(canvas, bounds, radius, line.strokeWidth + light.strokeWidth / 2, light)
         line.color = outline
         line.alpha = (Color.alpha(outline) * alpha).roundToInt()
         stroke(canvas, bounds, radius, line.strokeWidth / 2, line)
