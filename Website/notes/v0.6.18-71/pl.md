@@ -1,1 +1,17 @@
-- OpenArc nie zamyka się już na Androidzie 13 po otwarciu menu strony lub wyszukiwania.
+- Przenoś karty w siatce: przytrzymaj kartę i przeciągnij ją. Upuść ją wśród przypiętych kart, aby ją przypiąć. Aby włączyć siatkę: Ustawienia ▸ Układ kart ▸ Siatka.
+- Przypnij kartę z menu strony: Przypnij ▸ Przypnij kartę.
+- Na pływającym pasku z adresem jest przycisk „Nowa karta”. Pasek wybierzesz na podstawie obrazków: Ustawienia ▸ Dolny pasek.
+- Strony prześwitują przez rozmycie za paskiem stanu.
+- Linki z aplikacji, które używają przeglądarki w aplikacji, otwierają się w oknie OpenArc nad aplikacją. Zamknij je, aby wrócić do aplikacji.
+- W sekcji „Pobrane” możesz zmienić nazwę pliku, cofnąć usunięcie albo pokazać tylko pliki jednego rodzaju.
+- Linki przechodzące przez przekierowanie otwierają się w swoich aplikacjach.
+- Wyszukiwarka dopasowuje się do jasnego lub ciemnego wyglądu systemu.
+- Możesz sprawić, by strony przewijały się wolniej i płynniej: Ustawienia ▸ Płynne przewijanie.
+- Strony przewijają się płynniej.
+- Karty, menu i panele reagują na dotyk także wtedy, gdy są jeszcze w ruchu.
+- Dolny pasek przyjmuje kolor części strony, która jest pod nim, i nie miga już przy przełączaniu kart.
+- Gdy cofniesz się z karty otwartej przez stronę, wrócisz na tę stronę.
+- Po wpisaniu liczby przeglądarka wyszukuje ją, zamiast otwierać jako adres.
+- Gdy szybko odrzucasz wszystkie karty, ostatnia już nie wraca.
+- Pasek stanu pozostaje widoczny na składanych telefonach.
+- Gdy „Efekty szkła” są wyłączone, pasek i panele zachowują rozmycie.

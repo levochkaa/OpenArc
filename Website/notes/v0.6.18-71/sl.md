@@ -1,1 +1,17 @@
-- OpenArc se v Androidu 13 ne zapre več, ko odprete meni strani ali iskanje.
+- Premikajte zavihke v mreži: pridržite zavihek in ga povlecite. Če ga spustite med pripete zavihke, ga pripnete. Mrežo vklopite tako: Nastavitve ▸ Prikaz zavihkov ▸ Mreža.
+- Zavihek lahko pripnete iz menija strani: Pripni ▸ Pripni zavihek.
+- Lebdeča vrstica z naslovom ima gumb »Nov zavihek«. Vrstico izberete s slikami: Nastavitve ▸ Spodnja vrstica.
+- Strani prosevajo skozi zameglitev za vrstico stanja.
+- Povezave iz aplikacij, ki uporabljajo vgrajeni brskalnik, se odprejo v oknu OpenArc nad aplikacijo. Zaprite ga, da se vrnete v aplikacijo.
+- V razdelku »Prenosi« lahko preimenujete datoteko, razveljavite brisanje ali prikažete samo datoteke ene vrste.
+- Povezave, ki gredo prek preusmeritve, se odprejo v svojih aplikacijah.
+- Iskanje sledi svetlemu ali temnemu videzu sistema.
+- Strani se lahko pomikajo počasneje in bolj gladko: Nastavitve ▸ Gladko drsenje.
+- Strani se pomikajo bolj gladko.
+- Zavihki, meniji in plošče se odzivajo na dotik, tudi ko se še premikajo.
+- Spodnja vrstica prevzame barvo dela strani pod njo in ne utripne več, ko preklapljate med zavihki.
+- Če se z zavihka, ki ga je odprla stran, vrnete nazaj, se vrnete na to stran.
+- Ko vnesete število, ga brskalnik poišče, namesto da bi ga odprl kot naslov.
+- Ko hitro podrsate stran vse zavihke, se zadnji ne vrne več.
+- Vrstica stanja ostane vidna na zložljivih telefonih.
+- Ko so »Učinki stekla« izklopljeni, vrstica in plošče ohranijo zameglitev.

@@ -1,1 +1,17 @@
-- OpenArc nu se mai închide pe Android 13 când deschizi meniul paginii sau căutarea.
+- Mutați filele în grilă: țineți apăsat pe o filă și trageți-o. Plasați-o între filele fixate pentru a o fixa. Pentru a activa grila: Setări ▸ Aspectul filelor ▸ Grilă.
+- Fixați o filă din meniul paginii: Fixează ▸ Fixează fila.
+- Bara flotantă cu adresa are un buton „Filă nouă”. Alegeți bara după imagini: Setări ▸ Bara de jos.
+- Paginile se văd printr-o estompare în spatele barei de stare.
+- Linkurile din aplicațiile cu browser integrat se deschid într-o fereastră OpenArc peste aplicație. Închideți-o pentru a reveni la aplicație.
+- În „Descărcări” puteți redenumi un fișier, anula o ștergere sau afișa doar fișierele de un singur tip.
+- Linkurile care trec printr-o redirecționare se deschid în aplicațiile lor.
+- Căutarea urmează aspectul luminos sau întunecat al sistemului.
+- Puteți face ca paginile să se deruleze mai lent și mai lin: Setări ▸ Derulare lină.
+- Paginile se derulează mai lin.
+- Filele, meniurile și panourile reacționează la atingere chiar și în timp ce încă se mișcă.
+- Bara de jos preia culoarea porțiunii de pagină de sub ea și nu mai clipește când comutați între file.
+- Dacă reveniți înapoi dintr-o filă deschisă de o pagină, ajungeți din nou la acea pagină.
+- Când introduceți un număr, acesta este căutat în loc să fie deschis ca adresă.
+- Când închideți rapid prin glisare toate filele, ultima nu mai revine.
+- Bara de stare rămâne vizibilă pe telefoanele pliabile.
+- Când „Efecte de sticlă” este dezactivat, bara și panourile își păstrează estomparea.

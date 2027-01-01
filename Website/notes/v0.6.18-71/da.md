@@ -1,1 +1,17 @@
-- OpenArc lukker ikke længere på Android 13, når du åbner sidemenuen eller søgningen.
+- Flyt faner i gitteret: hold på en fane, og træk den. Slip den blandt de fastgjorte faner for at fastgøre den. Sådan slår du gitteret til: Indstillinger ▸ Fanevisning ▸ Gitter.
+- Fastgør en fane fra sidemenuen: Fastgør ▸ Fastgør fane.
+- Den flydende linje med adressen har knappen ”Ny fane”. Vælg linjen ud fra billeder: Indstillinger ▸ Bundlinje.
+- Sider skinner igennem en sløring bag statuslinjen.
+- Links fra apps med en indbygget browser åbner i et OpenArc-vindue oven på appen. Luk det for at gå tilbage til appen.
+- I ”Downloads” kan du omdøbe en fil, fortryde en sletning eller kun vise filer af én slags.
+- Links, der går gennem en viderestilling, åbner i deres apps.
+- Søgning følger systemets lyse eller mørke udseende.
+- Du kan få sider til at rulle langsommere og mere jævnt: Indstillinger ▸ Jævn rulning.
+- Sider ruller mere jævnt.
+- Faner, menuer og paneler reagerer på din berøring, mens de stadig bevæger sig.
+- Bundlinjen tager farve efter den del af siden, der ligger under den, og blinker ikke længere, når du skifter fane.
+- Går du tilbage fra en fane, som en side har åbnet, kommer du tilbage til den side.
+- Når du skriver et tal, søges der efter det i stedet for at åbne det som en adresse.
+- Når du hurtigt swiper alle faner væk, kommer den sidste ikke længere tilbage.
+- Statuslinjen forbliver synlig på foldbare telefoner.
+- Når ”Glaseffekter” er slået fra, beholder linjen og panelerne deres sløring.

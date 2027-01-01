@@ -1,1 +1,17 @@
-- OpenArc ya no se cierra en Android 13 al abrir el menú de la página o la búsqueda.
+- Mueve las pestañas en la cuadrícula: mantén pulsada una pestaña y arrástrala. Suéltala entre las pestañas fijadas para fijarla. Para activar la cuadrícula: Configuración ▸ Disposición de pestañas ▸ Cuadrícula.
+- Fija una pestaña desde el menú de la página: Fijar ▸ Fijar pestaña.
+- La barra flotante con la dirección tiene un botón «Nueva pestaña». Elige la barra a partir de imágenes: Configuración ▸ Barra inferior.
+- Las páginas se ven difuminadas detrás de la barra de estado.
+- Los enlaces de las aplicaciones que usan un navegador integrado se abren en una ventana de OpenArc sobre la aplicación. Ciérrala para volver a la aplicación.
+- En «Descargas», cambia el nombre de un archivo, deshaz una eliminación o muestra solo los archivos de un tipo.
+- Los enlaces que pasan por una redirección se abren en sus aplicaciones.
+- La búsqueda sigue el aspecto claro u oscuro del sistema.
+- Puedes hacer que las páginas se desplacen más despacio y con más suavidad: Configuración ▸ Desplazamiento suave.
+- Las páginas se desplazan con más fluidez.
+- Las pestañas, los menús y los paneles responden al tacto mientras aún se están moviendo.
+- La barra inferior toma el color de la parte de la página que tiene debajo y ya no parpadea al cambiar de pestaña.
+- Al volver atrás desde una pestaña que ha abierto una página, regresas a esa página.
+- Al escribir un número, se busca en lugar de abrirse como una dirección.
+- Cuando cierras rápidamente todas las pestañas deslizándolas, la última ya no vuelve a aparecer.
+- La barra de estado permanece visible en los teléfonos plegables.
+- Con «Efectos de cristal» desactivado, la barra y los paneles mantienen el desenfoque.

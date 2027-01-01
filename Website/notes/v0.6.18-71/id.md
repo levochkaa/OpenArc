@@ -1,1 +1,17 @@
-- OpenArc tidak lagi tertutup di Android 13 saat Anda membuka menu halaman atau pencarian.
+- Pindahkan tab di kisi: tekan lama sebuah tab lalu seret. Letakkan di antara tab yang disematkan untuk menyematkannya. Untuk menyalakan kisi: Pengaturan ▸ Tata Letak Tab ▸ Kisi.
+- Sematkan tab dari menu halaman: Sematkan ▸ Sematkan Tab.
+- Bilah mengambang dengan alamat memiliki tombol Tab Baru. Pilih bilah dari gambar: Pengaturan ▸ Bilah Bawah.
+- Halaman tampak buram di belakang bilah status.
+- Tautan dari aplikasi yang memakai browser dalam aplikasi terbuka di jendela OpenArc di atas aplikasi tersebut. Tutup jendela untuk kembali ke aplikasi.
+- Di Unduhan, ganti nama file, urungkan penghapusan, atau tampilkan hanya file dari satu jenis.
+- Tautan yang melewati pengalihan terbuka di aplikasinya.
+- Pencarian mengikuti tampilan terang atau gelap sistem.
+- Anda dapat membuat halaman bergulir lebih lambat dan lebih mulus: Pengaturan ▸ Pengguliran Halus.
+- Halaman bergulir lebih mulus.
+- Tab, menu, dan panel merespons sentuhan Anda saat masih bergerak.
+- Bilah bawah mengambil warna dari bagian halaman di bawahnya dan tidak lagi berkedip saat Anda berpindah tab.
+- Kembali dari tab yang dibuka oleh halaman akan membawa Anda ke halaman tersebut.
+- Mengetik angka akan mencarinya, bukan membukanya sebagai alamat.
+- Saat Anda menggeser semua tab dengan cepat untuk menutupnya, tab terakhir tidak lagi muncul kembali.
+- Bilah status tetap terlihat di ponsel lipat.
+- Saat Efek Kaca mati, bilah dan panel tetap buram.

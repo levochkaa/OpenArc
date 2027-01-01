@@ -1,1 +1,17 @@
-- OpenArc ne se ferme plus sur Android 13 quand vous ouvrez le menu de la page ou la recherche.
+- Déplacez les onglets dans la grille : maintenez le doigt sur un onglet et faites-le glisser. Déposez-le parmi les onglets épinglés pour l’épingler. Pour activer la grille : Paramètres ▸ Disposition des onglets ▸ Grille.
+- Épinglez un onglet depuis le menu de la page : Épingler ▸ Épingler l'onglet.
+- La barre flottante avec l’adresse comporte un bouton « Nouvel onglet ». Choisissez la barre à partir d’images : Paramètres ▸ Barre inférieure.
+- Les pages apparaissent floutées derrière la barre d’état.
+- Les liens des apps qui utilisent un navigateur intégré s’ouvrent dans une fenêtre OpenArc par-dessus l’app. Fermez-la pour revenir à l’app.
+- Dans « Téléchargements », renommez un fichier, annulez une suppression ou affichez uniquement les fichiers d’un type.
+- Les liens qui passent par une redirection s’ouvrent dans leurs apps.
+- La recherche suit l’apparence claire ou sombre du système.
+- Vous pouvez faire défiler les pages plus lentement et plus en douceur : Paramètres ▸ Défilement fluide.
+- Les pages défilent de façon plus fluide.
+- Les onglets, les menus et les panneaux réagissent au toucher pendant qu’ils sont encore en mouvement.
+- La barre du bas prend la couleur de la partie de la page située sous elle et ne clignote plus quand vous changez d’onglet.
+- Revenir en arrière depuis un onglet ouvert par une page vous ramène à cette page.
+- Saisir un nombre lance une recherche au lieu de l’ouvrir comme une adresse.
+- Quand vous fermez rapidement tous les onglets en les balayant, le dernier ne réapparaît plus.
+- La barre d’état reste visible sur les téléphones pliables.
+- Quand « Effets de verre » est désactivé, la barre et les panneaux conservent leur flou.

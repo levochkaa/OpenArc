@@ -1,1 +1,17 @@
-- OpenArc stängs inte längre på Android 13 när du öppnar sidmenyn eller sökningen.
+- Flytta flikar i rutnätet: håll på en flik och dra den. Släpp den bland de fästa flikarna för att fästa den. Så här slår du på rutnätet: Inställningar ▸ Fliklayout ▸ Rutnät.
+- Fäst en flik från sidmenyn: Fäst ▸ Fäst flik.
+- Det flytande fältet med adressen har knappen ”Ny flik”. Välj fält utifrån bilder: Inställningar ▸ Nedre fält.
+- Sidor skymtar genom en oskärpa bakom statusfältet.
+- Länkar från appar med inbyggd webbläsare öppnas i ett OpenArc-fönster ovanpå appen. Stäng det för att gå tillbaka till appen.
+- I ”Nedladdningar” kan du byta namn på en fil, ångra en borttagning eller visa bara filer av en viss sort.
+- Länkar som går via en omdirigering öppnas i sina appar.
+- Sökningen följer systemets ljusa eller mörka utseende.
+- Du kan få sidor att rulla långsammare och mjukare: Inställningar ▸ Mjuk rullning.
+- Sidor rullar mjukare.
+- Flikar, menyer och paneler reagerar på din beröring medan de fortfarande rör sig.
+- Det nedre fältet tar färg efter den del av sidan som ligger under det och blinkar inte längre när du byter flik.
+- Går du bakåt från en flik som en sida har öppnat kommer du tillbaka till den sidan.
+- När du skriver in ett tal söker webbläsaren efter det i stället för att öppna det som en adress.
+- När du snabbt sveper bort alla flikar kommer den sista inte längre tillbaka.
+- Statusfältet förblir synligt på vikbara telefoner.
+- När ”Glaseffekter” är avstängt behåller fältet och panelerna sin oskärpa.

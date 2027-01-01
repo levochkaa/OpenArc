@@ -1,1 +1,17 @@
-- OpenArc ei enää sulkeudu Android 13:ssa, kun avaat sivun valikon tai haun.
+- Siirrä välilehtiä ruudukossa: paina välilehteä pitkään ja vedä sitä. Kiinnitä se pudottamalla se kiinnitettyjen välilehtien joukkoon. Näin otat ruudukon käyttöön: Asetukset ▸ Välilehtien asettelu ▸ Ruudukko.
+- Kiinnitä välilehti sivuvalikosta: Kiinnitä ▸ Kiinnitä välilehti.
+- Kelluvassa palkissa, jossa on osoite, on Uusi välilehti -painike. Valitse palkki kuvien avulla: Asetukset ▸ Alapalkki.
+- Sivut näkyvät sumennuksen läpi tilapalkin takana.
+- Sovelluksen sisäistä selainta käyttävien appien linkit avautuvat OpenArc-ikkunaan apin päälle. Palaa appiin sulkemalla ikkuna.
+- Lataukset-näkymässä voit nimetä tiedoston uudelleen, kumota poiston tai näyttää vain yhdenlaiset tiedostot.
+- Uudelleenohjauksen kautta kulkevat linkit avautuvat omissa apeissaan.
+- Haku noudattaa järjestelmän vaaleaa tai tummaa ulkoasua.
+- Voit laittaa sivut vierittymään hitaammin ja sulavammin: Asetukset ▸ Sulava vieritys.
+- Sivut vierittyvät sulavammin.
+- Välilehdet, valikot ja paneelit reagoivat kosketukseen, vaikka ne vielä liikkuvat.
+- Alapalkki saa värinsä sen alla olevasta sivun kohdasta eikä enää välähdä, kun vaihdat välilehteä.
+- Kun palaat takaisin sivun avaamalta välilehdeltä, päädyt takaisin kyseiselle sivulle.
+- Kun kirjoitat numeron, sitä haetaan eikä sitä avata osoitteena.
+- Kun pyyhkäiset nopeasti kaikki välilehdet pois, viimeinen ei enää palaa.
+- Tilapalkki pysyy näkyvissä taittuvissa puhelimissa.
+- Kun Lasitehosteet on pois käytöstä, palkki ja paneelit säilyttävät sumennuksensa.

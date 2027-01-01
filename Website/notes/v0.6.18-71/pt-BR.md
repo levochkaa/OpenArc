@@ -1,1 +1,17 @@
-- O OpenArc não fecha mais no Android 13 quando você abre o menu da página ou a busca.
+- Mova as guias na grade: toque e segure uma guia e arraste-a. Solte-a entre as guias fixadas para fixá-la. Para ativar a grade: Configurações ▸ Layout das guias ▸ Grade.
+- Fixe uma guia pelo menu da página: Fixar ▸ Fixar guia.
+- A barra flutuante com o endereço tem um botão “Nova guia”. Escolha a barra por imagens: Configurações ▸ Barra Inferior.
+- As páginas aparecem desfocadas atrás da barra de status.
+- Links de apps que usam um navegador integrado abrem em uma janela do OpenArc sobre o app. Feche-a para voltar ao app.
+- Em “Downloads”, renomeie um arquivo, desfaça uma exclusão ou mostre só os arquivos de um tipo.
+- Links que passam por um redirecionamento abrem em seus apps.
+- A busca segue a aparência clara ou escura do sistema.
+- Você pode fazer as páginas rolarem mais devagar e com mais suavidade: Configurações ▸ Rolagem suave.
+- As páginas rolam com mais suavidade.
+- Guias, menus e painéis respondem ao seu toque enquanto ainda estão em movimento.
+- A barra inferior assume a cor da parte da página sob ela e não pisca mais quando você troca de guia.
+- Voltar a partir de uma guia aberta por uma página leva você de volta a essa página.
+- Ao digitar um número, ele é pesquisado em vez de ser aberto como um endereço.
+- Quando você fecha rapidamente todas as guias deslizando, a última não volta mais.
+- A barra de status continua visível em celulares dobráveis.
+- Com “Efeitos de vidro” desativado, a barra e os painéis mantêm o desfoque.
