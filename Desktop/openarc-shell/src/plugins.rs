@@ -2035,6 +2035,8 @@ mod tests {
                     assert!(Instant::now() < deadline);
                     std::thread::sleep(Duration::from_millis(10));
                 };
+                // Windows hands the listener's mode down to it.
+                stream.set_nonblocking(false).unwrap();
                 stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
                 let mut reader = BufReader::new(&stream);
                 let mut line = String::new();
