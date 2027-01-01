@@ -109,6 +109,32 @@ class SheetTest {
         assertFalse(window.hasOverlays)
     }
 
+    private class Listed(context: Context) : Screen(context) {
+        override val actions = listOf(BarAction("Clear", "trash", isLeading = true) {})
+        override fun createView() = View(context)
+    }
+
+    /** The middle of the button TalkBack calls [label], across the window. */
+    private fun Sheet.middle(label: String): Float {
+        val found = ArrayList<View>()
+        findViewsWithText(found, label, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        val place = IntArray(2).also(found.single()::getLocationInWindow)
+        return place[0] + found.single().width / 2f
+    }
+
+    @Test
+    fun `a leading button stands across from Close and gives its place to Back`() {
+        val sheet = Sheet.show(activity, Listed(activity))
+        idle(2000)
+        val middle = sheet.width / 2f
+        assertTrue(sheet.middle("Clear") < middle)
+        assertTrue(sheet.middle("Close") > middle)
+        sheet.push(Listed(activity))
+        idle(2000)
+        assertTrue(sheet.middle("Back") < middle)
+        assertTrue(sheet.middle("Clear") > middle)
+    }
+
     /** A circle at the lower right that notes how much of its glass the sheet has. */
     private class Circle : SheetOrigin {
         val place = RectF(335f, 854f, 383f, 902f)

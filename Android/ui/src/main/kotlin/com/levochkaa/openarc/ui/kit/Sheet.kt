@@ -37,7 +37,7 @@ abstract class Screen(val context: Context) {
      */
     open val checkName: String get() = "browser.sheet"
 
-    /** Bar buttons at the trailing edge, first one outermost. Call [updateBar] after a change. */
+    /** Bar buttons at the trailing edge, first one outermost, but for a [BarAction.isLeading] one. Call [updateBar] after a change. */
     open val actions: List<BarAction> get() = emptyList()
 
     /** Stands in the bar in place of the title, from the leading edge to the buttons. */
@@ -77,11 +77,15 @@ abstract class Screen(val context: Context) {
     }
 }
 
-/** A bar button with a [symbol] or a [title]. A [isProminent] one is the step that finishes the screen. */
+/**
+ * A bar button with a [symbol] or a [title]. A [isProminent] one is the step that finishes the screen. A [isLeading] one
+ * stands across from Close, and at the trailing edge where Back has its place.
+ */
 class BarAction(
     val title: CharSequence,
     val symbol: String? = null,
     val isProminent: Boolean = false,
+    val isLeading: Boolean = false,
     val isEnabled: Boolean = true,
     val onClick: (View) -> Unit,
 )
@@ -724,7 +728,7 @@ private class SheetBar(context: Context, color: Int?) : FrameLayout(context) {
             // One button is enough where the screen's own finishes it.
             if (actions.any { it.isProminent }) leading.addView(button) else trailing.addView(button)
         }
-        for (action in actions) trailing.addView(button(action), 0)
+        for (action in actions) if (action.isLeading && back == null) leading.addView(button(action)) else trailing.addView(button(action), 0)
         // The title keeps clear of the wider side, so it stays in the middle.
         val measure = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         leading.measure(measure, measure)

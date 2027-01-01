@@ -58,7 +58,7 @@ class ArchiveScreen(context: Context, private val shell: Shell) : ListScreen(con
     override val searchHint get() = context.getString(R.string.oa_search_archive)
 
     override val actions
-        get() = listOf(BarAction(context.getString(R.string.oa_browser_site_control_more), "ellipsis", onClick = ::showMenu))
+        get() = listOf(BarAction(context.getString(R.string.oa_browser_site_control_more), "ellipsis", isLeading = true, onClick = ::showMenu))
 
     private val canChange get() = workspace.state.value.canManageArchive && !isChanging
 

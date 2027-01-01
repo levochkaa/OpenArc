@@ -85,7 +85,8 @@ class DownloadsScreen(context: Context, private val shell: Shell) : ListScreen(c
     override val actions
         get() = listOf(
             BarAction(
-                context.getString(R.string.oa_clear_completed), "trash", isEnabled = shownCompletedIds.isNotEmpty(), onClick = { askToClear() },
+                context.getString(R.string.oa_clear_completed), "trash", isLeading = true, isEnabled = shownCompletedIds.isNotEmpty(),
+                onClick = { askToClear() },
             ),
         )
 
