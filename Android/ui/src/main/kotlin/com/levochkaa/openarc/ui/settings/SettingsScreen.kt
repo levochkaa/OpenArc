@@ -214,6 +214,10 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             "adaptiveDarkMode", R.string.oa_adaptive_dark_mode, "moon.fill", palette.purple, sites.darkMode.value,
             R.string.oa_light_websites_turn_dark_in_dark_mode,
         ) { sites.darkMode.value = it }
+        switch(
+            "smoothScrolling", R.string.oa_smooth_scrolling, "arrow.up.and.down", palette.green, settings.smoothScrolling.value,
+            R.string.oa_a_flick_doesnt_run_on_for_pages,
+        ) { settings.smoothScrolling.value = it }
         page("whisper", R.string.oa_whisper_dictation, "waveform", palette.teal, context.onOff(ai.whisper.key.hint.value != null)) {
             push(WhisperKeyScreen(context, shell))
         }

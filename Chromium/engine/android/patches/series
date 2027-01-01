@@ -27,4 +27,5 @@ fullscreen-hint-keys.patch
 passkey-refusal.patch
 service-windows.patch
 client-hints.patch
+smooth-scrolling.patch
 openarc-layer.patch

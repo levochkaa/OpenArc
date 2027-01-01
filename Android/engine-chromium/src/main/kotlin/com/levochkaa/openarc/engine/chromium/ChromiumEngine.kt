@@ -150,6 +150,8 @@ class ChromiumEngine(context: Context, internal val texts: PageTexts) : BrowserE
 
     override fun setDeviceHidden(isHidden: Boolean) = whenStarted { PageBridge.setDeviceHidden(isHidden) }
 
+    override fun setSmoothScrolling(isOn: Boolean) = whenStarted { PageBridge.setSmoothScrolling(isOn) }
+
     /** One choice for all windows: Chromium keeps it in the profile. */
     internal var isDesktopByDefault = false
         private set

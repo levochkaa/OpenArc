@@ -102,6 +102,12 @@ public final class PageBridge {
         PageBridgeJni.get().setDeviceHidden(isHidden);
     }
 
+    /** Whether a flick carries a page half as far, from the next one on, and flicks in a row do not add up. */
+    public static void setSmoothScrolling(boolean isOn) {
+        ThreadUtils.assertOnUiThread();
+        PageBridgeJni.get().setSmoothScrolling(isOn);
+    }
+
     /** Copies the picture at a point of the page, in dp. */
     public static void copyImage(WebContents webContents, int x, int y) {
         ThreadUtils.assertOnUiThread();
@@ -160,6 +166,8 @@ public final class PageBridge {
         boolean sleep(@JniType("content::WebContents*") WebContents webContents);
 
         void setDeviceHidden(boolean isHidden);
+
+        void setSmoothScrolling(boolean isOn);
 
         void copyImage(@JniType("content::WebContents*") WebContents webContents, int x, int y);
 

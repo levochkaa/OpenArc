@@ -152,6 +152,11 @@ Things to know when changing it:
 - The page of a certificate error names whom the certificate is for, who issued it and the server's address.
   `PageBridge.describeCertificate` takes them from the failed page and from the DNS answers Chromium still holds; it asks
   the network nothing, so a site behind a proxy is not looked up past it.
+- A flick follows the curve of Android's own lists, up to the system's fastest flick, and Chromium adds the speed of
+  flicks in a row up. With Smooth Scrolling on, `smooth-scrolling.patch` raises the friction until a flick goes half as
+  far, and nothing adds up. From Android 16 on the Viz process turns touches into flicks, so each touch the browser hands
+  over says which it is (`TouchTransferState`); the choice needs no restart. Chromium's builds for computers have another
+  curve, `DesktopFlingCurveOnAndroid`, which `desktop-android-defaults.patch` leaves off.
 - A service worker opens windows through Chrome's `ServiceTabLauncher`; `service-windows.patch` hands the address to
   `BrowserEngine.setSiteOpener`. The page made for it answers the worker's request (`ChromiumEngine.takeRequest`), or
   `clients.openWindow` would never end. One that no page takes within 30 seconds is refused.

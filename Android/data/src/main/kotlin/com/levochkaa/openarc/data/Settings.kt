@@ -50,6 +50,9 @@ class Settings(context: Context) {
 
     /** Scrolling down takes the bar off the screen instead of leaving a strip over the system's navigation. */
     val hidesBottomBar = flag("BrowserMobileSettings.hidesBottomBar", false)
+
+    /** A flick carries a page half as far. */
+    val smoothScrolling = flag("BrowserMobileSettings.smoothScrolling", false)
     val desktopUnfolded = flag("BrowserMobileSettings.desktopUnfolded", false)
 
     /** The languages added for Voice Search in their order, and the checked one; empty follows the keyboard. */

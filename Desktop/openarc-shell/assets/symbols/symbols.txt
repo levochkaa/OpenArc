@@ -25,6 +25,7 @@ arrow.right.square	o	square-arrow-right	<path d="M12 16l4 -4l-4 -4" /> <path d="
 arrow.right.to.line	o	arrow-bar-to-right	<path d="M14 12l-10 0" /> <path d="M14 12l-4 4" /> <path d="M14 12l-4 -4" /> <path d="M20 4l0 16" />
 arrow.triangle.2.circlepath	o	refresh	<path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4" /> <path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" />
 arrow.up	o	arrow-up	<path d="M12 5l0 14" /> <path d="M18 11l-6 -6" /> <path d="M6 11l6 -6" />
+arrow.up.and.down	o	arrows-vertical	<path d="M8 7l4 -4l4 4" /> <path d="M8 17l4 4l4 -4" /> <path d="M12 3l0 18" />
 arrow.up.and.down.and.arrow.left.and.right	o	arrows-move	<path d="M18 9l3 3l-3 3" /> <path d="M15 12h6" /> <path d="M6 9l-3 3l3 3" /> <path d="M3 12h6" /> <path d="M9 18l3 3l3 -3" /> <path d="M12 15v6" /> <path d="M15 6l-3 -3l-3 3" /> <path d="M12 3v6" />
 arrow.up.circle.fill	f	circle-arrow-up	<path d="M17 3.34a10 10 0 1 1 -14.995 8.984l-.005 -.324l.005 -.324a10 10 0 0 1 14.995 -8.336zm-4.98 3.66l-.163 .01l-.086 .016l-.142 .045l-.113 .054l-.07 .043l-.095 .071l-.058 .054l-4 4l-.083 .094a1 1 0 0 0 1.497 1.32l2.293 -2.293v5.586l.007 .117a1 1 0 0 0 1.993 -.117v-5.585l2.293 2.292l.094 .083a1 1 0 0 0 1.32 -1.497l-4 -4l-.082 -.073l-.089 -.064l-.113 -.062l-.081 -.034l-.113 -.034l-.112 -.02l-.098 -.006z" />
 arrow.up.forward	o	arrow-up-right	<path d="M17 7l-10 10" /> <path d="M8 7l9 0l0 9" />

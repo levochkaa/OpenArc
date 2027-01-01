@@ -44,6 +44,9 @@ interface BrowserEngine {
     /** Keeps the device's model and Android version from the sites that ask for them. */
     fun setDeviceHidden(isHidden: Boolean) {}
 
+    /** A flick carries a page half as far, and flicks in a row do not add up. */
+    fun setSmoothScrolling(isOn: Boolean) {}
+
     /** Refuses the windows a page opens without a tap, but not on [allowedSites] and their subdomains. */
     fun setPopupsBlocked(isOn: Boolean, allowedSites: Set<String>) {}
 

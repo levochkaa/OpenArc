@@ -1,0 +1,139 @@
+diff --git a/components/input/render_input_router.mojom b/components/input/render_input_router.mojom
+--- a/components/input/render_input_router.mojom
++++ b/components/input/render_input_router.mojom
+@@ -57,6 +57,10 @@ struct TouchTransferState {
+   // of coming directly to Viz. They need to be transferred individually to Viz.
+   bool browser_would_have_handled = false;
+ 
++  // OpenArc: what ui::MobileScroller::IsSlower() says in Browser, for the
++  // flick this sequence may end in.
++  bool has_slower_flings = false;
++
+   // Down event that resulted in transfer of touch sequence, the event is only
+   // present when InputOnViz feature's `kForwardEventsSeenOnBrowserToViz` param
+   // is enabled.
+diff --git a/components/viz/service/input/input_manager.cc b/components/viz/service/input/input_manager.cc
+--- a/components/viz/service/input/input_manager.cc
++++ b/components/viz/service/input/input_manager.cc
+@@ -32,6 +32,7 @@
+ #include "components/viz/service/input/input_on_viz_state_processing_result.h"
+ #include "components/viz/service/input/render_input_router_support_android.h"
+ #include "gpu/ipc/common/gpu_surface_lookup.h"
++#include "ui/events/mobile_scroller.h"
+ #include "ui/gfx/android/achoreographer_compat.h"
+ #include "ui/gfx/android/android_surface_control_compat.h"
+ #include "ui/gl/android/scoped_a_native_window.h"
+@@ -515,6 +516,7 @@ std::optional<bool> InputManager::IsDelegatedInkHovering(
+ void InputManager::StateOnTouchTransfer(
+     input::mojom::TouchTransferStatePtr state) {
+ #if BUILDFLAG(IS_ANDROID)
++  ui::MobileScroller::SetSlower(state->has_slower_flings);
+   auto iter = frame_sink_metadata_map_.find(state->root_widget_frame_sink_id);
+   if (iter == frame_sink_metadata_map_.end()) {
+     EmitStateProcessingResultHistogram(
+diff --git a/content/browser/renderer_host/render_widget_host_view_android.cc b/content/browser/renderer_host/render_widget_host_view_android.cc
+--- a/content/browser/renderer_host/render_widget_host_view_android.cc
++++ b/content/browser/renderer_host/render_widget_host_view_android.cc
+@@ -118,6 +118,7 @@
+ #include "ui/events/event_utils.h"
+ #include "ui/events/gesture_detection/gesture_provider_config_helper.h"
+ #include "ui/events/keycodes/dom/dom_code.h"
++#include "ui/events/mobile_scroller.h"
+ #include "ui/gfx/android/view_configuration.h"
+ #include "ui/gfx/codec/jpeg_codec.h"
+ #include "ui/gfx/geometry/dip_util.h"
+@@ -1518,7 +1519,7 @@ void RenderWidgetHostViewAndroid::SendStateOnTouchTransfer(
+   remote->StateOnTouchTransfer(input::mojom::TouchTransferState::New(
+       event.GetRawDownTime(), GetFrameSinkId(), web_contents_offset,
+       view_.GetDipScale(), browser_would_have_handled,
+-      std::move(motion_event_android)));
++      ui::MobileScroller::IsSlower(), std::move(motion_event_android)));
+ }
+ 
+ bool RenderWidgetHostViewAndroid::IsMojoRIRDelegateConnectionSetup() {
+diff --git a/ui/events/blink/fling_booster.cc b/ui/events/blink/fling_booster.cc
+--- a/ui/events/blink/fling_booster.cc
++++ b/ui/events/blink/fling_booster.cc
+@@ -5,6 +5,7 @@
+ #include "ui/events/blink/fling_booster.h"
+ 
+ #include "base/trace_event/trace_event.h"
++#include "ui/events/mobile_scroller.h"
+ 
+ using blink::WebGestureEvent;
+ using blink::WebInputEvent;
+@@ -157,6 +158,11 @@ void FlingBooster::ObserveProgressFling(
+ bool FlingBooster::ShouldBoostFling(const WebGestureEvent& fling_start_event) {
+   CHECK_EQ(WebInputEvent::Type::kGestureFlingStart, fling_start_event.GetType(),
+            base::NotFatalUntil::M163);
++  // OpenArc: with Smooth Scrolling on, flicks in a row do not add up.
++  if (MobileScroller::IsSlower()) {
++    return false;
++  }
++
+   if (previous_fling_starting_velocity_.IsZero()) {
+     TRACE_EVENT_INSTANT("input", "No Boost - NoActiveFling");
+     return false;
+diff --git a/ui/events/mobile_scroller.cc b/ui/events/mobile_scroller.cc
+--- a/ui/events/mobile_scroller.cc
++++ b/ui/events/mobile_scroller.cc
+@@ -6,6 +6,7 @@
+ #include "ui/events/mobile_scroller.h"
+ 
+ #include <array>
++#include <atomic>
+ #include <cmath>
+ #include <ostream>
+ 
+@@ -28,6 +29,13 @@ const float kDecelerationRate = 2.3582018f;
+ // Tension lines cross at (kInflexion, 1).
+ const float kInflexion = 0.35f;
+ 
++// OpenArc: the friction that halves the distance, which goes with the friction
++// to the power of -1 / (kDecelerationRate - 1). The flick still starts at the
++// finger's speed.
++const float kSlowerFriction = kDefaultFriction * 2.5636f;
++
++std::atomic<bool> g_is_slower = false;
++
+ const float kEpsilon = 1e-5f;
+ 
+ // Fling scroll is stopped when the scroll position is |kThresholdForFlingEnd|
+@@ -169,10 +177,20 @@ const SplineConstants& GetSplineConstants() {
+ }  // namespace
+ 
+ MobileScroller::Config::Config()
+-    : fling_friction(kDefaultFriction),
++    : fling_friction(IsSlower() ? kSlowerFriction : kDefaultFriction),
+       flywheel_enabled(false),
+       chromecast_optimized(false) {}
+ 
++// static
++void MobileScroller::SetSlower(bool is_slower) {
++  g_is_slower = is_slower;
++}
++
++// static
++bool MobileScroller::IsSlower() {
++  return g_is_slower;
++}
++
+ MobileScroller::MobileScroller(const Config& config)
+     : mode_(UNDEFINED),
+       start_x_(0),
+diff --git a/ui/events/mobile_scroller.h b/ui/events/mobile_scroller.h
+--- a/ui/events/mobile_scroller.h
++++ b/ui/events/mobile_scroller.h
+@@ -31,6 +31,12 @@ class EVENTS_BASE_EXPORT MobileScroller : public GestureCurve {
+     bool chromecast_optimized;
+   };
+ 
++  // OpenArc: whether a flick carries a page half as far as Android's own lists
++  // go, for the person who turned Smooth Scrolling on. One choice for the process,
++  // which counts from the next flick on.
++  static void SetSlower(bool is_slower);
++  static bool IsSlower();
++
+   explicit MobileScroller(const Config& config);
+   ~MobileScroller() override;
+ 

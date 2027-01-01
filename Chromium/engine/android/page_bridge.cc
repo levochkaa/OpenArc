@@ -49,6 +49,7 @@
 #include "services/network/public/mojom/network_context.mojom.h"
 #include "services/network/public/mojom/referrer_policy.mojom.h"
 #include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom.h"
+#include "ui/events/mobile_scroller.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
 
@@ -343,6 +344,10 @@ static bool JNI_PageBridge_ShowsWarning(JNIEnv* env, content::WebContents* web_c
 static void JNI_PageBridge_SetDeviceHidden(JNIEnv* env, bool is_hidden) {
   embedder_support::SetDeviceHidden(is_hidden);
   content::RenderProcessHost::UpdateUserAgentMetadata();
+}
+
+static void JNI_PageBridge_SetSmoothScrolling(JNIEnv* env, bool is_on) {
+  ui::MobileScroller::SetSlower(is_on);
 }
 
 static void JNI_PageBridge_DescribeCertificate(JNIEnv* env,

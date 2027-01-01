@@ -52,6 +52,7 @@ arrow.right.square square-arrow-right
 arrow.right.to.line arrow-bar-to-right
 arrow.triangle.2.circlepath refresh
 arrow.up arrow-up
+arrow.up.and.down arrows-vertical
 arrow.up.and.down.and.arrow.left.and.right arrows-move
 arrow.up.circle.fill circle-arrow-up!
 arrow.up.forward arrow-up-right

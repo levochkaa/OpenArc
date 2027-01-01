@@ -76,6 +76,7 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
         tips.start()
         Appearance.start(settings, scope)
         scope.launch { settings.appLinks.flow.collect { engine.setAppLinks(AppLinks.of(it)) } }
+        scope.launch { settings.smoothScrolling.flow.collect(engine::setSmoothScrolling) }
         ProcessGlue(app, account).start()
         WindowsAway(app) {
             thumbnails.trimMemory(isAlmostOut = false)
