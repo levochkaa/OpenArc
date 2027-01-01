@@ -268,23 +268,24 @@
     return null;
   }
 
-  /// Whether an element with a color across the page's bottom edge is held there. A header that sticks to the top is
-  /// not, though it passes the edge as the page scrolls.
-  function hasPinnedBottom() {
+  /// The color of the element held at the page's bottom edge across its width, or null. A header that sticks to the top
+  /// is not held there, though it passes the edge as the page scrolls.
+  function pinnedBottom() {
     const width = window.innerWidth;
-    if (!width || !document.elementsFromPoint) return false;
+    if (!width || !document.elementsFromPoint) return null;
     for (const element of document.elementsFromPoint(width / 2, window.innerHeight - 2)) {
-      if (element === document.body || element === document.documentElement) return false;
-      if (!visibleRGBA(getComputedStyle(element).backgroundColor)) continue;
+      if (element === document.body || element === document.documentElement) return null;
+      const color = visibleRGBA(getComputedStyle(element).backgroundColor);
+      if (!color) continue;
       const rect = element.getBoundingClientRect();
       if (rect.left > width * 0.05 || rect.right < width * 0.95) continue;
       for (let node = element; node && node !== document.body; node = node.parentElement) {
         const style = getComputedStyle(node);
-        if (style.position === "fixed" || style.position === "sticky" && style.bottom !== "auto") return true;
+        if (style.position === "fixed" || style.position === "sticky" && style.bottom !== "auto") return color;
       }
-      return false;
+      return null;
     }
-    return false;
+    return null;
   }
 
   // The bar at the bottom turns light or dark with the section of the page under it, which may differ from the page's
@@ -368,9 +369,12 @@
   function sendTopColor(time) {
     frame = 0;
     sendBottomColor(time);
-    const bottom = hasPinnedBottom();
-    if (bottom !== lastBottom) post({ hasPinnedBottom: bottom });
-    lastBottom = bottom;
+    const bottom = pinnedBottom();
+    const bottomKey = bottom ? bottom.join(",") : "";
+    // WebKit colors the area under the bar by itself once it knows that something is held there; Chromium does not.
+    if (bottomKey !== lastBottom) post({ hasPinnedBottom: bottom !== null });
+    if (bottomKey !== lastBottom) post({ pinnedBottomColor: bottom && solidRGB(bottom) });
+    lastBottom = bottomKey;
     const color = topColor();
     const key = color ? color.join(",") : "";
     if (key === lastTop) return;
@@ -408,7 +412,10 @@
   window.addEventListener("scroll", scheduleTopColor, { passive: true });
   // A page may scroll a part of itself, and turn dark or show another part after a tap.
   document.addEventListener("scroll", scheduleTopColor, { passive: true, capture: true });
-  document.addEventListener("click", () => setTimeout(scheduleTopColor, 50), { passive: true, capture: true });
+  // What a tap or Back opens over the page, such as a picture's viewer, may slide in later and without a word.
+  const scheduleAfterChange = () => { for (const delay of [50, 500, 1200]) setTimeout(scheduleTopColor, delay); };
+  document.addEventListener("click", scheduleAfterChange, { passive: true, capture: true });
+  window.addEventListener("popstate", scheduleAfterChange);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", scheduleTopColor);
   window.addEventListener("resize", scheduleTopColor);
   window.addEventListener("load", scheduleTopColor);

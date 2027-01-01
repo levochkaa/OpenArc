@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
  * page's script tells it. Until it does, the last [picture] of a page that just showed goes before its background.
  */
 internal fun PageState.isBarDark(picture: () -> Boolean? = { null }): Boolean? =
-    bottomColor?.let(::isDark) ?: picture() ?: backgroundColor?.let(::isDark)
+    barColor?.let(::isDark) ?: picture() ?: backgroundColor?.let(::isDark)
 
 /**
  * The colors around the page: the bar and the system's icons turn light or dark with what is under them. A page that
@@ -100,7 +100,9 @@ internal class PageLook(private val window: BrowserWindow) {
         updateBar(tab)
         val paper = paper(tab)
         val color = tab?.page?.statusColor ?: paper
-        window.stage.setFloor(paper, window.barHeight)
+        // WebView's page reaches behind the bar with all it holds at its edge.
+        val footer = tab?.page?.pinnedBottomColor?.takeIf { window.workspace.engine.movesBar }
+        window.stage.setFloor(paper ?: footer, window.barHeight, movesWithBar = paper == null)
         window.stage.setColors(
             color ?: if ((tab?.let { isTopDark(it.id) } ?: window.isNight)) Color.BLACK else Color.WHITE,
             tab?.page?.run { backgroundColor ?: themeColor } ?: paper,
@@ -119,7 +121,7 @@ internal class PageLook(private val window: BrowserWindow) {
         if (tab == null || !window.showsWebPage) {
             return bar.setDark(window.isHome || tab?.chatId != null || window.isNight)
         }
-        tab.page.bottomColor?.let { window.services.thumbnails.keepBarTone(tab.id, isDark(it), persists = !tab.isPrivate) }
+        tab.page.barColor?.let { window.services.thumbnails.keepBarTone(tab.id, isDark(it), persists = !tab.isPrivate) }
         val wait = if (settlingId == tab.id) settlingUntil - SystemClock.uptimeMillis() else 0
         if (wait > 0) {
             tab.page.isBarDark { isBottomDark(tab.id) }?.let {

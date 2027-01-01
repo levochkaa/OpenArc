@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
 import android.view.MotionEvent
 import android.view.MotionEvent.PointerCoords
 import android.view.MotionEvent.PointerProperties
@@ -66,6 +67,22 @@ class PageStageTest {
         stage.setScroll(plain, 500)
         stage.showsPage = false
         assertFalse("a chat or an error has the strip to itself", stage.isPageUnderClock)
+    }
+
+    @Test
+    fun `a footer's color goes on under the bar and leaves with it, and a PDF's stays`() {
+        stage.setFloor(Color.RED, 300, movesWithBar = true)
+        val floor = (0 until stage.childCount).map(stage::getChildAt).single { (it.background as? ColorDrawable)?.color == Color.RED }
+        stage.setBarRoom(300)
+        stage.setFloor(Color.BLUE, 300, movesWithBar = true)
+        assertEquals(View.VISIBLE, floor.visibility)
+        assertEquals(0f, floor.translationY)
+        stage.setBarRoom(60)
+        assertEquals(240f, floor.translationY)
+        stage.setFloor(Color.BLUE, 300, movesWithBar = false)
+        assertEquals(0f, floor.translationY)
+        stage.setFloor(null, 300, movesWithBar = true)
+        assertEquals(View.GONE, floor.visibility)
     }
 
     @Test

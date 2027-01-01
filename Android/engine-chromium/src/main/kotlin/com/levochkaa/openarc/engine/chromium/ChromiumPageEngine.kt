@@ -856,6 +856,10 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
         if (strip > 0) canvas.withClip(0f, 0f, width.toFloat(), (gap - source.top) * scale) {
             drawColor(page.state.statusColor ?: Color.WHITE)
         }
+        // The browser draws this color under its bar as well.
+        page.state.pinnedBottomColor?.takeIf { page.pdf == null && !isFullscreen }?.let { color ->
+            canvas.withClip(0f, (this.height - insets.bottom - source.top) * scale, width.toFloat(), bitmap.height.toFloat()) { drawColor(color) }
+        }
         page.pdf?.view?.let { viewer ->
             // Views drawn over Chromium's own surface.
             val end = ((pageTop - source.top + viewer.height) * scale).toInt()

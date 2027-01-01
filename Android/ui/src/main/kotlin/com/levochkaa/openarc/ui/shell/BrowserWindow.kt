@@ -722,6 +722,7 @@ class BrowserWindow(
 
     private fun barMoved(height: Int) {
         workspace.engine.setInsets(if (isFullscreen) PageInsets() else pageInsets(view.edges).copy(bottom = height))
+        stage.setBarRoom(if (isFullscreen) 0 else height)
         downloads.place()
         extensions.place(max(height, view.edges.bars.bottom))
     }

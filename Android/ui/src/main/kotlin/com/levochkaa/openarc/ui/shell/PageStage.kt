@@ -23,7 +23,7 @@ import kotlin.math.roundToInt
 
 /**
  * The page's place: the engine's view or a chat, the bands of the page's color beside the cutout, under the status bar
- * and, for a PDF, under the bar, and what stands in for a page that did not load. It shrinks into a card as one, behind search and in flights.
+ * and under the bar, and what stands in for a page that did not load. It shrinks into a card as one, behind search and in flights.
  */
 @SuppressLint("ViewConstructor")
 class PageStage(context: Context, private val page: View) : FrameLayout(context) {
@@ -139,16 +139,33 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
         for (band in listOf(leftBand, rightBand)) band.setBackgroundColor(side ?: status)
     }
 
-    /** A PDF ends where the bar begins; its [color] goes on under the bar, [height] from the bottom. */
-    fun setFloor(color: Int?, height: Int) {
+    /**
+     * A PDF ends where the bar begins, and so does what a site holds at its bottom edge: its [color] goes on under the bar,
+     * [height] from the bottom. Behind a site's own the page would show, which stands still while a viewer over it scrolls.
+     */
+    fun setFloor(color: Int?, height: Int, movesWithBar: Boolean) {
         floor.visibility = if (color != null && showsPage) VISIBLE else GONE
         if (color != null) floor.setBackgroundColor(color)
+        floorMoves = movesWithBar
+        placeFloor(height)
         if (floorHeight == height) return
         floorHeight = height
         requestLayout()
     }
 
     private var floorHeight = 0
+    private var floorMoves = false
+    private var barRoom = 0
+
+    /** The bar covers this many pixels of the page now. */
+    fun setBarRoom(height: Int) {
+        barRoom = height
+        placeFloor(floorHeight)
+    }
+
+    private fun placeFloor(height: Int) {
+        floor.translationY = if (floorMoves) (height - barRoom).coerceAtLeast(0).toFloat() else 0f
+    }
 
     /** Room the bands fill at the top and the sides; [middle] is what the words of a notice keep clear of. */
     fun setInsets(left: Int, top: Int, right: Int, middle: Rect) {
