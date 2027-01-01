@@ -447,6 +447,12 @@ import WebKit
             "document.querySelectorAll('article').forEach((card) => card.style.background = '#000'); document.body.click()",
         )
         #expect(await shows([0, 0, 0]), "The cards turned dark after a tap")
+        try engine.navigate(id: "one", url: fixture.url(path: "bare"))
+        #expect(await eventually { recorder.finished("one", title: "Bare") })
+        #expect(await shows([255, 255, 255]), "A dark photo on a page that sets no background")
+        try engine.navigate(id: "one", url: fixture.url(path: "baredark"))
+        #expect(await eventually { recorder.finished("one", title: "Bare Dark") })
+        #expect(await shows([18, 18, 18]), "The same page asking for the dark scheme")
     }
 
     /// A page that asks for the whole screen (Google's results) rests below
@@ -1254,6 +1260,15 @@ article { height: 300px; margin-bottom: 12px; background: #f0f0f0; }
 </body></html>
 """
 
+/// A dark photo on a page that leaves its background to the engine.
+private func barePageHTML(title: String, head: String = "") -> String {
+    """
+    <html><head><title>\(title)</title><meta name="viewport" content="width=device-width">\(head)
+    <style>body { margin: 0; } img { display: block; width: 100%; height: 1600px; background: #000; }</style></head>
+    <body><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></body></html>
+    """
+}
+
 /// A light page with a light theme-color and a light header pinned to its top edge.
 private let lightPageHTML = """
 <html><head><title>Light</title><meta name="viewport" content="width=device-width">
@@ -1338,6 +1353,9 @@ private let mobileArticleHTML = """
                         case "/article": mobileArticleHTML
                         case "/light": lightPageHTML
                         case "/sections": sectionsPageHTML
+                        case "/bare": barePageHTML(title: "Bare")
+                        case "/baredark":
+                            barePageHTML(title: "Bare Dark", head: "<meta name='color-scheme' content='dark'>")
                         case "/pinned": headerPageHTML(title: "Pinned", position: "fixed")
                         case "/translucent":
                             headerPageHTML(title: "Translucent", position: "fixed", color: "rgba(0, 0, 0, 0.9)")

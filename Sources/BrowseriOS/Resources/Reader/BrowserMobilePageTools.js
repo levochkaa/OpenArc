@@ -298,10 +298,25 @@
   const LOWEST_SECTION = 120;
   const PICTURES = ["IMG", "VIDEO", "CANVAS", "svg"];
 
-  /// The color of the section at a height of the viewport, with what dims it, or null where nothing has a color.
+  /// What the engine paints under a page that gives itself no background.
+  tools.canvasColor = () => {
+    let scheme = getComputedStyle(document.documentElement).colorScheme || "normal";
+    // The page's meta element counts where its styles name no scheme, and is not in the computed style.
+    if (scheme === "normal") scheme = document.querySelector('meta[name="color-scheme" i]')?.content.toLowerCase() || "";
+    const isDark = /\bdark\b/.test(scheme)
+      && (!/\blight\b/.test(scheme) || matchMedia("(prefers-color-scheme: dark)").matches);
+    return isDark ? [18, 18, 18] : [255, 255, 255];
+  };
+
+  /// The color of the section at a height of the viewport, with what dims it. Null until the page has loaded, where
+  /// nothing has a color yet.
   function sectionColor(y) {
     const width = window.innerWidth;
     const layers = [];
+    const dimmed = (color) => layers.reduceRight(
+      (under, over) => under.map((value, index) => Math.round(over[index] * over[3] + value * (1 - over[3]))),
+      color,
+    );
     let picture = 0;
     for (const element of document.elementsFromPoint(width / 2, y)) {
       const rect = element.getBoundingClientRect();
@@ -322,12 +337,9 @@
         layers.push(color);
         continue;
       }
-      return layers.reduceRight(
-        (under, over) => under.map((value, index) => Math.round(over[index] * over[3] + value * (1 - over[3]))),
-        color.slice(0, 3),
-      );
+      return dimmed(color.slice(0, 3));
     }
-    return null;
+    return document.readyState === "complete" ? dimmed(tools.canvasColor()) : null;
   }
 
   function isHeld(element) {

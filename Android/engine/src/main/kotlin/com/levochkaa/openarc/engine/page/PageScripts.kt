@@ -117,9 +117,7 @@ class PageScripts(
       const color = element && rgb(getComputedStyle(element).backgroundColor);
       if (color) return color;
     }
-    const isDark = getComputedStyle(document.documentElement).colorScheme.includes("dark") &&
-      matchMedia("(prefers-color-scheme: dark)").matches;
-    return isDark ? [18, 18, 18] : [255, 255, 255];
+    return window.__openArcPageTools.canvasColor();
   }
   function forbidsZoom() {
     const metas = document.querySelectorAll('meta[name="viewport"]');
