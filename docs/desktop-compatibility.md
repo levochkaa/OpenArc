@@ -1807,6 +1807,29 @@ These checks cover [v0.6.14-66](https://github.com/levochkaa/OpenArc/releases/ta
 - Not run: a shared screen, a call, a subdomain of a site without the blocker, a native
   Intel Mac, and Linux on Wayland.
 
+### Ladybird 2026.53.1, OpenArc 0.6.19 (72) · 2 January 2027
+
+These checks cover [v0.6.19-72](https://github.com/levochkaa/OpenArc/releases/tag/v0.6.19-72), a Beta.
+
+| System | Mode | Result |
+| --- | --- | --- |
+| macOS 26.7.1 arm64, Debug, isolated copies | `script/smoke_test.sh`, Ladybird, Chrome and WebKit | 26, 35 and 24 passed, one, one and two warnings |
+| macOS 26.7.1 arm64, Release | `script/smoke_test.sh`, Ladybird and Chrome | 26 and 35 passed, one warning each |
+| macOS 26.7.1, the Release's Intel slice under Rosetta | `script/smoke_test.sh --engine ladybird --arch x86_64` | 26 passed, one warning |
+| macOS 26.7.1 arm64, the Full edition signed with Developer ID, Ladybird | live, in the background | A sign-in saved and filled, YouTube playing on through four changes of quality (0.6.14 stopped at the first), a download from another site with its `Lax` cookies and without its `Strict` ones, a download that outlives its page |
+| Linux x86_64 under WSL2, Xvfb, Debug | `linux_check.py --ladybird`; `check_downloads.py`; `linux_ladybird_clear_check.sh` | 612 of 616, the other four when played again; 2 of 2; passed |
+| Windows 11 x86_64, 150 %, Debug | `windows_check.py --ladybird` | 641 of 645, three of the other four when played again |
+| macOS, Linux and Windows | `script/quick_tests.py` | 6357 passed |
+
+- The warnings: no macOS request for notifications to compare with, and passkeys in a re-signed copy.
+- The fourth step on Windows expected an empty clipboard, and the laptop's is the person's: the journey plays in memory
+  alone now.
+- Chrome's engine for Windows was built again for the input method fix of 31 December; the Mac's and Linux's are those
+  of 0.6.14.
+- Not conclusive: Widevine in a fresh profile, which answers "not supported" in 0.6.14 too.
+- Not run: a PC whose certificates a company manages, a site whose certificate Windows disallows, calls, a native Intel
+  Mac, Windows and Linux on ARM.
+
 ## Chinese input on Windows
 
 On 2026-12-31, on Windows 11 x86_64 (26300) at 150 % with Microsoft Pinyin added for the check and removed after it. The
