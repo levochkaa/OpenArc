@@ -1067,10 +1067,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         bar.vanishes = BrowserMobileTabLayout.hidesBar()
         bar.frame = barFrame
         bar.placeEdgeLine()
-        bar.edgeBlur.frame = CGRect(
-            x: 0, y: bar.frame.minY - BrowserMobileEdgeBlur.reach, width: bar.frame.width,
-            height: bar.frame.height + BrowserMobileEdgeBlur.reach,
-        )
+        bar.layoutEdgeBlur()
         layoutDownloadToasts()
         layoutTip()
     }

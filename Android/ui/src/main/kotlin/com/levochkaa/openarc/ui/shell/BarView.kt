@@ -89,6 +89,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : SlidingBar(context) {
     override var collapse = 0f
         set(value) {
             field = value.coerceIn(0f, 1f)
+            edgeBlur.follow(field, vanishes)
             applyAlphas()
             if (isFloating) placeFloating()
         }
@@ -281,6 +282,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : SlidingBar(context) {
         bottomInset = bottom
         this.drop = drop
         this.vanishes = vanishes
+        edgeBlur.follow(collapse, vanishes)
         placeFloating()
     }
 

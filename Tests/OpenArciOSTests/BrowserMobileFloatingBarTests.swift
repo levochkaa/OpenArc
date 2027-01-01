@@ -466,6 +466,29 @@ struct BrowserMobileFloatingBarTests {
         #expect(bar.loadingLine.isDescendant(of: bar.glass.address))
     }
 
+    @Test(arguments: [BrowserMobileBarStyle.address, .floating], [false, true]) @MainActor
+    func edgeBlurGetsLowerAsScrollingTakesTheBarDown(style: BrowserMobileBarStyle, vanishes: Bool) {
+        typealias Layout = BrowserMobileFloatingBarLayout
+        let screen: CGFloat = 874
+        let bar = floatingBar(style)
+        bar.vanishes = vanishes
+        bar.safeBottom = 34
+        let height = Layout.height(safeBottom: 34)
+        let strip = vanishes ? 0 : style == .address ? Layout.collapsedHeight(safeBottom: 34) : 34
+        let shown = [0, 0.5, 1].map { (share: CGFloat) in
+            // The address's bar stays and its glass shrinks; the buttons' bar slides.
+            let drop = style == .address ? 0 : (height - strip) * share
+            bar.frame = CGRect(x: 0, y: screen - height + drop, width: 402, height: height)
+            bar.setCollapseProgress(share)
+            bar.layoutEdgeBlur()
+            #expect(bar.edgeBlur.frame.height == height + BrowserMobileEdgeBlur.reach)
+            return screen - bar.edgeBlur.frame.minY
+        }
+        let whole = height + BrowserMobileEdgeBlur.reach
+        let left = vanishes ? 0 : strip + BrowserMobileEdgeBlur.reach
+        #expect(shown == [whole, (whole + left) / 2, left])
+    }
+
     @Test @MainActor func edgeBlurGoesWithTheBarAndOverTheCardStack() {
         let bar = floatingBar(.floating)
         #expect(bar.edgeBlur.share == 1)

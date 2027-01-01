@@ -628,6 +628,18 @@ final class BrowserMobilePhoneBarView: UIView {
         )
     }
 
+    /// Under the bar where it stands now. The blur keeps its size and sinks below the screen's edge as scrolling takes
+    /// the bar down: with the row, with the address's glass, which shrinks in a bar that stays, and wholly with a bar
+    /// that vanishes.
+    func layoutEdgeBlur() {
+        let reach = BrowserMobileEdgeBlur.reach
+        let left = vanishes ? 0 : BrowserMobileFloatingBarLayout.collapsedHeight(safeBottom: safeBottom)
+        let sink = (style == .address ? bounds.height - left : 0) + (vanishes ? reach : 0)
+        edgeBlur.frame = CGRect(
+            x: frame.minX, y: frame.minY - reach + sink * collapse, width: frame.width, height: frame.height + reach,
+        )
+    }
+
     private func configureFloatingControls() {
         reloadButton.setImage(Self.floatingSymbol("arrow.clockwise"), for: .normal)
         reloadButton.accessibilityLabel = String(mobile: "Reload")

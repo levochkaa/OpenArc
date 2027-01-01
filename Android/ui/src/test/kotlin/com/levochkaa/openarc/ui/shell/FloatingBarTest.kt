@@ -280,6 +280,17 @@ class FloatingBarTest {
     }
 
     @Test
+    fun `a bar that vanishes takes the whole blur along`() {
+        bar.collapse = 1f
+        assertEquals(0f, bar.edgeBlur.translationY)
+        bar.setRoom(bottom = 24f, drop = 80f, vanishes = true)
+        // The bar is 80 down by then, and the blur begins no higher.
+        assertEquals(0f, bar.edgeBlur.y)
+        bar.collapse = 0f
+        assertEquals(-EdgeBlur.REACH, bar.edgeBlur.y)
+    }
+
+    @Test
     fun `the docked bar shows no address and lends no circle`() {
         bar.style = BarStyle.DOCKED
         bar.setSwitcherShare(1f, keepsMaterial = false)

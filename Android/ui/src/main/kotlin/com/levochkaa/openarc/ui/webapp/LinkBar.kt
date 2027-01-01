@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  */
 @SuppressLint("ViewConstructor")
 internal class LinkBar(context: Context, backdrop: GlassBackdrop) : SlidingBar(context) {
-    private val edgeBlur = EdgeBlur(context, backdrop)
+    internal val edgeBlur = EdgeBlur(context, backdrop)
     private val leadingGlass = GlassView(context)
     private val trailingGlass = GlassView(context)
     private val addressGlass = GlassView(context)
@@ -58,6 +58,7 @@ internal class LinkBar(context: Context, backdrop: GlassBackdrop) : SlidingBar(c
     override var collapse = 0f
         set(value) {
             field = value.coerceIn(0f, 1f)
+            edgeBlur.follow(field, vanishes)
             applyAlphas()
             placePieces()
         }
@@ -112,6 +113,7 @@ internal class LinkBar(context: Context, backdrop: GlassBackdrop) : SlidingBar(c
         bottomInset = bottom
         this.drop = drop
         this.vanishes = vanishes
+        edgeBlur.follow(collapse, vanishes)
         placePieces()
     }
 

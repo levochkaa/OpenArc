@@ -5,6 +5,7 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.activity.ComponentActivity
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
+import com.levochkaa.openarc.ui.shell.EdgeBlur
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,6 +51,17 @@ class LinkBarTest {
         bar.collapse = 0f
         assertFalse(bar.isClickable)
         assertTrue(bar.close.isEnabled && bar.more.isEnabled)
+    }
+
+    @Test
+    fun `a bar that vanishes takes the whole blur along`() {
+        bar.collapse = 1f
+        assertEquals(0f, bar.edgeBlur.translationY)
+        bar.setRoom(bottom = 24f, drop = 80f, vanishes = true)
+        // The bar is 80 down by then, and the blur begins no higher.
+        assertEquals(0f, bar.edgeBlur.y)
+        bar.collapse = 0f
+        assertEquals(-EdgeBlur.REACH, bar.edgeBlur.y)
     }
 
     @Test

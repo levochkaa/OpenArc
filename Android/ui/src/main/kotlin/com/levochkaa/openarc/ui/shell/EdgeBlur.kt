@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import com.levochkaa.openarc.ui.kit.GlassView
+import com.levochkaa.openarc.ui.kit.dp
 
 /**
  * A blur of the page that grows from nothing to its full strength toward the window's bottom edge, under the floating
@@ -39,6 +40,11 @@ internal class EdgeBlur(context: Context, backdrop: GlassBackdrop) : ViewGroup(c
             field = value
             shade()
         }
+
+    /** The bar above it is down by [collapse]. One that [vanishes] leaves nothing, so the blur's reach goes along. */
+    fun follow(collapse: Float, vanishes: Boolean) {
+        translationY = if (vanishes) collapse * dp(REACH) else 0f
+    }
 
     init {
         setWillNotDraw(false)

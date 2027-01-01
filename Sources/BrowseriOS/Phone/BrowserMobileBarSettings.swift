@@ -214,10 +214,7 @@ final class BrowserMobileBarPreview: UIView {
         bar.frame = CGRect(x: 0, y: bounds.height - height + drop, width: bounds.width, height: height)
         indicator.frame = CGRect(x: bounds.midX - 60, y: bounds.height - 12, width: 120, height: 4)
         bar.layoutIfNeeded()
-        bar.edgeBlur.frame = CGRect(
-            x: 0, y: bar.frame.minY - BrowserMobileEdgeBlur.reach, width: bounds.width,
-            height: height + BrowserMobileEdgeBlur.reach,
-        )
+        bar.layoutEdgeBlur()
         let room = bounds.width - 40
         for (index, line) in page.enumerated() {
             line.frame = CGRect(x: 20, y: 14 + CGFloat(index) * 15, width: room * Self.lines[index], height: 7)
