@@ -6,7 +6,8 @@ in it, because it changes Chrome's desktop UI.
 
 ## Build
 
-Chromium is built on the Linux build host ([chromium-build.md](chromium-build.md)), the app's Kotlin on the Mac.
+Chromium is built on the Linux build host ([chromium-build.md](chromium-build.md)), and so is the app's Kotlin
+when the host answers.
 
 ```sh
 export OPENARC_CHROME_ENGINE_TARGET=android WAIT=1

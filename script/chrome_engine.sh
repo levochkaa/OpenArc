@@ -57,6 +57,37 @@ resolve_version() {
   echo "Chrome engine ($ENGINE_TARGET) at Chromium $CHROMIUM_TAG"
 }
 
+# Takes the target's folder on the host until this script ends: what one checkout copies there must still be there when
+# its build reads it. Then whatever runs there must end: with WAIT=1 this waits for it. A command without WAIT leaves its
+# tmux session behind, which keeps the next one off.
+take_turn() {
+  local work root line session said=""
+  work="$(mktemp -d)"
+  root="$(remote_path_expr "$REMOTE_ROOT")"
+  mkfifo "$work/alive" "$work/said"
+  # The host lets go when this end closes, however this script ends.
+  ssh "$REMOTE_HOST" "mkdir -p \"$root\" && exec 9>\"$root/.openarc-turn.lock\" &&
+    { flock -n 9 || { echo waits; flock 9; }; } && echo ready && cat >/dev/null" <"$work/alive" >"$work/said" &
+  exec 8>"$work/alive" 7<"$work/said"
+  rm -rf "$work"
+  while IFS= read -r line <&7; do
+    [[ "$line" != ready ]] || break
+    echo "Waiting for another checkout's $ENGINE_TARGET engine command on $REMOTE_HOST" >&2
+  done
+  [[ "$line" == ready ]] || { echo "error: $REMOTE_HOST did not let this command have $REMOTE_ROOT" >&2; exit 1; }
+  for session in "$TMUX_SESSION" "$UPDATE_SESSION"; do
+    while remote "tmux has-session -t =$session 2>/dev/null"; do
+      if [[ "${WAIT:-0}" != 1 || "$session" == "$UPDATE_SESSION" ]]; then
+        echo "error: tmux session $session is still running on $REMOTE_HOST; see $0 status" >&2
+        exit 1
+      fi
+      [[ -n "$said" ]] || echo "Waiting for the command that runs in $TMUX_SESSION on $REMOTE_HOST" >&2
+      said=1
+      sleep 10
+    done
+  done
+}
+
 # The host tools, Chromium/ (the layer, patches, overrides, VERSION) and the headers apply.sh copies, at their
 # repository paths so apply.sh runs unchanged. chromium_watch.py's sync pushes the same set from main.
 push_tools() {
@@ -102,13 +133,7 @@ run_remote() {
   [[ -n "${EXTRA_GN_ARGS:-}" ]] && env="$env EXTRA_GN_ARGS='$EXTRA_GN_ARGS'"
   [[ -n "${NINJA_JOBS:-}" ]] && env="$env NINJA_JOBS=$NINJA_JOBS"
   [[ -n "${FORCE_FETCH:-}" ]] && env="$env FORCE_FETCH=$FORCE_FETCH"
-  local log="$root/logs/$command.log" session
-  for session in "$TMUX_SESSION" "$UPDATE_SESSION"; do
-    if remote "tmux has-session -t =$session 2>/dev/null"; then
-      echo "error: tmux session $session is still running on $REMOTE_HOST; see $0 status" >&2
-      exit 1
-    fi
-  done
+  local log="$root/logs/$command.log"
   remote "mkdir -p \"$root/logs\" && ln -sfn \"$command.log\" \"$root/logs/latest.log\" && tmux new-session -d -s $TMUX_SESSION \"$env bash \\\"$root/openarc/repo/script/chromium_host/engine_build.sh\\\" $command > \\\"$log\\\" 2>&1; echo exit \\\$? >> \\\"$log\\\"\""
   echo "Started '$command' on $REMOTE_HOST (tmux $TMUX_SESSION), log $REMOTE_ROOT/logs/$command.log"
   if [[ "${WAIT:-0}" == "1" ]]; then
@@ -130,7 +155,7 @@ wait_remote() {
       "exit 0") echo "Remote command finished"; return 0 ;;
       exit\ *) LINES_SHOWN=30 status_remote; echo "error: remote command failed ($last)" >&2; return 1 ;;
     esac
-    sleep 60
+    sleep 10
   done
 }
 
@@ -240,23 +265,26 @@ pull_android() {
   echo "Pulled the Android engine's API (Chromium $built) into $folder"
 }
 
-# Android: Gradle builds the app's libraries here, the host puts them and the engine into one APK, which comes back to
+# Android: Gradle builds the app's libraries (script/android.sh, on the host when it answers), the host puts them and the engine into one APK, which comes back to
 # Android/app-chromium/build/OpenArc.apk.
 build_android_app() {
   [[ "$ENGINE_TARGET" == android ]] || { echo "error: app is for OPENARC_CHROME_ENGINE_TARGET=android" >&2; exit 2; }
   [[ -f "$ROOT_DIR/ThirdParty/chrome-engine-android/api.jar" ]] || pull_android
   "$ROOT_DIR/script/android.sh" gradle :app-chromium:exportApp
+  # It waits whether asked to or not: the APK comes back from there.
+  local WAIT=1
+  take_turn
   push_tools
   remote "mkdir -p \"$(remote_path_expr "$REMOTE_ROOT")/app-libraries\""
   rsync -rc --delete "$ROOT_DIR/Android/app-chromium/build/export/" "$REMOTE_HOST:$REMOTE_ROOT/app-libraries/"
   run_remote app
-  wait_remote
   rsync -a "$REMOTE_HOST:$REMOTE_ROOT/artifacts/app/" "$ROOT_DIR/Android/app-chromium/build/"
   echo "$ROOT_DIR/Android/app-chromium/build/OpenArc.apk"
 }
 
 case "$COMMAND" in
   push)
+    take_turn
     push_tools
     ;;
   xcode)
@@ -264,6 +292,7 @@ case "$COMMAND" in
     ;;
   fetch | win-toolchain | prepare | apply | gen | build | package | all)
     resolve_version
+    take_turn
     push_tools
     run_remote "$COMMAND"
     ;;
@@ -314,8 +343,8 @@ engine, or with android the Android app's.
                  when the host has a mac-x64 package of the same Chromium and
                  layer; android: copy the engine's Java API, which the app
                  compiles against, to ThirdParty/chrome-engine-android
-  app            android: build the app's libraries here and OpenArc.apk with
-                 them and the engine on the host, and copy the APK to
+  app            android: build the app's libraries and OpenArc.apk with them
+                 and the engine on the host, and copy the APK to
                  Android/app-chromium/build
 
 Remote commands push Chromium/, script/chromium_host and the engine's headers
