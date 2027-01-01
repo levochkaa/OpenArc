@@ -39,6 +39,12 @@ data class PageState(
 ) {
     /** The color of the status bar above the page. */
     val statusColor: Int? get() = topColor ?: themeColor ?: backgroundColor
+
+    /**
+     * How much of the strip under the status bar, [height] pixels, keeps [statusColor] with the page scrolled by [offset]
+     * where the page can show behind it: all of it over a pinned header, else what the page has not reached yet.
+     */
+    fun statusGap(height: Int, offset: Int): Int = if (topColor != null) height else (height - offset).coerceIn(0, height)
 }
 
 /** Why the page did not load. The browser has words for every kind; [detail] tells more about [Kind.CERTIFICATE] and [Kind.OTHER]. */

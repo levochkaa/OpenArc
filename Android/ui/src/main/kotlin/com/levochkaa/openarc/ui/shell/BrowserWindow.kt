@@ -51,6 +51,7 @@ import com.levochkaa.openarc.ui.ai.VoiceAssistantView
 import com.levochkaa.openarc.ui.extensions.ExtensionScreen
 import com.levochkaa.openarc.ui.extensions.ExtensionsScreen
 import com.levochkaa.openarc.ui.extensions.WindowExtensions
+import com.levochkaa.openarc.ui.kit.GlassLevel
 import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.Screen
 import com.levochkaa.openarc.ui.kit.Sheet
@@ -319,7 +320,10 @@ class BrowserWindow(
 
             override fun onFullscreen(pageId: String, isFullscreen: Boolean) = setFullscreen(isFullscreen)
 
-            override fun onScroll(pageId: String, scroll: PageScroll) = motion.scrolled(scroll)
+            override fun onScroll(pageId: String, scroll: PageScroll) {
+                motion.scrolled(scroll)
+                look.scrolled(scroll.offset)
+            }
 
             override fun onBar(pageId: String, down: Int) = motion.carried(down)
 
@@ -366,6 +370,13 @@ class BrowserWindow(
         scope.launch(Dispatchers.Main) { services.settings.desktopUnfolded.flow.collect { chooseSites() } }
         scope.launch(Dispatchers.Main) { services.sites.bars.collect { chooseBar() } }
         scope.launch(Dispatchers.Main) { services.settings.hidesBottomBar.flow.collect { edgesChanged(view.edges) } }
+        scope.launch(Dispatchers.Main) {
+            services.settings.glassEffects.flow.collect {
+                // Before Android 12 the system blurs nothing, and the clock would not read on a sharp page.
+                workspace.engine.reachesBehindTop = it && workspace.engine.canReachBehindTop && GlassLevel.best <= GlassLevel.BLUR
+                look.update()
+            }
+        }
         scope.launch(Dispatchers.Main) { services.settings.barStyle.flow.collect { chooseBarStyle() } }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             when (event) {

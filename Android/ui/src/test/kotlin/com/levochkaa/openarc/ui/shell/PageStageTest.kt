@@ -10,9 +10,12 @@ import android.view.MotionEvent.PointerProperties
 import android.view.View
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import com.levochkaa.openarc.engine.PageState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -46,6 +49,23 @@ class PageStageTest {
     private fun layOut() {
         stage.measure(exactly(1080), exactly(2400))
         stage.layout(0, 0, 1080, 2400)
+    }
+
+    @Test
+    fun `the page shows under the clock once it has scrolled there, but not past a pinned header`() {
+        stage.setInsets(0, 100, 0, Rect())
+        val plain = PageState(themeColor = 1)
+        stage.setScroll(plain, 500)
+        assertFalse("not before the engine draws it there", stage.isPageUnderClock)
+        stage.showsBehindStatus = true
+        assertTrue(stage.isPageUnderClock)
+        stage.setScroll(plain, 40)
+        assertFalse("the band is still behind most of the clock", stage.isPageUnderClock)
+        stage.setScroll(PageState(topColor = 1), 500)
+        assertFalse(stage.isPageUnderClock)
+        stage.setScroll(plain, 500)
+        stage.showsPage = false
+        assertFalse("a chat or an error has the strip to itself", stage.isPageUnderClock)
     }
 
     @Test

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
+import androidx.core.graphics.set
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +21,19 @@ class ColorsTest {
         canvas.drawColor(strip)
         canvas.clipRect(0, STRIP, 40, 80)
         canvas.drawColor(color)
+    }
+
+    @Test
+    fun `the clock's page is dark by most of what lies at its ends`() {
+        fun strip(vararg parts: Pair<IntRange, Int>) = createBitmap(32, 4).also {
+            val canvas = Canvas(it)
+            canvas.drawColor(Color.WHITE)
+            for ((columns, color) in parts) for (x in columns) for (y in 0 until 4) it[x, y] = color
+        }
+        assertEquals(false, strip().isDarkAtEnds())
+        assertEquals("a photo in the middle", false, strip(8..23 to Color.BLACK).isDarkAtEnds())
+        assertEquals("a line of text", false, strip(0..2 to Color.BLACK).isDarkAtEnds())
+        assertEquals(true, strip(0..7 to Color.BLACK, 24..31 to Color.BLACK).isDarkAtEnds())
     }
 
     @Test

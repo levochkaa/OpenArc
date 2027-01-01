@@ -1,7 +1,7 @@
 diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_controls_offset_manager.cc
 --- a/cc/input/browser_controls_offset_manager.cc
 +++ b/cc/input/browser_controls_offset_manager.cc
-@@ -42,6 +42,10 @@
+@@ -42,6 +42,10 @@ const int64_t kHeightChangeDurationMs = 200;
  // when using snap animation.
  const int64_t kShowHideMinDurationMs = 75;
  
@@ -12,17 +12,15 @@ diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_cont
  float NormalizeShownRatio(float value, float min_shown_ratio) {
    if (min_shown_ratio >= 1.0f) {
      return 1.0f;
-@@ -499,10 +503,44 @@
-   }
- 
+@@ -501,8 +505,42 @@ gfx::Vector2dF BrowserControlsOffsetManager::ScrollBy(
    return ScrollByPrecise(pending_delta);
-+}
-+
-+bool BrowserControlsOffsetManager::HasOnlyBottomBar() const {
-+  return !TopControlsHeight() &&
-+         BottomControlsHeight() > BottomControlsMinHeight();
  }
  
++bool BrowserControlsOffsetManager::HasOnlyBottomBar() const {
++  return TopControlsHeight() == TopControlsMinHeight() &&
++         BottomControlsHeight() > BottomControlsMinHeight();
++}
++
 +void BrowserControlsOffsetManager::ScrollBottomBar(float delta) {
 +  if (delta == 0.0f) {
 +    return;
@@ -57,7 +55,7 @@ diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_cont
    // Scroll the page up before expanding the browser controls if
    // OnlyExpandTopControlsAtPageTop() returns true.
    float viewport_offset_y = client().ViewportScrollOffset().y();
-@@ -641,6 +679,18 @@
+@@ -641,6 +679,18 @@ void BrowserControlsOffsetManager::ScrollEnd(
      return;
    }
  
@@ -76,7 +74,7 @@ diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_cont
    // If the user scrolled up but scroll delta was compensated for latency, the
    // controls should still be shown when the scroll completes if it would have
    // been shown otherwise. Both top and bottom controls' animation is triggered
-@@ -896,6 +946,15 @@
+@@ -896,6 +946,15 @@ BrowserControlsOffsetManager::GetActiveControls() const {
  }
  
  void BrowserControlsOffsetManager::StartAnimationIfNecessary() {
@@ -95,7 +93,7 @@ diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_cont
 diff --git a/cc/input/browser_controls_offset_manager.h b/cc/input/browser_controls_offset_manager.h
 --- a/cc/input/browser_controls_offset_manager.h
 +++ b/cc/input/browser_controls_offset_manager.h
-@@ -127,6 +127,15 @@
+@@ -127,6 +127,15 @@ class CC_EXPORT BrowserControlsOffsetManager
  
    gfx::Vector2dF ScrollByPrecise(const gfx::Vector2dF& pending_delta);
  
@@ -114,7 +112,7 @@ diff --git a/cc/input/browser_controls_offset_manager.h b/cc/input/browser_contr
 diff --git a/cc/layers/viewport.cc b/cc/layers/viewport.cc
 --- a/cc/layers/viewport.cc
 +++ b/cc/layers/viewport.cc
-@@ -346,6 +346,21 @@
+@@ -346,6 +346,22 @@ bool Viewport::ShouldBrowserControlsConsumeScroll(
    if (scroll_delta.y() < 0)
      return true;
  
@@ -125,7 +123,8 @@ diff --git a/cc/layers/viewport.cc b/cc/layers/viewport.cc
 +  const auto* controls = host_impl_->browser_controls_manager();
 +  const float bar_way =
 +      controls->BottomControlsHeight() - controls->BottomControlsMinHeight();
-+  if (!controls->TopControlsHeight() && bar_way > 0.0f &&
++  if (controls->TopControlsHeight() == controls->TopControlsMinHeight() &&
++      bar_way > 0.0f &&
 +      controls->BottomControlsShownRatio() == 1.0f &&
 +      (MaxUserReachableTotalScrollOffsetY() - TotalScrollOffset().y()) *
 +              host_impl_->active_tree()->current_page_scale_factor() <

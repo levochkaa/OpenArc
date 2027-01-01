@@ -21,6 +21,7 @@ import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics
 import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics.LaunchCause
 import org.chromium.chrome.browser.app.tabmodel.AsyncTabParamsManagerSingleton
 import org.chromium.chrome.browser.app.tabmodel.TabModelOrchestrator
+import org.chromium.chrome.browser.browser_controls.TopControlsStacker
 import org.chromium.chrome.browser.compositor.CompositorView
 import org.chromium.chrome.browser.compositor.CompositorViewHolder
 import org.chromium.chrome.browser.compositor.layouts.LayoutManagerImpl
@@ -216,6 +217,9 @@ abstract class ChromiumActivity : ChromeActivity() {
     /** Chrome's own code still passes it this way: its supplier is for other classes' views. */
     @Suppress("DEPRECATION")
     internal val chromeControls: BrowserControlsManager get() = browserControlsManager
+
+    /** Chrome adds up here how high its top controls are, and sets that again whenever one of them changes. */
+    internal val topControls: TopControlsStacker get() = mRootUiCoordinator.topControlsStacker
 
     internal fun createDelegate(tab: Tab, isPreview: () -> Boolean): TabWebContentsDelegateAndroid = ChromiumTabDelegate(
         tab, this, checkNotNull(tabCreatorManagerSupplier.get()), mRootUiCoordinator.exclusiveAccessManager, { snackbarManager }, isPreview,

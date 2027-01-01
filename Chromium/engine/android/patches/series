@@ -19,6 +19,7 @@ system-autofill.patch
 safe-browsing.patch
 bar-over-page.patch
 bottom-bar-scroll.patch
+page-behind-status-bar.patch
 pinch-from-viz.patch
 desktop-site-per-tab.patch
 locale-change.patch

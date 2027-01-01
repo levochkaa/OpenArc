@@ -140,6 +140,17 @@ interface PageEngine {
     /** The least and the most room the bars take, which size the page's `lvh` and `svh`. */
     fun setInsetRange(minimum: PageInsets, maximum: PageInsets)
 
+    /** Whether the engine can draw a page above the page's own top, behind the room [PageInsets.top] takes. */
+    val canReachBehindTop: Boolean get() = false
+
+    /** Draws the pages there, for an engine that can. Where a page stands, and what it knows of its size, stays as it is. */
+    var reachesBehindTop: Boolean
+        get() = false
+        set(value) {}
+
+    /** How far down the page is scrolled, in pixels; 0 from an engine that cannot tell. */
+    fun scrollOffset(id: String): Int = 0
+
     /**
      * Whether the engine moves the bottom bar with its page and says so through [Listener.onBar]. The browser's bar then
      * only follows: two that each work out where it stands drift apart, and what a site fixes to the bottom with them.

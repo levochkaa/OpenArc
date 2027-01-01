@@ -7,6 +7,7 @@ import android.os.SystemClock
 import com.levochkaa.openarc.data.Tab
 import com.levochkaa.openarc.engine.PageState
 import com.levochkaa.openarc.engine.isDark
+import com.levochkaa.openarc.engine.isDarkAtEnds
 import com.levochkaa.openarc.engine.mainColor
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.hasDarkNavigationIcons
@@ -48,6 +49,35 @@ internal class PageLook(private val window: BrowserWindow) {
         settlingId = tab?.id
         settlingUntil = SystemClock.uptimeMillis() + SETTLE
         looks = 0
+        isClockDark = null
+    }
+
+    // The page under the clock
+
+    /** What the page's own pixels are there, which its color says nothing of. */
+    private var isClockDark: Boolean? = null
+    private val clockLook = Runnable(::lookUnderClock)
+
+    /** The page moved, or another one shows: the band gives way to it. */
+    fun scrolled(offset: Int) {
+        window.stage.setScroll(window.tab?.page, offset)
+        bar.removeCallbacks(clockLook)
+        // Reading the page's pixels costs a frame, so only once it rests.
+        if (window.stage.isPageUnderClock) bar.postDelayed(clockLook, REST)
+        else if (isClockDark != null) {
+            isClockDark = null
+            updateIcons()
+        }
+    }
+
+    private fun lookUnderClock() {
+        val tab = window.tab ?: return
+        if (window.mode != BrowserWindow.Mode.BROWSING || !window.stage.isPageUnderClock || window.swipes.covers(tab.id)) return
+        window.workspace.snapshot(tab.id, Rect(0, 0, window.view.width, window.view.edges.bars.top), CLOCK_WIDTH) { strip ->
+            if (window.tab?.id != tab.id || !window.stage.isPageUnderClock) return@snapshot
+            isClockDark = strip?.isDarkAtEnds() ?: return@snapshot
+            updateIcons()
+        }
     }
 
     /** A PDF draws its pages and scrolls without a word, so it is looked at a few times after it shows or is touched. */
@@ -75,6 +105,8 @@ internal class PageLook(private val window: BrowserWindow) {
             color ?: if ((tab?.let { isTopDark(it.id) } ?: window.isNight)) Color.BLACK else Color.WHITE,
             tab?.page?.run { backgroundColor ?: themeColor } ?: paper,
         )
+        window.stage.showsBehindStatus = window.workspace.engine.reachesBehindTop && tab?.page?.isPdf == false
+        scrolled(tab?.let { window.workspace.engine.scrollOffset(it.pageId) } ?: 0)
         updateIcons(tab)
     }
 
@@ -162,6 +194,7 @@ internal class PageLook(private val window: BrowserWindow) {
         if (!window.showsWebPage) return window.isNight
         // A page still loading under its picture reports an empty background; the picture is what shows.
         if (window.swipes.covers(tab.id)) isTopDark(tab.id)?.let { return it }
+        if (window.stage.isPageUnderClock) isClockDark?.let { return it }
         return (tab.page.statusColor ?: paper(tab))?.let(::isDark) ?: isTopDark(tab.id) ?: bar.isDark
     }
 
@@ -188,6 +221,10 @@ internal class PageLook(private val window: BrowserWindow) {
 
     private companion object {
         const val SETTLE = 600L
+        const val REST = 120L
+
+        /** Enough for a few rows of the low strip. */
+        const val CLOCK_WIDTH = 96
         val LOOKS = longArrayOf(500, 1_500, 3_000)
     }
 }

@@ -311,6 +311,8 @@ internal class ChromiumPage(
         updateNavigation(tab)
     }
 
+    val scrollOffset: Int get() = tab?.webContents?.let(RenderCoordinates::fromWebContents)?.scrollYPixInt ?: 0
+
     /** What the page's contents last heard from [leaveRoom]. */
     private var room = 0
 

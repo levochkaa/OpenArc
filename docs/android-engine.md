@@ -84,6 +84,14 @@ Things to know when changing it:
   makes the window small by itself once told that it may; before, the app asks for it as the person leaves.
 - The bottom bar is Chromium's own "bottom controls" (`ChromiumPageEngine.placeControls`): it sizes `svh` and `lvh`, holds
   up what a site fixes to the bottom, and ends the page above the bar. `bar-over-page.patch` still draws the page behind it.
+- The strip under the status bar is Chromium's "top controls" at their least height, so they never leave
+  (`ChromiumPageEngine.topStrip`, a layer of Chrome's `TopControlsStacker`, which overwrites a height set past it): the page is laid out below it, and what a site pins to its top stays there.
+  `page-behind-status-bar.patch` draws the page above its own top, behind the strip, by moving the whole page down in its
+  frame (`LayerTreeImpl::HeightBehindTopBar`). The browser lifts that frame by as much (`SurfaceLayer::SetHeightAboveOrigin`),
+  and every point that goes between the two still counts from the strip's lower edge. Without the strip the patch does
+  nothing: a video in full screen, a web app's window, Android 10 and 11 and Glass Effects off have none, and the page
+  ends below an opaque band. Every tab of a window has it or none does, a PDF's too, whose viewer keeps below it: a page
+  shown in a view that only just changed its size stands off by the strip for a few frames.
 - Chromium's compositor alone decides where that bar stands while a page scrolls, by the browser's rules
   (`bottom-bar-scroll.patch`): it goes down with the page, comes back after 7 dp the other way, and comes back whole when
   let go halfway. Near the page's end, with less than twice its way left, it stays. The view follows what each frame

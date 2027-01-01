@@ -38,6 +38,8 @@ import kotlin.math.roundToInt
 import org.chromium.base.supplier.ObservableSuppliers
 import org.chromium.base.supplier.OneshotSupplier
 import org.chromium.cc.input.BrowserControlsState
+import org.chromium.chrome.browser.browser_controls.TopControlLayer
+import org.chromium.chrome.browser.browser_controls.TopControlsStacker
 import org.chromium.chrome.browser.compositor.CompositorViewHolder
 import org.chromium.chrome.browser.fullscreen.FullscreenManager
 import org.chromium.chrome.browser.fullscreen.FullscreenOptions
@@ -149,6 +151,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             },
         )
         placeControls()
+        activity.topControls.addControl(topStrip)
+        placeTop()
         clearSelectionOnBack(SelectionPopupBackPressHandler(selector))
         task.runSyncOrOnAvailable { toolbar = ChromiumToolbar.add(this, it) }
         pages.values.filter { it.loadsHidden || it === selected }.forEach { it.start() }
@@ -531,7 +535,9 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     }
 
     override fun setInsets(insets: PageInsets) {
+        val movesTop = view.insets.top != insets.top
         view.insets = insets
+        if (movesTop) placeTop()
         // With the bar gone from the screen the system's bar lies over the page itself.
         selected?.leaveRoom((systemBar - insets.bottom).coerceAtLeast(0))
     }
@@ -549,6 +555,40 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         activity.chromeControls.setBottomControlsHeight(maximumInsets.bottom, minimumInsets.bottom)
         placeBar(isShown = !isBarDown, isAnimated = false)
     }
+
+    override val canReachBehindTop get() = true
+
+    override var reachesBehindTop = false
+        set(value) {
+            if (field == value) return
+            field = value
+            placeTop()
+        }
+
+    /**
+     * Chromium takes the strip under the status bar for top controls that never leave. The page begins below them and keeps
+     * there what a site pins to its top, and page-behind-status-bar.patch draws what has scrolled off behind them. The
+     * viewer for PDF files keeps below them by itself. Nothing here may differ from tab to tab: a page shown in a view
+     * that only just changed its size stands off by the strip for a few frames.
+     */
+    private fun placeTop() {
+        view.isBehindTop = reachesBehindTop
+        if (!isStarted) return
+        activity.topControls.requestLayerUpdateSync(false)
+    }
+
+    private val topStrip = object : TopControlLayer {
+        override fun getTopControlType() = TopControlsStacker.TopControlType.TOP_SCALP
+
+        override fun getTopControlHeight() = view.strip
+
+        override fun getTopControlVisibility() =
+            if (view.strip > 0) TopControlsStacker.TopControlVisibility.VISIBLE else TopControlsStacker.TopControlVisibility.HIDDEN
+
+        override fun getScrollBehavior() = TopControlsStacker.ScrollBehavior.NEVER_SCROLLABLE
+    }
+
+    override fun scrollOffset(id: String): Int = pages[id]?.scrollOffset ?: 0
 
     private val hasNoBar get() = view.isFullscreen || isTyping
 
@@ -609,6 +649,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             if (view.isFullscreen == isFullscreen) return
             view.isFullscreen = isFullscreen
             placeControls()
+            placeTop()
             page(tab)?.let { listener?.onFullscreen(it.id, isFullscreen) }
         }
     }
@@ -727,8 +768,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 }
 
 /**
- * Holds Chromium's page view behind the browser's bars. The page starts below the top inset, which the browser fills
- * with an opaque strip anyway, and reaches behind the bottom bar, which Chromium knows as its own bottom controls.
+ * Holds Chromium's page view behind the browser's bars. The page starts below the top inset, and is drawn behind it only
+ * with [isBehindTop]. It reaches behind the bottom bar, which Chromium knows as its own bottom controls.
  */
 class PageHost internal constructor(activity: ChromiumActivity) : android.widget.FrameLayout(activity), PageLayer {
     private var holder: CompositorViewHolder? = null
@@ -747,6 +788,16 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
             field = value
             place()
         }
+
+    /** Chromium's view takes the top inset too, and the page in it begins [strip] lower. */
+    internal var isBehindTop = false
+        set(value) {
+            if (field == value) return
+            field = value
+            place()
+        }
+
+    internal val strip get() = if (isBehindTop && !isFullscreen) insets.top else 0
 
     internal var pull = 0f
         set(value) {
@@ -776,7 +827,7 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
     }
 
     private fun params() = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-        if (!isFullscreen) setMargins(insets.left, insets.top, insets.right, 0)
+        if (!isFullscreen) setMargins(insets.left, insets.top - strip, insets.right, 0)
     }
 
     internal val hasDrawn: Boolean get() = surface?.showsPage == true
@@ -800,10 +851,15 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
         canvas.drawColor(page.state.statusColor ?: Color.WHITE)
         canvas.drawBitmap(picture, (holder.left - source.left) * scale, (holder.top - source.top) * scale, null)
         picture.recycle()
+        // Where the page shows behind the strip, the strip has its color only as far down as on the screen.
+        val gap = if (strip == 0) holder.top else page.state.statusGap(strip, page.scrollOffset)
+        if (strip > 0) canvas.withClip(0f, 0f, width.toFloat(), (gap - source.top) * scale) {
+            drawColor(page.state.statusColor ?: Color.WHITE)
+        }
         page.pdf?.view?.let { viewer ->
             // Views drawn over Chromium's own surface.
-            val end = ((holder.top - source.top + viewer.height) * scale).toInt()
-            canvas.withTranslation((holder.left - source.left) * scale, (holder.top - source.top) * scale) {
+            val end = ((pageTop - source.top + viewer.height) * scale).toInt()
+            canvas.withTranslation((holder.left - source.left) * scale, (pageTop - source.top) * scale) {
                 scale(scale, scale)
                 runCatching { viewer.draw(this) }
             }
@@ -814,9 +870,9 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
                 canvas.withClip(0, end, width, bitmap.height) { drawColor(color) }
             }
         }
-        if (page.state.statusColor == null) {
+        if (page.state.statusColor == null && gap >= strip) {
             val dp = resources.displayMetrics.density * scale
-            bitmap.fillStrip(top = ((holder.top - source.top) * scale).roundToInt(), depth = (16 * dp).roundToInt())
+            bitmap.fillStrip(top = ((gap - source.top) * scale).roundToInt(), depth = (16 * dp).roundToInt())
         }
         return bitmap
     }
@@ -844,5 +900,5 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
 
     /** Where the page's own corner is in this view, in pixels. */
     internal val pageLeft get() = holder?.left ?: 0
-    internal val pageTop get() = holder?.top ?: 0
+    internal val pageTop get() = (holder?.top ?: 0) + strip
 }

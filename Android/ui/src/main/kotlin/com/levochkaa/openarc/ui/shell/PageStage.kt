@@ -15,6 +15,8 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
+import com.levochkaa.openarc.engine.PageState
+import com.levochkaa.openarc.ui.kit.GlassBackdrop
 import com.levochkaa.openarc.ui.kit.frame
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -29,7 +31,9 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
     val notice = NoticeView(context).apply { visibility = GONE }
     val refresh = RefreshRing(context)
     private val chats = FrameLayout(context)
+    private val pages = GlassBackdrop(context).apply { addView(page, frame()) }
     private val statusBand = View(context)
+    private var statusBlur: StatusBlur? = null
     private val leftBand = View(context)
     private val rightBand = View(context)
     private val floor = View(context).apply { visibility = GONE }
@@ -46,7 +50,7 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
     private var radius = 0f
 
     init {
-        for (view in listOf(page, cover, floor, statusBand, leftBand, rightBand, refresh, chats, loadError, notice, dimming)) addView(view, frame())
+        for (view in listOf(pages, cover, floor, statusBand, leftBand, rightBand, refresh, chats, loadError, notice, dimming)) addView(view, frame())
         for (view in listOf(cover, floor, statusBand, leftBand, rightBand, refresh, dimming)) {
             view.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
@@ -94,7 +98,41 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
             page.visibility = if (value) VISIBLE else INVISIBLE
             for (band in listOf(statusBand, leftBand, rightBand)) band.visibility = page.visibility
             if (!value) floor.visibility = GONE
+            placeStatus()
         }
+
+    // Under the status bar
+
+    /** The page shows behind the status bar once it has scrolled there, under a blur in place of the band. */
+    var showsBehindStatus = false
+        set(value) {
+            if (field == value) return
+            field = value
+            statusBlur?.let(::removeView)
+            statusBlur = if (value) StatusBlur(context, pages).also { addView(it, indexOfChild(statusBand), frame()) } else null
+            placeStatus()
+        }
+
+    private var shown: PageState? = null
+    private var offset = 0
+
+    /** [page] shows, scrolled by [offset] pixels. */
+    fun setScroll(page: PageState?, offset: Int) {
+        shown = page
+        this.offset = offset
+        placeStatus()
+    }
+
+    /** What the clock stands on is the page. */
+    val isPageUnderClock: Boolean get() = showsPage && showsBehindStatus && gap < insets.top / 2f
+
+    private val gap: Int get() = shown?.takeIf { showsBehindStatus }?.statusGap(insets.top, offset) ?: insets.top
+
+    private fun placeStatus() {
+        val covered = insets.top - gap
+        statusBand.translationY = -covered.toFloat()
+        statusBlur?.visibility = if (showsPage && covered > 0) VISIBLE else GONE
+    }
 
     fun setColors(status: Int, side: Int?) {
         statusBand.setBackgroundColor(status)
@@ -119,6 +157,7 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
         refresh.top = top.toFloat()
         if (insets.left == left && insets.top == top && insets.right == right) return
         insets.set(left, top, right, 0)
+        placeStatus()
         requestLayout()
     }
 
@@ -127,6 +166,7 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
         val width = right - left
         val height = bottom - top
         statusBand.layout(0, 0, width, insets.top)
+        statusBlur?.layout(0, 0, width, insets.top)
         floor.layout(0, height - floorHeight, width, height)
         cover.layout(insets.left, insets.top, width - insets.right, height)
         leftBand.layout(0, 0, insets.left, height)

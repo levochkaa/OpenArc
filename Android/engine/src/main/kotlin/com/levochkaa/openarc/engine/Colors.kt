@@ -19,6 +19,17 @@ fun Bitmap.isDark(area: Rect): Boolean? {
     return colors.sumOf(ColorUtils::calculateLuminance) / colors.size < DARK_BELOW
 }
 
+/**
+ * Whether a picture of the page under the status bar is dark where the clock and the icons are: the quarters at its ends.
+ * Most of them decides, so a line of text that passes does not. Null for a picture that cannot be read.
+ */
+fun Bitmap.isDarkAtEnds(): Boolean? {
+    val quarter = (width / 4).coerceAtLeast(1)
+    val ends = listOf(Rect(0, 0, quarter, height), Rect(width - quarter, 0, width, height))
+    val colors = ends.flatMap { samples(it) ?: return null }
+    return colors.count { ColorUtils.calculateLuminance(it) < DARK_BELOW } > colors.size / 2
+}
+
 /** The color most of this part has; null as in [isDark]. */
 fun Bitmap.mainColor(area: Rect): Int? = samples(area)?.groupingBy { it }?.eachCount()?.maxByOrNull { it.value }?.key
 
