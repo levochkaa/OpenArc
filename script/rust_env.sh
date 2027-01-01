@@ -23,7 +23,8 @@ openarc_rust_cache_env() {
   fi
   RUST_CACHE_ENV=(
     "RUSTC_WRAPPER=$sccache"
-    "SCCACHE_BASEDIRS=$1"
+    # A build for the Mac's checkout on the build host names both.
+    "SCCACHE_BASEDIRS=$1${OPENARC_SOURCE_ROOT:+:$OPENARC_SOURCE_ROOT}"
     SCCACHE_CACHE_PROC_MACROS=1
     # A server of its own: another project's keeps its folder and size.
     "SCCACHE_DIR=$caches/OpenArcBuild/sccache"

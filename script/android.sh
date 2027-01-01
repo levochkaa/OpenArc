@@ -28,8 +28,8 @@ Usage: script/android.sh COMMAND [ARGUMENTS]
   sim ARGS             Run an apksim command, such as `sim screenshot INSTANCE out.png` or `sim input INSTANCE tap 10 20`.
 
 On a Mac the core, the builds and the unit tests run on the Linux build host when it answers, and the APK, reports and
-test results come back (script/android_host.sh). OPENARC_ANDROID_BUILD_HOST=local builds here, and names another host.
-What needs OpenArc's Chromium, or a device, always builds here. A build here waits for a slot (docs/build-slots.md).
+test results come back (script/build_host.sh). OPENARC_ANDROID_BUILD_HOST=local builds here, and names another host.
+What needs a device always builds here. A build here waits for a slot (docs/build-slots.md).
 EOF
 }
 
@@ -57,15 +57,15 @@ lock() {
 on_host() {
   [[ "$(uname)" == Darwin && "${OPENARC_ANDROID_BUILD_HOST:-}" != local ]] || return 1
   case " $* " in
-    *[cC]hromium* | *connected* | *install* | *" --stop "*) return 1 ;;
+    *connected* | *install* | *" --stop "*) return 1 ;;
   esac
-  "$ROOT_DIR/script/android_host.sh" answers
+  OPENARC_PART_HOST="${OPENARC_ANDROID_BUILD_HOST:-}" "$ROOT_DIR/script/build_host.sh" answers
 }
 
 # Runs a command there. The lock keeps this checkout's other runs from taking its results away.
 run_on_host() {
   lock
-  "$ROOT_DIR/script/android_host.sh" run "$@"
+  OPENARC_PART_HOST="${OPENARC_ANDROID_BUILD_HOST:-}" "$ROOT_DIR/script/build_host.sh" run android "$@"
 }
 
 build_core() {

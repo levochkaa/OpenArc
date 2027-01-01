@@ -12,7 +12,7 @@
 #   status   the build root's commit and the exported framework's version
 #
 # Ladybird builds natively on macOS only (its vcpkg ports and Metal code), so this runs on the Mac, at low
-# priority: OPENARC_LADYBIRD_JOBS caps the compile jobs (default: half the cores). OPENARC_LADYBIRD_ARCH=x86_64
+# priority and in a slot (docs/build-slots.md): OPENARC_LADYBIRD_JOBS caps the compile jobs (default: half the cores). OPENARC_LADYBIRD_ARCH=x86_64
 # builds and packages the Intel one in its own tree (ladybird-x86_64, a worktree of the arm64 clone, and dist-x86_64),
 # with an x86_64 Python, so Ladybird's build picks the x64-osx triplet; its build tools run under Rosetta.
 set -euo pipefail
@@ -46,6 +46,9 @@ primary_checkout_root() {
   dirname "$common"
 }
 EXPORT_DIR="${OPENARC_LADYBIRD_ENGINE_EXPORT:-$(primary_checkout_root)/ThirdParty/ladybird-engine/export}"
+
+# shellcheck source=script/build_slot.sh
+source "$ROOT_DIR/script/build_slot.sh"
 
 log() { printf '==> %s\n' "$*"; }
 
@@ -346,10 +349,14 @@ status() {
 case "$COMMAND" in
   fetch) fetch ;;
   prepare) prepare ;;
-  build) build ;;
+  build)
+    openarc_take_build_slot "$ROOT_DIR/script/ladybird_engine.sh" build
+    build
+    ;;
   package) package ;;
   pull) pull ;;
-  all) fetch; build; package; if [[ "$ARCH" == arm64 ]]; then pull; fi ;;
+  # The build as a run of its own: the slot is for the compiling alone.
+  all) fetch; "$ROOT_DIR/script/ladybird_engine.sh" build; package; if [[ "$ARCH" == arm64 ]]; then pull; fi ;;
   status) status ;;
   *)
     sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'

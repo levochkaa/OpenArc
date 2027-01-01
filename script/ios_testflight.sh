@@ -105,11 +105,23 @@ asc() {
 run_logged() {
   local log="$1"
   shift
-  if ! "$@" >"$log" 2>&1; then
-    grep -E 'error:|warning:|\*\* .* FAILED' "$log" | tail -40 >&2 || true
-    tail -20 "$log" >&2
-    echo "error: failed, full log: $log" >&2
-    exit 1
+  "$@" >"$log" 2>&1 || run_logged_failed "$log"
+}
+
+run_logged_failed() {
+  grep -E 'error:|warning:|\*\* .* FAILED' "$1" | tail -40 >&2 || true
+  tail -20 "$1" >&2
+  echo "error: failed, full log: $1" >&2
+  exit 1
+}
+
+# The same in a build slot. The wait for it is said here, not in the log.
+run_logged_in_slot() {
+  local log="$1"
+  shift
+  # shellcheck disable=SC2016 # expanded by the inner shell
+  if ! openarc_with_build_slot bash -c 'log="$1"; shift; exec "$@" >"$log" 2>&1' bash "$log" "$@"; then
+    run_logged_failed "$log"
   fi
 }
 
@@ -118,6 +130,8 @@ build_setting() {
 }
 
 source "$ROOT_DIR/script/xcode_env.sh"
+# shellcheck source=script/build_slot.sh
+source "$ROOT_DIR/script/build_slot.sh"
 "$ROOT_DIR/script/generate_xcodeproj.sh" >/dev/null
 source_packages_dir="$("$ROOT_DIR/script/package_graph_cache.sh" path)"
 "$ROOT_DIR/script/package_graph_cache.sh" prepare "$SCHEME" "$DERIVED_DATA_PATH" >/dev/null
@@ -158,7 +172,9 @@ rm -rf "$run_dir"
 mkdir -p "$run_dir"
 
 echo "Archiving $SCHEME ($CONFIGURATION)"
-run_logged "$run_dir/archive.log" xcodebuild \
+# Its Rust core first: on the build host when that answers, where the archive's build phase then takes it from.
+CONFIGURATION="$CONFIGURATION" "$ROOT_DIR/script/rust_core.sh" build --platform iphoneos
+run_logged_in_slot "$run_dir/archive.log" xcodebuild \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \

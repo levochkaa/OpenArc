@@ -5,6 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT_DIR/script/sparkle_tools.sh"
 # shellcheck source=script/bundle_engines.sh
 source "$ROOT_DIR/script/bundle_engines.sh"
+# shellcheck source=script/build_slot.sh
+source "$ROOT_DIR/script/build_slot.sh"
 
 usage() {
   printf 'Usage: %s --repo OWNER/REPO [--tag TAG] [--notes FILE] [--app PATH] [--editions LIST] [--prerelease] [--no-build] [--no-publish] [--no-notarize]\n' "$0" >&2
@@ -416,7 +418,8 @@ if [[ "$failed" == true ]]; then
   exit 1
 fi
 
-"$ROOT_DIR/script/make_deltas.py" --tool "$SPARKLE_TOOLS_DIR/bin/BinaryDelta" --build "$build_version" \
+# Minutes of every core and gigabytes of memory.
+openarc_with_build_slot "$ROOT_DIR/script/make_deltas.py" --tool "$SPARKLE_TOOLS_DIR/bin/BinaryDelta" --build "$build_version" \
   --releases "$releases" "${updates_dirs[@]}"
 
 for edition in "${editions[@]}"; do

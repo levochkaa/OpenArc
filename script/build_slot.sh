@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Sourced, not run: how the build scripts wait for their turn on this Mac (script/build_slot.py, docs/build-slots.md).
-# OPENARC_BUILD_SLOT=0 starts at once. A Linux computer takes slots only as a build host, which script/android_host.sh
+# OPENARC_BUILD_SLOT=0 starts at once. A Linux computer takes slots only as a build host, which script/build_host.sh
 # tells it with OPENARC_BUILD_SLOT=1.
 
 openarc_build_slots_on() {

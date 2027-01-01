@@ -2,6 +2,12 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# One command for everything the repository builds: another part's name, or where to build, leads to its own script.
+case "${1:-}" in
+  --on | parts | android | core | shell | backend | website | ladybird | chrome | testflight | queue)
+    exec "$ROOT_DIR/script/build_part.sh" "$@"
+    ;;
+esac
 source "$ROOT_DIR/script/sparkle_tools.sh"
 source "$ROOT_DIR/script/build_slot.sh"
 PROJECT_NAME="OpenArc"
@@ -36,6 +42,7 @@ test_all=0
 usage() {
   cat <<'EOF'
 Usage: ./build.sh [action] [options] [-- extra-xcodebuild-args...]
+       ./build.sh [--on HOST|mac] PART COMMAND   the Android app, the core, the site and the rest: ./build.sh parts
 
 Actions:
   build                 Build OpenArc. This is the default action.
@@ -211,7 +218,18 @@ case "$action" in
     openarc_in_build_slot || export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$local_release_jobs}"
     openarc_take_build_slot "$ROOT_DIR/build.sh" "$action" ${options[@]+"${options[@]}"}
     ;;
-  build|test|ios-build)
+  ios-build)
+    # On the build host everything but the catalogs, the icons and Info.plist: no slot for those seconds.
+    if [[ -n "${OPENARC_BUILD_ON:-}" && "$OPENARC_BUILD_ON" != local && "$CONFIGURATION" == Debug && "$passthrough_arg_count" == 0 ]]; then
+      source "$ROOT_DIR/script/xcode_env.sh"
+      OPENARC_PART_HOST="$OPENARC_BUILD_ON" "$ROOT_DIR/script/build_host.sh" run ios compile
+      python3 "$ROOT_DIR/script/ios_package.py" assemble "$IOS_DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/$APP_NAME.app"
+      echo "$APP_NAME iOS Debug build succeeded on $OPENARC_BUILD_ON"
+      exit
+    fi
+    openarc_take_build_slot "$ROOT_DIR/build.sh" "$action" ${options[@]+"${options[@]}"}
+    ;;
+  build|test)
     openarc_take_build_slot "$ROOT_DIR/build.sh" "$action" ${options[@]+"${options[@]}"}
     ;;
   ios-test)

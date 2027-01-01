@@ -7,6 +7,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WEBSITE_DIR="$ROOT_DIR/Website"
+# shellcheck source=script/build_slot.sh
+source "$ROOT_DIR/script/build_slot.sh"
 RELEASES_URL="https://api.openarcbrowser.app/v1/releases"
 
 usage() {
@@ -69,7 +71,7 @@ EOF
   (
     cd "$WEBSITE_DIR"
     [[ -d node_modules ]] || npm ci
-    OPENARC_RELEASES_JSON="$releases" npm run build
+    OPENARC_RELEASES_JSON="$releases" openarc_with_build_slot npm run build
   )
 }
 

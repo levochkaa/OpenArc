@@ -72,9 +72,9 @@ print(max(runtimes, key=version)["identifier"] if runtimes else "")
 fi
 
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
-xcrun simctl boot "$udid" 2>/dev/null || true
+# In turn with the others on this Mac (docs/build-slots.md), but somebody waits for this one: a minute at most.
+MAC_SLOT_SIM_WAIT="${MAC_SLOT_SIM_WAIT:-60}" python3 "$repo_root/script/build_slot.py" --sim "$udid"
 open -a Simulator --args -CurrentDeviceUDID "$udid"
-xcrun simctl bootstatus "$udid" -b >/dev/null
 xcrun simctl install "$udid" "$app"
 xcrun simctl launch --terminate-running-process "$udid" "$bundle_id"
 echo "Launched $bundle_id on $device_name ($udid)"

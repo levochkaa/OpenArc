@@ -4,7 +4,10 @@
 # older glibc keeps the binary runnable on the host.
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../Backend"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=script/build_slot.sh
+source "$ROOT_DIR/script/build_slot.sh"
+cd "$ROOT_DIR/Backend"
 if ! command -v cargo >/dev/null 2>&1 && [[ -x /opt/homebrew/opt/rustup/bin/cargo ]]; then
   export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
 fi
@@ -12,7 +15,7 @@ if ! command -v cargo >/dev/null 2>&1 && [[ -x "$HOME/.cargo/bin/cargo" ]]; then
   export PATH="$HOME/.cargo/bin:$PATH"
 fi
 if command -v cargo >/dev/null 2>&1; then
-  cargo build --quiet --bin openarc-sync-server >&2
+  openarc_with_build_slot cargo build --quiet --bin openarc-sync-server >&2
 elif [[ "$(uname -s)" == Linux ]] && docker info >/dev/null 2>&1; then
   # The registry cache lives in target/, so the build leaves no Docker volume. The repository root is
   # mounted for Core/openarc-sync-protocol, which the server shares with the apps.

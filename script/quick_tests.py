@@ -14,7 +14,7 @@ A lane is a system or a part of the repository, its parts run side by side:
     linux     the same three on Linux, built and run on the build host
     walks     random walks through the shell's interface, in memory on the build host (ui_journeys.py --wander)
     windows   the same three on Windows, cross-built on the build host and run on the laptop, on no screen
-    android   the Android app's unit tests on the JVM, on the build host (script/android_host.sh)
+    android   the Android app's unit tests on the JVM, on the build host (script/build_host.sh)
     server    the sync server's Rust tests
     website   the site's tests
     scripts   the tests of the scripts themselves, and the regression plan

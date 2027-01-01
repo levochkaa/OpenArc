@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,36 @@ sys.path.insert(0, str(SCRIPT))
 import build_slot  # noqa: E402
 
 TOOL = SCRIPT / "build_slot.py"
+
+
+# The tools that take every core, as a script starts them.
+HEAVY = re.compile(r"(?<![\w./\"'-])(?:cargo(?: xwin)? (?:build|test|run|rustc)|xcodebuild|ninja|\./gradlew|npm run|cmake)(?= |$)|"
+                   r"""["'](?:cargo|xcodebuild|ninja|\./gradlew)["'],""")
+# Who starts one without naming the queue, and why that is right.
+ELSEWHERE = {
+    "ladybird_linux.sh": "runs on the build host",
+    "release_linux.sh": "runs on the build host",
+    "rust_core_linux.sh": "runs on Linux",
+    "gpui_shell/parity/sync_server.sh": "runs on the build host",
+    "package_graph_cache.sh": "resolves packages for build.sh",
+    "rust_core_android.sh": "android.sh has the slot",
+    "rust_core_credits.py": "reads Cargo's metadata",
+    "test_local_release.py": "writes a stand-in for xcodebuild",
+}
+
+
+class Queue(unittest.TestCase):
+    def test_every_script_that_compiles_on_this_mac_waits_for_a_slot(self):
+        around = []
+        for path in [SCRIPT.parent / "build.sh", *SCRIPT.rglob("*.sh"), *SCRIPT.rglob("*.py")]:
+            name = str(path.relative_to(SCRIPT)) if SCRIPT in path.parents else path.name
+            if name in ELSEWHERE or name.startswith("chromium_host/") or path == Path(__file__):
+                continue
+            text = path.read_text(encoding="utf-8")
+            code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+            if (found := HEAVY.search(code)) and "build_slot" not in text:
+                around.append(f"{name}: {found[0]}")
+        self.assertEqual(around, [], "take a slot (docs/build-slots.md), or say in ELSEWHERE why not")
 
 
 class Slots(unittest.TestCase):
@@ -105,6 +136,17 @@ class Simulators(unittest.TestCase):
             left = build_slot.shut_down_idle(running)
         simctl.assert_called_once_with("shutdown", "idle")
         self.assertEqual(set(left), set(running) - {"idle"})
+
+    def test_simulators_of_checkouts_that_are_gone_are_deleted(self):
+        gone = build_slot.FOLDER.parent / "gone"
+        for udid, owner in (("gone", str(gone)), ("here", str(SCRIPT)), ("unknown", ""), ("tested", str(gone))):
+            build_slot.note_use(udid)
+            build_slot.used(udid).write_text(owner)
+        with build_slot.lock(build_slot.used("tested")), mock.patch.object(build_slot, "simctl") as simctl:
+            build_slot.delete_orphans()
+        self.assertEqual(simctl.call_args_list[-1], mock.call("delete", "gone"))
+        self.assertEqual({call.args[1] for call in simctl.call_args_list}, {"gone"})
+        self.assertEqual({note.name for note in build_slot.used("").glob("*")}, {"here", "unknown", "tested"})
 
 
 if __name__ == "__main__":

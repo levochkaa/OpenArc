@@ -7,6 +7,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT_DIR/script/sparkle_tools.sh"
+# shellcheck source=script/build_slot.sh
+source "$ROOT_DIR/script/build_slot.sh"
 if ! command -v cargo >/dev/null 2>&1 && [[ -x "$HOME/.cargo/bin/cargo" ]]; then
   export PATH="$HOME/.cargo/bin:$PATH"
 fi
@@ -377,7 +379,7 @@ has_format exe || exit 0
 [[ ${#setup_files[@]} -gt 0 ]] || { echo "error: no asked edition is built for ${arches[*]}" >&2; exit 1; }
 
 # 4. The feed, signed here with the release key.
-(cd "$ROOT_DIR/Desktop" && env -u SDKROOT cargo build -q --release -p openarc-update --bin openarc-update-tool)
+(cd "$ROOT_DIR/Desktop" && openarc_with_build_slot env -u SDKROOT cargo build -q --release -p openarc-update --bin openarc-update-tool)
 tool="$ROOT_DIR/Desktop/target/release/openarc-update-tool"
 key_file="${SPARKLE_ED_KEY_FILE:-}"
 if [[ -z "$key_file" && -z "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then

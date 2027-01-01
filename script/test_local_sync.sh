@@ -2,6 +2,9 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$repo_root"
+# shellcheck source=script/build_slot.sh
+source "$repo_root/script/build_slot.sh"
 cd "$repo_root/Backend"
 
 if [[ "$(node -p 'process.versions.node.split(".")[0]')" != 26 ]]; then
@@ -16,7 +19,7 @@ docker info >/dev/null
 OPENARC_SYNC_SERVER_BINARY="$("$repo_root/script/build_sync_server.sh")"
 export OPENARC_SYNC_SERVER_BINARY
 # Unit and database-free HTTP tests, including the receipt digest fixture.
-PATH="/opt/homebrew/opt/rustup/bin:$PATH" cargo test --quiet
+PATH="/opt/homebrew/opt/rustup/bin:$PATH" openarc_with_build_slot cargo test --quiet
 
 test_id="$(node -p 'require("node:crypto").randomBytes(8).toString("hex")')"
 container_name="openarc-sync-test-$test_id"
