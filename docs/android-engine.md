@@ -34,7 +34,7 @@ Chromium's own build makes the APK, since Chrome's resources, native libraries a
    are, so no class is in the APK twice.
 2. `script/chrome_engine.sh app` copies them to `<src>/openarc/app/prebuilt` on the host.
 3. `Chromium/engine/android/app/prepare.py` writes the GN description of each library and the manifest: Chrome's own
-   without its launcher, first run, widgets, custom tabs and accounts, plus the app's window. It stops when a new
+   without its launcher, first run, widgets, custom tabs and accounts, plus the app's windows. It stops when a new
    Chromium no longer has something it removes.
 4. GN builds `//openarc/app:openarc_apk`.
 
@@ -53,7 +53,8 @@ Chromium's own build makes the APK, since Chrome's resources, native libraries a
 expect one. It takes a browser window's place among Chrome's (`ActivityType.TABBED`), builds none of Chrome's toolbar, tab
 switcher or menu, and puts the app's view into the window. Chrome starts activities by class name from notifications and
 dialogs; the manifest leads `ChromeTabbedActivity` and `ChromeLauncherActivity` to `MainActivity`.
-An installed web app's window, `WebAppActivity`, is a second activity of the same kind.
+An installed web app's window, `WebAppActivity`, and the one other apps open for a link, `LinkActivity`, are activities of the
+same kind.
 
 `onCreate`, `onDestroy`, `onNewIntent` and `onConfigurationChanged` are final in Chrome's activities; `BrowserSession` gets
 the same moments through `createBrowserView`, `onWindowDestroyed` and the other hooks.

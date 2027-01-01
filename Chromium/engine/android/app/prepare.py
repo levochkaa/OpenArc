@@ -171,7 +171,7 @@ def app_manifest(text):
     application.set(attribute("usesCleartextTraffic"), "true")
     application.attrib.pop(attribute("manageSpaceActivity"), None)
     application.set(f"{{{TOOLS}}}replace", "android:name,android:label,android:icon,android:theme,android:allowBackup")
-    for name, exported in (("MainActivity", "true"), ("WebAppActivity", "false")):
+    for name, exported in (("MainActivity", "true"), ("LinkActivity", "false"), ("WebAppActivity", "false")):
         activity = ElementTree.SubElement(application, "activity")
         activity.set(attribute("name"), f"{PACKAGE}.{name}")
         activity.set(attribute("exported"), exported)

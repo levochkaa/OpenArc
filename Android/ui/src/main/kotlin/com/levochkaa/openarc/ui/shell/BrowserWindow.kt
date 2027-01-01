@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.ui.shell
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -12,6 +13,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -212,7 +214,16 @@ class BrowserWindow(
         // Each needs the ones before it.
         menus = PageMenus(this)
         downloads = WindowDownloads(this)
-        motion = BarMotion(this)
+        motion = BarMotion(bar, object : BarHost {
+            override val engine get() = workspace.engine
+            override val stage get() = this@BrowserWindow.stage
+            override val isBrowsing get() = mode == Mode.BROWSING
+            override val isBarTaken get() = panels.isOpen
+            override val showsWebPage get() = this@BrowserWindow.showsWebPage
+            override val collapsesBar get() = this@BrowserWindow.collapsesBar
+
+            override fun barMoved(height: Int) = this@BrowserWindow.barMoved(height)
+        })
         look = PageLook(this)
         flights = Flights(this)
         swipes = Swipes(this)
@@ -701,8 +712,7 @@ class BrowserWindow(
     private fun pageInsets(edges: WindowEdges): PageInsets =
         if (isFullscreen) PageInsets() else PageInsets(edges.bars.left, edges.bars.top, edges.bars.right, 0)
 
-    /** The bar takes this many pixels of the page now. */
-    internal fun barMoved(height: Int) {
+    private fun barMoved(height: Int) {
         workspace.engine.setInsets(if (isFullscreen) PageInsets() else pageInsets(view.edges).copy(bottom = height))
         downloads.place()
         extensions.place(max(height, view.edges.bars.bottom))
@@ -773,13 +783,10 @@ class BrowserWindow(
     }
 
     /** Whether the open page's site lets the bar shrink, and a screen reader does not need it whole. */
-    internal val collapsesBar: Boolean
-        get() = tab?.let { services.sites.collapsesBar(it.url) } == true && !isExploredByTouch
+    private val collapsesBar: Boolean
+        get() = tab?.let { services.sites.collapsesBar(it.url) } == true && !activity.isExploredByTouch
 
     private fun chooseBar() = workspace.engine.setBarCollapses(collapsesBar)
-
-    private val isExploredByTouch: Boolean
-        get() = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled
 
     // Chats
 
@@ -1208,6 +1215,9 @@ class BrowserWindow(
         private const val OPENED_KEY = "BrowserWindow.opened"
     }
 }
+
+internal val Context.isExploredByTouch: Boolean
+    get() = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
 
 /** A tablet's window asks for desktop sites, an unfolded phone's if the person wants them. */
 internal fun PageEngine.chooseSites(activity: ComponentActivity, settings: Settings) {

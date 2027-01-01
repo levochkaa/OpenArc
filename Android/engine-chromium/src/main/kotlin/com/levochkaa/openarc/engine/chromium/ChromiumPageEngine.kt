@@ -604,6 +604,10 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         }
     }
 
+    override fun setClient(packageName: String?) {
+        questions.client = packageName
+    }
+
     override fun setMiniPlayerAllowed(isAllowed: Boolean) {
         activity.miniPlayer.isAllowed = isAllowed
     }

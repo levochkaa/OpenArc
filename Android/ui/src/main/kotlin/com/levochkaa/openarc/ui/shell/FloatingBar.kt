@@ -82,6 +82,14 @@ internal class FloatingBarLayout(
         /** New Tab's capsule over the switcher. */
         const val CENTER_WIDTH = 96f
 
+        /** In [bar]; across a fold, the [hinge], the row stands whole on the side New Tab does. */
+        fun of(bar: View, sideInsets: Pair<Int, Int>, hinge: IntRange?): FloatingBarLayout {
+            val density = bar.resources.displayMetrics.density
+            val width = bar.width / density
+            val fold = hinge?.last?.let { it / density }?.takeIf { width / 2 - MAX_WIDTH / 2 < it && it < width - 200 }
+            return FloatingBarLayout(width, bar.height / density, max(sideInsets.first / density, fold ?: 0f), sideInsets.second / density)
+        }
+
         fun height(bottom: Float, gestures: Float): Float =
             TOP + SIDE + if (BarView.hasButtons(bottom)) bottom + 8 else min(max(max(bottom - 6, 12f), gestures), 24f)
 

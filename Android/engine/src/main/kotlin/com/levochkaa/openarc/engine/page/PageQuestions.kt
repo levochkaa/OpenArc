@@ -45,6 +45,9 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
     )
 
     private val otherApps = OtherApps(activity, texts)
+
+    /** See [PageEngine.setClient]. */
+    var client: String? = null
     private var isAllowed = true
     private var pendingDialog: PendingDialog? = null
     private var pendingAuthentication: PendingAuthentication? = null
@@ -151,7 +154,7 @@ class PageQuestions(activity: Activity, texts: PageTexts, private val owner: Own
             owner.follow(pageId, it)
             return false
         }
-        if (otherApps.opensWithoutAsking(url, isUserAction)) return openFirst(pageId, listOf(url))
+        if (otherApps.opensWithoutAsking(url, isUserAction, client)) return openFirst(pageId, listOf(url))
         pendingDialog?.takeIf { it.dialog.pageId == pageId && it.dialog.kind == PageDialog.Kind.OpenApp }?.let {
             it.otherAppUrls = listOf(it.otherAppUrls.first(), url)
             return false

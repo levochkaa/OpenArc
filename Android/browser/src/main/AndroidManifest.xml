@@ -53,25 +53,7 @@
             android:exported="true"
             android:launchMode="@integer/window_launch_mode"
             android:windowSoftInputMode="adjustNothing">
-            <!-- The launcher's entry is one of the aliases under this. What the browser role needs: -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="http" />
-                <data android:scheme="https" />
-            </intent-filter>
-            <!-- A link whose sender knows what it leads to. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="http" />
-                <data android:scheme="https" />
-                <data android:mimeType="text/html" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="application/xhtml+xml" />
-            </intent-filter>
+            <!-- The launcher's entry is one of the aliases under this. Web links come through LinkEntryActivity. -->
             <!-- Another app's file, of a type a tab shows: OpenedFiles. Not for pages, so without BROWSABLE. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -126,6 +108,48 @@
             android:label="@string/oa_web_app"
             android:taskAffinity="com.levochkaa.openarc.webapp"
             android:windowSoftInputMode="adjustNothing" />
+        <!-- Web links from other apps. It is in the task of the app the link came from, or in one of its own, never in the
+             browser's: LinkActivity goes where it is. -->
+        <activity
+            android:name="com.levochkaa.openarc.browser.LinkEntryActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <!-- What the browser role needs: -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <!-- A link whose sender knows what it leads to. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/xhtml+xml" />
+            </intent-filter>
+        </activity>
+        <!-- The window another app opens over itself for a link (a Custom Tab), in that app's task. -->
+        <activity
+            android:name="com.levochkaa.openarc.LinkActivity"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:exported="false"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustNothing" />
+        <!-- Other apps look for it to see that the browser has such windows, so it has to be open to them. -->
+        <service
+            android:name="com.levochkaa.openarc.browser.LinkTabsService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.support.customtabs.action.CustomTabsService" />
+            </intent-filter>
+        </service>
         <!-- The icons to choose from in Settings (ui's AppIcons). Exactly one is enabled at a time. -->
         <activity-alias
             android:name="com.levochkaa.openarc.AppIconOriginal"

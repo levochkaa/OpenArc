@@ -109,6 +109,25 @@ page gets a shortcut that opens a tab.
   site opens from its notification goes to its app when that is on the Home Screen and the address is in its scope, else to
   a tab (`SiteWindows`). The launcher's pinned shortcuts are the list of apps (`HomeScreen.app`).
 
+## Links from other apps
+
+Many apps open a link in a browser's window over themselves (a Custom Tab). They look for a browser with
+`CustomTabsService`, and take another one where the default browser has none.
+
+- `LinkTabsService` is that service. It answers that such windows exist and refuses the rest: nothing loads ahead, and an
+  app learns nothing of the page.
+- `LinkEntryActivity` takes every web link and shows nothing. An intent with a Custom Tabs session starts `LinkActivity`
+  in the same task, so closing it leads back to the app; any other link goes to `MainActivity`, a tab. `MainActivity` cannot
+  take both: its launch mode always opens a task of its own.
+- The window (`LinkWindow`) has the page and a floating bar, whatever bar is chosen in Settings: Close, the site's name,
+  and a menu with Open in Browser, Reload, Copy Link and Share Link. Scrolling shrinks the bar to a pill with the name.
+- Its pages (`LinkPages`) are no tabs, as an installed app's are not; both windows share `PagesWindow` and `SitePages`.
+  They use the browser's profile. A site that Settings opens privately goes to a private tab instead.
+- A page opens the app that made the window without a question (`PageEngine.setClient`): a sign-in ends that way. The
+  system names that app, not the intent's own extras. Every other app is still asked about.
+- Passkeys do not work in it, as in the browser itself: Android gives them to the browsers on Google's list.
+- Left out: the app's own colors, buttons and menu items, a window of part height, Auth Tab and Trusted Web Activity.
+
 ## Tips
 
 Settings ▸ Support OpenArc sells one-time tips through Google Play. `PlayTipJar` asks for the products

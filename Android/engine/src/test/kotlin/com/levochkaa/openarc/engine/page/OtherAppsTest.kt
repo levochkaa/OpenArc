@@ -235,4 +235,20 @@ class OtherAppsTest {
         assertTrue(loaded.isEmpty())
         assertTrue("there is nothing to ask about", dialogs.isEmpty())
     }
+
+    @Test
+    fun `the page goes back to the app that opened its window without a question, and to no other`() {
+        install("client", "client-auth")
+        install("other", "other-auth")
+        questions.client = "app.client"
+        assertTrue(questions.openInOtherApp("a", null, "client-auth:/callback?code=1", isUserAction = false))
+        assertTrue(dialogs.isEmpty())
+        assertEquals("client-auth:/callback?code=1", shadowOf(activity).nextStartedActivity.dataString)
+        assertTrue(
+            questions.openInOtherApp("a", null, "intent:/callback#Intent;scheme=client-auth;package=app.client;end", isUserAction = false),
+        )
+        assertTrue(dialogs.isEmpty())
+        assertFalse(questions.openInOtherApp("a", null, "other-auth:/callback", isUserAction = false))
+        assertEquals(1, dialogs.size)
+    }
 }

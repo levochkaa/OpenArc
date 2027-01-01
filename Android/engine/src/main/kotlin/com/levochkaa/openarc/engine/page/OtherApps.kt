@@ -13,11 +13,15 @@ import androidx.core.net.toUri
 class OtherApps(private val context: Context, private val texts: PageTexts) {
     private val packages get() = context.packageManager
 
-    /** Whether the address opens without a question: a tap on a call, mail or message link, or our own sign-in's return. */
-    fun opensWithoutAsking(url: String, isUserAction: Boolean): Boolean =
-        isUserAction && scheme(url) in TAP_OPENS || scheme(url) != INTENT && isOwn(url)
-
-    private fun isOwn(url: String) = intent(url)?.let(::resolve)?.activityInfo?.packageName == context.packageName
+    /**
+     * Whether the address opens without a question: a tap on a call, mail or message link, our own sign-in's return, or the
+     * way back to [client], the app that opened the page's window.
+     */
+    fun opensWithoutAsking(url: String, isUserAction: Boolean, client: String? = null): Boolean {
+        if (isUserAction && scheme(url) in TAP_OPENS) return true
+        val app = intent(url)?.let(::resolve)?.activityInfo?.packageName ?: return false
+        return app == client || app == context.packageName && scheme(url) != INTENT
+    }
 
     /** Whether the address can be read at all and leads out of the browser. */
     fun isValid(url: String): Boolean = intent(url) != null

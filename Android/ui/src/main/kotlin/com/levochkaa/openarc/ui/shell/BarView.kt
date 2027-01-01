@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
  * it to a strip over the system's navigation. On the home and in the switcher it shows Spaces and Settings at the sides.
  */
 @SuppressLint("ViewConstructor")
-class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
+class BarView(context: Context, backdrop: GlassBackdrop) : SlidingBar(context) {
     /** A finger dragging on the bar; one [Drag.begin] accepts goes on to [Drag.move] and [Drag.end]. */
     interface Drag {
         fun begin(x: Float, y: Float, isSideways: Boolean, isForward: Boolean, isOnStack: Boolean): Boolean
@@ -86,8 +86,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     private val pageControls = listOf(tabStack, more)
     private val switcherControls = listOf(spaces, settings)
 
-    /** How far the bar has slid toward its strip, 0 to 1. */
-    var collapse = 0f
+    override var collapse = 0f
         set(value) {
             field = value.coerceIn(0f, 1f)
             applyAlphas()
@@ -118,6 +117,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
 
     /** The floating bar has the site's name in its middle, with Reload before it and New Tab after it. */
     val hasAddress: Boolean get() = style == BarStyle.ADDRESS
+    override val leavesPill: Boolean get() = hasAddress
 
     /** How far New Tab is from the middle of the capsule a panel grows out of, in pixels. */
     val plusShift: Float
@@ -417,13 +417,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : ViewGroup(context) {
     }
 
     private val floatingLayout: FloatingBarLayout
-        get() {
-            val density = resources.displayMetrics.density
-            val width = width / density
-            // Across a fold the row stands whole on the side New Tab does.
-            val fold = hinge?.last?.let { it / density }?.takeIf { width / 2 - FloatingBarLayout.MAX_WIDTH / 2 < it && it < width - 200 }
-            return FloatingBarLayout(width, height / density, max(sideInsets.first / density, fold ?: 0f), sideInsets.second / density)
-        }
+        get() = FloatingBarLayout.of(this, sideInsets, hinge)
 
     /** On the floating bar a press swells the glass with all that stands on it. */
     private fun swell(control: View): SpringValue? {

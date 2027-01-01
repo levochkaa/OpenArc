@@ -178,6 +178,12 @@ interface PageEngine {
     /** Up to [limit] characters of the page's readable text, for a summary or a question the person asked. */
     fun readableText(id: String, limit: Int, completion: (String?) -> Unit)
 
+    /**
+     * The app that opened the window over itself. A page may lead back to it without a question: a sign-in there ends with
+     * its address.
+     */
+    fun setClient(packageName: String?) {}
+
     /** Ends fullscreen if the page has it. */
     fun exitFullscreen(): Boolean
 

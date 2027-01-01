@@ -11,6 +11,7 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.net.Uri
 import android.view.View
 import android.widget.FrameLayout
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.test.core.app.ApplicationProvider
 import com.levochkaa.openarc.data.workspace.AppLink
 import com.levochkaa.openarc.data.webapp.WebApp
@@ -118,6 +119,35 @@ class ManifestTest {
         assertEquals(ActivityInfo.DOCUMENT_LAUNCH_INTO_EXISTING, window.documentLaunchMode)
         val browser = packages.getActivityInfo(ComponentName(context, "com.levochkaa.openarc.MainActivity"), 0)
         assertNotEquals("its task is not the browser's", browser.taskAffinity, window.taskAffinity)
+    }
+
+    @Test
+    fun `other apps find its windows for their links`() {
+        val service = Intent("android.support.customtabs.action.CustomTabsService").setPackage(context.packageName)
+        assertTrue(packages.queryIntentServices(service, 0).single().serviceInfo.exported)
+
+        val plain = Intent(Intent.ACTION_VIEW, Uri.parse("https://a.com/x?y#z"))
+        val entry = activities(Intent(plain).addCategory(Intent.CATEGORY_BROWSABLE)).single()
+        val browser = packages.getActivityInfo(ComponentName(context, "com.levochkaa.openarc.MainActivity"), 0)
+        assertNotEquals("a link's window must not land among the browser's", browser.taskAffinity, entry.taskAffinity)
+
+        val app = Uri.parse("android-app://com.other")
+        val tab = checkNotNull(LinkRequest.from(plain, app)).intent(context)
+        assertEquals(browser.name, tab.component?.className)
+        assertEquals("https://a.com/x?y#z", (AppRequest.from(tab) as AppRequest.Link).url)
+        assertTrue(tab.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+
+        val window = checkNotNull(LinkRequest.from(CustomTabsIntent.Builder().build().intent.setData(plain.data), app)).intent(context)
+        val info = checkNotNull(packages.resolveActivity(window, 0)).activityInfo
+        assertEquals("com.levochkaa.openarc.LinkActivity", info.name)
+        assertFalse(info.exported)
+        assertEquals("https://a.com/x?y#z", window.dataString)
+        assertEquals("com.other", LinkRequest.client(window))
+        assertEquals("closing it leads back to the app", 0, window.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        val optedOut = CustomTabsIntent.setAlwaysUseBrowserUI(CustomTabsIntent.Builder().build().intent).setData(plain.data)
+        assertFalse(checkNotNull(LinkRequest.from(optedOut, null)).isOverApp)
+        assertNull(LinkRequest.from(Intent(Intent.ACTION_VIEW, Uri.parse("file:///etc/hosts")), app))
     }
 
     @Test

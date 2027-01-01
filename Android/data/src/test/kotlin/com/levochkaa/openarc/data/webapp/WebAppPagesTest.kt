@@ -26,12 +26,12 @@ class WebAppPagesTest {
     private val inBrowser = mutableListOf<String>()
     private var isAppClosed = false
     private val pages = WebAppPages(engine, app).apply {
-        listener = object : WebAppPages.Listener {
+        listener = object : SitePages.Listener {
             override fun onOpenInBrowser(url: String) {
                 inBrowser += url
             }
 
-            override fun onAppClosed() {
+            override fun onWindowClosed() {
                 isAppClosed = true
             }
 

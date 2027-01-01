@@ -306,6 +306,10 @@ internal class WebViewPageEngine(val engine: WebViewEngine, val activity: Activi
         return true
     }
 
+    override fun setClient(packageName: String?) {
+        questions.client = packageName
+    }
+
     override fun exitFullscreen(): Boolean = leaveFullscreen()
 
     /** WebView draws into a bitmap by software, which leaves out video and some WebGL. */
