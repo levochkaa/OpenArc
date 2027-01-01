@@ -1,0 +1,281 @@
+package com.levochkaa.openarc.engine.chromium
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BlendMode
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.SystemClock
+import android.view.PixelCopy
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import androidx.core.graphics.createBitmap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import org.chromium.chrome.browser.compositor.CompositorSurfaceManager
+
+/**
+ * Gives Chromium a [PageSurface] in place of its own two surface views. SurfaceControl stays off: it would put the page
+ * in layers of its own, which nothing can take a picture of.
+ */
+internal class PageSurfaceManager(parent: ViewGroup, private val client: CompositorSurfaceManager.SurfaceManagerCallbackTarget) :
+    CompositorSurfaceManager, SurfaceHolder.Callback2 {
+    private val view = PageSurface(parent.context)
+    private var surface: Surface? = null
+
+    /** Chromium wants a surface; it may ask before there is one. */
+    private var isRequested = false
+    private var isOwned = false
+    private var width = 0
+    private var height = 0
+
+    init {
+        view.holder.setFormat(FORMAT)
+        view.holder.addCallback(this)
+        parent.addView(view, MATCH_PARENT, MATCH_PARENT)
+    }
+
+    override fun requestSurface(format: Int) {
+        // A page has no transparency, whatever format is asked for.
+        if (isOwned) disown(isGone = false)
+        isRequested = true
+        own()
+    }
+
+    private fun own() {
+        val surface = surface ?: return
+        if (!isRequested || isOwned) return
+        isOwned = true
+        client.surfaceCreated(surface)
+        if (width > 0) client.surfaceChanged(surface, FORMAT, width, height)
+    }
+
+    private fun disown(isGone: Boolean) {
+        val surface = surface ?: return
+        if (!isOwned) return
+        isOwned = false
+        client.surfaceDestroyed(surface, isGone)
+    }
+
+    /** The graphics process is gone, and its side of the surface with it: a view attached again makes a new one. */
+    override fun recreateSurface() {
+        view.post {
+            val parent = view.parent as? ViewGroup ?: return@post
+            parent.removeView(view)
+            view.forget()
+            parent.addView(view, MATCH_PARENT, MATCH_PARENT)
+        }
+    }
+
+    override fun getFormatOfOwnedSurface() = if (isOwned) FORMAT else PixelFormat.UNKNOWN
+
+    /** There is one surface, so none is ever left over. */
+    override fun doneWithUnownedSurface() = Unit
+
+    override fun shutDown() {
+        disown(isGone = true)
+        isRequested = false
+        view.holder.removeCallback(this)
+        (view.parent as? ViewGroup)?.removeView(view)
+        surface = null
+    }
+
+    override fun setBackgroundDrawable(background: Drawable?) = Unit
+
+    override fun setWillNotDraw(willNotDraw: Boolean) = Unit
+
+    override fun setVisibility(visibility: Int) {
+        view.visibility = visibility
+    }
+
+    override fun getActiveSurfaceView(): View = view
+
+    override fun hasSurfaceControl() = false
+
+    override fun wantsFrames() = true
+
+    override fun onFrame() = view.drawn()
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        surface = holder.surface
+        width = 0
+        own()
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        this.width = width
+        this.height = height
+        surface?.takeIf { isOwned }?.let { client.surfaceChanged(it, FORMAT, width, height) }
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        disown(isGone = true)
+        surface = null
+    }
+
+    override fun surfaceRedrawNeeded(holder: SurfaceHolder) = Unit
+
+    /** The window waits with its own picture, so the page does not come after it. */
+    override fun surfaceRedrawNeededAsync(holder: SurfaceHolder, drawingFinished: Runnable) =
+        if (isOwned) client.surfaceRedrawNeededAsync(drawingFinished) else drawingFinished.run()
+
+    private companion object {
+        const val FORMAT = PixelFormat.OPAQUE
+    }
+}
+
+/**
+ * The page in a layer under the window. It cuts the hole it shows through itself: the system's own also cuts through
+ * every glass that draws this view again, while a plain one only leaves that glass empty there, for the page's picture.
+ */
+@SuppressLint("ViewConstructor")
+internal class PageSurface(context: Context) : SurfaceView(context) {
+    private val hole = Paint().apply { blendMode = BlendMode.CLEAR }
+    private val whole = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val pictures = PagePictures(::copy) { onPicture() }
+    private val place = Rect()
+    private val refresh = Runnable {
+        isRefreshing = false
+        pictures.takeWhole()
+    }
+    private var isRefreshing = false
+
+    /** Glass has a new picture to show. */
+    var onPicture: () -> Unit = {}
+
+    /** There is something under the hole. It stays true while the app is away: the window comes back with the page. */
+    private var isOpen = false
+    private var changedAt = 0L
+    private var drawnAt = 0L
+    private var frames = 0
+    private var onFrame: (() -> Unit)? = null
+
+    /** Not the system's drawing, which cuts its own hole. */
+    @SuppressLint("MissingSuperCall")
+    override fun draw(canvas: Canvas) = cut(canvas)
+
+    override fun dispatchDraw(canvas: Canvas) = cut(canvas)
+
+    private fun cut(canvas: Canvas) = when {
+        // Glass before Android 12 blurs a picture the processor makes.
+        !canvas.isHardwareAccelerated -> drawPicture(canvas, whole)
+        isOpen -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), hole)
+        // The system moves the layer with a view that draws.
+        else -> canvas.drawColor(Color.TRANSPARENT)
+    }
+
+    /** Another page is to show: until it draws, the surface holds the last one. */
+    fun changePage() {
+        changedAt = SystemClock.uptimeMillis()
+        frames = 0
+    }
+
+    fun drawn() {
+        drawnAt = SystemClock.uptimeMillis()
+        frames++
+        if (!isOpen) {
+            isOpen = true
+            invalidate()
+        }
+        onFrame?.let { postOnAnimation(it) }
+        onFrame = null
+        pictures.pageDrawn()
+        if (!isRefreshing) isRefreshing = postDelayed(refresh, WHOLE_TIME)
+    }
+
+    /** The page is scrolled this far now; the glass over it follows before its next picture. */
+    fun scrolled(offset: Int) {
+        val step = offset - pictures.scroll
+        if (step == 0) return
+        pictures.scroll = offset
+        pictures.ahead = if (abs(step) < height / 4) step else 0
+        removeCallbacks(rest)
+        postDelayed(rest, REST_TIME)
+        if (pictures.part != null) onPicture()
+    }
+
+    /** The scrolling is over, so the glass stops where the page is. */
+    private val rest = Runnable {
+        pictures.ahead = 0
+        onPicture()
+    }
+
+    /** Runs [action] once the page's next frame is on the screen. What is heard of may be the one before it. */
+    fun afterNextFrame(action: () -> Unit) {
+        onFrame = action
+    }
+
+    /** The surface is a new one. */
+    fun forget() {
+        isOpen = false
+        frames = 0
+        pictures.forget()
+    }
+
+    fun want(area: Rect) {
+        place.set(0, 0, width, height)
+        pictures.want(area, place)
+    }
+
+    fun drawPicture(canvas: Canvas, paint: Paint) = pictures.draw(canvas, paint, isUnder = paint.blendMode == BlendMode.DST_OVER)
+
+    /**
+     * Whether the page chosen last is there. The first frame may have been on its way before the page changed; the only one
+     * after a while is the new page's.
+     */
+    val showsPage: Boolean
+        get() = frames > 1 || frames == 1 && (drawnAt - changedAt > ONE_FRAME || SystemClock.uptimeMillis() - changedAt > SETTLED)
+
+    /** What the page last drew, or null before its first frame. */
+    fun snapshot(width: Int, height: Int): Bitmap? {
+        if (!showsPage) return null
+        val bitmap = createBitmap(width, height)
+        val end = CountDownLatch(1)
+        var isCopied = false
+        val surface = holder.surface?.takeIf { it.isValid } ?: return null
+        // Whoever asks may show another page the moment this returns.
+        PixelCopy.request(surface, null, bitmap, {
+            isCopied = it == PixelCopy.SUCCESS
+            end.countDown()
+        }, worker)
+        return bitmap.takeIf { end.await(COPY_TIME, TimeUnit.MILLISECONDS) && isCopied }
+    }
+
+    /** On a thread of its own: before Android 14 the one that asks waits. */
+    private fun copy(area: Rect, bitmap: Bitmap, completion: (Boolean) -> Unit) {
+        val surface = holder.surface
+        worker.post {
+            val end = { isCopied: Boolean -> main.post { completion(isCopied) } }
+            // The surface may be gone by now.
+            runCatching { PixelCopy.request(surface, area, bitmap, { end(it == PixelCopy.SUCCESS) }, worker) }.onFailure { end(false) }
+        }
+    }
+
+    companion object {
+        private const val ONE_FRAME = 50
+        private const val SETTLED = 400
+        private const val COPY_TIME = 300L
+
+        /** No page that scrolls leaves out so many frames. */
+        private const val REST_TIME = 40L
+
+        /** How old the picture of the whole page may get. */
+        private const val WHOLE_TIME = 300L
+
+        private val main = Handler(Looper.getMainLooper())
+        private val worker by lazy { Handler(HandlerThread("page pictures").apply { start() }.looper) }
+    }
+}

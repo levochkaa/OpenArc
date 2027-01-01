@@ -5,8 +5,10 @@ import android.app.ActivityManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.View
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
@@ -22,6 +24,7 @@ import com.levochkaa.openarc.engine.PageDialog
 import com.levochkaa.openarc.engine.PageDialogResponse
 import com.levochkaa.openarc.engine.PageEngine
 import com.levochkaa.openarc.engine.PageInsets
+import com.levochkaa.openarc.engine.PageLayer
 import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageText
@@ -67,6 +70,7 @@ import uniffi.openarc_core.coreFaviconRankedUrls
 class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngine, internal val activity: ChromiumActivity) :
     PageEngine {
     override val view = PageHost(activity)
+    override val layer get() = view
     override var listener: PageEngine.Listener? = null
 
     internal val questions = PageQuestions(
@@ -506,6 +510,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
     internal fun onScroll(page: ChromiumPage, scroll: PageScroll) {
         if (!isSelected(page)) return
+        view.scrolled(scroll.offset)
         listener?.onScroll(page.id, scroll)
     }
 
@@ -721,8 +726,9 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
  * Holds Chromium's page view behind the browser's bars. The page starts below the top inset, which the browser fills
  * with an opaque strip anyway, and reaches behind the bottom bar, which Chromium knows as its own bottom controls.
  */
-class PageHost internal constructor(activity: ChromiumActivity) : android.widget.FrameLayout(activity) {
+class PageHost internal constructor(activity: ChromiumActivity) : android.widget.FrameLayout(activity), PageLayer {
     private var holder: CompositorViewHolder? = null
+    private val surface get() = holder?.descendant<PageSurface>()
     private var isPageShown = false
 
     internal var insets = PageInsets()
@@ -758,7 +764,7 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
     }
 
     internal fun changePage() {
-        holder?.let(TextureSurfaceManager::changePage)
+        surface?.changePage()
     }
 
     private fun place() {
@@ -769,10 +775,10 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
         if (!isFullscreen) setMargins(insets.left, insets.top, insets.right, 0)
     }
 
-    internal val hasDrawn: Boolean get() = holder?.let(TextureSurfaceManager::hasDrawn) == true
+    internal val hasDrawn: Boolean get() = surface?.showsPage == true
 
     internal fun afterNextFrame(action: () -> Unit) {
-        holder?.let { TextureSurfaceManager.afterNextFrame(it, action) }
+        surface?.afterNextFrame(action)
     }
 
     internal fun snapshot(area: Rect?, width: Int, page: ChromiumPage): Bitmap? {
@@ -780,8 +786,7 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
         val source = area ?: Rect(0, 0, this.width, height)
         if (source.isEmpty || width <= 0 || holder.width == 0 || holder.height == 0) return null
         val scale = width.toFloat() / source.width()
-        val picture = TextureSurfaceManager.snapshot(
-            holder,
+        val picture = surface?.snapshot(
             (holder.width * scale).roundToInt().coerceAtLeast(1),
             (holder.height * scale).roundToInt().coerceAtLeast(1),
         ) ?: return null
@@ -810,6 +815,27 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
             bitmap.fillStrip(top = ((holder.top - source.top) * scale).roundToInt(), depth = (16 * dp).roundToInt())
         }
         return bitmap
+    }
+
+    // The layer the page is in
+
+    override val view: View get() = this
+    override var onPicture: () -> Unit = {}
+
+    override fun want(area: Rect) {
+        val holder = holder?.takeIf { isPageShown } ?: return
+        val surface = surface ?: return
+        surface.onPicture = onPicture
+        surface.want(Rect(area).apply { offset(-holder.left, -(holder.top + pull.roundToInt())) })
+    }
+
+    internal fun scrolled(offset: Int) {
+        surface?.scrolled(offset)
+    }
+
+    override fun draw(canvas: Canvas, paint: Paint) {
+        val holder = holder?.takeIf { isPageShown } ?: return
+        canvas.withTranslation(holder.left.toFloat(), holder.top + pull) { surface?.drawPicture(this, paint) }
     }
 
     /** Where the page's own corner is in this view, in pixels. */

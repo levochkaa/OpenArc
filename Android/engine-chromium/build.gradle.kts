@@ -12,4 +12,5 @@ dependencies {
     compileOnly(libs.constraintlayout)
     compileOnly(libs.coordinatorlayout)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }

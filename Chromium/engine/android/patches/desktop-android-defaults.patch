@@ -55,8 +55,8 @@ index 5b93ba44..4afe04c2 100644
 +  feature_overrides.EnableFeature(
 +      switches::kAvoidAutoTriggerListAccountsOnStale);
 +  feature_overrides.DisableFeature(media::kMediaDrmPreprovisioning);
-+  // It plays in a window of its own under a hole in the page, which a page that
-+  // draws into a TextureView cannot have: the video was black.
++  // It plays in a window of its own under a hole in the page, which the opaque
++  // surface of OpenArc's pages cannot have: the video was black.
 +  feature_overrides.DisableFeature(media::kOverlayFullscreenVideo);
 +#if 0  // BUILDFLAG(IS_DESKTOP_ANDROID)
    // Nota bene: Anything here is expected to be short-lived, unless deemed too

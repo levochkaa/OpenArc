@@ -61,10 +61,22 @@ the same moments through `createBrowserView`, `onWindowDestroyed` and the other 
 
 Things to know when changing it:
 
-- Pages draw into a `TextureView` (`TextureSurfaceManager`). A `SurfaceView` lies outside the window's picture, so glass
-  could not blur it and cards could not move it.
-- A full screen video draws with its page: Chrome's window for it lies under a hole in the page, which a `TextureView`
-  cannot have (`OverlayFullscreenVideo` is off). Protected video therefore plays only in the quality a site gives
+- Pages draw into a `SurfaceView` (`PageSurface`), a layer of the system's under the window. In a `TextureView`, as they
+  did at first, each frame of a page waits for the window's next one: on a busy device one in five came late while
+  scrolling, and in Chrome one in a hundred. SurfaceControl is off (`hasSurfaceControl`), as nothing could take a picture
+  of the page then.
+- `PageSurface` cuts the hole the page shows through itself. The system's own hole goes through every glass that draws the
+  page's view again, while a plain `CLEAR` leaves only that glass empty there. `GlassBackdrop.fillHole` puts a small
+  picture of the page in (`PageLayer`, `PagePictures`). Glass asks for its part each time it draws, and the part is copied
+  once the page has drawn again. The picture is a frame or two late, so it is drawn as far on as the page has scrolled.
+- The system puts that layer where the page's view was drawn last, and glass draws it again: in a menu that opens, at a
+  part of the size. `GlassBackdrop.settleLayer` goes over it once more after everything else. The layer also changes a
+  frame before the window does, so whatever is to cover a page that changes has to be on the screen first
+  (`Flights.handOver`).
+- No parent of the page may fade or become a layer of its own: the hole would only go through that. Moving, scaling and
+  round corners are fine.
+- A full screen video draws with its page: Chrome's window for it lies under a hole in the page, which an opaque
+  surface cannot have (`OverlayFullscreenVideo` is off). Protected video therefore plays only in the quality a site gives
   software decoding.
 - The whole app is what gets small when a video goes on outside it (`MiniPlayer`), so the video first has to fill the
   page. Chrome does that for one in full screen; for one in its place on the page `PageBridge.showVideoAlone` puts it in

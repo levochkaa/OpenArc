@@ -2,6 +2,7 @@ package com.levochkaa.openarc.engine.chromium
 
 import android.animation.ObjectAnimator
 import android.graphics.Bitmap
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import com.levochkaa.openarc.bridge.PageBridge
@@ -100,7 +101,7 @@ internal class ChromiumLinkPreview private constructor(
 
     override fun picture(): Bitmap? {
         if (!hasDocument || !hasPainted) return null
-        return (picture?.view as? ViewGroup)?.let(TextureSurfaceManager::find)?.takeIf { it.isAvailable }?.bitmap
+        return (picture?.view as? ViewGroup)?.descendant<TextureView>()?.takeIf { it.isAvailable }?.bitmap
     }
 
     override fun keep(open: () -> Unit) = owner.keepPreview(this, open)

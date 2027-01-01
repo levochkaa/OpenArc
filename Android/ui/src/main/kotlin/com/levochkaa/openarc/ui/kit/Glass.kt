@@ -10,6 +10,7 @@ import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
@@ -20,6 +21,9 @@ import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withMatrix
+import com.levochkaa.openarc.engine.PageLayer
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -118,12 +122,10 @@ enum class GlassLevel {
 
 /**
  * Holds what glass surfaces above it show through: it keeps its children's drawing in a node the surfaces draw again,
- * blurred. A page the window's compositor draws, outside the view tree, gives its picture through [pagePicture].
+ * blurred. A page in a [layer] of its own leaves a hole in that node, which its picture fills for the glass.
  */
 class GlassBackdrop(context: Context) : FrameLayout(context) {
-    /** Draws the page's part of the backdrop, scaled, into a canvas the size of this view; false when it cannot. */
-    var pagePicture: ((Canvas) -> Boolean)? = null
-
+    internal var layer: PageLayer? = null
     private val node = RenderNode("backdrop")
     private val surfaces = mutableSetOf<GlassView>()
     private var isDrawingPicture = false
@@ -161,11 +163,50 @@ class GlassBackdrop(context: Context) : FrameLayout(context) {
         return true
     }
 
+    /** From the page's pixels to this view's; null while no page shows in the layer. */
+    private fun pagePlace(layer: PageLayer): Matrix? {
+        if (!layer.view.isShown) return null
+        val place = Matrix()
+        var view = layer.view
+        while (view !== this) {
+            place.postConcat(view.matrix)
+            place.postTranslate(view.left.toFloat(), view.top.toFloat())
+            view = view.parent as? View ?: return null
+        }
+        return place
+    }
+
+    /** Glass over [area] of this view needs the page under it. */
+    internal fun wantPage(area: RectF) {
+        val layer = layer ?: return
+        val back = Matrix()
+        if (pagePlace(layer)?.invert(back) != true) return
+        val part = RectF()
+        back.mapRect(part, area)
+        layer.want(Rect().apply(part::roundOut))
+    }
+
+    /** Puts the page, and [color] where there is none, under what [drawNode] drew. */
+    internal fun fillHole(canvas: Canvas, color: Int) {
+        val layer = layer ?: return
+        pagePlace(layer)?.let { place -> canvas.withMatrix(place) { layer.draw(this, under) } }
+        canvas.drawColor(color, BlendMode.DST_OVER)
+    }
+
+    private val under = Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.DST_OVER }
+
+    /**
+     * The system puts the page's layer where the page was last drawn. Glass draws it again, in a menu that opens or closes
+     * at a part of the size, so after all the glass this goes over it once more without drawing any of it.
+     */
+    internal fun settleLayer(canvas: Canvas) {
+        if (layer != null && canvas.isHardwareAccelerated) canvas.withClip(0, 0, 0, 0) { drawRenderNode(node) }
+    }
+
     internal fun drawPicture(canvas: Canvas) {
         isDrawingPicture = true
         try {
             background?.draw(canvas)
-            pagePicture?.invoke(canvas)
             super.dispatchDraw(canvas)
         } finally {
             isDrawingPicture = false
@@ -354,10 +395,12 @@ class GlassView(context: Context) : FrameLayout(context) {
         }
         getLocationInWindow(here)
         source.getLocationInWindow(there)
+        wantPage(source)
         val isDrawn = small.record(width, height) { recording ->
-            recording.drawColor(Palette.of(context).background)
+            val color = Palette.of(context).background
+            if (source.layer == null) recording.drawColor(color)
             recording.translate((there[0] - here[0]).toFloat(), (there[1] - here[1]).toFloat())
-            source.drawNode(recording)
+            source.drawNode(recording).also { if (it) source.fillHole(recording, color) }
         }
         if (!isDrawn) return false
         small.alpha = if (bends) 1f else paneAlpha
@@ -371,6 +414,13 @@ class GlassView(context: Context) : FrameLayout(context) {
             small.draw(canvas)
         }
         return true
+    }
+
+    /** What the blur takes in from around the pane does not show: its edges mirror the pane itself. */
+    private fun wantPage(source: GlassBackdrop) {
+        rect.set(0f, 0f, width.toFloat(), height.toFloat())
+        rect.offset((here[0] - there[0]).toFloat(), (here[1] - there[1]).toFloat())
+        source.wantPage(rect)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -398,6 +448,7 @@ class GlassView(context: Context) : FrameLayout(context) {
         val small = this.picture?.takeIf { it.width == w && it.height == h } ?: GlassPicture(w, h).also { this.picture = it }
         getLocationInWindow(here)
         source.getLocationInWindow(there)
+        wantPage(source)
         val picture = small.canvas
         val saved = picture.save()
         picture.drawColor(Palette.of(context).background)

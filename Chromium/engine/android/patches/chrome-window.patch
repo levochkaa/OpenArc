@@ -20,10 +20,9 @@ index d70524d7..8e58c6bc 100644
          SwipeHandler swipeHandler = layoutManager.getToolbarSwipeHandler();
          if (controlContainer != null
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorSurfaceManager.java b/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorSurfaceManager.java
-index 60aa2727..6ed4ef02 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorSurfaceManager.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorSurfaceManager.java
-@@ -68,4 +68,18 @@ public interface CompositorSurfaceManager {
+@@ -68,4 +68,26 @@
  
      /** Gets the active {@link SurfaceView}. */
      @Nullable View getActiveSurfaceView();
@@ -36,6 +35,14 @@ index 60aa2727..6ed4ef02 100644
 +        return true;
 +    }
 +
++    /** OpenArc: whether {@link #onFrame} wants each frame of the surface. */
++    default boolean wantsFrames() {
++        return false;
++    }
++
++    /** OpenArc: the surface has a new frame. */
++    default void onFrame() {}
++
 +    /** OpenArc: makes the surface manager of a {@link CompositorView}. */
 +    interface Factory {
 +        CompositorSurfaceManager create(
@@ -43,10 +50,9 @@ index 60aa2727..6ed4ef02 100644
 +    }
  }
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorView.java b/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorView.java
-index 2461e5d5..52623b2c 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorView.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/compositor/CompositorView.java
-@@ -127,6 +127,20 @@ public class CompositorView extends FrameLayout
+@@ -127,6 +127,20 @@
      private boolean mIsSurfaceControlEnabled;
      private boolean mSelectionHandlesActive;
  
@@ -67,7 +73,7 @@ index 2461e5d5..52623b2c 100644
      private boolean mRenderHostNeedsDidSwapBuffersCallback;
  
      private boolean mHaveSwappedFramesSinceSurfaceCreated;
-@@ -200,7 +214,7 @@ public class CompositorView extends FrameLayout
+@@ -200,7 +214,7 @@
       * initialized inside the first call to {@link #setRootView}.
       */
      private void initializeIfOnUiThread() {
@@ -76,7 +82,7 @@ index 2461e5d5..52623b2c 100644
          mScreenStateReceiver = new ScreenStateReceiverWorkaround();
  
          // Cover the black surface before it has valid content.  Set this placeholder view to
-@@ -517,6 +531,7 @@ public class CompositorView extends FrameLayout
+@@ -517,6 +531,7 @@
      }
  
      private boolean canUseSurfaceControl() {
@@ -84,7 +90,7 @@ index 2461e5d5..52623b2c 100644
          if (mSelectionHandlesActive || mPreferRgb565ForDisplay || !mIsSurfaceControlEnabled) {
              return false;
          }
-@@ -620,7 +635,9 @@ public class CompositorView extends FrameLayout
+@@ -620,7 +635,9 @@
          if (mNativeCompositorView == null) return;
  
          InputTransferToken browserInputToken = null;
@@ -95,7 +101,25 @@ index 2461e5d5..52623b2c 100644
              Window window = mWindowAndroid.getWindow();
              if (window != null) {
                  AttachedSurfaceControl rootSurfaceControl = window.getRootSurfaceControl();
-@@ -1038,7 +1055,7 @@ public class CompositorView extends FrameLayout
+@@ -855,7 +872,8 @@
+                     mRenderHostNeedsDidSwapBuffersCallback
+                             || mFramesUntilHideBackground > 0
+                             || mDrawingFinishedCallback != null
+-                            || mWaitingForSwapAfterUnpause;
++                            || mWaitingForSwapAfterUnpause
++                            || mCompositorSurfaceManager.wantsFrames();
+         }
+         CompositorViewJni.get()
+                 .setDidSwapBuffersCallbackEnabled(mNativeCompositorView, needsSwapCallback);
+@@ -916,6 +934,7 @@
+         mWaitingForSwapAfterUnpause = false;
+ 
+         mRenderHost.didSwapBuffers(swappedCurrentSize, mFramesUntilHideBackground);
++        mCompositorSurfaceManager.onFrame();
+ 
+         updateNeedsDidSwapBuffersCallback();
+     }
+@@ -1038,7 +1057,7 @@
  
      private void createCompositorSurfaceManager() {
          if (mNativeCompositorView == null) return;

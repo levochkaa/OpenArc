@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.hardware.Sensor
 import android.hardware.SensorManager
@@ -25,6 +26,7 @@ import androidx.core.view.children
 import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import com.levochkaa.openarc.engine.PageLayer
 import com.levochkaa.openarc.ui.R
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +122,18 @@ class WindowView(
 
     /** The content and the chrome over it, a panel too: what a menu or a question lies on. */
     internal val scene = GlassBackdrop(context)
+
+    /** The layer of the page in [content], for the glass over it. */
+    var pageLayer: PageLayer? = null
+        set(value) {
+            field = value
+            content.layer = value
+            scene.layer = value
+            value?.onPicture = {
+                content.invalidateGlass()
+                scene.invalidateGlass()
+            }
+        }
 
     /** Lies in [chrome] under a panel; a touch closes that. */
     var catcher: View? = null
@@ -363,6 +377,12 @@ class WindowView(
 
     /** A key with no overlay open, before the page, which takes every key it gets. */
     var onKey: (KeyEvent) -> Boolean = { false }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        content.settleLayer(canvas)
+        scene.settleLayer(canvas)
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (overlays.isEmpty()) return onKey(event) || super.dispatchKeyEvent(event)

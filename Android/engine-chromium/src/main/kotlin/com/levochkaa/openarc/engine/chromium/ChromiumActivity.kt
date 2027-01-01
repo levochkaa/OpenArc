@@ -81,7 +81,7 @@ abstract class ChromiumActivity : ChromeActivity() {
     )
 
     override fun performPreInflationStartup() {
-        CompositorView.setSurfaceManagerFactory(::TextureSurfaceManager)
+        CompositorView.setSurfaceManagerFactory(::PageSurfaceManager)
         ChromiumDownloads.takeInterface()
         super.performPreInflationStartup()
     }
@@ -228,15 +228,15 @@ abstract class ChromiumActivity : ChromeActivity() {
             if (anchor != View.NO_ID && findViewById<View>(anchor) == null) removeView(child)
         }
     }
+}
 
-    private inline fun <reified T : View> ViewGroup.descendant(): T? = descendant(T::class.java)
+internal inline fun <reified T : View> ViewGroup.descendant(): T? = descendant(T::class.java)
 
-    private fun <T : View> ViewGroup.descendant(type: Class<T>): T? {
-        for (index in 0 until childCount) {
-            val child = getChildAt(index)
-            if (type.isInstance(child)) return type.cast(child)
-            (child as? ViewGroup)?.descendant(type)?.let { return it }
-        }
-        return null
+internal fun <T : View> ViewGroup.descendant(type: Class<T>): T? {
+    for (index in 0 until childCount) {
+        val child = getChildAt(index)
+        if (type.isInstance(child)) return type.cast(child)
+        (child as? ViewGroup)?.descendant(type)?.let { return it }
     }
+    return null
 }

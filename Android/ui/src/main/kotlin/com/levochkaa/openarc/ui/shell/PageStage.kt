@@ -85,6 +85,8 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
 
     /** Between the bands at the sides and under the one at the top. */
     val pageSize: Size get() = Size(width - insets.left - insets.right, height - insets.top)
+    val pageLeft: Int get() = insets.left
+    val pageTop: Int get() = insets.top
 
     var showsPage = false
         set(value) {

@@ -193,6 +193,7 @@ class BrowserWindow(
         shade = black()
         logo = HomeLogo(activity).apply { checkId = "browser.homeLogo" }
         stage = PageStage(activity, workspace.engine.view)
+        view.pageLayer = workspace.engine.layer
         cards = CardLayer(activity)
         veil = black()
         catcher = View(activity).apply {

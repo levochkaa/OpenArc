@@ -1,6 +1,7 @@
 package com.levochkaa.openarc.ui.shell
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.View
 import com.levochkaa.openarc.ui.kit.Curves
@@ -36,13 +37,35 @@ internal class Flights(private val window: BrowserWindow) {
     /**
      * Runs [open], whose new tab takes the page of a link's preview, [picture] its last frame. The engine draws that page
      * a third of a second later; until then the picture stands in for it when it [isWhole], as large as the page.
+     *
+     * The page in a layer of its own changes before the window draws the flight, so the old one's picture is put over it
+     * first.
      */
     fun handOver(picture: Bitmap?, isWhole: Boolean, open: () -> Unit) {
-        preview = Preview(picture, isWhole)
-        try {
-            open()
-        } finally {
-            preview = null
+        var isOver = false
+        val hand = hand@{
+            if (isOver) return@hand
+            isOver = true
+            val last = turn
+            preview = Preview(picture, isWhole)
+            try {
+                open()
+            } finally {
+                preview = null
+            }
+            // Something has come over the page meanwhile, so nothing flies.
+            if (turn == last) stage.coverAlpha = 0f
+        }
+        val tab = window.tab
+        if (tab == null || !window.showsWebPage || window.workspace.engine.layer == null) return hand()
+        val size = stage.pageSize
+        val area = Rect(stage.pageLeft, stage.pageTop, stage.pageLeft + size.width, stage.pageTop + size.height)
+        window.workspace.snapshot(tab.id, area, size.width) { old ->
+            if (old == null) return@snapshot hand()
+            stage.cover(old, window.pageColor(tab, tab.id))
+            view.viewTreeObserver.registerFrameCommitCallback { view.post(hand) }
+            // A window that is not on the screen draws nothing.
+            view.postDelayed(hand, COVER_TIME)
         }
     }
 
@@ -177,6 +200,9 @@ internal class Flights(private val window: BrowserWindow) {
     private companion object {
         /** The longest a page may take to draw before it shows as it is, in milliseconds. */
         const val DRAWING_TIME = 1000L
+
+        /** The longest the old page's picture may take to cover it. */
+        const val COVER_TIME = 100L
 
         /** What a page that opened over another one grows from. */
         const val SMALL = 0.78f
