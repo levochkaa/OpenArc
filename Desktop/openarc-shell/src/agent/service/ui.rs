@@ -1269,7 +1269,9 @@ fn press(handle: AnyWindowHandle, key: &Keystroke, cx: &mut App) -> Result<(), S
             }
         }
     }
-    if !tests_protected() && (marked || kept.is_some()) {
+    // Escape chooses nothing in a menu and only closes it. In a question it is an answer.
+    let leaves_menu = key.key == "escape" && !key.modifiers.modified() && handle.downcast::<MenuPanel>().is_some();
+    if !tests_protected() && !leaves_menu && (marked || kept.is_some()) {
         let control = kept.or(focused).map_or_else(|| "What has the keyboard".to_owned(), UiControl::title);
         return Err(core::person_only_refusal(&control));
     }

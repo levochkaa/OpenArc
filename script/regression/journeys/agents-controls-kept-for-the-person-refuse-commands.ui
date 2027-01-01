@@ -14,3 +14,15 @@ click browser.settings.pane.advanced
 ! openarc settings set agent-access off
 ! openarc settings set agent-auto-approve off
 press Mod+W
+# A site's setting: Escape chooses nothing and closes the menu, not what is under it.
+openarc open {site}/red.html
+hover browser.sidebar.url
+click browser.site.controls
+click browser.site-control.setting.developerMode
+wait menuitem "All Site Settings…"
+! click menuitem "Off"
+! press ArrowDown
+! press Enter
+press Escape
+wait menuitem "All Site Settings…" --gone
+expect browser.site-control.setting.developerMode

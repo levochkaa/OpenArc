@@ -14946,12 +14946,18 @@
           "do": "command",
           "target": "Settings > Advanced > Agents (`browser.settings.agent-access`)",
           "detail": "`openarc ui click`, then `openarc settings set agent-access off` and `agent-auto-approve off`"
+        },
+        {
+          "do": "command",
+          "target": "The menu of Developer Mode in the site control center",
+          "detail": "`openarc ui click` on Off, `openarc ui press ArrowDown` and `Enter`, then `Escape`"
         }
       ],
       "expect": [
-        "Every one of these commands is refused with a line that says the control is for the person only",
+        "Every one of these commands but the last is refused with a line that says the control is for the person only",
         "The site's question still shows, unanswered, after them",
-        "Both switches keep their values"
+        "Both switches keep their values",
+        "Escape closes the menu with no choice, and the site control center stays"
       ],
       "needs": [],
       "sources": [],
