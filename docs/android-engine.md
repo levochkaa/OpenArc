@@ -69,6 +69,8 @@ Things to know when changing it:
   page's view again, while a plain `CLEAR` leaves only that glass empty there. `GlassBackdrop.fillHole` puts a small
   picture of the page in (`PageLayer`, `PagePictures`). Glass asks for its part each time it draws, and the part is copied
   once the page has drawn again. The picture is a frame or two late, so it is drawn as far on as the page has scrolled.
+  The strip under the clock has a picture of its own (`PageSurface.topPictures`): its blur asks for it with every frame,
+  and one picture for it and the bar would be the whole page.
 - The system puts that layer where the page's view was drawn last, and glass draws it again: in a menu that opens, at a
   part of the size. `GlassBackdrop.settleLayer` goes over it once more after everything else. The layer also changes a
   frame before the window does, so whatever is to cover a page that changes has to be on the screen first

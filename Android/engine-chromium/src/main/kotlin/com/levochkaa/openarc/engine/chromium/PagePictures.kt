@@ -17,6 +17,8 @@ import kotlin.math.abs
  */
 internal class PagePictures(
     private val copy: (area: Rect, bitmap: Bitmap, completion: (Boolean) -> Unit) -> Unit,
+    /** No panel opens over this part of the page, so it needs none of the rest. */
+    private val isPartOnly: Boolean = false,
     private val onPicture: () -> Unit,
 ) {
     /** The part of the page a picture shows, and how far that was scrolled. */
@@ -54,7 +56,7 @@ internal class PagePictures(
         this.page.set(page)
         wanted.union(inside)
         if (isOld || part?.area?.contains(inside) != true) take()
-        if (whole == null) takeWhole()
+        if (whole == null && !isPartOnly) takeWhole()
     }
 
     fun pageDrawn() {

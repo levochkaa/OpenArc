@@ -105,6 +105,13 @@ class PagePicturesTest {
     }
 
     @Test
+    fun `the strip under the clock takes no picture of the rest`() {
+        val top = PagePictures({ area, bitmap, end -> all += Copy(Rect(area), bitmap, end) }, isPartOnly = true) { news++ }
+        top.want(Rect(0, 0, 1000, 60), page)
+        assertEquals(Rect(0, 0, 1000, 160), all.single().area)
+    }
+
+    @Test
     fun `a failed copy keeps the last picture`() {
         pictures.want(bar, page)
         parts.last().end(true)

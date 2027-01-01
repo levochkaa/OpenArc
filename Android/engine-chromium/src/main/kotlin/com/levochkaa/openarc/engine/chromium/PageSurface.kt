@@ -146,6 +146,9 @@ internal class PageSurface(context: Context) : SurfaceView(context) {
     private val hole = Paint().apply { blendMode = BlendMode.CLEAR }
     private val whole = Paint(Paint.FILTER_BITMAP_FLAG)
     private val pictures = PagePictures(::copy) { onPicture() }
+
+    /** What is under the clock, by itself: one picture down to the bar would be of the whole page, and so a coarse one. */
+    private val topPictures = PagePictures(::copy, isPartOnly = true) { onPicture() }
     private val place = Rect()
     private val refresh = Runnable {
         isRefreshing = false
@@ -193,6 +196,7 @@ internal class PageSurface(context: Context) : SurfaceView(context) {
         onFrame?.let { postOnAnimation(it) }
         onFrame = null
         pictures.pageDrawn()
+        topPictures.pageDrawn()
         if (!isRefreshing) isRefreshing = postDelayed(refresh, WHOLE_TIME)
     }
 
@@ -200,16 +204,19 @@ internal class PageSurface(context: Context) : SurfaceView(context) {
     fun scrolled(offset: Int) {
         val step = offset - pictures.scroll
         if (step == 0) return
-        pictures.scroll = offset
-        pictures.ahead = if (abs(step) < height / 4) step else 0
+        for (part in listOf(pictures, topPictures)) {
+            part.scroll = offset
+            part.ahead = if (abs(step) < height / 4) step else 0
+        }
         removeCallbacks(rest)
         postDelayed(rest, REST_TIME)
-        if (pictures.part != null) onPicture()
+        if (pictures.part != null || topPictures.part != null) onPicture()
     }
 
     /** The scrolling is over, so the glass stops where the page is. */
     private val rest = Runnable {
         pictures.ahead = 0
+        topPictures.ahead = 0
         onPicture()
     }
 
@@ -223,14 +230,20 @@ internal class PageSurface(context: Context) : SurfaceView(context) {
         isOpen = false
         frames = 0
         pictures.forget()
+        topPictures.forget()
     }
 
     fun want(area: Rect) {
         place.set(0, 0, width, height)
-        pictures.want(area, place)
+        (if (area.bottom < height / TOP) topPictures else pictures).want(area, place)
     }
 
-    fun drawPicture(canvas: Canvas, paint: Paint) = pictures.draw(canvas, paint, isUnder = paint.blendMode == BlendMode.DST_OVER)
+    fun drawPicture(canvas: Canvas, paint: Paint) {
+        val isUnder = paint.blendMode == BlendMode.DST_OVER
+        if (isUnder) topPictures.draw(canvas, paint, isUnder = true)
+        pictures.draw(canvas, paint, isUnder)
+        if (!isUnder) topPictures.draw(canvas, paint, isUnder = false)
+    }
 
     /**
      * Whether the page chosen last is there. The first frame may have been on its way before the page changed; the only one
@@ -265,6 +278,9 @@ internal class PageSurface(context: Context) : SurfaceView(context) {
     }
 
     companion object {
+        /** The share of the page's height within which the status bar ends. */
+        private const val TOP = 8
+
         private const val ONE_FRAME = 50
         private const val SETTLED = 400
         private const val COPY_TIME = 300L
