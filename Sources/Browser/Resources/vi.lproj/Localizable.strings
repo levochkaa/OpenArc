@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Tải xuống %@?";
 "browser.downloads.confirm.source" = "từ %@";
 "browser.downloads.confirm.unencrypted" = "Tệp này được truyền qua kết nối không mã hóa.";
+"browser.downloads.confirm.harmful" = "Tệp này có thể gây hại cho thiết bị của bạn.";
 "browser.downloads.confirm.download" = "Tải xuống";
 "browser.library.media_sources" = "Hiển thị phương tiện từ:";
 "browser.library.media_source.documents" = "Tài liệu";

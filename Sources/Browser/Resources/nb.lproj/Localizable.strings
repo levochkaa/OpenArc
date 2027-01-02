@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Vil du laste ned %@?";
 "browser.downloads.confirm.source" = "fra %@";
 "browser.downloads.confirm.unencrypted" = "Denne filen kommer over en ukryptert tilkobling.";
+"browser.downloads.confirm.harmful" = "Denne filen kan skade enheten din.";
 "browser.downloads.confirm.download" = "Last ned";
 "browser.library.media_sources" = "Vis media fra:";
 "browser.library.media_source.documents" = "Dokumenter";

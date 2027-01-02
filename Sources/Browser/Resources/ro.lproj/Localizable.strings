@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Descarci %@?";
 "browser.downloads.confirm.source" = "de la %@";
 "browser.downloads.confirm.unencrypted" = "Acest fișier vine printr-o conexiune necriptată.";
+"browser.downloads.confirm.harmful" = "Acest fișier poate fi periculos pentru dispozitivul tău.";
 "browser.downloads.confirm.download" = "Descarcă";
 "browser.library.media_sources" = "Afișează conținutul media din:";
 "browser.library.media_source.documents" = "Documente";

@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Pobrać %@?";
 "browser.downloads.confirm.source" = "z %@";
 "browser.downloads.confirm.unencrypted" = "Ten plik przychodzi przez nieszyfrowane połączenie.";
+"browser.downloads.confirm.harmful" = "Ten plik może uszkodzić urządzenie.";
 "browser.downloads.confirm.download" = "Pobierz";
 "browser.library.media_sources" = "Pokaż multimedia z:";
 "browser.library.media_source.documents" = "Dokumenty";

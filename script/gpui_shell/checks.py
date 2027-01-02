@@ -2731,7 +2731,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         *standard_key_steps(driver, open_location),
         document_download(driver, open_location, "download"),
         *download_open_steps(driver, open_location),
-        *plain_http_steps(driver, open_location),
+        *held_download_steps(driver, open_location),
         *shell_ui_steps(driver, open_location),
         # The built-in blocker: an ad picture and a tracker fail to load, and the lists' hiding style hides an ad slot.
         ("blocker", open_location(f"{site}/engine-blocked.html"),
@@ -2947,34 +2947,41 @@ def download_open_steps(driver: Driver, open_location) -> list[Step]:
     ]
 
 
-def plain_http_steps(driver: Driver, open_location) -> list[Step]:
-    """A file over plain http, from a name that is not this computer's own to Chrome (`PLAIN_HOST_RULE`): Chrome holds
-    it, the shell asks, and the answer drops or finishes it."""
-    address = f"http://{PLAIN_HOST}:{driver.site.rsplit(':', 1)[1]}/plain.zip"
-    question = "Download plain.zip?"
+def held_download_steps(driver: Driver, open_location) -> list[Step]:
+    """Files Chrome holds until the shell's question is answered: one over plain http, from a name that is not this
+    computer's own to Chrome (`PLAIN_HOST_RULE`), and on Windows a kind of file that could harm the computer. The
+    answer drops or finishes it."""
+    def steps(names: tuple[str, ...], address: str, file: str) -> list[Step]:
+        question = dict(dialog=f"Download {file}?")
 
-    def answered(state_wanted: str):
-        def check(state: dict) -> list[str]:
-            if state.get("dialog") is not None:
-                return [f"the dialog shows {state['dialog']!r}"]
-            items = [item for item in state.get("download_items") or [] if item.startswith("plain.zip ")]
-            states = [item.split(" ", 2)[1] for item in items]
-            problems = [] if state_wanted in states and "InProgress" not in states else [f"plain.zip is {items!r}"]
-            path = f"{driver.downloads_folder}{chr(92) if chr(92) in driver.downloads_folder else '/'}plain.zip"
-            if driver.downloaded(path) != (state_wanted == "Complete"):
-                problems.append(f"{path} on disk: {driver.downloaded(path)}")
-            return problems
-        return check
+        def answered(state_wanted: str):
+            def check(state: dict) -> list[str]:
+                if state.get("dialog") is not None:
+                    return [f"the dialog shows {state['dialog']!r}"]
+                items = [item for item in state.get("download_items") or [] if item.startswith(f"{file} ")]
+                states = [item.split(" ", 2)[1] for item in items]
+                problems = [] if state_wanted in states and "InProgress" not in states else [f"{file} is {items!r}"]
+                path = f"{driver.downloads_folder}{chr(92) if chr(92) in driver.downloads_folder else '/'}{file}"
+                if driver.downloaded(path) != (state_wanted == "Complete"):
+                    problems.append(f"{path} on disk: {driver.downloaded(path)}")
+                return problems
+            return check
 
-    def answer(button: str):
-        return lambda: driver.command(f"dialog-press {button}")
+        def answer(button: str):
+            return lambda: driver.command(f"dialog-press {button}")
 
-    return [
-        ("download-plain-asks", open_location(address), dict(dialog=question)),
-        ("download-plain-cancelled", answer("Cancel"), answered("Canceled")),
-        ("download-plain-asks-again", open_location(address), dict(dialog=question)),
-        ("download-plain-saved", answer("Download"), answered("Complete")),
-    ]
+        asks = open_location(address)
+        return [(name, *step) for name, step in zip(names, (
+            (asks, question), (answer("Cancel"), answered("Canceled")),
+            (asks, question), (answer("Download"), answered("Complete"))), strict=True)]
+
+    plain = f"http://{PLAIN_HOST}:{driver.site.rsplit(':', 1)[1]}/plain.zip"
+    held = steps(("download-plain-asks", "download-plain-cancelled", "download-plain-asks-again",
+                  "download-plain-saved"), plain, "plain.zip")
+    if driver.name == "windows":
+        held += steps(("download-harmful-asks", "download-harmful-cancelled", "download-harmful-asks-again",
+                       "download-harmful-saved"), f"{driver.site}/harmful.ini", "harmful.ini")
+    return held
 
 
 def input_method_steps(driver: Driver, open_location) -> list[Step]:

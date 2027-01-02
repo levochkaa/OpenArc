@@ -59,12 +59,17 @@ class ActiveDownloads {
     }
   }
 
-  // Lets a file over plain http, which Chromium holds, be finished.
-  void AcceptInsecure(uint32_t identifier) {
-    for (const auto& [item, transfer] : items_) {
+  // Lets a file Chromium holds be finished: one over plain http, one that could harm the computer, or both.
+  void Accept(uint32_t identifier) {
+    for (const auto& [key, transfer] : items_) {
       if (transfer.identifier == identifier) {
+        // Chromium finishes a file that has arrived in the last of these calls, which takes the entry away.
+        const ItemPtr item = key;
         if (item->IsInsecure()) {
           item->ValidateInsecureDownload();
+        }
+        if (items_.contains(item) && item->IsDangerous()) {
+          item->ValidateDangerousDownload();
         }
         return;
       }

@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Muat turun %@?";
 "browser.downloads.confirm.source" = "daripada %@";
 "browser.downloads.confirm.unencrypted" = "Fail ini datang melalui sambungan yang tidak disulitkan.";
+"browser.downloads.confirm.harmful" = "Fail ini boleh membahayakan peranti anda.";
 "browser.downloads.confirm.download" = "Muat turun";
 "browser.library.media_sources" = "Tunjukkan media daripada:";
 "browser.library.media_source.documents" = "Dokumen";

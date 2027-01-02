@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "%@ ડાઉનલોડ કરીએ?";
 "browser.downloads.confirm.source" = "%@ પરથી";
 "browser.downloads.confirm.unencrypted" = "આ ફાઇલ એન્ક્રિપ્ટ ન કરેલા કનેક્શન દ્વારા આવે છે.";
+"browser.downloads.confirm.harmful" = "આ ફાઇલ તમારા ડિવાઇસને હાનિ પહોંચાડી શકે છે.";
 "browser.downloads.confirm.download" = "ડાઉનલોડ કરો";
 "browser.library.media_sources" = "આમાંથી મીડિયા બતાવો:";
 "browser.library.media_source.documents" = "દસ્તાવેજો";

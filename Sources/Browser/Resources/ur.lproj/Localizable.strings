@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "%@ ڈاؤن لوڈ کریں؟";
 "browser.downloads.confirm.source" = "%@ سے";
 "browser.downloads.confirm.unencrypted" = "یہ فائل غیر مرموز کنکشن کے ذریعے آ رہی ہے۔";
+"browser.downloads.confirm.harmful" = "یہ فائل آپ کے آلے کو نقصان پہنچا سکتی ہے۔";
 "browser.downloads.confirm.download" = "ڈاؤن لوڈ کریں";
 "browser.library.media_sources" = "یہاں سے میڈیا دکھائیں:";
 "browser.library.media_source.documents" = "دستاویزات";

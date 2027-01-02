@@ -944,6 +944,7 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
                 bytes_per_second: number("speed") as i64,
                 state,
                 insecure: false,
+                harmful: false,
             }));
         }
         "fullscreen" => host.event(PageEvent::FullscreenChanged { page, fullscreen: flag("v") }),

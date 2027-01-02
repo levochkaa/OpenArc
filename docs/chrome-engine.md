@@ -163,7 +163,12 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     text excepted, and this computer's own servers). The layer reports such a download as insecure
     (`OA_CHROME_DOWNLOAD_INSECURE`, `insecure` on the Mac), the shell asks as the Android app does
     (`ui/window/insecure_downloads.rs`), and the answer is `download_accept_insecure` or a cancel. A file a plain http
-    link on an https page leads to never gets that far: Chrome refuses it, as in Chrome itself;
+    link on an https page leads to never gets that far: Chrome refuses it, as in Chrome itself.
+    Chrome also holds a file that could harm the computer: one whose address is on Safe Browsing's list on the device,
+    an extension (`crx`) from a link on a site the person has not visited before, and on Windows the kinds `cfg`, `dll`,
+    `ini`, `local`, `manifest` and `scf`. Such a download is reported as harmful
+    (`OA_CHROME_DOWNLOAD_HARMFUL`, `harmful` on the Mac), and the same question says so; a file held for both reasons
+    gets one question;
   - Chrome's zoom bubble never shows for OpenArc's pages (`patches/zoom-bubble.patch`): OpenArc shows a page's zoom
     in a note of its own. The bubble anchors to the hidden window's toolbar, so zooming a small window's or a Peek
     card's page brought it up over the card;

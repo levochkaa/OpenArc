@@ -12544,11 +12544,12 @@
     {
       "id": "downloads-plain-http-asks-first",
       "area": "downloads",
-      "title": "A file over plain http asks before it is saved, and finishes, copies its link or goes by the answer",
+      "title": "A file over plain http, or one that could harm the computer, asks once before it is saved, and finishes, copies its link or goes by the answer",
       "platforms": ["macos-gpui", "windows", "linux"],
       "priority": "p1",
       "preconditions": [
-        "The Chrome engine; a plain http server that is not this computer's own, with a zip archive"
+        "The Chrome engine; a plain http server that is not this computer's own, with a zip archive",
+        "On Windows also an .ini file, a kind Chrome holds there, on this computer's own server"
       ],
       "steps": [
         {"do": "command", "target": "openarc open <the archive's address>", "detail": "or a click on a link to it on a plain http page"},
@@ -12558,6 +12559,7 @@
       ],
       "expect": [
         "The question reads \"Download NAME?\", \"from HOST\" and \"This file comes over an unencrypted connection.\", with Download, Copy Link and Cancel",
+        "For the .ini file it reads \"This file could harm your device.\", and one question has both lines when the file comes over plain http too",
         "Cancel and Copy Link leave no file; Copy Link puts the file's address on the clipboard",
         "Download finishes the file, and the Library lists it as done; none stays under way without a question"
       ],
@@ -12566,7 +12568,7 @@
       "reported_dates": 1,
       "automated_by": {
         "macos-gpui": [],
-        "windows": ["checks.py:download-plain-asks", "checks.py:download-plain-cancelled", "checks.py:download-plain-saved"],
+        "windows": ["checks.py:download-plain-asks", "checks.py:download-plain-cancelled", "checks.py:download-plain-saved", "checks.py:download-harmful-asks", "checks.py:download-harmful-cancelled", "checks.py:download-harmful-saved"],
         "linux": ["checks.py:download-plain-asks", "checks.py:download-plain-cancelled", "checks.py:download-plain-saved"]
       },
       "exercised_by": {

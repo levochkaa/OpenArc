@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "ดาวน์โหลด %@ ไหม";
 "browser.downloads.confirm.source" = "จาก %@";
 "browser.downloads.confirm.unencrypted" = "ไฟล์นี้ส่งผ่านการเชื่อมต่อที่ไม่ได้เข้ารหัส";
+"browser.downloads.confirm.harmful" = "ไฟล์นี้อาจเป็นอันตรายต่ออุปกรณ์";
 "browser.downloads.confirm.download" = "ดาวน์โหลด";
 "browser.library.media_sources" = "แสดงสื่อจาก:";
 "browser.library.media_source.documents" = "เอกสาร";

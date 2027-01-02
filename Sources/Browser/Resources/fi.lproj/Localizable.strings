@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Ladataanko %@?";
 "browser.downloads.confirm.source" = "sivustolta %@";
 "browser.downloads.confirm.unencrypted" = "Tämä tiedosto tulee salaamattoman yhteyden kautta.";
+"browser.downloads.confirm.harmful" = "Tiedosto voi vahingoittaa laitettasi.";
 "browser.downloads.confirm.download" = "Lataa";
 "browser.library.media_sources" = "Näytä media lähteestä:";
 "browser.library.media_source.documents" = "Asiakirjat";

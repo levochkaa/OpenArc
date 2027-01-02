@@ -1060,7 +1060,7 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   }
 
   void Cancel(uint32_t identifier) { active_.Cancel(identifier); }
-  void AcceptInsecure(uint32_t identifier) { active_.AcceptInsecure(identifier); }
+  void Accept(uint32_t identifier) { active_.Accept(identifier); }
 
   // content::DownloadManager::Observer:
   void OnDownloadCreated(content::DownloadManager* manager, download::DownloadItem* item) override {
@@ -1138,8 +1138,13 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
       @"currentSpeed" : @(item->CurrentSpeed()),
       @"state" : state,
     } mutableCopy];
-    if (item->GetState() == download::DownloadItem::IN_PROGRESS && item->IsInsecure()) {
-      info[@"insecure"] = @YES;
+    if (item->GetState() == download::DownloadItem::IN_PROGRESS) {
+      if (item->IsInsecure()) {
+        info[@"insecure"] = @YES;
+      }
+      if (item->IsDangerous()) {
+        info[@"harmful"] = @YES;
+      }
     }
     if (profile->IsRegularProfile() && !profile->IsOffTheRecord() && !profile->GetPath().empty()) {
       info[@"profilePath"] = NS(profile->GetPath().value());
@@ -1653,7 +1658,7 @@ void CancelDownload(NSString* downloadID) {
 }
 
 void AcceptInsecureDownload(NSString* downloadID) {
-  Downloads().AcceptInsecure(DownloadNumber(downloadID));
+  Downloads().Accept(DownloadNumber(downloadID));
 }
 
 }  // namespace openarc

@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Preuzeti %@?";
 "browser.downloads.confirm.source" = "s web-mjesta %@";
 "browser.downloads.confirm.unencrypted" = "Ova datoteka stiže putem nešifrirane veze.";
+"browser.downloads.confirm.harmful" = "Ta datoteka može naštetiti vašem uređaju.";
 "browser.downloads.confirm.download" = "Preuzmi";
 "browser.library.media_sources" = "Prikaži medije iz:";
 "browser.library.media_source.documents" = "Dokumenti";

@@ -2750,6 +2750,7 @@ mod tests {
             bytes_per_second: 0,
             state: DownloadState::Complete,
             insecure: false,
+            harmful: false,
         };
         assert_eq!(
             download_detail(&download("main.zip", "https://codeload.github.com/a/b/zip/main")),

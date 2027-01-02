@@ -791,7 +791,8 @@ pub trait PageEngine {
     fn cancel_download(&self, id: u32) {
         let _ = id;
     }
-    /// Lets a download reported with [`Download::insecure`] finish; [`Self::cancel_download`] refuses it.
+    /// Lets a download reported with [`Download::insecure`] or [`Download::harmful`] finish; [`Self::cancel_download`]
+    /// refuses it.
     fn accept_insecure_download(&self, id: u32) {
         let _ = id;
     }

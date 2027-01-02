@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Transferir %@?";
 "browser.downloads.confirm.source" = "de %@";
 "browser.downloads.confirm.unencrypted" = "Este ficheiro chega através de uma ligação não encriptada.";
+"browser.downloads.confirm.harmful" = "Este ficheiro pode danificar o seu dispositivo.";
 "browser.downloads.confirm.download" = "Transferir";
 "browser.library.media_sources" = "Mostrar multimédia de:";
 "browser.library.media_source.documents" = "Documentos";

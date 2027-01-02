@@ -439,7 +439,8 @@ extern "C" fn download_updated(
         total_bytes,
         bytes_per_second,
         state: crate::DownloadState::from_raw(state),
-        insecure: state == crate::INSECURE_DOWNLOAD,
+        insecure: crate::insecure_download(state),
+        harmful: crate::harmful_download(state),
     }));
 }
 extern "C" fn document_scripts(
@@ -1221,7 +1222,7 @@ pub fn cancel_download(id: u32) {
     unsafe { oa_chrome_download_cancel(id) }
 }
 
-/// Lets a download reported with [`crate::Download::insecure`] finish.
+/// Lets a download reported with [`crate::Download::insecure`] or [`crate::Download::harmful`] finish.
 pub fn accept_insecure_download(id: u32) {
     // SAFETY: an id the layer reported, or one it ignores.
     unsafe { oa_chrome_download_accept_insecure(id) }

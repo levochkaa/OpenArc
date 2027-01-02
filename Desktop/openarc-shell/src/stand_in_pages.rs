@@ -325,8 +325,10 @@ impl Pages {
             state: DownloadState::InProgress,
             // As Chrome, which trusts this computer's own servers.
             insecure: url.starts_with("http://") && !crate::saved_logins::host(url).ends_with("localhost"),
+            // A kind Chrome holds on Windows.
+            harmful: file.ends_with(".ini"),
         };
-        if !source.is_file() || download.insecure {
+        if !source.is_file() || download.insecure || download.harmful {
             download.received_bytes = 1024;
             self.send(PageEvent::DownloadUpdated(download.clone()));
             self.state.borrow_mut().downloads.insert(download.id, download);
@@ -623,7 +625,7 @@ impl PageEngine for Pages {
         let held = self.state.borrow_mut().downloads.remove(&id);
         if let Some(download) = held {
             let source = self.fixtures.join(page::file_name(&download.url));
-            self.finish(Download { insecure: false, ..download }, &source);
+            self.finish(Download { insecure: false, harmful: false, ..download }, &source);
         }
     }
 
@@ -867,18 +869,26 @@ mod tests {
     }
 
     #[test]
-    fn a_file_over_plain_http_waits_for_the_answer() {
+    fn a_file_over_plain_http_or_a_harmful_one_waits_for_the_answer() {
         let check = Check::new();
-        for accepted in [true, false] {
-            check.pages.create("http://plain.example/archive.zip", false, false);
+        for (url, accepted) in [
+            ("http://plain.example/archive.zip", true),
+            ("http://plain.example/archive.zip", false),
+            ("http://files.localhost/harmful.ini", true),
+            ("http://plain.example/harmful.ini", false),
+        ] {
+            let file = page::file_name(url);
+            check.pages.create(url, false, false);
             let held = check.downloaded();
             assert_eq!(held.len(), 1);
-            assert!(held[0].insecure && held[0].state == DownloadState::InProgress);
-            assert!(!check.folder.join("archive.zip").exists());
+            assert_eq!(held[0].insecure, url.contains("plain.example"));
+            assert_eq!(held[0].harmful, file == "harmful.ini");
+            assert_eq!(held[0].state, DownloadState::InProgress);
+            assert!(!check.folder.join(file).exists());
             if accepted {
                 check.pages.accept_insecure_download(held[0].id);
                 assert_eq!(check.downloaded()[0].state, DownloadState::Complete);
-                std::fs::remove_file(check.folder.join("archive.zip")).unwrap();
+                std::fs::remove_file(check.folder.join(file)).unwrap();
             } else {
                 check.pages.cancel_download(held[0].id);
                 assert_eq!(check.downloaded()[0].state, DownloadState::Canceled);

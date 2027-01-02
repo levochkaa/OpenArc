@@ -274,6 +274,7 @@ impl WebKitEngine {
                     _ => DownloadState::InProgress,
                 },
                 insecure: false,
+                harmful: false,
             }),
             #[cfg(not(target_os = "macos"))]
             WebKit::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),

@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "%@ をダウンロードしますか？";
 "browser.downloads.confirm.source" = "%@ から";
 "browser.downloads.confirm.unencrypted" = "このファイルは暗号化されていない接続で送られてきます。";
+"browser.downloads.confirm.harmful" = "このファイルはデバイスに危害を及ぼす可能性があります。";
 "browser.downloads.confirm.download" = "ダウンロード";
 "browser.library.media_sources" = "メディアの表示元:";
 "browser.library.media_source.documents" = "書類";

@@ -17,7 +17,7 @@ extern "C" {
 
 // Two experimental v13 tables used different slots after v12 for both calls and events.
 // Only shells exporting this marker know the common v14 layout. Older shells get the v12 prefix.
-#define OA_CHROME_EMBED_VERSION 23u
+#define OA_CHROME_EMBED_VERSION 24u
 #define OA_CHROME_SHELL_V14 "openarc_shell_embed_v14"
 
 /// A page the engine made, numbered from 1. 0 is no page.
@@ -52,6 +52,10 @@ enum {
   /// Version 23. In progress, over plain http: Chrome finishes it only after download_accept_insecure. An older shell
   /// takes it for OA_CHROME_DOWNLOAD_IN_PROGRESS.
   OA_CHROME_DOWNLOAD_INSECURE = 4,
+  /// Version 24. In progress, a file that could harm the computer (its kind or its address), held and accepted as
+  /// OA_CHROME_DOWNLOAD_INSECURE is; the second one comes over plain http too.
+  OA_CHROME_DOWNLOAD_HARMFUL = 5,
+  OA_CHROME_DOWNLOAD_INSECURE_HARMFUL = 6,
 };
 
 /// A page's JavaScript dialog (page_dialog).
@@ -476,7 +480,8 @@ typedef struct oa_chrome_api {
   /// moves and sizes the window itself; page_set_bounds, which fits the page to its window, ends this.
   void (*page_set_frame)(oa_chrome_page_id page, int x, int y, int width, int height);
 
-  /// Version 23. Lets a download reported as OA_CHROME_DOWNLOAD_INSECURE finish; download_cancel refuses it.
+  /// Version 23. Lets a download reported as OA_CHROME_DOWNLOAD_INSECURE, or since version 24 as one of the _HARMFUL
+  /// states, finish; download_cancel refuses it.
   void (*download_accept_insecure)(uint32_t download);
 } oa_chrome_api;
 

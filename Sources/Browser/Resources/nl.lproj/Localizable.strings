@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "%@ downloaden?";
 "browser.downloads.confirm.source" = "van %@";
 "browser.downloads.confirm.unencrypted" = "Dit bestand komt binnen via een onversleutelde verbinding.";
+"browser.downloads.confirm.harmful" = "Dit bestand kan je apparaat beschadigen.";
 "browser.downloads.confirm.download" = "Downloaden";
 "browser.library.media_sources" = "Media tonen van:";
 "browser.library.media_source.documents" = "Documenten";

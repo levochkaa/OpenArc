@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "%@ను డౌన్‌లోడ్ చేయాలా?";
 "browser.downloads.confirm.source" = "%@ నుండి";
 "browser.downloads.confirm.unencrypted" = "ఈ ఫైల్ ఎన్‌క్రిప్ట్ చేయని కనెక్షన్ ద్వారా వస్తోంది.";
+"browser.downloads.confirm.harmful" = "ఈ ఫైల్ మీ పరికరానికి హాని కలిగించవచ్చు.";
 "browser.downloads.confirm.download" = "డౌన్‌లోడ్ చేయండి";
 "browser.library.media_sources" = "వీటి నుండి మీడియాను చూపించండి:";
 "browser.library.media_source.documents" = "డాక్యుమెంట్‌లు";

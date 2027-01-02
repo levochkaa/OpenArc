@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Unduh %@?";
 "browser.downloads.confirm.source" = "dari %@";
 "browser.downloads.confirm.unencrypted" = "File ini datang melalui koneksi yang tidak terenkripsi.";
+"browser.downloads.confirm.harmful" = "File ini dapat membahayakan perangkat Anda.";
 "browser.downloads.confirm.download" = "Unduh";
 "browser.library.media_sources" = "Tampilkan media dari:";
 "browser.library.media_source.documents" = "Dokumen";

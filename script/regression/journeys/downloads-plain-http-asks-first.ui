@@ -13,4 +13,13 @@ wait browser.dialog --gone
 click browser.sidebar.library
 click browser.library.section.downloads
 wait 'browser.library.download.* "archive.zip"' --value "Zip Archive from plain.example"
+openarc open http://plain.example/harmful.ini
+wait 'browser.dialog "Download harmful.ini?"'
+click button "Cancel"
+wait browser.dialog --gone
+openarc open http://files.localhost/harmful.ini
+wait 'browser.dialog "Download harmful.ini?"'
+click button "Download"
+wait browser.dialog --gone
+wait 'browser.library.download.* "harmful.ini"'
 coverage

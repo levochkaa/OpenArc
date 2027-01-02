@@ -454,7 +454,8 @@ extern "C" fn download_updated(
         total_bytes,
         bytes_per_second,
         state: DownloadState::from_raw(state),
-        insecure: state == crate::INSECURE_DOWNLOAD,
+        insecure: crate::insecure_download(state),
+        harmful: crate::harmful_download(state),
     }));
 }
 
@@ -964,7 +965,7 @@ pub fn cancel_download(id: u32) {
     (api().download_cancel)(id);
 }
 
-/// Lets a download reported with [`Download::insecure`] finish.
+/// Lets a download reported with [`Download::insecure`] or [`Download::harmful`] finish.
 pub fn accept_insecure_download(id: u32) {
     if let Some(accept) = api().download_accept_insecure {
         accept(id);

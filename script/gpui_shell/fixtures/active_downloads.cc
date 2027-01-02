@@ -11,19 +11,29 @@ struct Item {
   Downloads* observer = nullptr;
   bool done = false;
   bool insecure = false;
+  bool dangerous = false;
   int canceled = 0;
   int detached = 0;
   unsigned final_owner = 0;
 
   bool IsDone() const { return done; }
   bool IsInsecure() const { return insecure; }
+  bool IsDangerous() const { return dangerous; }
   void ValidateInsecureDownload() {
     assert(insecure && observer);
     insecure = false;
-    // Chromium finishes a file that has arrived before this returns.
-    done = true;
+    FinishUnlessHeld();
+  }
+  void ValidateDangerousDownload() {
+    assert(dangerous && observer);
+    dangerous = false;
+    FinishUnlessHeld();
+  }
+  // Chromium finishes a file that has arrived before the last answer's call returns.
+  void FinishUnlessHeld() {
     auto* watch = observer;
-    assert(watch->Snapshot(this, watch) && !observer);
+    done = !insecure && !dangerous;
+    assert(watch->Snapshot(this, watch) && !observer == done);
   }
   void AddObserver(Downloads* watch) {
     assert(!observer);
@@ -74,11 +84,20 @@ int main() {
   plain.insecure = true;
   assert(downloads.Track(&plain, 404, &downloads));
   auto held = downloads.Snapshot(&plain, &downloads);
-  downloads.AcceptInsecure(a->identifier);
+  downloads.Accept(a->identifier);
   assert(plain.insecure && !first.done);
-  downloads.AcceptInsecure(held->identifier);
+  downloads.Accept(held->identifier);
   assert(!plain.insecure && plain.detached == 1);
-  downloads.AcceptInsecure(held->identifier);
+  downloads.Accept(held->identifier);
+  // One answer covers a file held for both reasons, and one that could do harm alone.
+  for (bool insecure : {true, false}) {
+    Item harmful;
+    harmful.insecure = insecure;
+    harmful.dangerous = true;
+    assert(downloads.Track(&harmful, 505, &downloads));
+    downloads.Accept(downloads.Snapshot(&harmful, &downloads)->identifier);
+    assert(!harmful.insecure && !harmful.dangerous && harmful.done && harmful.detached == 1);
+  }
   first.done = true;
   auto completed = downloads.Snapshot(&first, &downloads);
   assert(completed && completed->owner == 101 && first.detached == 1);

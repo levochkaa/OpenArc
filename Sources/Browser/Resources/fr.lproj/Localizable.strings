@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Télécharger %@ ?";
 "browser.downloads.confirm.source" = "depuis %@";
 "browser.downloads.confirm.unencrypted" = "Ce fichier arrive par une connexion non chiffrée.";
+"browser.downloads.confirm.harmful" = "Ce fichier pourrait endommager votre appareil.";
 "browser.downloads.confirm.download" = "Télécharger";
 "browser.library.media_sources" = "Afficher les médias de :";
 "browser.library.media_source.documents" = "Documents";

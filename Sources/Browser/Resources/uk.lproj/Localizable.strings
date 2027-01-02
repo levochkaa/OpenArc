@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Завантажити %@?";
 "browser.downloads.confirm.source" = "з %@";
 "browser.downloads.confirm.unencrypted" = "Цей файл передається незашифрованим з’єднанням.";
+"browser.downloads.confirm.harmful" = "Цей файл може зашкодити вашому пристрою.";
 "browser.downloads.confirm.download" = "Завантажити";
 "browser.library.media_sources" = "Показати медіа з:";
 "browser.library.media_source.documents" = "Документи";

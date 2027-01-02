@@ -1,6 +1,7 @@
-//! The question about a file that comes over plain http, as the Android app asks it: Chrome holds such a download until
-//! it is told to finish ([`Download::insecure`]). The window with its page asks, else the one in front; a window that
-//! closes answers no, and so does the browser with no window left.
+//! The question about a file that comes over plain http ([`Download::insecure`]) or could harm the computer
+//! ([`Download::harmful`]), one for both, as the Android app asks it: Chrome holds such a download until it is told to
+//! finish. The window with its page asks, else the one in front; a window that closes answers no, and so does the
+//! browser with no window left.
 
 use std::{collections::HashMap, rc::Rc};
 
@@ -36,7 +37,7 @@ impl Drop for Held {
 
 /// Asks about a download the engine holds, once, and takes the question away when the engine holds it no longer.
 pub(super) fn follow(download: &Download, cx: &mut App) {
-    if !download.insecure {
+    if !download.insecure && !download.harmful {
         if cx.has_global::<Asked>() {
             cx.global_mut::<Asked>().0.remove(&download.id);
         }
@@ -72,10 +73,41 @@ pub(super) fn follow(download: &Download, cx: &mut App) {
 }
 
 fn words(download: &Download) -> (String, String) {
-    let source =
-        crate::boosts::host_of_url(&download.url).map(|host| tf("browser.downloads.confirm.source", &[&host]) + "\n");
-    (
-        tf("browser.downloads.confirm.title", &[&download.file_name]),
-        source.unwrap_or_default() + &t("browser.downloads.confirm.unencrypted"),
-    )
+    let source = crate::boosts::host_of_url(&download.url).map(|host| tf("browser.downloads.confirm.source", &[&host]));
+    let harmful = download.harmful.then(|| t("browser.downloads.confirm.harmful"));
+    let insecure = download.insecure.then(|| t("browser.downloads.confirm.unencrypted"));
+    let message: Vec<String> = [source, harmful, insecure].into_iter().flatten().collect();
+    (tf("browser.downloads.confirm.title", &[&download.file_name]), message.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::DownloadState;
+
+    #[test]
+    fn one_question_gives_every_reason_the_file_is_held_for() {
+        let harm = t("browser.downloads.confirm.harmful");
+        let plain = t("browser.downloads.confirm.unencrypted");
+        for (insecure, harmful) in [(true, false), (false, true), (true, true)] {
+            let (title, message) = words(&Download {
+                page: 1,
+                profile_path: None,
+                id: 1,
+                file_name: "setup.ini".into(),
+                url: "http://files.example/setup.ini".into(),
+                path: String::new(),
+                received_bytes: 0,
+                total_bytes: 0,
+                bytes_per_second: 0,
+                state: DownloadState::InProgress,
+                insecure,
+                harmful,
+            });
+            assert!(title.contains("setup.ini"));
+            assert!(message.lines().next().is_some_and(|line| line.contains("files.example")));
+            assert_eq!(message.contains(&harm), harmful);
+            assert_eq!(message.contains(&plain), insecure);
+        }
+    }
 }

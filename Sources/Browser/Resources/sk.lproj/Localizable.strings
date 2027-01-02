@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Stiahnuť %@?";
 "browser.downloads.confirm.source" = "z %@";
 "browser.downloads.confirm.unencrypted" = "Tento súbor prichádza cez nešifrované pripojenie.";
+"browser.downloads.confirm.harmful" = "Tento súbor môže poškodiť vaše zariadenie.";
 "browser.downloads.confirm.download" = "Stiahnuť";
 "browser.library.media_sources" = "Zobraziť médiá z:";
 "browser.library.media_source.documents" = "Dokumenty";

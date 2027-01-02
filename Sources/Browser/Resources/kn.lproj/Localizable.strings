@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "%@ ಡೌನ್‌ಲೋಡ್ ಮಾಡುವುದೇ?";
 "browser.downloads.confirm.source" = "%@ ನಿಂದ";
 "browser.downloads.confirm.unencrypted" = "ಈ ಫೈಲ್ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡದ ಸಂಪರ್ಕದ ಮೂಲಕ ಬರುತ್ತಿದೆ.";
+"browser.downloads.confirm.harmful" = "ಈ ಫೈಲ್ ನಿಮ್ಮ ಸಾಧನಕ್ಕೆ ಹಾನಿ ಮಾಡಬಹುದು.";
 "browser.downloads.confirm.download" = "ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ";
 "browser.library.media_sources" = "ಇಲ್ಲಿಂದ ಮೀಡಿಯಾ ತೋರಿಸಿ:";
 "browser.library.media_source.documents" = "ಡಾಕ್ಯುಮೆಂಟ್‌ಗಳು";

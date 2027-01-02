@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "هل تريد تنزيل %@؟";
 "browser.downloads.confirm.source" = "من %@";
 "browser.downloads.confirm.unencrypted" = "يصل هذا الملف عبر اتصال غير مشفّر.";
+"browser.downloads.confirm.harmful" = "هذا الملف يمكن أن يضر جهازك.";
 "browser.downloads.confirm.download" = "تنزيل";
 "browser.library.media_sources" = "إظهار الوسائط من:";
 "browser.library.media_source.documents" = "المستندات";

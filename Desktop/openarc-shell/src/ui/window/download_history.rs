@@ -205,6 +205,7 @@ mod tests {
             bytes_per_second: 5,
             state,
             insecure: false,
+            harmful: false,
         }
     }
 

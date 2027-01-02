@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "要下載 %@ 嗎？";
 "browser.downloads.confirm.source" = "來自 %@";
 "browser.downloads.confirm.unencrypted" = "此檔案透過未加密的連線傳輸。";
+"browser.downloads.confirm.harmful" = "這個檔案可能會損害你的裝置。";
 "browser.downloads.confirm.download" = "下載";
 "browser.library.media_sources" = "顯示以下來源的媒體：";
 "browser.library.media_source.documents" = "文件";

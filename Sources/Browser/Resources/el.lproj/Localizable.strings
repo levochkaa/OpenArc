@@ -1308,6 +1308,7 @@
 "browser.downloads.confirm.title" = "Λήψη %@;";
 "browser.downloads.confirm.source" = "από %@";
 "browser.downloads.confirm.unencrypted" = "Αυτό το αρχείο έρχεται μέσω μη κρυπτογραφημένης σύνδεσης.";
+"browser.downloads.confirm.harmful" = "Αυτό το αρχείο μπορεί να βλάψει τη συσκευή σας.";
 "browser.downloads.confirm.download" = "Λήψη";
 "browser.library.media_sources" = "Εμφάνιση πολυμέσων από:";
 "browser.library.media_source.documents" = "Έγγραφα";
