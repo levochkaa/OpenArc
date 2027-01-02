@@ -1,0 +1,9 @@
+- Sider ruller mere jævnt.
+- Når du slipper siden, skjules den nederste linje eller kommer tilbage, alt efter hvad der er tættest på.
+- Menuer og animationer forbliver jævne på sider med video.
+- Siden hopper ikke længere, når tastaturet åbner.
+- Du kan slå sløringen under linjerne fra: Indstillinger ▸ Sløring under linjer.
+- I faneskifteren bevæger kortene bagved sig sammen med det, du trækker i.
+- Links åbner i deres apps, også når systemet har sat dem på dvale.
+- OpenArc spørger kun én gang om en download, der kan skade din enhed.
+- En gang om dagen sender OpenArc en anonym besked om, at appen er i brug: systemet, versionen og ugen, den blev installeret. Slå det fra her: Indstillinger ▸ Privatliv og sikkerhed ▸ Anonym optælling af brug.

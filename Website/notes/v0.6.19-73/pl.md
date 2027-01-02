@@ -1,0 +1,9 @@
+- Strony przewijają się płynniej.
+- Gdy puścisz stronę, dolny pasek chowa się lub wraca, zależnie od tego, co jest bliżej.
+- Menu i animacje pozostają płynne na stronach z filmem.
+- Strona nie przeskakuje już po otwarciu klawiatury.
+- Rozmycie pod paskami można wyłączyć: Ustawienia ▸ Rozmycie pod paskami.
+- W przełączniku kart tylne karty poruszają się razem z tą, którą przeciągasz.
+- Linki otwierają się w swoich aplikacjach, nawet jeśli system je uśpił.
+- OpenArc tylko raz pyta o pobieranie, które może zaszkodzić urządzeniu.
+- Raz dziennie OpenArc anonimowo zgłasza, że jest używany: system, wersję i tydzień instalacji. Aby to wyłączyć: Ustawienia ▸ Prywatność i bezpieczeństwo ▸ Anonimowe zliczanie użycia.

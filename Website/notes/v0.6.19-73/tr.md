@@ -1,0 +1,9 @@
+- Sayfalar daha akıcı kayıyor.
+- Sayfayı bıraktığınızda alt çubuk, hangisi daha yakınsa, gizlenir veya geri gelir.
+- Video içeren sayfalarda menüler ve animasyonlar akıcı kalır.
+- Klavye açıldığında sayfa artık zıplamıyor.
+- Çubukların altındaki bulanıklığı kapatabilirsiniz: Ayarlar ▸ Çubukların Altında Bulanıklık.
+- Sekme değiştiricide arkadaki kartlar, çektiğiniz kartla birlikte hareket eder.
+- Sistem uyku moduna almış olsa bile bağlantılar kendi uygulamalarında açılır.
+- OpenArc, cihazınıza zarar verebilecek bir indirmeyi yalnızca bir kez sorar.
+- OpenArc günde bir kez kullanımda olduğunu anonim olarak bildirir: sistem, sürüm ve yüklendiği hafta. Kapatmak için: Ayarlar ▸ Gizlilik ve Güvenlik ▸ Anonim kullanım sayımı.

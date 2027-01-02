@@ -1,3 +1,6 @@
+- Amikor elengeded az oldalt, az alsó sáv elrejtőzik vagy visszatér, attól függően, melyik van közelebb.
+- A sávok alatti elmosás kikapcsolható: Beállítások ▸ Elmosás a sávok alatt.
+- A lapváltóban a hátsó kártyák együtt mozognak azzal, amelyiket húzod.
 - Rendezze át a lapokat a rácsban: tartsa nyomva az egyik lapot, és húzza el. A rögzítéséhez ejtse a rögzített lapok közé. A rács bekapcsolása: Beállítások ▸ Lapok elrendezése ▸ Rács.
 - Lap rögzítése az oldalmenüből: Rögzítés ▸ Lap rögzítése.
 - A lebegő, címet mutató sávon van egy „Új lap” gomb. A sávot képek alapján választhatja ki: Beállítások ▸ Alsó sáv.
@@ -7,7 +10,6 @@
 - A lapok, menük és panelek akkor is reagálnak az érintésre, amikor még mozgásban vannak.
 - Az alsó sáv az alatta lévő oldalrész színét veszi fel, és lapváltáskor már nem villan fel.
 - Ha egy oldal által megnyitott lapról visszalép, az adott oldalra jut vissza.
-- Ha számot ír be, a böngésző rákeres, és nem címként nyitja meg.
 - Az alsó sáv gombjai mostantól az oldal felett lebegnek. A sáv újbóli rögzítése: Beállítások ▸ Alsó sáv ▸ Rögzített.
 - Az alsó sáv megjelenítheti a webhely címét: Beállítások ▸ Alsó sáv ▸ Lebegő, címmel.
 - Az utolsó lapon csúsztasson még egyszer a sávon, ha új lapon szeretne keresni.
@@ -21,9 +23,9 @@
 - Az oldalak összefoglalói az alkalmazás nyelvén készülnek, nem az oldalén.
 - A világos oldalak már nem villannak fel fehéren, mielőtt az „Adaptív sötét mód” elsötétíti őket.
 - A beállításai megmaradnak, ha törli, majd újra telepíti az OpenArcot.
-- Ha egy webhely tanúsítványa érvénytelen, a hibaoldal megnevezi a webhelyet, az okot és a tanúsítvány kiállítóját.
 - Adjon hozzá jegyeket és kártyákat webhelyekről az Apple Wallethez.
 - Az oldalak simábban görgethetők.
+- Az OpenArc naponta egyszer névtelenül jelzi, hogy használatban van: a rendszert, a verziót és a telepítés hetét. Kikapcsolás: Beállítások ▸ Adatvédelem és biztonság ▸ Névtelen használatszámlálás.
 - iPhone Duón az oldalak mostantól a teljes képernyőt kitöltik. Kikapcsolás: Beállítások ▸ Teljes szélesség.
 - A webhely saját videólejátszójának gombjai teljes képernyőn ott reagálnak, ahol megkoppintod őket.
 - A webhelybeállítások és a bővítmények közvetlenül az oldal menüjében nyílnak meg.
@@ -32,10 +34,7 @@
 - Engedélyezze az előugró ablakokat egyetlen webhelyen.
 - Rögzítse a lapokat a lapváltóban, és vonja vissza, ha egyszerre többet zárt be.
 - Bejelentkezéskor bekapcsol a szinkronizálás. Ha a munkamenet véget ér, az alkalmazás kéri, hogy jelentkezzen be újra.
-- Bejelentkezési módokat kapcsolhat a fiókjához, és le is választhatja őket.
-- Kimásolhatja egy letöltés linkjét.
 - Az oldalakon megjelenő ablakokat az alkalmazás alapértelmezés szerint blokkolja, és ha egy blokkolólista nem töltődött be, újra megpróbálhatja.
 - A privát lapok nem látszanak az alkalmazásváltóban.
 - Az oldalak görgetés után az állapotsor alatt és az eszköztár felett érnek véget.
 - A mező, amelybe éppen ír, az iPhone Duo kihajtásakor is látható marad.
-- 46 nyelven javítottuk a fordításokat.

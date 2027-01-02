@@ -1,0 +1,9 @@
+- Trang cuộn mượt hơn.
+- Khi bạn thả trang ra, thanh dưới cùng ẩn đi hoặc trở lại, tùy bên nào gần hơn.
+- Menu và hiệu ứng chuyển động vẫn mượt trên trang có video.
+- Trang không còn nhảy khi bàn phím mở ra.
+- Bạn có thể tắt hiệu ứng làm mờ dưới các thanh: Cài đặt ▸ Làm mờ dưới các thanh.
+- Trong trình chuyển thẻ, các thẻ phía sau di chuyển cùng thẻ bạn kéo.
+- Liên kết mở trong ứng dụng tương ứng ngay cả khi hệ thống đã cho ứng dụng đó ngủ.
+- OpenArc chỉ hỏi một lần về bản tải xuống có thể gây hại cho thiết bị.
+- Mỗi ngày một lần, OpenArc gửi tín hiệu ẩn danh rằng ứng dụng đang được dùng: hệ thống, phiên bản và tuần cài đặt. Để tắt: Cài đặt ▸ Quyền riêng tư & Bảo mật ▸ Đếm lượt sử dụng ẩn danh.

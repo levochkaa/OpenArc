@@ -1,3 +1,6 @@
+- Quando lasci andare la pagina, la barra in basso si nasconde o torna, a seconda di cosa è più vicino.
+- Puoi disattivare la sfocatura sotto le barre: Impostazioni ▸ Sfocatura sotto le barre.
+- Nel selettore dei pannelli, le schede dietro si muovono insieme a quella che trascini.
 - Sposta le schede nella griglia: tieni premuta una scheda e trascinala. Rilasciala tra le schede fissate per fissarla. Per attivare la griglia: Impostazioni ▸ Disposizione schede ▸ Griglia.
 - Fissa una scheda dal menu della pagina: Fissa ▸ Fissa scheda.
 - La barra fluttuante con l’indirizzo ha un pulsante “Nuova scheda”. Scegli la barra dalle immagini: Impostazioni ▸ Barra inferiore.
@@ -7,7 +10,6 @@
 - Schede, menu e pannelli rispondono al tocco mentre sono ancora in movimento.
 - La barra inferiore prende il colore della parte di pagina che si trova sotto e non lampeggia più quando cambi scheda.
 - Tornando indietro da una scheda aperta da una pagina, torni a quella pagina.
-- Se digiti un numero, viene cercato invece di essere aperto come indirizzo.
 - I pulsanti della barra inferiore ora fluttuano sopra la pagina. Per ancorare di nuovo la barra: Impostazioni ▸ Barra inferiore ▸ Ancorata.
 - La barra inferiore può mostrare l’indirizzo del sito: Impostazioni ▸ Barra inferiore ▸ Fluttuante con indirizzo.
 - Nell’ultimo pannello, scorri ancora una volta sulla barra per cercare in un nuovo pannello.
@@ -21,9 +23,9 @@
 - I riepiloghi delle pagine sono nella lingua dell’app, non in quella della pagina.
 - Le pagine chiare non lampeggiano più in bianco prima che «Modalità scura adattiva» le scurisca.
 - Le impostazioni restano se elimini OpenArc e lo installi di nuovo.
-- Quando il certificato di un sito non è valido, la pagina di errore indica il sito, il motivo e chi ha emesso il certificato.
 - Aggiungi biglietti e tessere dai siti web ad Apple Wallet.
 - Le pagine scorrono in modo più fluido.
+- Una volta al giorno OpenArc segnala in modo anonimo che è in uso: il sistema, la versione e la settimana di installazione. Per disattivarlo: Impostazioni ▸ Privacy e sicurezza ▸ Conteggio anonimo dell’uso.
 - Su iPhone Duo le pagine ora occupano tutto lo schermo. Per disattivare: Impostazioni ▸ Larghezza completa.
 - I pulsanti del lettore video di un sito rispondono dove tocchi a schermo intero.
 - Le impostazioni del sito e le estensioni si aprono direttamente nel menu della pagina.
@@ -32,10 +34,7 @@
 - Consenti i popup per un singolo sito.
 - Fissa le schede nel selettore delle schede e annulla la chiusura di più schede insieme.
 - La sincronizzazione si attiva quando accedi. Se la sessione termina, l’app ti chiede di accedere di nuovo.
-- Collega e scollega i metodi con cui accedi al tuo account.
-- Copia il collegamento di un download.
 - Le finestre nelle pagine sono bloccate per impostazione predefinita, e puoi riprovare a caricare una lista di blocco non riuscita.
 - Le schede private sono nascoste nel selettore delle app.
 - Dopo lo scorrimento, le pagine si fermano sotto la barra di stato e sopra la barra degli strumenti.
 - Il campo in cui scrivi resta visibile quando apri iPhone Duo.
-- Abbiamo corretto le traduzioni in 46 lingue.

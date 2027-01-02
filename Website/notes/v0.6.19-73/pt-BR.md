@@ -1,0 +1,9 @@
+- As páginas rolam com mais suavidade.
+- Ao soltar a página, a barra inferior se esconde ou volta, o que estiver mais perto.
+- Menus e animações continuam suaves em páginas com vídeo.
+- A página não pula mais quando o teclado abre.
+- Você pode desativar o desfoque sob as barras: Configurações ▸ Desfoque sob as barras.
+- No seletor de abas, os cartões de trás se movem junto com o que você puxa.
+- Os links abrem em seus apps mesmo que o sistema os tenha suspendido.
+- O OpenArc pergunta só uma vez sobre um download que pode prejudicar seu dispositivo.
+- Uma vez por dia, o OpenArc envia um sinal anônimo de que está em uso: o sistema, a versão e a semana da instalação. Para desativar: Configurações ▸ Privacidade e segurança ▸ Contagem anônima de uso.

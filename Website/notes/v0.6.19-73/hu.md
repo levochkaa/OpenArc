@@ -1,0 +1,9 @@
+- Az oldalak simábban görögnek.
+- Amikor elengeded az oldalt, az alsó sáv elrejtőzik vagy visszatér, attól függően, melyik van közelebb.
+- A menük és az animációk a videót tartalmazó oldalakon is simák maradnak.
+- Az oldal már nem ugrik meg, amikor megnyílik a billentyűzet.
+- A sávok alatti elmosás kikapcsolható: Beállítások ▸ Elmosás a sávok alatt.
+- A lapváltóban a hátsó kártyák együtt mozognak azzal, amelyiket húzod.
+- A linkek akkor is a saját alkalmazásukban nyílnak meg, ha a rendszer elaltatta azt.
+- Az OpenArc csak egyszer kérdez rá egy olyan letöltésre, amely kárt tehet az eszközben.
+- Az OpenArc naponta egyszer névtelenül jelzi, hogy használatban van: a rendszert, a verziót és a telepítés hetét. Kikapcsolás: Beállítások ▸ Adatvédelem és biztonság ▸ Névtelen használatszámlálás.

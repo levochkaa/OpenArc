@@ -1,3 +1,6 @@
+- Kun päästät sivusta irti, alapalkki piiloutuu tai palaa sen mukaan, kumpi on lähempänä.
+- Voit poistaa palkkien alla olevan sumennuksen käytöstä: Asetukset ▸ Sumennus palkkien alla.
+- Välilehtien vaihtajassa taaemmat kortit liikkuvat vetämäsi kortin mukana.
 - Siirrä välilehtiä ruudukossa: paina välilehteä pitkään ja vedä sitä. Kiinnitä se pudottamalla se kiinnitettyjen välilehtien joukkoon. Näin otat ruudukon käyttöön: Asetukset ▸ Välilehtien asettelu ▸ Ruudukko.
 - Kiinnitä välilehti sivuvalikosta: Kiinnitä ▸ Kiinnitä välilehti.
 - Kelluvassa palkissa, jossa on osoite, on Uusi välilehti -painike. Valitse palkki kuvien avulla: Asetukset ▸ Alapalkki.
@@ -7,7 +10,6 @@
 - Välilehdet, valikot ja paneelit reagoivat kosketukseen, vaikka ne vielä liikkuvat.
 - Alapalkki saa värinsä sen alla olevasta sivun kohdasta eikä enää välähdä, kun vaihdat välilehteä.
 - Kun palaat takaisin sivun avaamalta välilehdeltä, päädyt takaisin kyseiselle sivulle.
-- Kun kirjoitat numeron, sitä haetaan eikä sitä avata osoitteena.
 - Alapalkin painikkeet kelluvat nyt sivun päällä. Näin kiinnität palkin takaisin: Asetukset ▸ Alapalkki ▸ Kiinnitetty.
 - Alapalkki voi näyttää sivuston osoitteen: Asetukset ▸ Alapalkki ▸ Kelluva, jossa osoite.
 - Pyyhkäise viimeisellä välilehdellä palkkia vielä kerran, niin voit hakea uudessa välilehdessä.
@@ -21,9 +23,9 @@
 - Sivujen yhteenvedot tulevat sovelluksen kielellä, eivät sivun kielellä.
 - Vaaleat sivut eivät enää välähdä valkoisina ennen kuin ”Mukautuva tumma tila” tummentaa ne.
 - Asetuksesi säilyvät, kun poistat OpenArcin ja asennat sen uudelleen.
-- Kun sivuston varmenne ei kelpaa, virhesivu kertoo sivuston, syyn ja varmenteen myöntäjän.
 - Lisää lippuja ja kortteja verkkosivustoilta Apple Walletiin.
 - Sivut vierivät sulavammin.
+- OpenArc lähettää kerran päivässä nimettömän merkinnän siitä, että se on käytössä: järjestelmän, version ja asennusviikon. Voit poistaa tämän käytöstä: Asetukset ▸ Tietosuoja ja turvallisuus ▸ Nimetön käytön laskenta.
 - iPhone Duossa sivut täyttävät nyt koko näytön. Poista käytöstä: Asetukset ▸ Täysleveys.
 - Sivuston oman videosoittimen painikkeet reagoivat koko näytön tilassa siihen kohtaan, jota napautat.
 - Sivuston asetukset ja laajennukset avautuvat suoraan sivuvalikossa.
@@ -32,10 +34,7 @@
 - Salli ponnahdusikkunat yksittäiselle sivustolle.
 - Kiinnitä välilehtiä välilehtien vaihtonäkymässä ja kumoa usean yhtä aikaa suljetun välilehden sulkeminen.
 - Synkronointi käynnistyy, kun kirjaudut sisään. Jos istunto päättyy, sovellus pyytää sinua kirjautumaan uudelleen.
-- Yhdistä tiliisi kirjautumistapoja ja katkaise niiden yhteys.
-- Kopioi latauksen linkki.
 - Sivuilla näkyvät ikkunat estetään oletuksena, ja latautumatta jäänyttä estolistaa voi yrittää ladata uudelleen.
 - Yksityiset välilehdet on piilotettu appien vaihtajassa.
 - Vierityksen jälkeen sivut päättyvät tilapalkin alapuolelle ja työkalupalkin yläpuolelle.
 - Kenttä, johon kirjoitat, pysyy näkyvissä, kun avaat taitetun iPhone Duon.
-- Korjasimme käännöksiä 46 kielellä.

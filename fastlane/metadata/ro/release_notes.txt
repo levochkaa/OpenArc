@@ -1,3 +1,6 @@
+- Când eliberați pagina, bara de jos se ascunde sau revine, în funcție de ce este mai aproape.
+- Puteți dezactiva estomparea de sub bare: Setări ▸ Estompare sub bare.
+- În comutatorul de file, cardurile din spate se mișcă odată cu cel pe care îl trageți.
 - Mutați filele în grilă: țineți apăsat pe o filă și trageți-o. Plasați-o între filele fixate pentru a o fixa. Pentru a activa grila: Setări ▸ Aspectul filelor ▸ Grilă.
 - Fixați o filă din meniul paginii: Fixează ▸ Fixează fila.
 - Bara flotantă cu adresa are un buton „Filă nouă”. Alegeți bara după imagini: Setări ▸ Bara de jos.
@@ -7,7 +10,6 @@
 - Filele, meniurile și panourile reacționează la atingere chiar și în timp ce încă se mișcă.
 - Bara de jos preia culoarea porțiunii de pagină de sub ea și nu mai clipește când comutați între file.
 - Dacă reveniți înapoi dintr-o filă deschisă de o pagină, ajungeți din nou la acea pagină.
-- Când introduceți un număr, acesta este căutat în loc să fie deschis ca adresă.
 - Butoanele barei de jos plutesc acum deasupra paginii. Pentru a ancora din nou bara: Setări ▸ Bara de jos ▸ Ancorată.
 - Bara de jos poate afișa adresa site-ului: Setări ▸ Bara de jos ▸ Flotantă cu adresă.
 - Pe ultima filă, glisați încă o dată pe bară pentru a căuta într-o filă nouă.
@@ -21,9 +23,9 @@
 - Rezumatele paginilor sunt în limba aplicației, nu în cea a paginii.
 - Paginile deschise la culoare nu mai clipesc alb înainte ca „Modul întunecat adaptiv” să le întunece.
 - Configurările se păstrează când ștergeți OpenArc și îl instalați din nou.
-- Când certificatul unui site nu este valid, pagina de eroare indică site-ul, motivul și cine a emis certificatul.
 - Adăugați bilete și carduri de pe site-uri în Apple Wallet.
 - Paginile se derulează mai fluid.
+- O dată pe zi, OpenArc trimite un semnal anonim că este folosit: sistemul, versiunea și săptămâna instalării. Pentru dezactivare: Setări ▸ Confidențialitate și securitate ▸ Numărare anonimă a utilizării.
 - Pe iPhone Duo, paginile ocupă acum tot ecranul. Pentru a dezactiva: Setări ▸ Lățime completă.
 - Butoanele playerului video al unui site răspund acolo unde atingi, pe ecran complet.
 - Setările site-ului și extensiile se deschid direct în meniul paginii.
@@ -32,10 +34,7 @@
 - Permiteți ferestrele pop-up pentru un singur site.
 - Fixează file în comutatorul de file și anulează închiderea mai multor file deodată.
 - Sincronizarea se activează când te autentifici. Dacă sesiunea se încheie, aplicația îți cere să te autentifici din nou.
-- Conectează și deconectează metodele prin care te autentifici în cont.
-- Copiază linkul unei descărcări.
 - Ferestrele din pagini sunt blocate în mod prestabilit, iar o listă de blocare care nu s-a încărcat poate fi încercată din nou.
 - Filele private sunt ascunse în comutatorul de aplicații.
 - După derulare, paginile se opresc sub bara de stare și deasupra barei de instrumente.
 - Câmpul în care scrii rămâne vizibil când deschizi iPhone Duo.
-- Am corectat traducerile în 46 de limbi.

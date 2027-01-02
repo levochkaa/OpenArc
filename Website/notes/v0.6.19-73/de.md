@@ -1,0 +1,9 @@
+- Seiten scrollen flüssiger.
+- Wenn du die Seite loslässt, verschwindet die untere Leiste oder kommt zurück, je nachdem, was näher ist.
+- Menüs und Animationen bleiben auf Seiten mit Video flüssig.
+- Die Seite springt nicht mehr, wenn sich die Tastatur öffnet.
+- Die Unschärfe unter den Leisten lässt sich ausschalten: Einstellungen ▸ Unschärfe unter Leisten.
+- In der Tab-Übersicht bewegen sich die hinteren Karten mit der Karte, die du ziehst.
+- Links öffnen sich in ihren Apps, auch wenn das System diese in den Ruhezustand versetzt hat.
+- Bei einem Download, der dem Gerät schaden könnte, fragt OpenArc nur noch einmal nach.
+- Einmal am Tag meldet OpenArc anonym, dass es benutzt wird: System, Version und Woche der Installation. Zum Ausschalten: Einstellungen ▸ Datenschutz & Sicherheit ▸ Anonyme Nutzungszählung.

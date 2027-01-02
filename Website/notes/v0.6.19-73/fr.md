@@ -1,0 +1,9 @@
+- Les pages défilent de façon plus fluide.
+- Quand vous relâchez la page, la barre du bas se masque ou revient, selon ce qui est le plus proche.
+- Les menus et les animations restent fluides sur les pages avec une vidéo.
+- La page ne saute plus à l’ouverture du clavier.
+- Vous pouvez désactiver le flou sous les barres : Paramètres ▸ Flou sous les barres.
+- Dans le sélecteur d’onglets, les cartes de derrière suivent celle que vous tirez.
+- Les liens s’ouvrent dans leurs apps même si le système les a mises en veille.
+- OpenArc ne pose qu’une seule question pour un téléchargement qui pourrait nuire à votre appareil.
+- Une fois par jour, OpenArc signale anonymement qu’il est utilisé : le système, la version et la semaine d’installation. Pour désactiver ce signal : Paramètres ▸ Confidentialité et sécurité ▸ Décompte d’utilisation anonyme.

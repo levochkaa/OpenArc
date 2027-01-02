@@ -1,3 +1,6 @@
+- When you let go of the page, the bottom bar hides or comes back, whichever is closer.
+- You can turn off the blur under the bars: Settings ▸ Blur Under Bars.
+- In the tab switcher, the cards behind move along with the one you pull.
 - Move tabs in the grid: hold a tab and drag it. Drop it among the pinned tabs to pin it. To turn on the grid: Settings ▸ Tab Layout ▸ Grid.
 - Pin a tab from the page menu: Pin ▸ Pin Tab.
 - The floating bar with the address has a New Tab button. Choose the bar from pictures: Settings ▸ Bottom Bar.
@@ -7,7 +10,6 @@
 - Tabs, menus and panels respond to your touch while they are still moving.
 - The bottom bar takes its color from the part of the page under it and no longer flashes when you switch tabs.
 - Going back from a tab that a page opened returns you to that page.
-- Typing a number searches for it instead of opening it as an address.
 - The bottom bar’s buttons now float over the page. To dock the bar again: Settings ▸ Bottom Bar ▸ Docked.
 - The bottom bar can show the site’s address: Settings ▸ Bottom Bar ▸ Floating with Address.
 - On the last tab, swipe along the bar once more to search in a new tab.
@@ -21,9 +23,9 @@
 - Page summaries come in the app’s language, not the page’s.
 - Light pages no longer flash white before Adaptive Dark Mode darkens them.
 - Your settings stay when you delete OpenArc and install it again.
-- When a site’s certificate is not valid, the error page names the site, the reason and who issued the certificate.
 - Add tickets and passes from websites to Apple Wallet.
 - Pages scroll more smoothly.
+- Once a day, OpenArc sends an anonymous mark that it is in use: the system, the version and the week you installed it. To turn this off: Settings ▸ Privacy & Security ▸ Anonymous Usage Count.
 - On iPhone Duo, pages now fill the whole screen. To turn this off: Settings ▸ Full Width.
 - Buttons of a site’s own video player answer where you tap in full screen.
 - Site settings and extensions open right in the page menu.
@@ -32,10 +34,7 @@
 - Allow pop-ups for a single site.
 - Pin tabs in the tab switcher, and undo closing several at once.
 - Sync turns on when you sign in. If the session ends, the app asks you to sign in again.
-- Connect and disconnect the ways you sign in to your account.
-- Copy a download's link.
 - On-page popups are blocked by default, and a block list that failed to load can be tried again.
 - Private tabs are hidden in the app switcher.
 - Pages stop below the status bar and above the toolbar after a scroll.
 - The field you type in stays in view when you unfold iPhone Duo.
-- We corrected translations in 46 languages.

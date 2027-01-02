@@ -1,3 +1,6 @@
+- Apabila anda melepaskan halaman, bar bawah tersembunyi atau kembali, mengikut yang lebih dekat.
+- Anda boleh mematikan kabur di bawah bar: Tetapan ▸ Kabur di Bawah Bar.
+- Dalam penukar tab, kad di belakang bergerak bersama kad yang anda tarik.
 - Alihkan tab dalam grid: tekan lama tab dan seretnya. Lepaskannya di antara tab yang disemat untuk menyematnya. Untuk menghidupkan grid: Tetapan ▸ Susun Atur Tab ▸ Grid.
 - Semat tab daripada menu halaman: Semat ▸ Semat Tab.
 - Bar terapung dengan alamat mempunyai butang Tab Baharu. Pilih bar daripada gambar: Tetapan ▸ Bar Bawah.
@@ -7,7 +10,6 @@
 - Tab, menu dan panel bertindak balas terhadap sentuhan anda semasa masih bergerak.
 - Bar bawah mengambil warna daripada bahagian halaman di bawahnya dan tidak lagi berkelip apabila anda menukar tab.
 - Berundur daripada tab yang dibuka oleh halaman akan membawa anda kembali ke halaman itu.
-- Menaip nombor akan mencarinya dan bukannya membukanya sebagai alamat.
 - Butang bar bawah kini terapung di atas halaman. Untuk melabuhkan bar semula: Tetapan ▸ Bar Bawah ▸ Berlabuh.
 - Bar bawah boleh memaparkan alamat laman: Tetapan ▸ Bar Bawah ▸ Terapung dengan Alamat.
 - Pada tab terakhir, leret bar sekali lagi untuk mencari dalam tab baharu.
@@ -21,9 +23,9 @@
 - Ringkasan halaman ditulis dalam bahasa apl, bukan bahasa halaman.
 - Halaman cerah tidak lagi berkelip putih sebelum “Mod Gelap Adaptif” menggelapkannya.
 - Tetapan anda kekal apabila anda memadamkan OpenArc dan memasangnya semula.
-- Apabila sijil tapak tidak sah, halaman ralat menyatakan tapak itu, sebabnya dan pengeluar sijil.
 - Tambah tiket dan pas dari laman web ke Apple Wallet.
 - Halaman menatal dengan lebih lancar.
+- Sekali sehari, OpenArc menghantar tanda tanpa nama bahawa ia sedang digunakan: sistem, versi dan minggu pemasangan. Untuk mematikannya: Tetapan ▸ Privasi & Keselamatan ▸ Kiraan Penggunaan Tanpa Nama.
 - Pada iPhone Duo, halaman kini memenuhi seluruh skrin. Untuk mematikannya: Tetapan ▸ Lebar Penuh.
 - Butang pemain video laman bertindak balas di tempat anda mengetik dalam skrin penuh.
 - Tetapan tapak dan sambungan dibuka terus dalam menu halaman.
@@ -32,10 +34,7 @@
 - Benarkan pop timbul untuk satu tapak sahaja.
 - Semat tab dalam penukar tab, dan buat asal penutupan beberapa tab sekali gus.
 - Penyegerakan dihidupkan apabila anda log masuk. Jika sesi tamat, aplikasi meminta anda log masuk semula.
-- Sambungkan dan putuskan sambungan kaedah log masuk ke akaun anda.
-- Salin pautan muat turun.
 - Pop timbul dalam halaman disekat secara lalai, dan senarai sekatan yang gagal dimuatkan boleh dicuba semula.
 - Tab peribadi disembunyikan dalam penukar aplikasi.
 - Halaman berhenti di bawah bar status dan di atas bar alat selepas ditatal.
 - Medan tempat anda menaip kekal kelihatan apabila anda membuka lipatan iPhone Duo.
-- Kami membetulkan terjemahan dalam 46 bahasa.

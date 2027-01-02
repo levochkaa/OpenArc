@@ -1,3 +1,6 @@
+- Když stránku pustíte, dolní lišta se skryje, nebo vrátí, podle toho, co je blíž.
+- Rozostření pod lištami můžete vypnout: Nastavení ▸ Rozostření pod lištami.
+- V přepínači panelů se karty vzadu pohybují spolu s tou, kterou táhnete.
 - Přesouvejte karty v mřížce: podržte kartu a přetáhněte ji. Přetažením mezi připnuté karty ji připnete. Mřížku zapnete takto: Nastavení ▸ Rozložení karet ▸ Mřížka.
 - Kartu můžete připnout z nabídky stránky: Připnout ▸ Připnout kartu.
 - Plovoucí lišta s adresou má tlačítko „Nová karta“. Lištu si vyberete podle obrázků: Nastavení ▸ Spodní lišta.
@@ -7,7 +10,6 @@
 - Karty, nabídky a panely reagují na dotyk, i když se ještě pohybují.
 - Spodní lišta přebírá barvu té části stránky, která je pod ní, a při přepínání karet už neblikne.
 - Když se vrátíte zpět z karty, kterou otevřela stránka, dostanete se na tuto stránku.
-- Po zadání čísla ho prohlížeč vyhledá, místo aby ho otevřel jako adresu.
 - Tlačítka dolní lišty se teď vznášejí nad stránkou. Lištu znovu ukotvíte takto: Nastavení ▸ Spodní lišta ▸ Ukotvený.
 - Dolní lišta může ukazovat adresu webu: Nastavení ▸ Spodní lišta ▸ Plovoucí s adresou.
 - Na posledním panelu přejeďte po liště ještě jednou a můžete hledat v novém panelu.
@@ -21,9 +23,9 @@
 - Shrnutí stránek jsou v jazyce aplikace, ne v jazyce stránky.
 - Světlé stránky už bíle neprobliknou, než je „Adaptivní tmavý režim“ ztmaví.
 - Nastavení zůstane zachováno, když OpenArc smažete a znovu nainstalujete.
-- Když certifikát webu není platný, chybová stránka uvádí web, důvod a vydavatele certifikátu.
 - Přidávejte vstupenky a karty z webů do Apple Wallet.
 - Stránky se posouvají plynuleji.
+- Jednou denně OpenArc odešle anonymní zprávu, že se používá: systém, verzi a týden instalace. Vypnutí: Nastavení ▸ Soukromí a zabezpečení ▸ Anonymní počítání používání.
 - Na iPhonu Duo teď stránky zabírají celou obrazovku. Vypnout to můžete tady: Nastavení ▸ Celá šířka.
 - Tlačítka videopřehrávače webu na celé obrazovce reagují tam, kde klepnete.
 - Nastavení webu a rozšíření se otevírají přímo v nabídce stránky.
@@ -32,10 +34,7 @@
 - Povolte vyskakovací okna jen pro jeden web.
 - Připínejte karty v přepínači karet a vraťte zpět zavření několika karet najednou.
 - Synchronizace se zapne, když se přihlásíte. Pokud relace skončí, aplikace vás požádá o nové přihlášení.
-- Připojujte a odpojujte způsoby přihlášení k účtu.
-- Zkopírujte odkaz na stažený soubor.
 - Okna na stránkách se ve výchozím nastavení blokují a blokovací seznam, který se nenačetl, lze zkusit načíst znovu.
 - Anonymní karty jsou v přepínači aplikací skryté.
 - Stránky po posunutí končí pod stavovým řádkem a nad panelem nástrojů.
 - Pole, do kterého píšete, zůstane po rozložení iPhone Duo vidět.
-- Opravili jsme překlady ve 46 jazycích.

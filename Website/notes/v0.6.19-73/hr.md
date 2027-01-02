@@ -1,0 +1,9 @@
+- Stranice se pomiču glatkije.
+- Kad pustite stranicu, donja se traka skriva ili vraća, ovisno o tome što je bliže.
+- Izbornici i animacije ostaju glatki na stranicama s videom.
+- Stranica više ne skače kad se otvori tipkovnica.
+- Zamućenje ispod traka možete isključiti: Postavke ▸ Zamućenje ispod traka.
+- U izmjenjivaču kartica stražnje se kartice pomiču zajedno s onom koju povlačite.
+- Poveznice se otvaraju u svojim aplikacijama čak i ako ih je sustav uspavao.
+- OpenArc samo jednom pita za preuzimanje koje bi moglo naštetiti uređaju.
+- Jednom dnevno OpenArc anonimno javlja da se koristi: sustav, verziju i tjedan instalacije. Za isključivanje: Postavke ▸ Privatnost i sigurnost ▸ Anonimno brojanje korištenja.

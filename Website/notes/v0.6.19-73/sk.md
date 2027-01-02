@@ -1,0 +1,9 @@
+- Stránky sa posúvajú plynulejšie.
+- Keď stránku pustíte, dolná lišta sa skryje alebo vráti podľa toho, čo je bližšie.
+- Ponuky a animácie zostávajú plynulé aj na stránkach s videom.
+- Stránka už pri otvorení klávesnice neposkočí.
+- Rozmazanie pod lištami môžete vypnúť: Nastavenia ▸ Rozmazanie pod lištami.
+- V prepínači kariet sa zadné karty pohybujú spolu s tou, ktorú ťaháte.
+- Odkazy sa otvárajú vo svojich aplikáciách, aj keď ich systém uspal.
+- Na sťahovanie, ktoré by mohlo poškodiť zariadenie, sa OpenArc opýta iba raz.
+- Raz denne OpenArc anonymne oznámi, že sa používa: systém, verziu a týždeň inštalácie. Vypnutie: Nastavenia ▸ Súkromie a bezpečnosť ▸ Anonymné počítanie používania.

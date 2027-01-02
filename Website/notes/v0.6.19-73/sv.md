@@ -1,0 +1,9 @@
+- Sidor rullar mjukare.
+- När du släpper sidan döljs det nedre fältet eller kommer tillbaka, beroende på vad som är närmast.
+- Menyer och animationer förblir mjuka på sidor med video.
+- Sidan hoppar inte längre när tangentbordet öppnas.
+- Du kan stänga av oskärpan under fälten: Inställningar ▸ Oskärpa under fälten.
+- I flikväxlaren rör sig korten bakom med det du drar i.
+- Länkar öppnas i sina appar även om systemet har försatt dem i vila.
+- OpenArc frågar bara en gång om en hämtning som kan skada enheten.
+- En gång om dagen meddelar OpenArc anonymt att appen används: systemet, versionen och installationsveckan. Stäng av det här: Inställningar ▸ Integritet och säkerhet ▸ Anonym räkning av användning.

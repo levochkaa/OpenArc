@@ -1,3 +1,6 @@
+- Saat Anda melepas halaman, bilah bawah tersembunyi atau kembali, mana yang lebih dekat.
+- Anda dapat mematikan buram di bawah bilah: Pengaturan ▸ Buram di Bawah Bilah.
+- Di pengalih tab, kartu di belakang ikut bergerak bersama kartu yang Anda tarik.
 - Pindahkan tab di kisi: tekan lama sebuah tab lalu seret. Letakkan di antara tab yang disematkan untuk menyematkannya. Untuk menyalakan kisi: Pengaturan ▸ Tata Letak Tab ▸ Kisi.
 - Sematkan tab dari menu halaman: Sematkan ▸ Sematkan Tab.
 - Bilah mengambang dengan alamat memiliki tombol Tab Baru. Pilih bilah dari gambar: Pengaturan ▸ Bilah Bawah.
@@ -7,7 +10,6 @@
 - Tab, menu, dan panel merespons sentuhan Anda saat masih bergerak.
 - Bilah bawah mengambil warna dari bagian halaman di bawahnya dan tidak lagi berkedip saat Anda berpindah tab.
 - Kembali dari tab yang dibuka oleh halaman akan membawa Anda ke halaman tersebut.
-- Mengetik angka akan mencarinya, bukan membukanya sebagai alamat.
 - Tombol bilah bawah kini mengambang di atas halaman. Untuk menempelkan bilah lagi: Pengaturan ▸ Bilah Bawah ▸ Menempel.
 - Bilah bawah dapat menampilkan alamat situs: Pengaturan ▸ Bilah Bawah ▸ Mengambang dengan Alamat.
 - Di tab terakhir, usap bilah sekali lagi untuk mencari di tab baru.
@@ -21,9 +23,9 @@
 - Ringkasan halaman ditulis dalam bahasa aplikasi, bukan bahasa halaman.
 - Halaman terang tidak lagi berkedip putih sebelum digelapkan oleh “Mode Gelap Adaptif”.
 - Pengaturan Anda tetap tersimpan saat Anda menghapus OpenArc dan menginstalnya lagi.
-- Saat sertifikat situs tidak valid, halaman kesalahan menyebutkan situsnya, alasannya, dan penerbit sertifikat.
 - Tambahkan tiket dan kartu dari situs web ke Apple Wallet.
 - Halaman bergulir lebih mulus.
+- Sekali sehari, OpenArc mengirim tanda anonim bahwa aplikasi sedang digunakan: sistem, versi, dan minggu pemasangan. Untuk mematikannya: Pengaturan ▸ Privasi & Keamanan ▸ Hitungan Penggunaan Anonim.
 - Di iPhone Duo, halaman kini memenuhi seluruh layar. Untuk mematikannya: Pengaturan ▸ Lebar Penuh.
 - Tombol pemutar video milik situs merespons di tempat Anda mengetuk dalam layar penuh.
 - Pengaturan situs dan ekstensi terbuka langsung di menu halaman.
@@ -32,10 +34,7 @@
 - Izinkan pop-up untuk satu situs saja.
 - Sematkan tab di pengalih tab, dan urungkan penutupan beberapa tab sekaligus.
 - Sinkronisasi aktif saat Anda masuk. Jika sesi berakhir, aplikasi meminta Anda masuk lagi.
-- Hubungkan dan putuskan metode masuk ke akun Anda.
-- Salin tautan unduhan.
 - Pop-up di dalam halaman diblokir secara default, dan daftar blokir yang gagal dimuat dapat dicoba lagi.
 - Tab privat disembunyikan di pengalih aplikasi.
 - Halaman berhenti di bawah bilah status dan di atas toolbar setelah digulir.
 - Kolom tempat Anda mengetik tetap terlihat saat Anda membuka lipatan iPhone Duo.
-- Kami memperbaiki terjemahan dalam 46 bahasa.

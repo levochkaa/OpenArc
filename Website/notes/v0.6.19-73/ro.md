@@ -1,0 +1,9 @@
+- Paginile se derulează mai lin.
+- Când eliberați pagina, bara de jos se ascunde sau revine, în funcție de ce este mai aproape.
+- Meniurile și animațiile rămân fluide pe paginile cu videoclipuri.
+- Pagina nu mai sare când se deschide tastatura.
+- Puteți dezactiva estomparea de sub bare: Setări ▸ Estompare sub bare.
+- În comutatorul de file, cardurile din spate se mișcă odată cu cel pe care îl trageți.
+- Linkurile se deschid în aplicațiile lor chiar dacă sistemul le-a pus în repaus.
+- OpenArc întreabă o singură dată despre o descărcare care ar putea dăuna dispozitivului.
+- O dată pe zi, OpenArc trimite un semnal anonim că este folosit: sistemul, versiunea și săptămâna instalării. Pentru dezactivare: Setări ▸ Confidențialitate și securitate ▸ Numărare anonimă a utilizării.

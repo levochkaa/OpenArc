@@ -1,0 +1,9 @@
+- Strani se pomikajo bolj gladko.
+- Ko stran spustite, se spodnja vrstica skrije ali vrne, odvisno od tega, kaj je bližje.
+- Meniji in animacije ostanejo tekoči na straneh z videom.
+- Stran ne poskoči več, ko se odpre tipkovnica.
+- Zameglitev pod vrsticami lahko izklopite: Nastavitve ▸ Zameglitev pod vrsticami.
+- V preklopniku zavihkov se zadnje kartice premikajo skupaj s tisto, ki jo vlečete.
+- Povezave se odprejo v svojih aplikacijah, tudi če jih je sistem uspaval.
+- OpenArc samo enkrat vpraša o prenosu, ki bi lahko škodoval napravi.
+- OpenArc enkrat na dan anonimno sporoči, da je v uporabi: sistem, različico in teden namestitve. Za izklop: Nastavitve ▸ Zasebnost in varnost ▸ Anonimno štetje uporabe.

@@ -1,3 +1,6 @@
+- Als je de pagina loslaat, verdwijnt de onderste balk of komt hij terug, afhankelijk van wat dichterbij is.
+- Je kunt de vervaging onder de balken uitzetten: Instellingen ▸ Vervaging onder balken.
+- In de tabwisselaar bewegen de kaarten erachter mee met de kaart die je sleept.
 - Verplaats tabbladen in het raster: houd een tabblad ingedrukt en sleep het. Zet het bij de vastgezette tabbladen neer om het vast te zetten. Zo zet je het raster aan: Instellingen ▸ Tabbladweergave ▸ Raster.
 - Zet een tabblad vast via het paginamenu: Vastzetten ▸ Tabblad vastzetten.
 - De zwevende balk met het adres heeft een knop ‘Nieuw tabblad’. Kies de balk aan de hand van afbeeldingen: Instellingen ▸ Onderste balk.
@@ -7,7 +10,6 @@
 - Tabbladen, menu’s en panelen reageren op je aanraking terwijl ze nog bewegen.
 - De onderste balk neemt de kleur over van het deel van de pagina eronder en knippert niet meer als je van tabblad wisselt.
 - Ga je terug vanaf een tabblad dat een pagina heeft geopend, dan kom je weer op die pagina.
-- Als je een getal typt, wordt ernaar gezocht in plaats van het als adres te openen.
 - De knoppen van de onderste balk zweven nu boven de pagina. Zo zet je de balk weer vast: Instellingen ▸ Onderste balk ▸ Vast.
 - De onderste balk kan het adres van de site tonen: Instellingen ▸ Onderste balk ▸ Zwevend met adres.
 - Veeg op het laatste tabblad nog een keer over de balk om in een nieuw tabblad te zoeken.
@@ -21,9 +23,9 @@
 - Samenvattingen van pagina’s zijn in de taal van de app, niet in die van de pagina.
 - Lichte pagina’s flitsen niet meer wit op voordat ‘Adaptieve donkere modus’ ze donker maakt.
 - Je instellingen blijven bewaard als je OpenArc verwijdert en opnieuw installeert.
-- Als het certificaat van een site ongeldig is, noemt de foutpagina de site, de reden en wie het certificaat heeft uitgegeven.
 - Voeg tickets en passen van websites toe aan Apple Wallet.
 - Pagina’s scrollen vloeiender.
+- Eén keer per dag meldt OpenArc anoniem dat het wordt gebruikt: het systeem, de versie en de week van installatie. Uitzetten kan hier: Instellingen ▸ Privacy en beveiliging ▸ Anonieme gebruikstelling.
 - Op iPhone Duo vullen pagina’s nu het hele scherm. Uitzetten: Instellingen ▸ Volledige breedte.
 - Knoppen van de eigen videospeler van een site reageren in volledig scherm waar je tikt.
 - Site-instellingen en extensies openen direct in het paginamenu.
@@ -32,10 +34,7 @@
 - Sta pop-ups toe voor één site.
 - Zet tabbladen vast in de tabbladwisselaar en maak het ongedaan als je er meerdere tegelijk hebt gesloten.
 - Synchronisatie gaat aan als je inlogt. Als de sessie verloopt, vraagt de app je om opnieuw in te loggen.
-- Koppel en ontkoppel de manieren waarop je inlogt bij je account.
-- Kopieer de link van een download.
 - Vensters op pagina’s worden standaard geblokkeerd, en een blokkeerlijst die niet kon worden geladen, kun je opnieuw proberen.
 - Privétabbladen zijn verborgen in de appkiezer.
 - Pagina’s stoppen na het scrollen onder de statusbalk en boven de werkbalk.
 - Het veld waarin je typt, blijft in beeld als je iPhone Duo openvouwt.
-- We hebben vertalingen in 46 talen verbeterd.

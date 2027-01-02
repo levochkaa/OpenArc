@@ -1,0 +1,9 @@
+- Le pagine scorrono in modo più fluido.
+- Quando lasci andare la pagina, la barra in basso si nasconde o torna, a seconda di cosa è più vicino.
+- Menu e animazioni restano fluidi nelle pagine con un video.
+- La pagina non salta più quando si apre la tastiera.
+- Puoi disattivare la sfocatura sotto le barre: Impostazioni ▸ Sfocatura sotto le barre.
+- Nel selettore dei pannelli, le schede dietro si muovono insieme a quella che trascini.
+- I link si aprono nelle rispettive app anche se il sistema le ha sospese.
+- OpenArc chiede una sola volta conferma per un download che potrebbe danneggiare il dispositivo.
+- Una volta al giorno OpenArc segnala in modo anonimo che è in uso: il sistema, la versione e la settimana di installazione. Per disattivarlo: Impostazioni ▸ Privacy e sicurezza ▸ Conteggio anonimo dell’uso.

@@ -75,4 +75,4 @@ xcrun swiftc -swift-version 6 -O script/appstore/compose.swift \
 
 Keep Spaces first and the ad blocker third on iPhone, iPhone Duo, and iPad. Leave the Search Results creative asset empty so the store can show screenshots. The product page header is independent. App Store Connect wants PNG or JPEG without an alpha channel.
 
-The App Privacy answers cannot be set through the API. Without an account the app collects nothing. With a sync account it collects, linked to the user and only for app functionality: email address, user ID, browsing history (the addresses and titles of synced tabs), and other user content (Space and folder names).
+The App Privacy answers cannot be set through the API. Without an account the app collects only the [anonymous usage count](usage-marks.md): Product Interaction, for analytics, not linked to the user. With a sync account it collects, linked to the user and only for app functionality: email address, user ID, browsing history (the addresses and titles of synced tabs), and other user content (Space and folder names).

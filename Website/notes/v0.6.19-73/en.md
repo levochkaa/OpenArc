@@ -1,0 +1,9 @@
+- Pages scroll more smoothly.
+- When you let go of the page, the bottom bar hides or comes back, whichever is closer.
+- Menus and animations stay smooth on pages with a video.
+- The page no longer jumps when the keyboard opens.
+- You can turn off the blur under the bars: Settings ▸ Blur Under Bars.
+- In the tab switcher, the cards behind move along with the one you pull.
+- Links open in their apps even if the system has put those apps to sleep.
+- OpenArc asks only once about a download that could harm your device.
+- Once a day, OpenArc sends an anonymous mark that it is in use: the system, the version and the week you installed it. To turn this off: Settings ▸ Privacy & Security ▸ Anonymous Usage Count.

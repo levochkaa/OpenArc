@@ -1,0 +1,9 @@
+- Halaman menatal dengan lebih lancar.
+- Apabila anda melepaskan halaman, bar bawah tersembunyi atau kembali, mengikut yang lebih dekat.
+- Menu dan animasi kekal lancar pada halaman yang mempunyai video.
+- Halaman tidak lagi melompat apabila papan kekunci dibuka.
+- Anda boleh mematikan kabur di bawah bar: Tetapan ▸ Kabur di Bawah Bar.
+- Dalam penukar tab, kad di belakang bergerak bersama kad yang anda tarik.
+- Pautan dibuka dalam aplikasinya walaupun sistem telah menidurkan aplikasi itu.
+- OpenArc hanya bertanya sekali tentang muat turun yang boleh merosakkan peranti anda.
+- Sekali sehari, OpenArc menghantar tanda tanpa nama bahawa ia sedang digunakan: sistem, versi dan minggu pemasangan. Untuk mematikannya: Tetapan ▸ Privasi & Keselamatan ▸ Kiraan Penggunaan Tanpa Nama.

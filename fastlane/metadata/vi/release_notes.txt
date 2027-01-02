@@ -1,3 +1,6 @@
+- Khi bạn thả trang ra, thanh dưới cùng ẩn đi hoặc trở lại, tùy bên nào gần hơn.
+- Bạn có thể tắt hiệu ứng làm mờ dưới các thanh: Cài đặt ▸ Làm mờ dưới các thanh.
+- Trong trình chuyển thẻ, các thẻ phía sau di chuyển cùng thẻ bạn kéo.
 - Di chuyển tab trong lưới: nhấn giữ một tab rồi kéo. Thả vào giữa các tab đã ghim để ghim tab đó. Để bật lưới: Cài đặt ▸ Bố cục tab ▸ Lưới.
 - Ghim tab từ menu trang: Ghim ▸ Ghim tab.
 - Thanh nổi kèm địa chỉ có nút “Tab mới”. Chọn thanh qua hình minh họa: Cài đặt ▸ Thanh dưới cùng.
@@ -7,7 +10,6 @@
 - Tab, menu và bảng phản hồi thao tác chạm ngay cả khi vẫn đang chuyển động.
 - Thanh dưới cùng lấy màu từ phần trang bên dưới và không còn nhấp nháy khi bạn chuyển tab.
 - Quay lại từ tab do một trang mở sẽ đưa bạn về trang đó.
-- Khi nhập một số, trình duyệt sẽ tìm kiếm số đó thay vì mở như một địa chỉ.
 - Các nút của thanh dưới cùng giờ nổi trên trang. Để gắn cố định lại thanh: Cài đặt ▸ Thanh dưới cùng ▸ Gắn cố định.
 - Thanh dưới cùng có thể hiện địa chỉ của trang web: Cài đặt ▸ Thanh dưới cùng ▸ Nổi kèm địa chỉ.
 - Ở tab cuối cùng, vuốt dọc thanh thêm một lần để tìm kiếm trong tab mới.
@@ -21,9 +23,9 @@
 - Bản tóm tắt trang dùng ngôn ngữ của ứng dụng, không phải của trang.
 - Trang nền sáng không còn lóe trắng trước khi “Chế độ tối thích ứng” làm tối trang.
 - Cài đặt của bạn được giữ lại khi bạn xóa OpenArc rồi cài lại.
-- Khi chứng chỉ của trang web không hợp lệ, trang lỗi cho biết trang web, lý do và đơn vị cấp chứng chỉ.
 - Thêm vé và thẻ từ trang web vào Apple Wallet.
 - Trang cuộn mượt hơn.
+- Mỗi ngày một lần, OpenArc gửi tín hiệu ẩn danh rằng ứng dụng đang được dùng: hệ thống, phiên bản và tuần cài đặt. Để tắt: Cài đặt ▸ Quyền riêng tư & Bảo mật ▸ Đếm lượt sử dụng ẩn danh.
 - Trên iPhone Duo, trang giờ chiếm toàn bộ màn hình. Để tắt: Cài đặt ▸ Toàn chiều rộng.
 - Các nút trong trình phát video của trang web phản hồi đúng chỗ bạn chạm khi xem toàn màn hình.
 - Cài đặt trang web và tiện ích mở rộng mở ngay trong menu trang.
@@ -32,10 +34,7 @@
 - Cho phép cửa sổ bật lên cho riêng một trang web.
 - Ghim tab trong trình chuyển đổi tab và hoàn tác việc đóng nhiều tab cùng lúc.
 - Đồng bộ hóa được bật khi bạn đăng nhập. Nếu phiên kết thúc, ứng dụng sẽ yêu cầu bạn đăng nhập lại.
-- Liên kết và hủy liên kết các phương thức đăng nhập vào tài khoản của bạn.
-- Sao chép liên kết của một mục tải về.
 - Khung bật lên trong trang bị chặn theo mặc định, và bạn có thể thử tải lại danh sách chặn chưa tải được.
 - Tab ẩn danh được ẩn trong trình chuyển đổi ứng dụng.
 - Sau khi cuộn, trang dừng bên dưới thanh trạng thái và bên trên thanh công cụ.
 - Trường bạn đang nhập vẫn nằm trong tầm nhìn khi bạn mở iPhone Duo ra.
-- Chúng tôi đã sửa bản dịch ở 46 ngôn ngữ.

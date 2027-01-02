@@ -1,0 +1,9 @@
+- Les pàgines es desplacen amb més fluïdesa.
+- Quan deixes anar la pàgina, la barra inferior s’amaga o torna, el que quedi més a prop.
+- Els menús i les animacions es mantenen fluids a les pàgines amb vídeo.
+- La pàgina ja no salta quan s’obre el teclat.
+- Pots desactivar el desenfocament sota les barres: Configuració ▸ Desenfocament sota les barres.
+- Al selector de pestanyes, les targetes del darrere es mouen amb la que arrossegues.
+- Els enllaços s’obren a les seves apps encara que el sistema les hagi adormit.
+- OpenArc pregunta només un cop per una baixada que podria danyar el dispositiu.
+- Un cop al dia, OpenArc envia un senyal anònim que indica que s’està fent servir: el sistema, la versió i la setmana d’instal·lació. Per desactivar-ho: Configuració ▸ Privadesa i seguretat ▸ Recompte d’ús anònim.

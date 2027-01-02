@@ -1,0 +1,9 @@
+- Halaman bergulir lebih mulus.
+- Saat Anda melepas halaman, bilah bawah tersembunyi atau kembali, mana yang lebih dekat.
+- Menu dan animasi tetap mulus di halaman yang berisi video.
+- Halaman tidak lagi melompat saat papan ketik terbuka.
+- Anda dapat mematikan buram di bawah bilah: Pengaturan ▸ Buram di Bawah Bilah.
+- Di pengalih tab, kartu di belakang ikut bergerak bersama kartu yang Anda tarik.
+- Tautan terbuka di aplikasinya meskipun sistem telah menidurkan aplikasi itu.
+- OpenArc hanya bertanya sekali tentang unduhan yang dapat membahayakan perangkat Anda.
+- Sekali sehari, OpenArc mengirim tanda anonim bahwa aplikasi sedang digunakan: sistem, versi, dan minggu pemasangan. Untuk mematikannya: Pengaturan ▸ Privasi & Keamanan ▸ Hitungan Penggunaan Anonim.

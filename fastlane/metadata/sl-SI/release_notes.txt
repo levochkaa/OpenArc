@@ -1,3 +1,6 @@
+- Ko stran spustite, se spodnja vrstica skrije ali vrne, odvisno od tega, kaj je bližje.
+- Zameglitev pod vrsticami lahko izklopite: Nastavitve ▸ Zameglitev pod vrsticami.
+- V preklopniku zavihkov se zadnje kartice premikajo skupaj s tisto, ki jo vlečete.
 - Premikajte zavihke v mreži: pridržite zavihek in ga povlecite. Če ga spustite med pripete zavihke, ga pripnete. Mrežo vklopite tako: Nastavitve ▸ Prikaz zavihkov ▸ Mreža.
 - Zavihek lahko pripnete iz menija strani: Pripni ▸ Pripni zavihek.
 - Lebdeča vrstica z naslovom ima gumb »Nov zavihek«. Vrstico izberete s slikami: Nastavitve ▸ Spodnja vrstica.
@@ -7,7 +10,6 @@
 - Zavihki, meniji in plošče se odzivajo na dotik, tudi ko se še premikajo.
 - Spodnja vrstica prevzame barvo dela strani pod njo in ne utripne več, ko preklapljate med zavihki.
 - Če se z zavihka, ki ga je odprla stran, vrnete nazaj, se vrnete na to stran.
-- Ko vnesete število, ga brskalnik poišče, namesto da bi ga odprl kot naslov.
 - Gumbi spodnje vrstice zdaj lebdijo nad stranjo. Vrstico znova zasidrate tako: Nastavitve ▸ Spodnja vrstica ▸ Zasidrana.
 - Spodnja vrstica lahko prikazuje naslov spletnega mesta: Nastavitve ▸ Spodnja vrstica ▸ Lebdeča z naslovom.
 - Na zadnjem zavihku še enkrat povlecite po vrstici, da poiščete v novem zavihku.
@@ -21,9 +23,9 @@
 - Povzetki strani so v jeziku aplikacije, ne strani.
 - Svetle strani ne utripnejo več belo, preden jih »Prilagodljiv temni način« zatemni.
 - Nastavitve se ohranijo, če OpenArc izbrišete in znova namestite.
-- Ko potrdilo spletnega mesta ni veljavno, stran z napako navede mesto, razlog in izdajatelja potrdila.
 - Dodajte vstopnice in kartice s spletnih mest v Apple Wallet.
 - Strani se pomikajo bolj tekoče.
+- OpenArc enkrat na dan anonimno sporoči, da je v uporabi: sistem, različico in teden namestitve. Za izklop: Nastavitve ▸ Zasebnost in varnost ▸ Anonimno štetje uporabe.
 - Na iPhonu Duo strani zdaj zapolnijo ves zaslon. Za izklop: Nastavitve ▸ Polna širina.
 - Gumbi videopredvajalnika spletnega mesta se na celotnem zaslonu odzivajo tam, kjer tapnete.
 - Nastavitve spletnega mesta in razširitve se odprejo kar v meniju strani.
@@ -32,10 +34,7 @@
 - Dovolite pojavna okna samo za eno spletno mesto.
 - Pripnite zavihke v preklopniku zavihkov in razveljavite zapiranje več zavihkov hkrati.
 - Sinhronizacija se vklopi, ko se prijavite. Če se seja konča, vas aplikacija prosi, da se znova prijavite.
-- Povežite načine prijave v svoj račun ali prekinite njihovo povezavo.
-- Kopirajte povezavo prenosa.
 - Okna na straneh so privzeto blokirana, seznam za blokiranje, ki se ni naložil, pa lahko poskusite naložiti znova.
 - Zavihki brez beleženja zgodovine so v preklopniku aplikacij skriti.
 - Strani se po drsenju ustavijo pod vrstico stanja in nad orodno vrstico.
 - Polje, v katero pišete, ostane vidno, ko razprete iPhone Duo.
-- Popravili smo prevode v 46 jezikih.

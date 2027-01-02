@@ -1,0 +1,9 @@
+- Las páginas se desplazan con más fluidez.
+- Al soltar la página, la barra inferior se oculta o vuelve, lo que quede más cerca.
+- Los menús y las animaciones siguen fluidos en páginas con video.
+- La página ya no salta cuando se abre el teclado.
+- Puedes desactivar el desenfoque bajo las barras: Configuración ▸ Desenfoque bajo las barras.
+- En el selector de pestañas, las tarjetas de detrás se mueven con la que arrastras.
+- Los enlaces se abren en sus apps aunque el sistema las haya suspendido.
+- OpenArc pregunta solo una vez por una descarga que podría dañar tu dispositivo.
+- Una vez al día, OpenArc envía una señal anónima de que se está usando: el sistema, la versión y la semana de instalación. Para desactivarlo: Configuración ▸ Privacidad y seguridad ▸ Conteo anónimo de uso.

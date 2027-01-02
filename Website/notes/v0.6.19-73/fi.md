@@ -1,0 +1,9 @@
+- Sivut vierittyvät sulavammin.
+- Kun päästät sivusta irti, alapalkki piiloutuu tai palaa sen mukaan, kumpi on lähempänä.
+- Valikot ja animaatiot pysyvät sulavina sivuilla, joilla on video.
+- Sivu ei enää hypähdä, kun näppäimistö avautuu.
+- Voit poistaa palkkien alla olevan sumennuksen käytöstä: Asetukset ▸ Sumennus palkkien alla.
+- Välilehtien vaihtajassa taaemmat kortit liikkuvat vetämäsi kortin mukana.
+- Linkit avautuvat sovelluksissaan, vaikka järjestelmä olisi asettanut ne lepotilaan.
+- OpenArc kysyy vain kerran latauksesta, joka voi vahingoittaa laitetta.
+- OpenArc lähettää kerran päivässä nimettömän merkinnän siitä, että se on käytössä: järjestelmän, version ja asennusviikon. Voit poistaa tämän käytöstä: Asetukset ▸ Tietosuoja ja turvallisuus ▸ Nimetön käytön laskenta.

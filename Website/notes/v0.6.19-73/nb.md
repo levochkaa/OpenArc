@@ -1,0 +1,9 @@
+- Sider ruller jevnere.
+- Når du slipper siden, skjules linjen nederst eller kommer tilbake, avhengig av hva som er nærmest.
+- Menyer og animasjoner holder seg jevne på sider med video.
+- Siden hopper ikke lenger når tastaturet åpnes.
+- Du kan slå av uskarpheten under linjene: Innstillinger ▸ Uskarphet under linjer.
+- I fanebytteren beveger kortene bak seg sammen med det du drar i.
+- Lenker åpnes i appene sine selv om systemet har satt dem i dvale.
+- OpenArc spør bare én gang om en nedlasting som kan skade enheten.
+- Én gang om dagen sender OpenArc en anonym melding om at appen er i bruk: systemet, versjonen og uken den ble installert. Slå det av her: Innstillinger ▸ Personvern og sikkerhet ▸ Anonym telling av bruk.

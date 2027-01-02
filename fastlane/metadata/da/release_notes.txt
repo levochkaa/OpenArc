@@ -1,3 +1,6 @@
+- Når du slipper siden, skjules den nederste linje eller kommer tilbage, alt efter hvad der er tættest på.
+- Du kan slå sløringen under linjerne fra: Indstillinger ▸ Sløring under linjer.
+- I faneskifteren bevæger kortene bagved sig sammen med det, du trækker i.
 - Flyt faner i gitteret: hold på en fane, og træk den. Slip den blandt de fastgjorte faner for at fastgøre den. Sådan slår du gitteret til: Indstillinger ▸ Fanevisning ▸ Gitter.
 - Fastgør en fane fra sidemenuen: Fastgør ▸ Fastgør fane.
 - Den flydende linje med adressen har knappen ”Ny fane”. Vælg linjen ud fra billeder: Indstillinger ▸ Bundlinje.
@@ -7,7 +10,6 @@
 - Faner, menuer og paneler reagerer på din berøring, mens de stadig bevæger sig.
 - Bundlinjen tager farve efter den del af siden, der ligger under den, og blinker ikke længere, når du skifter fane.
 - Går du tilbage fra en fane, som en side har åbnet, kommer du tilbage til den side.
-- Når du skriver et tal, søges der efter det i stedet for at åbne det som en adresse.
 - Knapperne i bundlinjen svæver nu over siden. Sådan fastgør du linjen igen: Indstillinger ▸ Bundlinje ▸ Fastgjort.
 - Bundlinjen kan vise webstedets adresse: Indstillinger ▸ Bundlinje ▸ Flydende med adresse.
 - På den sidste fane skal du swipe langs linjen en gang til for at søge i en ny fane.
@@ -21,9 +23,9 @@
 - Resuméer af sider er på appens sprog, ikke sidens.
 - Lyse sider blinker ikke længere hvidt, før “Adaptiv mørk tilstand” gør dem mørke.
 - Dine indstillinger bevares, når du sletter OpenArc og installerer appen igen.
-- Når et websteds certifikat er ugyldigt, viser fejlsiden webstedet, årsagen og hvem der har udstedt certifikatet.
 - Føj billetter og kort fra websteder til Apple Wallet.
 - Sider ruller mere jævnt.
+- En gang om dagen sender OpenArc en anonym besked om, at appen er i brug: systemet, versionen og ugen, den blev installeret. Slå det fra her: Indstillinger ▸ Privatliv og sikkerhed ▸ Anonym optælling af brug.
 - På iPhone Duo fylder sider nu hele skærmen. Slå det fra her: Indstillinger ▸ Fuld bredde.
 - Knapperne i et websteds egen videoafspiller reagerer der, hvor du trykker, i fuld skærm.
 - Webstedsindstillinger og udvidelser åbnes direkte i sidemenuen.
@@ -32,10 +34,7 @@
 - Tillad pop op-vinduer for et enkelt websted.
 - Fastgør faner i faneskifteren, og fortryd, når du har lukket flere på én gang.
 - Synkronisering slås til, når du logger ind. Hvis sessionen slutter, beder appen dig om at logge ind igen.
-- Tilknyt og fjern de loginmetoder, du bruger til din konto.
-- Kopier linket til en download.
 - Overlays på sider blokeres som standard, og du kan prøve igen med en blokeringsliste, der ikke blev indlæst.
 - Private faner er skjult i appskifteren.
 - Efter rulning stopper sider under statuslinjen og over værktøjslinjen.
 - Det felt, du skriver i, forbliver synligt, når du folder iPhone Duo ud.
-- Vi har rettet oversættelser på 46 sprog.

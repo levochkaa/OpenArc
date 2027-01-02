@@ -1,3 +1,6 @@
+- Gdy puścisz stronę, dolny pasek chowa się lub wraca, zależnie od tego, co jest bliżej.
+- Rozmycie pod paskami można wyłączyć: Ustawienia ▸ Rozmycie pod paskami.
+- W przełączniku kart tylne karty poruszają się razem z tą, którą przeciągasz.
 - Przenoś karty w siatce: przytrzymaj kartę i przeciągnij ją. Upuść ją wśród przypiętych kart, aby ją przypiąć. Aby włączyć siatkę: Ustawienia ▸ Układ kart ▸ Siatka.
 - Przypnij kartę z menu strony: Przypnij ▸ Przypnij kartę.
 - Na pływającym pasku z adresem jest przycisk „Nowa karta”. Pasek wybierzesz na podstawie obrazków: Ustawienia ▸ Dolny pasek.
@@ -7,7 +10,6 @@
 - Karty, menu i panele reagują na dotyk także wtedy, gdy są jeszcze w ruchu.
 - Dolny pasek przyjmuje kolor części strony, która jest pod nim, i nie miga już przy przełączaniu kart.
 - Gdy cofniesz się z karty otwartej przez stronę, wrócisz na tę stronę.
-- Po wpisaniu liczby przeglądarka wyszukuje ją, zamiast otwierać jako adres.
 - Przyciski dolnego paska unoszą się teraz nad stroną. Aby znów zadokować pasek: Ustawienia ▸ Dolny pasek ▸ Zadokowany.
 - Dolny pasek może pokazywać adres witryny: Ustawienia ▸ Dolny pasek ▸ Pływający z adresem.
 - Na ostatniej karcie przesuń palcem po pasku jeszcze raz, aby wyszukać w nowej karcie.
@@ -21,9 +23,9 @@
 - Podsumowania stron są w języku aplikacji, a nie strony.
 - Jasne strony nie błyskają już na biało, zanim „Adaptacyjny tryb ciemny” je przyciemni.
 - Ustawienia zostają zachowane, gdy usuniesz OpenArc i zainstalujesz ponownie.
-- Gdy certyfikat witryny jest nieprawidłowy, strona błędu podaje witrynę, przyczynę i wystawcę certyfikatu.
 - Dodawaj bilety i karty z witryn do Apple Wallet.
 - Strony przewijają się płynniej.
+- Raz dziennie OpenArc anonimowo zgłasza, że jest używany: system, wersję i tydzień instalacji. Aby to wyłączyć: Ustawienia ▸ Prywatność i bezpieczeństwo ▸ Anonimowe zliczanie użycia.
 - Na iPhonie Duo strony wypełniają teraz cały ekran. Aby to wyłączyć: Ustawienia ▸ Pełna szerokość.
 - Przyciski odtwarzacza wideo witryny reagują na pełnym ekranie tam, gdzie stukasz.
 - Ustawienia witryny i rozszerzenia otwierają się bezpośrednio w menu strony.
@@ -32,10 +34,7 @@
 - Zezwól na wyskakujące okienka tylko w jednej witrynie.
 - Przypinaj karty w przełączniku kart i cofaj zamknięcie kilku kart naraz.
 - Synchronizacja włącza się po zalogowaniu. Jeśli sesja wygaśnie, aplikacja poprosi o ponowne zalogowanie.
-- Możesz podłączać i odłączać metody logowania do swojego konta.
-- Możesz skopiować link pobranego pliku.
 - Nakładki na stronach są domyślnie blokowane, a listę blokad, która się nie wczytała, można spróbować wczytać ponownie.
 - Karty prywatne są ukryte w przełączniku aplikacji.
 - Po przewinięciu strony kończą się pod paskiem stanu i nad paskiem narzędzi.
 - Pole, w którym piszesz, pozostaje widoczne po rozłożeniu iPhone Duo.
-- Poprawiliśmy tłumaczenia w 46 językach.

@@ -1,3 +1,6 @@
+- Sayfayı bıraktığınızda alt çubuk, hangisi daha yakınsa, gizlenir veya geri gelir.
+- Çubukların altındaki bulanıklığı kapatabilirsiniz: Ayarlar ▸ Çubukların Altında Bulanıklık.
+- Sekme değiştiricide arkadaki kartlar, çektiğiniz kartla birlikte hareket eder.
 - Sekmeleri ızgarada taşıyın: bir sekmeye basılı tutup sürükleyin. Sabitlemek için sabitlenmiş sekmelerin arasına bırakın. Izgarayı açmak için: Ayarlar ▸ Sekme Düzeni ▸ Izgara.
 - Sayfa menüsünden bir sekmeyi sabitleyin: Sabitle ▸ Sekmeyi Sabitle.
 - Adresli yüzen çubukta Yeni Sekme düğmesi var. Çubuğu resimlerden seçin: Ayarlar ▸ Alt Çubuk.
@@ -7,7 +10,6 @@
 - Sekmeler, menüler ve paneller hareket ederken de dokunuşunuza yanıt verir.
 - Alt çubuk rengini sayfanın altında kalan bölümünden alıyor ve sekme değiştirdiğinizde artık yanıp sönmüyor.
 - Bir sayfanın açtığı sekmeden geri gitmek sizi o sayfaya döndürür.
-- Bir sayı yazdığınızda adres olarak açılmak yerine aranır.
 - Alt çubuğun düğmeleri artık sayfanın üzerinde yüzüyor. Çubuğu yeniden sabitlemek için: Ayarlar ▸ Alt Çubuk ▸ Sabit.
 - Alt çubuk sitenin adresini gösterebilir: Ayarlar ▸ Alt Çubuk ▸ Adresli Yüzen.
 - Son sekmede çubuğu bir kez daha kaydırarak yeni sekmede arama yapın.
@@ -21,9 +23,9 @@
 - Sayfa özetleri sayfanın değil, uygulamanın dilinde gelir.
 - Açık renkli sayfalar, “Uyarlanabilir Koyu Mod” onları koyulaştırmadan önce artık beyaz parlamıyor.
 - OpenArc’ı silip yeniden yüklediğinizde ayarlarınız korunur.
-- Bir sitenin sertifikası geçersiz olduğunda hata sayfası siteyi, nedeni ve sertifikayı vereni gösterir.
 - Web sitelerindeki biletleri ve kartları Apple Wallet’a ekleyin.
 - Sayfalar daha akıcı kayar.
+- OpenArc günde bir kez kullanımda olduğunu anonim olarak bildirir: sistem, sürüm ve yüklendiği hafta. Kapatmak için: Ayarlar ▸ Gizlilik ve Güvenlik ▸ Anonim kullanım sayımı.
 - iPhone Duo’da sayfalar artık tüm ekranı kaplıyor. Kapatmak için: Ayarlar ▸ Tam Genişlik.
 - Sitenin kendi video oynatıcısındaki düğmeler tam ekranda dokunduğunuz yerde yanıt verir.
 - Site ayarları ve uzantılar doğrudan sayfa menüsünde açılır.
@@ -32,10 +34,7 @@
 - Açılır pencerelere tek bir site için izin verin.
 - Sekme değiştiricide sekmeleri sabitleyin ve birden fazla sekmeyi aynı anda kapatmayı geri alın.
 - Oturum açtığınızda senkronizasyon da açılıyor. Oturum sona ererse uygulama yeniden oturum açmanızı istiyor.
-- Hesabınızda oturum açma yöntemlerini bağlayın veya bağlantılarını kesin.
-- Bir indirmenin bağlantısını kopyalayın.
 - Sayfa içi pencereler varsayılan olarak engelleniyor ve yüklenemeyen bir engelleme listesi yeniden denenebiliyor.
 - Özel sekmeler uygulama değiştiricide gizleniyor.
 - Sayfalar kaydırmadan sonra durum çubuğunun altında ve araç çubuğunun üstünde duruyor.
 - iPhone Duo’yu açtığınızda yazdığınız alan görünür kalıyor.
-- 46 dildeki çevirileri düzelttik.

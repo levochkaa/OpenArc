@@ -1,0 +1,9 @@
+- Pagina’s scrollen vloeiender.
+- Als je de pagina loslaat, verdwijnt de onderste balk of komt hij terug, afhankelijk van wat dichterbij is.
+- Menu’s en animaties blijven vloeiend op pagina’s met een video.
+- De pagina verspringt niet meer als het toetsenbord opent.
+- Je kunt de vervaging onder de balken uitzetten: Instellingen ▸ Vervaging onder balken.
+- In de tabwisselaar bewegen de kaarten erachter mee met de kaart die je sleept.
+- Links openen in hun apps, ook als het systeem die in slaapstand heeft gezet.
+- OpenArc vraagt nog maar één keer naar een download die je apparaat kan schaden.
+- Eén keer per dag meldt OpenArc anoniem dat het wordt gebruikt: het systeem, de versie en de week van installatie. Uitzetten kan hier: Instellingen ▸ Privacy en beveiliging ▸ Anonieme gebruikstelling.

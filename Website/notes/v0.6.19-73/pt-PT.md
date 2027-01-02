@@ -1,0 +1,9 @@
+- As páginas deslocam-se com mais suavidade.
+- Ao largar a página, a barra inferior esconde-se ou volta, consoante o que estiver mais perto.
+- Os menus e as animações mantêm-se fluidos em páginas com vídeo.
+- A página já não salta quando o teclado abre.
+- Pode desativar a desfocagem sob as barras: Definições ▸ Desfocagem sob as barras.
+- No seletor de separadores, os cartões de trás movem-se com o que está a puxar.
+- As ligações abrem nas respetivas apps mesmo que o sistema as tenha suspendido.
+- O OpenArc pergunta apenas uma vez sobre uma descarga que possa prejudicar o dispositivo.
+- Uma vez por dia, o OpenArc envia um sinal anónimo de que está a ser utilizado: o sistema, a versão e a semana de instalação. Para desativar: Definições ▸ Privacidade e segurança ▸ Contagem anónima de utilização.

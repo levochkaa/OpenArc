@@ -1,3 +1,6 @@
+- Quan deixes anar la pàgina, la barra inferior s’amaga o torna, el que quedi més a prop.
+- Pots desactivar el desenfocament sota les barres: Configuració ▸ Desenfocament sota les barres.
+- Al selector de pestanyes, les targetes del darrere es mouen amb la que arrossegues.
 - Mou les pestanyes a la quadrícula: mantén premuda una pestanya i arrossega-la. Deixa-la anar entre les pestanyes fixades per fixar-la. Per activar la quadrícula: Configuració ▸ Disposició de les pestanyes ▸ Quadrícula.
 - Fixa una pestanya des del menú de la pàgina: Fixa ▸ Fixa la pestanya.
 - La barra flotant amb l’adreça té un botó «Pestanya nova». Tria la barra a partir d’imatges: Configuració ▸ Barra inferior.
@@ -7,7 +10,6 @@
 - Les pestanyes, els menús i els plafons responen al tacte mentre encara s’estan movent.
 - La barra inferior agafa el color de la part de la pàgina que té a sota i ja no parpelleja quan canvies de pestanya.
 - En tornar enrere des d’una pestanya que ha obert una pàgina, tornes a aquella pàgina.
-- En escriure un número, se cerca en lloc d’obrir-se com una adreça.
 - Els botons de la barra inferior ara floten sobre la pàgina. Per tornar a ancorar la barra: Configuració ▸ Barra inferior ▸ Ancorada.
 - La barra inferior pot mostrar l’adreça del lloc: Configuració ▸ Barra inferior ▸ Flotant amb adreça.
 - A l’última pestanya, llisca un cop més per la barra per cercar en una pestanya nova.
@@ -21,9 +23,9 @@
 - Els resums de les pàgines es fan en l’idioma de l’aplicació, no en el de la pàgina.
 - Les pàgines clares ja no fan un flaix blanc abans que «Mode fosc adaptatiu» les enfosqueixi.
 - La configuració es conserva si suprimeixes l’OpenArc i el tornes a instal·lar.
-- Quan el certificat d’un lloc web no és vàlid, la pàgina d’error indica el lloc, el motiu i qui ha emès el certificat.
 - Afegiu entrades i targetes dels llocs web a l’Apple Wallet.
 - Les pàgines es desplacen amb més fluïdesa.
+- Un cop al dia, OpenArc envia un senyal anònim que indica que s’està fent servir: el sistema, la versió i la setmana d’instal·lació. Per desactivar-ho: Configuració ▸ Privadesa i seguretat ▸ Recompte d’ús anònim.
 - A l’iPhone Duo, les pàgines ara ocupen tota la pantalla. Per desactivar-ho: Configuració ▸ Amplada completa.
 - Els botons del reproductor de vídeo del lloc responen on toqueu a pantalla completa.
 - La configuració del lloc i les extensions s'obren directament al menú de la pàgina.
@@ -32,10 +34,7 @@
 - Permeteu les finestres emergents en un sol lloc.
 - Fixa pestanyes al selector de pestanyes i desfés el tancament de diverses alhora.
 - La sincronització s’activa quan inicies la sessió. Si la sessió s’acaba, l’aplicació et demana que tornis a iniciar-la.
-- Connecta i desconnecta els mètodes d’inici de sessió del teu compte.
-- Copia l’enllaç d’una baixada.
 - Les finestres dins de les pàgines es bloquegen per defecte, i es pot tornar a provar una llista de bloqueig que no s’ha carregat.
 - Les pestanyes privades s’amaguen al selector d’apps.
 - Després de desplaçar-te, les pàgines s’aturen sota la barra d’estat i damunt de la barra d’eines.
 - El camp on escrius es manté a la vista quan desplegues l’iPhone Duo.
-- Hem corregit traduccions en 46 idiomes.

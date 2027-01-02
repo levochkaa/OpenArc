@@ -1,3 +1,6 @@
+- Kad pustite stranicu, donja se traka skriva ili vraća, ovisno o tome što je bliže.
+- Zamućenje ispod traka možete isključiti: Postavke ▸ Zamućenje ispod traka.
+- U izmjenjivaču kartica stražnje se kartice pomiču zajedno s onom koju povlačite.
 - Premještajte kartice u mreži: dodirnite i držite karticu pa je povucite. Ispustite je među prikvačene kartice da biste je prikvačili. Za uključivanje mreže: Postavke ▸ Raspored kartica ▸ Mreža.
 - Karticu možete prikvačiti iz izbornika stranice: Prikvači ▸ Prikvači karticu.
 - Plutajuća traka s adresom ima gumb „Nova kartica“. Traku odaberite prema slikama: Postavke ▸ Donja traka.
@@ -7,7 +10,6 @@
 - Kartice, izbornici i ploče reagiraju na dodir i dok se još kreću.
 - Donja traka preuzima boju dijela stranice ispod sebe i više ne bljesne kada mijenjate kartice.
 - Povratak s kartice koju je otvorila stranica vraća vas na tu stranicu.
-- Kada upišete broj, preglednik ga pretražuje umjesto da ga otvori kao adresu.
 - Gumbi donje trake sada lebde iznad stranice. Za ponovno usidravanje trake: Postavke ▸ Donja traka ▸ Usidrena.
 - Donja traka može prikazivati adresu web-lokacije: Postavke ▸ Donja traka ▸ Plutajuća s adresom.
 - Na zadnjoj kartici još jednom povucite po traci za pretraživanje u novoj kartici.
@@ -21,9 +23,9 @@
 - Sažeci stranica dolaze na jeziku aplikacije, a ne na jeziku stranice.
 - Svijetle stranice više ne bljesnu bijelo prije nego što ih „Prilagodljivi tamni način rada” zatamni.
 - Postavke ostaju sačuvane kad izbrišete OpenArc i ponovno ga instalirate.
-- Kad certifikat web-lokacije nije valjan, stranica s pogreškom navodi web-lokaciju, razlog i izdavatelja certifikata.
 - Dodajte ulaznice i kartice s web-lokacija u Apple Wallet.
 - Stranice se pomiču glađe.
+- Jednom dnevno OpenArc anonimno javlja da se koristi: sustav, verziju i tjedan instalacije. Za isključivanje: Postavke ▸ Privatnost i sigurnost ▸ Anonimno brojanje korištenja.
 - Na uređaju iPhone Duo stranice sada ispunjavaju cijeli zaslon. Za isključivanje: Postavke ▸ Puna širina.
 - Gumbi videoplayera web-lokacije na cijelom zaslonu reagiraju ondje gdje dodirnete.
 - Postavke web-mjesta i proširenja otvaraju se izravno u izborniku stranice.
@@ -32,10 +34,7 @@
 - Dopustite skočne prozore za pojedino web-mjesto.
 - Prikvačite kartice u izmjenjivaču kartica i poništite zatvaranje više kartica odjednom.
 - Sinkronizacija se uključuje kada se prijavite. Ako sesija završi, aplikacija traži da se ponovno prijavite.
-- Povežite načine prijave na svoj račun ili prekinite vezu s njima.
-- Kopirajte vezu preuzimanja.
 - Prozorčići na stranicama blokiraju se prema zadanim postavkama, a popis za blokiranje koji se nije učitao možete pokušati učitati ponovno.
 - Anonimne kartice skrivene su u izmjenjivaču aplikacija.
 - Nakon pomicanja stranice završavaju ispod trake stanja i iznad alatne trake.
 - Polje u koje pišete ostaje vidljivo kada rasklopite iPhone Duo.
-- Ispravili smo prijevode na 46 jezika.

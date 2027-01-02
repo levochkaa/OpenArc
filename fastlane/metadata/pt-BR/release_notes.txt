@@ -1,3 +1,6 @@
+- Ao soltar a página, a barra inferior se esconde ou volta, o que estiver mais perto.
+- Você pode desativar o desfoque sob as barras: Configurações ▸ Desfoque sob as barras.
+- No seletor de abas, os cartões de trás se movem junto com o que você puxa.
 - Mova as guias na grade: toque e segure uma guia e arraste-a. Solte-a entre as guias fixadas para fixá-la. Para ativar a grade: Configurações ▸ Layout das guias ▸ Grade.
 - Fixe uma guia pelo menu da página: Fixar ▸ Fixar guia.
 - A barra flutuante com o endereço tem um botão “Nova guia”. Escolha a barra por imagens: Configurações ▸ Barra Inferior.
@@ -7,7 +10,6 @@
 - Guias, menus e painéis respondem ao seu toque enquanto ainda estão em movimento.
 - A barra inferior assume a cor da parte da página sob ela e não pisca mais quando você troca de guia.
 - Voltar a partir de uma guia aberta por uma página leva você de volta a essa página.
-- Ao digitar um número, ele é pesquisado em vez de ser aberto como um endereço.
 - Os botões da barra inferior agora flutuam sobre a página. Para fixar a barra de novo: Configurações ▸ Barra Inferior ▸ Fixa.
 - A barra inferior pode mostrar o endereço do site: Configurações ▸ Barra Inferior ▸ Flutuante com Endereço.
 - Na última aba, deslize mais uma vez pela barra para buscar em uma nova aba.
@@ -21,9 +23,9 @@
 - Os resumos de páginas vêm no idioma do aplicativo, não no da página.
 - Páginas claras não piscam mais em branco antes que o “Modo escuro adaptável” as escureça.
 - Seus ajustes são mantidos quando você apaga o OpenArc e o instala de novo.
-- Quando o certificado de um site não é válido, a página de erro informa o site, o motivo e quem emitiu o certificado.
 - Adicione ingressos e cartões de sites ao Apple Wallet.
 - As páginas rolam com mais suavidade.
+- Uma vez por dia, o OpenArc envia um sinal anônimo de que está em uso: o sistema, a versão e a semana da instalação. Para desativar: Configurações ▸ Privacidade e segurança ▸ Contagem anônima de uso.
 - No iPhone Duo, as páginas agora ocupam a tela inteira. Para desativar: Configurações ▸ Largura total.
 - Os botões do player de vídeo de um site respondem onde você toca em tela cheia.
 - As configurações do site e as extensões abrem direto no menu da página.
@@ -32,10 +34,7 @@
 - Permita pop-ups em um único site.
 - Fixe guias no seletor de guias e desfaça o fechamento de várias de uma vez.
 - A sincronização é ativada quando você faz login. Se a sessão terminar, o app pede que você faça login de novo.
-- Conecte e desconecte os métodos de login da sua conta.
-- Copie o link de um download.
 - As janelas nas páginas são bloqueadas por padrão, e você pode tentar de novo quando uma lista de bloqueio não carrega.
 - As guias privadas ficam ocultas no seletor de apps.
 - As páginas param abaixo da barra de status e acima da barra de ferramentas depois da rolagem.
 - O campo em que você digita continua visível quando você abre o iPhone Duo.
-- Corrigimos traduções em 46 idiomas.

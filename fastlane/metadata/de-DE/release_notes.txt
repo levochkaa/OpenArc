@@ -1,3 +1,6 @@
+- Wenn du die Seite loslässt, verschwindet die untere Leiste oder kommt zurück, je nachdem, was näher ist.
+- Die Unschärfe unter den Leisten lässt sich ausschalten: Einstellungen ▸ Unschärfe unter Leisten.
+- In der Tab-Übersicht bewegen sich die hinteren Karten mit der Karte, die du ziehst.
 - Verschieben Sie Tabs im Raster: Halten Sie einen Tab gedrückt und ziehen Sie ihn. Legen Sie ihn bei den angehefteten Tabs ab, um ihn anzuheften. So schalten Sie das Raster ein: Einstellungen ▸ Tabansicht ▸ Raster.
 - Heften Sie einen Tab über das Seitenmenü an: Anheften ▸ Tab anheften.
 - Die schwebende Leiste mit der Adresse hat eine Taste „Neuer Tab“. Wählen Sie die Leiste anhand von Bildern aus: Einstellungen ▸ Untere Leiste.
@@ -7,7 +10,6 @@
 - Tabs, Menüs und Fenster reagieren auf Ihre Berührung, während sie sich noch bewegen.
 - Die untere Leiste übernimmt die Farbe des Seitenteils darunter und blitzt beim Tabwechsel nicht mehr auf.
 - Gehen Sie in einem von einer Seite geöffneten Tab zurück, gelangen Sie wieder zu dieser Seite.
-- Eine eingegebene Zahl wird gesucht, statt als Adresse geöffnet zu werden.
 - Die Tasten der unteren Leiste schweben jetzt über der Seite. So docken Sie die Leiste wieder an: Einstellungen ▸ Untere Leiste ▸ Angedockt.
 - Die untere Leiste kann die Adresse der Website anzeigen: Einstellungen ▸ Untere Leiste ▸ Schwebend mit Adresse.
 - Wischen Sie beim letzten Tab noch einmal über die Leiste, um in einem neuen Tab zu suchen.
@@ -21,9 +23,9 @@
 - Zusammenfassungen von Seiten erscheinen in der Sprache der App, nicht in der der Seite.
 - Helle Seiten blitzen nicht mehr weiß auf, bevor „Adaptiver Dunkelmodus“ sie abdunkelt.
 - Ihre Einstellungen bleiben erhalten, wenn Sie OpenArc löschen und erneut installieren.
-- Wenn das Zertifikat einer Website ungültig ist, nennt die Fehlerseite die Website, den Grund und den Aussteller des Zertifikats.
 - Fügen Sie Tickets und Karten von Websites zu Apple Wallet hinzu.
 - Seiten scrollen flüssiger.
+- Einmal am Tag meldet OpenArc anonym, dass es benutzt wird: System, Version und Woche der Installation. Zum Ausschalten: Einstellungen ▸ Datenschutz & Sicherheit ▸ Anonyme Nutzungszählung.
 - Auf dem iPhone Duo füllen Seiten jetzt den ganzen Bildschirm. Ausschalten: Einstellungen ▸ Volle Breite.
 - Tasten im Videoplayer einer Website reagieren im Vollbild dort, wo du tippst.
 - Website-Einstellungen und Erweiterungen öffnen sich direkt im Seitenmenü.
@@ -32,10 +34,7 @@
 - Erlauben Sie Pop-ups für eine einzelne Website.
 - Heften Sie Tabs in der Tab-Übersicht an und machen Sie das Schließen mehrerer Tabs auf einmal rückgängig.
 - Die Synchronisierung schaltet sich ein, wenn Sie sich anmelden. Endet die Sitzung, bittet die App Sie, sich erneut anzumelden.
-- Verbinden und trennen Sie die Anmeldemethoden Ihres Kontos.
-- Kopieren Sie den Link eines Downloads.
 - Einblendungen auf Seiten werden standardmäßig blockiert, und eine Sperrliste, die nicht geladen wurde, lässt sich erneut laden.
 - Private Tabs sind im App-Umschalter ausgeblendet.
 - Nach dem Scrollen enden Seiten unter der Statusleiste und über der Symbolleiste.
 - Das Feld, in das Sie tippen, bleibt sichtbar, wenn Sie das iPhone Duo aufklappen.
-- Wir haben Übersetzungen in 46 Sprachen korrigiert.
