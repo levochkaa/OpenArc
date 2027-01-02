@@ -4791,6 +4791,12 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     private static let edgeResistance: CGFloat = 0.11
     /// How far across the screen a swipe from its edge has to be let go to land.
     nonisolated static let edgeLandShare: CGFloat = 0.5
+    /// On a wider screen (a tablet, a phone on its side or unfolded) half of it is too far for a finger. There the
+    /// swipe lands as the system's own back swipe does on a page: `edgeLandTravel` points in, or flicked fast enough
+    /// to cover them in the 0.35 s its motion takes.
+    nonisolated static let edgeWideWidth: CGFloat = 500
+    nonisolated static let edgeLandTravel: CGFloat = 187.5
+    nonisolated static let edgeLandVelocity: CGFloat = edgeLandTravel / 0.35
     /// The row's cards: their top on the screen, their bottom's distance
     /// above the bar, the room between them and their corner radius.
     private static let rowCardTop: CGFloat = 62
@@ -5274,7 +5280,9 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     /// Whether a swipe from the screen's edge, let go `travel` points in at
     /// `velocity` (positive toward the other tab), lands on that tab.
     nonisolated static func edgeSwipeLands(isRow: Bool, travel: CGFloat, width: CGFloat, velocity: CGFloat) -> Bool {
-        isRow && travel > width * edgeLandShare && velocity > -300
+        guard isRow, velocity > -300 else { return false }
+        guard width > edgeWideWidth else { return travel > width * edgeLandShare }
+        return travel > edgeLandTravel || velocity > edgeLandVelocity
     }
 
     /// The finger's distance from the edge a swipe came in from.
@@ -5291,9 +5299,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let velocity = gesture.velocity(in: view)
         let completes: Bool =
             switch swipe.kind {
-            // From the edge, the row lands once the finger is past the middle
-            // of the screen and not flicking back; a quick flick from the
-            // edge that lets go nearer the edge springs back however fast.
+            // From the edge, the row lands once the finger is far enough in
+            // and not flicking back (`edgeSwipeLands`).
             case .sideways where swipe.edgeAction != nil:
                 gesture.state == .ended && swipe.hasDestination
                     && Self.edgeSwipeLands(

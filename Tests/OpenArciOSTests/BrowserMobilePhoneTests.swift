@@ -1307,6 +1307,16 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
     #expect(!Phone.edgeSwipeLands(isRow: false, travel: 300, width: 402, velocity: 0))
 }
 
+@Test(arguments: [744, 874, 1032, 1376] as [CGFloat])
+func edgeSwipeOnAWideScreenTakesNoMoreThanAPagesOwn(width: CGFloat) {
+    typealias Phone = BrowserMobilePhoneViewController
+    #expect(Phone.edgeSwipeLands(isRow: true, travel: 200, width: width, velocity: 0), "A slow swipe")
+    #expect(!Phone.edgeSwipeLands(isRow: true, travel: 170, width: width, velocity: 300), "Short and slow")
+    #expect(Phone.edgeSwipeLands(isRow: true, travel: 90, width: width, velocity: 600), "A flick")
+    #expect(!Phone.edgeSwipeLands(isRow: true, travel: 400, width: width, velocity: -600), "A flick back cancels")
+    #expect(!Phone.edgeSwipeLands(isRow: false, travel: 60, width: width, velocity: 900))
+}
+
 @Test func leftEdgeClosesATabWithAPreviousOneOrTheOnlyTab() {
     typealias Phone = BrowserMobilePhoneViewController
     #expect(Phone.leftEdgeCloses(index: 0, count: 1), "The only tab closes onto the home")

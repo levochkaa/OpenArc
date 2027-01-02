@@ -23,3 +23,16 @@ ios: expect browser.showTabs --value 1
 ios: swipe from-right-edge
 ios: wait --url article.html
 ios: expect browser.showTabs --value 2
+# On a wide screen a hand's width is enough, slowly, or a flick; not half of the screen.
+ios: tablet: rotate landscape
+ios: tablet: touch 1,400 140,400 --ms 700
+ios: tablet: wait --settled
+ios: tablet: expect browser.showTabs --value 2
+ios: tablet: touch 1,400 230,400 --ms 900
+ios: tablet: wait --url red.html
+ios: tablet: expect browser.showTabs --value 1
+ios: tablet: swipe from-right-edge
+ios: tablet: wait --url article.html
+ios: tablet: touch 1,400 130,400 --ms 130
+ios: tablet: wait --url red.html
+ios: tablet: rotate portrait
