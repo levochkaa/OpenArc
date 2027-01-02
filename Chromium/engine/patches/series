@@ -33,6 +33,8 @@ devtools-undocked.patch
 autofill-off.patch
 page-bridge.patch
 download-bubble.patch
+# Nothing about a downloaded file goes to Google.
+download-checks.patch
 zoom-bubble.patch
 embed-pages.patch
 dialogs-over-shell.patch

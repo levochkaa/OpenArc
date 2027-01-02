@@ -1,0 +1,63 @@
+diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrome/browser/download/chrome_download_manager_delegate.cc
+index aba2af8..896b4a5 100644
+--- a/chrome/browser/download/chrome_download_manager_delegate.cc
++++ b/chrome/browser/download/chrome_download_manager_delegate.cc
+@@ -1077,8 +1077,10 @@ bool ChromeDownloadManagerDelegate::IsDownloadReadyForCompletion(
+     // In case the service was disabled between the download starting and now,
+     // we need to restore the danger state.
+     download::DownloadDangerType danger_type = item->GetDangerType();
+-    if (DownloadItemModel(item).GetDangerLevel() !=
+-            DownloadFileType::NOT_DANGEROUS &&
++    // OpenArc never asks Google about a file, and warns as Chrome does when
++    // Google knows nothing of it: of the kinds that are always dangerous.
++    if (DownloadItemModel(item).GetDangerLevel() ==
++            DownloadFileType::DANGEROUS &&
+         (danger_type == download::DOWNLOAD_DANGER_TYPE_NOT_DANGEROUS ||
+          danger_type ==
+              download::DOWNLOAD_DANGER_TYPE_MAYBE_DANGEROUS_CONTENT)) {
+diff --git a/chrome/browser/download/download_target_determiner.cc b/chrome/browser/download/download_target_determiner.cc
+index 795a94b..466ea2f 100644
+--- a/chrome/browser/download/download_target_determiner.cc
++++ b/chrome/browser/download/download_target_determiner.cc
+@@ -1067,7 +1067,12 @@ DownloadTargetDeterminer::Result
+   // If the danger level doesn't depend on having visited the refererrer URL or
+   // if original profile doesn't have a HistoryService or the referrer url is
+   // invalid, then assume the referrer has not been visited before.
+-  if (danger_type_ == download::DOWNLOAD_DANGER_TYPE_NOT_DANGEROUS) {
++  // A kind of file that is always dangerous is known for one at once: no check
++  // of its content follows (DownloadProtectionDelegateDesktop), so OpenArc asks
++  // before the file has arrived.
++  if (danger_type_ == download::DOWNLOAD_DANGER_TYPE_NOT_DANGEROUS ||
++      (danger_type_ == download::DOWNLOAD_DANGER_TYPE_MAYBE_DANGEROUS_CONTENT &&
++       danger_level_ == DownloadFileType::DANGEROUS)) {
+     danger_type_ = download::DOWNLOAD_DANGER_TYPE_DANGEROUS_FILE;
+   }
+   return CONTINUE;
+diff --git a/chrome/browser/safe_browsing/download_protection/download_protection_delegate_desktop.cc b/chrome/browser/safe_browsing/download_protection/download_protection_delegate_desktop.cc
+index 39a3694..99a4a46 100644
+--- a/chrome/browser/safe_browsing/download_protection/download_protection_delegate_desktop.cc
++++ b/chrome/browser/safe_browsing/download_protection/download_protection_delegate_desktop.cc
+@@ -68,6 +68,12 @@ bool DownloadProtectionDelegateDesktop::ShouldCheckDownloadUrl(
+ 
+ bool DownloadProtectionDelegateDesktop::MayCheckClientDownload(
+     download::DownloadItem* item) const {
++  // OpenArc sends Google nothing about a download: this would name the file's
++  // address and the page's, and the service answers only to Chrome. The address
++  // is still checked against the lists on the device (ShouldCheckDownloadUrl).
++  if ((true)) {
++    return false;
++  }
+   if (!IsSafeBrowsingEnabledForDownloadProfile(item)) {
+     return false;
+   }
+@@ -77,6 +83,10 @@ bool DownloadProtectionDelegateDesktop::MayCheckClientDownload(
+ 
+ bool DownloadProtectionDelegateDesktop::MayCheckFileSystemAccessWrite(
+     content::FileSystemAccessWriteItem* item) const {
++  // Nor about a file a page writes.
++  if ((true)) {
++    return false;
++  }
+   Profile* profile = Profile::FromBrowserContext(item->browser_context);
+   if (!profile || !IsSafeBrowsingEnabled(*profile->GetPrefs())) {
+     return false;

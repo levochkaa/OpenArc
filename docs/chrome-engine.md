@@ -402,6 +402,13 @@ that interval, a new profile can open test pages without a warning. Wait for a s
 phishing and malware lists, then navigate to each test page again. On macOS, both AppKit and GPUI displayed
 warnings after the update. A GPUI restart with the same profile blocked both test pages before the next update.
 
+Chrome also sends Google the address, the page and the checksum of most downloaded files and of the files a page writes,
+for a verdict. OpenArc's requests were refused (403), so they protected nobody and only told Google what the person
+downloads: `patches/download-checks.patch` sends none. A file's address is still checked against the lists on the
+device. Without a verdict Chrome would hold every installer and disk image from a site the person has not visited
+before; the patch keeps what OpenArc did with the refused answers, a question only for the kinds that are always
+dangerous.
+
 Test each packaged engine with the phishing and malware pages at
 [Safe Browsing tests](https://testsafebrowsing.appspot.com/). A configured key alone does not confirm that the browser warns. On
 macOS, both WebKit implementations enable `isFraudulentWebsiteWarningEnabled` independently of the Chrome engine.
