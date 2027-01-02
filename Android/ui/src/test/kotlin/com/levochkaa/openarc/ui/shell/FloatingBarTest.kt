@@ -280,6 +280,21 @@ class FloatingBarTest {
     }
 
     @Test
+    fun `without the blur nothing lies around the pieces and the docked bar is opaque`() {
+        bar.style = BarStyle.FLOATING
+        bar.blursPage = false
+        assertEquals(View.GONE, bar.edgeBlur.visibility)
+        assertFalse(bar.glassStyle.isOpaque)
+        bar.style = BarStyle.DOCKED
+        assertTrue(bar.glassStyle.isOpaque)
+        bar.blursPage = true
+        assertFalse(bar.glassStyle.isOpaque)
+        assertEquals(View.GONE, bar.edgeBlur.visibility)
+        bar.style = BarStyle.FLOATING
+        assertEquals(View.VISIBLE, bar.edgeBlur.visibility)
+    }
+
+    @Test
     fun `a bar that vanishes takes the whole blur along`() {
         bar.collapse = 1f
         assertEquals(0f, bar.edgeBlur.translationY)

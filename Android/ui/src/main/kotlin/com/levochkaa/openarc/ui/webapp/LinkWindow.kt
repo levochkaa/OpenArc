@@ -77,6 +77,7 @@ class LinkWindow(
         val scope = activity.lifecycleScope
         scope.launch(Dispatchers.Main) { services.sites.bars.collect { engine.setBarCollapses(collapsesBar) } }
         scope.launch(Dispatchers.Main) { services.settings.hidesBottomBar.flow.collect { place() } }
+        scope.launch(Dispatchers.Main) { services.settings.blursUnderBars.flow.collect { bar.edgeBlur.isVisible = it } }
     }
 
     private val collapsesBar: Boolean

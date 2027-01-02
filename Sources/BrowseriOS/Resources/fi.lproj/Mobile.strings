@@ -398,6 +398,7 @@
 "Sign In with Email" = "Kirjaudu sisään sähköpostilla";
 "Tab Layout" = "Välilehtien asettelu";
 "Bottom Bar" = "Alapalkki";
+"Blur Under Bars" = "Sumennus palkkien alla";
 "Docked" = "Kiinnitetty";
 "Floating" = "Kelluva";
 "Floating with Address" = "Kelluva, jossa osoite";

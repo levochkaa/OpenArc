@@ -186,6 +186,9 @@ class SettingsScreen(context: Context, private val shell: Shell) : SettingsList(
             "bottomBar", R.string.oa_bottom_bar, "rectangle.bottomthird.inset.filled", palette.blue,
             BarSettingsScreen.title(context, BarStyle.of(settings.barStyle.value)),
         ) { push(BarSettingsScreen(context, shell)) }
+        switch("blursUnderBars", R.string.oa_blur_under_bars, "circle.lefthalf.filled", palette.indigo, settings.blursUnderBars.value) {
+            settings.blursUnderBars.value = it
+        }
         switch("recent", R.string.oa_move_recent_tabs_to_end, "arrow.right.to.line", palette.orange, settings.movesRecent) {
             settings.moveRecentToEnd.value = it
         }

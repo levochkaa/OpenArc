@@ -132,6 +132,31 @@ struct BrowserMobileFloatingBarTests {
         #expect(floatingBar(.docked).edgeBlur.isHidden)
     }
 
+    @Test @MainActor func withoutTheBlurTheBarsStandOnSolidColorAndThePiecesStayGlass() {
+        let bar = floatingBar(.floating)
+        bar.blursPage = true
+        bar.blursPage = false
+        #expect(bar.edgeBlur.isHidden)
+        #expect(bar.glass.leading.effect != nil)
+        bar.style = .docked
+        #expect(bar.background.effect == nil)
+        // A panel out of it is glass again.
+        bar.background.setGlassShare(1)
+        #expect(bar.background.effect != nil)
+        bar.background.setGlassShare(0)
+        bar.blursPage = true
+        #expect(bar.background.effect != nil)
+        bar.style = .floating
+        #expect(!bar.edgeBlur.isHidden)
+
+        let band = BrowserMobileStatusBand(frame: CGRect(x: 0, y: 0, width: 402, height: 62))
+        band.blursPage = false
+        band.setScrollDistance(300)
+        #expect(!band.pageUnderClock)
+        band.blursPage = true
+        #expect(band.pageUnderClock)
+    }
+
     /// Without Liquid Glass the pieces are the blur of earlier systems, and swell by themselves under a finger.
     @Test @MainActor func piecesTurnIntoPlainBlurAndBack() {
         guard #available(iOS 26, *) else { return }

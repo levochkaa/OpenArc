@@ -47,6 +47,12 @@ data class GlassStyle(
     /** In place of the tint and [saturation], for a flat pane. */
     val tone: GlassTone? = null,
 ) {
+    /** Nothing of what is behind shows. */
+    val isOpaque: Boolean get() = tone == null && Color.alpha(tint) == 255 && Color.alpha(bottomTint) == 255
+
+    /** The same surface without the glass. */
+    fun opaque(): GlassStyle = copy(tint = solid, bottomTint = solid)
+
     companion object {
         /** The bottom bar over a light and a dark page. */
         val barLight = GlassStyle(0x99F8F8F8.toInt(), 0x66F8F8F8, solid = 0xFFF6F6F6.toInt(), blur = 20f)
@@ -374,7 +380,7 @@ class GlassView(context: Context) : FrameLayout(context) {
         val late = min((1 - clarity) / FADE, 1f)
         var isClear = false
         val blurred = place != null && when {
-            level == GlassLevel.SOLID -> false
+            level == GlassLevel.SOLID || style.isOpaque -> false
             level != GlassLevel.PICTURE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated ->
                 drawNode(canvas, place, level == GlassLevel.LENS).also { isClear = it }
             else -> true.also { picture.draw(canvas, place, dp(style.blur), paneAlpha * late, style.tone) }

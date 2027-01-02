@@ -61,6 +61,19 @@ enum BrowserMobileGlass {
     }
 }
 
+// MARK: - BrowserMobileBarBlur
+
+/// Whether the page shows blurred under the status bar and at the bottom bar. Off, it ends at a solid band. The
+/// floating
+/// bar's pieces are glass either way.
+enum BrowserMobileBarBlur {
+    static let key = "BrowserMobileSettings.blursUnderBars"
+
+    static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: key) as? Bool ?? true
+    }
+}
+
 // MARK: - BrowserMobileFloatingBarLayout
 
 /// Where the floating bar's glass and controls stand, in the bar's coordinates.

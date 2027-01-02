@@ -75,7 +75,7 @@ class BarSettingsScreen(context: Context, shell: Shell) : SettingsList(context) 
     ) {
         add(
             ListRow.Custom(id) {
-                Card(it, title, picture, isChosen, isFirst) {
+                Card(it, title, { view -> view.bar.blursPage = settings.blursUnderBars.value; picture(view) }, isChosen, isFirst) {
                     choose()
                     cards.values.forEach(Card::update)
                 }.also { card -> cards[id] = card }

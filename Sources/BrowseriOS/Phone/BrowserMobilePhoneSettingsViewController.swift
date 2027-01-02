@@ -649,6 +649,13 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                         BrowserMobileBarSettingsViewController(defaults: defaults), animated: true,
                     )
                 },
+                toggleRow(
+                    String(mobile: "Blur Under Bars"),
+                    symbol: "circle.lefthalf.filled",
+                    color: .systemIndigo,
+                    key: BrowserMobileBarBlur.key,
+                    isOn: BrowserMobileBarBlur.isOn(defaults),
+                ),
             ] + glassRows() + [
                 toggleRow(
                     String(mobile: "Move Recent Tabs to End"),

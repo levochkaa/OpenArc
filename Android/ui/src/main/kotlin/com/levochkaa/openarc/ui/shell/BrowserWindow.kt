@@ -378,8 +378,8 @@ class BrowserWindow(
         scope.launch(Dispatchers.Main) { services.settings.desktopUnfolded.flow.collect { chooseSites() } }
         scope.launch(Dispatchers.Main) { services.sites.bars.collect { chooseBar() } }
         scope.launch(Dispatchers.Main) { services.settings.hidesBottomBar.flow.collect { edgesChanged(view.edges) } }
-        // Before Android 12 the system blurs nothing, and the clock would not read on a sharp page.
-        workspace.engine.reachesBehindTop = workspace.engine.canReachBehindTop && GlassLevel.best <= GlassLevel.BLUR
+        chooseBlur()
+        scope.launch(Dispatchers.Main) { services.settings.blursUnderBars.flow.collect { chooseBlur() } }
         scope.launch(Dispatchers.Main) { services.settings.barStyle.flow.collect { chooseBarStyle() } }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             when (event) {
@@ -771,6 +771,14 @@ class BrowserWindow(
         raiseToast()
         look.updateIcons()
         planNews()
+    }
+
+    private fun chooseBlur() {
+        val blurs = services.settings.blursUnderBars.value
+        bar.blursPage = blurs
+        // Before Android 12 the system blurs nothing, and the clock would not read on a sharp page.
+        workspace.engine.reachesBehindTop = blurs && workspace.engine.canReachBehindTop && GlassLevel.best <= GlassLevel.BLUR
+        look.update()
     }
 
     private fun chooseBarStyle() {

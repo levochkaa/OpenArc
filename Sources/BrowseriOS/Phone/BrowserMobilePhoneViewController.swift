@@ -1284,6 +1284,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         tint.overrideUserInterfaceStyle = bar.isDark ? .dark : .light
         guard bar.style.isFloating, let surface else {
             tint.showsMaterial = bar.background.showsMaterial
+            tint.isSolid = bar.background.isSolid
             return
         }
         // On the bar's glass it is only the panel's own blur; without Liquid Glass it is the bar's piece itself.
@@ -3142,6 +3143,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Stands the bar the way Settings says, at once.
     private func applyBarStyle() {
+        bar.blursPage = BrowserMobileBarBlur.isOn()
+        if statusBand.blursPage != bar.blursPage {
+            statusBand.blursPage = bar.blursPage
+            updateStatusScroll()
+        }
         let isLiquid = BrowserMobileGlass.isOn()
         guard bar.style != .current() || bar.glass.isLiquid != isLiquid else { return }
         // The docked bar shows no glass, and what is open over it stays.

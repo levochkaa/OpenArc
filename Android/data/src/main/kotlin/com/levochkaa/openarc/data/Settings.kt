@@ -54,6 +54,9 @@ class Settings(context: Context) {
     /** Scrolling down takes the bar off the screen instead of leaving a strip over the system's navigation. */
     val hidesBottomBar = flag("BrowserMobileSettings.hidesBottomBar", false)
 
+    /** The page shows blurred under the status bar and at the bottom bar; off, it ends at a solid band. */
+    val blursUnderBars = flag("BrowserMobileSettings.blursUnderBars", true)
+
     /** A flick carries a page half as far. */
     val smoothScrolling = flag("BrowserMobileSettings.smoothScrolling", false)
     val desktopUnfolded = flag("BrowserMobileSettings.desktopUnfolded", false)

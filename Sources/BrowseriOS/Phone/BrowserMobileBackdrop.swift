@@ -145,6 +145,11 @@ final class BrowserMobileStatusBand: UIView {
         didSet { if isPinned != oldValue { update() } }
     }
 
+    /// Off, the color stays solid over every page.
+    var blursPage = BrowserMobileBarBlur.isOn() {
+        didSet { if blursPage != oldValue { update() } }
+    }
+
     private(set) var animator: UIViewPropertyAnimator?
 
     private let gap = UIView()
@@ -192,7 +197,7 @@ final class BrowserMobileStatusBand: UIView {
     }
 
     private func update() {
-        let height = isPinned ? bounds.height : max(0, bounds.height - max(0, scrollDistance))
+        let height = isPinned || !blursPage ? bounds.height : max(0, bounds.height - max(0, scrollDistance))
         let frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
         if gap.frame != frame { gap.frame = frame }
         let covered = height == bounds.height
@@ -311,6 +316,11 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
         didSet { updateEffect() }
     }
 
+    /// A solid color in place of the blur, until the material turns into a panel's.
+    var isSolid = false {
+        didSet { if isSolid != oldValue { updateEffect() } }
+    }
+
     /// How far the material has turned into the panel glass, from 0 (the
     /// bar's material) to 1.
     private(set) var glassShare: CGFloat = 0
@@ -321,6 +331,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
         didSet { if panelStyle != oldValue { updateEffect() } }
     }
 
+    private let solid = UIView()
     private let wash = WashView()
     private let hairline = UIView()
     private let shade = UIView()
@@ -341,7 +352,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
 
     /// The bar's own effect, or none where the bar shows what is behind it.
     private var restingEffect: UIVisualEffect? {
-        guard showsMaterial, !isCovered else { return nil }
+        guard showsMaterial, !isCovered, !isSolid else { return nil }
         let dark = traitCollection.userInterfaceStyle == .dark
         return UIBlurEffect(style: dark ? .systemThinMaterialDark : .systemThinMaterialLight)
     }
@@ -352,7 +363,10 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
         hairline.isUserInteractionEnabled = false
         shade.isUserInteractionEnabled = false
         shade.alpha = 0
-        contentView.insertSubview(wash, at: 0)
+        solid.isUserInteractionEnabled = false
+        solid.backgroundColor = UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 0.11 : 0.965, alpha: 1) }
+        contentView.insertSubview(solid, at: 0)
+        contentView.insertSubview(wash, aboveSubview: solid)
         contentView.insertSubview(shade, aboveSubview: wash)
         contentView.insertSubview(hairline, aboveSubview: shade)
         updateEffect()
@@ -369,6 +383,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        solid.frame = contentView.bounds
         wash.frame = contentView.bounds
         wash.span = Self.washSpan
         shade.frame = contentView.bounds
@@ -396,6 +411,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
     func setGlassShare(_ share: CGFloat, interactive: Bool = false) {
         glassShare = share
         wash.alpha = showsMaterial ? 1 - share : 0
+        solid.alpha = showsMaterial && isSolid ? 1 - share : 0
         shade.alpha = share
         if interactive {
             if glassAnimator == nil {
@@ -423,6 +439,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
         let shows = showsMaterial && !isCovered
         // Faded rather than hidden, so the material can fade out with its blur.
         wash.alpha = shows ? 1 : 0
+        solid.alpha = shows && isSolid ? 1 - glassShare : 0
         hairline.alpha = shows && showsTopHairline ? 1 : 0
         let dark = traitCollection.userInterfaceStyle == .dark
         wash.wash = Wash.forStyle(traitCollection.userInterfaceStyle)

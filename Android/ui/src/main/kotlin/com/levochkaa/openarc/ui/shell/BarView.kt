@@ -104,7 +104,9 @@ class BarView(context: Context, backdrop: GlassBackdrop) : SlidingBar(context) {
 
     /** What a panel's glass turns into on its way into the bar. */
     internal val glassStyle: GlassStyle
-        get() = if (isFloating) shaded(GlassStyle.floatingLight, GlassStyle.floatingDark) else shaded(GlassStyle.barLight, GlassStyle.barDark)
+        get() = if (isFloating) shaded(GlassStyle.floatingLight, GlassStyle.floatingDark) else docked
+    private val docked: GlassStyle
+        get() = shaded(GlassStyle.barLight, GlassStyle.barDark).let { if (blursPage) it else it.opaque() }
     internal val rimColor: Int get() = shaded(GlassStyle.floatingLight, GlassStyle.floatingDark).edge
     internal val rimLine: Int get() = shaded(GlassStyle.floatingLight, GlassStyle.floatingDark).outline
 
@@ -269,11 +271,24 @@ class BarView(context: Context, backdrop: GlassBackdrop) : SlidingBar(context) {
         for (view in pieces) view.visibility = if (isFloating) VISIBLE else GONE
         for (view in listOf(address, reload)) view.visibility = if (hasAddress) VISIBLE else GONE
         hairline.visibility = if (isFloating) GONE else VISIBLE
-        edgeBlur.visibility = if (isFloating) VISIBLE else GONE
+        showEdgeBlur()
         pull = 0f
         applyTheme()
         applyAlphas()
         requestLayout()
+    }
+
+    /** The page is blurred under the docked bar and around the floating one. The floating pieces are glass either way. */
+    var blursPage = true
+        set(value) {
+            if (field == value) return
+            field = value
+            showEdgeBlur()
+            applyTheme()
+        }
+
+    private fun showEdgeBlur() {
+        edgeBlur.visibility = if (isFloating && blursPage) VISIBLE else GONE
     }
 
     /** What the floating bar needs of the window, in dp. */
@@ -330,7 +345,7 @@ class BarView(context: Context, backdrop: GlassBackdrop) : SlidingBar(context) {
     }
 
     private fun applyTheme() {
-        material.style = shaded(GlassStyle.barLight, GlassStyle.barDark)
+        material.style = docked
         hairline.setBackgroundColor(mix(0x1A000000, 0x1AFFFFFF, darkness))
         tabStack.darkness = darkness
         edgeBlur.darkness = darkness

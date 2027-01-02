@@ -64,6 +64,11 @@ final class BrowserMobilePhoneBarView: UIView {
         didSet { if style != oldValue { applyStyle() } }
     }
 
+    /// The page is blurred under the docked bar and around the floating one.
+    var blursPage = BrowserMobileBarBlur.isOn() {
+        didSet { if blursPage != oldValue { showEdgeBlur() } }
+    }
+
     /// The home indicator's strip under the floating bar.
     var safeBottom: CGFloat = 0 {
         didSet { if safeBottom != oldValue { setNeedsLayout() } }
@@ -211,6 +216,7 @@ final class BrowserMobilePhoneBarView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        background.isSolid = !blursPage
         accessibilityIdentifier = "browser.phoneBar"
         clipsToBounds = false
         showEdgeBlur()
@@ -932,7 +938,8 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     private func showEdgeBlur() {
-        let hides = isHidden || !style.isFloating
+        background.isSolid = !blursPage
+        let hides = isHidden || !style.isFloating || !blursPage
         if edgeBlur.isHidden != hides { edgeBlur.isHidden = hides }
     }
 
