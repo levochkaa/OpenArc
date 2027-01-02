@@ -1567,31 +1567,37 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 self?.scheduleBarSnap(scrollView)
                 return
             }
-            snapBarBack()
+            settleBar(over: scrollView)
         }
     }
 
-    /// Let go with the bar part of the way down, it comes back up.
+    /// Let go with the bar part of the way down, it goes down or comes back up.
     private func scheduleBarSnap(_ scrollView: UIScrollView) {
         barSnap?.cancel()
         let snap = DispatchWorkItem { [weak self, weak scrollView] in
             guard let self, let scrollView, !scrollView.isTracking, !scrollView.isDecelerating,
                   barHidden > 0, barHidden < 1 else { return }
-            snapBarBack()
+            settleBar(over: scrollView)
         }
         barSnap = snap
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: snap)
     }
 
-    /// A part-hidden bar let go springs back up (critically damped, 0.18 s).
-    private func snapBarBack() {
+    /// A part-hidden bar let go springs to its place (critically damped, 0.18 s).
+    private func settleBar(over scrollView: UIScrollView) {
         guard surface == nil else { return }
-        barHidden = 0
+        let pageEnd = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
+        let rest = BrowserMobileBarScrolling.rest(
+            hidden: barHidden,
+            barLeft: (expandedBarHeight - collapsedBarHeight) * (1 - barHidden),
+            pageLeft: pageEnd - scrollView.contentOffset.y,
+        )
+        barHidden = rest
         updateObscuredInsets()
         UIView.browserSpring(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .beginFromCurrentState, .allowUserInteraction,
         ]) {
-            self.bar.setCollapseProgress(0)
+            self.bar.setCollapseProgress(rest)
             self.layoutBar()
         }
     }

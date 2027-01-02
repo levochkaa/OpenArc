@@ -64,7 +64,7 @@ internal class BarMotion(private val bar: SlidingBar, private val window: BarHos
     private var expanding: Animator? = null
 
     private var atTop = true
-    private val snap = Runnable(::snapBack)
+    private val snap = Runnable(::settle)
     private val engine get() = window.engine
 
     /** The bar's top edge in the window. */
@@ -129,10 +129,10 @@ internal class BarMotion(private val bar: SlidingBar, private val window: BarHos
         if (hidden > 0f && hidden < 1f && !engine.movesBar) bar.postDelayed(snap, 100)
     }
 
-    private fun snapBack() {
+    private fun settle() {
         if (window.stage.isTouched || hidden <= 0f || hidden >= 1f || window.isBarTaken) return
         slide.snapTo(hidden)
-        slide.animateTo(0f, Spring(0.18f), threshold = 0.001f)
+        slide.animateTo(scrolling.rest(hidden), Spring(0.18f), threshold = 0.001f)
     }
 
     private fun stop() {

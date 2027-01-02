@@ -104,8 +104,9 @@ Things to know when changing it:
   ends below an opaque band. Every tab of a window has it or none does, a PDF's too, whose viewer keeps below it: a page
   shown in a view that only just changed its size stands off by the strip for a few frames.
 - Chromium's compositor alone decides where that bar stands while a page scrolls, by the browser's rules
-  (`bottom-bar-scroll.patch`): it goes down with the page, comes back after 7 dp the other way, and comes back whole when
-  let go halfway. Near the page's end, with less than twice its way left, it stays. The view follows what each frame
+  (`bottom-bar-scroll.patch`): it goes down with the page and comes back after 7 dp the other way. Let go past the middle,
+  it goes down by itself; short of it, or at the page's top, it comes back whole. Either way it slows down into its
+  place over 0.22 s. Near the page's end, with less than twice its way left, it stays. The view follows what each frame
   reports (`PageEngine.movesBar`, `BarMotion.carried`). Two sides that each work it out drift apart, and a gap opens
   over what the site fixes to the bottom.
 - Two fingers closing open the tab switcher only once a move of Chromium's own pinch has reached the page

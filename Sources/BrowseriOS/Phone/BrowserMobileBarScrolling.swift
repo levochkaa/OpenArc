@@ -17,6 +17,14 @@ struct BrowserMobileBarScrolling {
     /// The bar was called back over a flick that still moves the page.
     private var isLetGo = false
 
+    /// Where a bar let go at `hidden` of its way comes to rest: down from the
+    /// middle on, back up whole short of it. It comes back too where the page
+    /// has less than the bar's way left (`pageLeft` and `barLeft`, in points):
+    /// its end would come down with the bar and take the page along.
+    static func rest(hidden: CGFloat, barLeft: CGFloat, pageLeft: CGFloat) -> CGFloat {
+        hidden >= 0.5 && pageLeft >= barLeft ? 1 : 0
+    }
+
     /// Starts over at `offset`, as for a newly shown page.
     mutating func reset(offset: CGFloat) {
         lastOffset = offset

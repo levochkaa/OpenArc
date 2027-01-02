@@ -16,6 +16,22 @@ wait browser.newTab
 expect browser.showTabs
 expect browser.pageMenu
 
+# Let go short of the middle of its way, the bar comes back; past it, it goes on by itself.
+drag browser.page 0,-22
+wait --settled
+expect browser.newTab
+drag browser.page 0,-46
+wait button "Show Toolbar"
+expect browser.newTab --gone
+
+# So on its way up: with little of it back it goes down again, with more than half it comes back whole.
+drag browser.page 0,26
+wait --settled
+expect browser.newTab --gone
+drag browser.page 0,56
+wait browser.newTab
+expect browser.showTabs
+
 # So does a tap while the page still rolls.
 swipe up browser.page --no-changes
 tap 50%,99%

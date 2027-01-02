@@ -17561,7 +17561,7 @@
           "detail": "up 2 pt, then to 20 pt, then to 41 pt in all, under 100 pt/s, holding after each"
         },
         {"do": "drag", "target": "page, same finger", "detail": "back down 7 pt, then 10 pt more"},
-        {"do": "drag", "target": "page", "detail": "up 29 pt, then lift without moving"},
+        {"do": "drag", "target": "page", "detail": "up 15 pt, then lift without moving; then 36 pt the same way; then back down 16 pt, and 46 pt"},
         {"do": "swipe", "target": "page", "detail": "up 300 pt"},
         {"do": "tap", "target": "the strip left of the bar at the bottom edge", "detail": ""}
       ],
@@ -17569,7 +17569,7 @@
         "The bar's top moves down by as many points as the page scrolled, within 1 pt, and its controls fade by the same share",
         "The bar never moves more in one frame than the page did; on the landscape iPad its visible height falls over many frames with no single-frame jump",
         "The bar starts back up only after the page has moved 7 pt back",
-        "Let go part of the way down, the bar springs back up in about 0.18 s",
+        "Let go short of the middle of its way, the bar springs back up in about 0.18 s; let go past the middle, it goes down by itself, also when it was on its way up",
         "After the long swipe only the home-indicator strip shows; a tap on it brings the bar back in about 0.1 s",
         "The fixed strip sits right above the bar when it is expanded and right above the home-indicator strip when it is collapsed; the printed bottom inset differs between the two states"
       ],

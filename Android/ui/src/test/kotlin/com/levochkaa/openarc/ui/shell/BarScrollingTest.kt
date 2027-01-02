@@ -43,6 +43,16 @@ class BarScrollingTest {
     }
 
     @Test
+    fun `let go past the middle it goes down, short of it it comes back, whichever way it went`() {
+        for (offset in listOf(100, 50)) {
+            scrolling.move(offset)
+            assertEquals(0f, scrolling.rest(0.49f), 0f)
+            assertEquals(1f, scrolling.rest(0.5f), 0f)
+            assertEquals(1f, scrolling.rest(0.95f), 0f)
+        }
+    }
+
+    @Test
     fun `a new page does not move it`() {
         scrolling.move(500)
         scrolling.reset(0)

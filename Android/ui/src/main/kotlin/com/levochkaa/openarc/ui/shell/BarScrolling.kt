@@ -43,6 +43,9 @@ class BarScrolling(private val returnSlack: Float) {
         return if (delta > 0 || travel < -returnSlack) delta else 0f
     }
 
+    /** Where a bar let go at [hidden] of its way comes to rest: down from the middle on, back up whole short of it. */
+    fun rest(hidden: Float): Float = if (hidden >= 0.5f) 1f else 0f
+
     private companion object {
         /** A fling scrolls every frame; after this long without a step it is over. */
         const val FLING_GAP_MILLIS = 200

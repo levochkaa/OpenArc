@@ -612,6 +612,16 @@ private func barHidden(
     #expect(abs(back - (start - 2.0 / 44)) < 0.0001, "Past seven points it follows the page again")
 }
 
+@Test func mobileBarLetGoGoesDownFromTheMiddleOn() {
+    func rest(at hidden: CGFloat, pageLeft: CGFloat = 1000) -> CGFloat {
+        BrowserMobileBarScrolling.rest(hidden: hidden, barLeft: 44 * (1 - hidden), pageLeft: pageLeft)
+    }
+    #expect(rest(at: 0.49) == 0)
+    #expect(rest(at: 0.5) == 1)
+    #expect(rest(at: 0.95) == 1)
+    #expect(rest(at: 0.5, pageLeft: 21) == 0, "The page's end would come down with the bar")
+}
+
 @Test func mobileBarCalledBackStaysThroughTheRestOfAFlick() {
     var scrolling = BrowserMobileBarScrolling()
     func moves(finger: Bool, flick: Bool) -> Bool { scrolling.carriesBar(isTracking: finger, isDecelerating: flick) }

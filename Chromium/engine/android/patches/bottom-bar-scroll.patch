@@ -1,7 +1,7 @@
 diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_controls_offset_manager.cc
 --- a/cc/input/browser_controls_offset_manager.cc
 +++ b/cc/input/browser_controls_offset_manager.cc
-@@ -42,6 +42,10 @@ const int64_t kHeightChangeDurationMs = 200;
+@@ -42,6 +42,14 @@ const int64_t kHeightChangeDurationMs = 200;
  // when using snap animation.
  const int64_t kShowHideMinDurationMs = 75;
  
@@ -9,16 +9,27 @@ diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_cont
 +// so a finger settling does not bring it.
 +constexpr float kBottomBarReturnSlack = 7.0f;
 +
++// OpenArc: the bottom bar let go slows down into its place, in this time from
++// wherever it is.
++constexpr base::TimeDelta kBottomBarSettleTime = base::Milliseconds(220);
++
  float NormalizeShownRatio(float value, float min_shown_ratio) {
    if (min_shown_ratio >= 1.0f) {
      return 1.0f;
-@@ -501,8 +505,42 @@ gfx::Vector2dF BrowserControlsOffsetManager::ScrollBy(
+@@ -501,8 +509,49 @@ gfx::Vector2dF BrowserControlsOffsetManager::ScrollBy(
    return ScrollByPrecise(pending_delta);
  }
  
 +bool BrowserControlsOffsetManager::HasOnlyBottomBar() const {
 +  return TopControlsHeight() == TopControlsMinHeight() &&
 +         BottomControlsHeight() > BottomControlsMinHeight();
++}
++
++bool BrowserControlsOffsetManager::DoesBottomBarLeave() const {
++  return client().ViewportScrollOffset().y() > 0.0f &&
++         permitted_state() != BrowserControlsState::kShown &&
++         NormalizeShownRatio(BottomControlsShownRatio(),
++                             BottomControlsMinShownRatio()) <= 0.5f;
 +}
 +
 +void BrowserControlsOffsetManager::ScrollBottomBar(float delta) {
@@ -55,7 +66,7 @@ diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_cont
    // Scroll the page up before expanding the browser controls if
    // OnlyExpandTopControlsAtPageTop() returns true.
    float viewport_offset_y = client().ViewportScrollOffset().y();
-@@ -641,6 +679,18 @@ void BrowserControlsOffsetManager::ScrollEnd(
+@@ -641,6 +690,18 @@ void BrowserControlsOffsetManager::ScrollEnd(
      return;
    }
  
@@ -74,15 +85,36 @@ diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_cont
    // If the user scrolled up but scroll delta was compensated for latency, the
    // controls should still be shown when the scroll completes if it would have
    // been shown otherwise. Both top and bottom controls' animation is triggered
-@@ -896,6 +946,15 @@ BrowserControlsOffsetManager::GetActiveControls() const {
+@@ -872,6 +933,17 @@ void BrowserControlsOffsetManager::SetupAnimation(
+                                         /*jump_to_end_on_reset=*/false, curve);
+   bottom_controls_animation_.SetBounds(BottomControlsMinShownRatio(), 1.0f);
+ 
++  // OpenArc: towards the place itself, as a curve cut short has no slow end.
++  if (HasOnlyBottomBar()) {
++    bottom_controls_animation_.Initialize(
++        direction, bottom_start_ratio,
++        direction == BrowserControlsAnimation::Direction::kShowingControls
++            ? 1.0f
++            : BottomControlsMinShownRatio(),
++        kBottomBarSettleTime, /*jump_to_end_on_reset=*/false,
++        BrowserControlsAnimation::Curve(gfx::CubicBezier(0.33, 1, 0.68, 1)));
++  }
++
+   client().DidChangeBrowserControlsPosition();
+ }
+ 
+@@ -896,6 +968,18 @@ BrowserControlsOffsetManager::GetActiveControls() const {
  }
  
  void BrowserControlsOffsetManager::StartAnimationIfNecessary() {
 +  if (HasOnlyBottomBar()) {
 +    if (BottomControlsShownRatio() > BottomControlsMinShownRatio() &&
 +        BottomControlsShownRatio() < 1.0f) {
-+      SetupAnimation(BrowserControlsAnimation::Direction::kShowingControls,
-+                     kShowHideMaxDurationMs);
++      SetupAnimation(
++          DoesBottomBarLeave()
++              ? BrowserControlsAnimation::Direction::kHidingControls
++              : BrowserControlsAnimation::Direction::kShowingControls,
++          kShowHideMaxDurationMs);
 +    }
 +    return;
 +  }
@@ -93,14 +125,16 @@ diff --git a/cc/input/browser_controls_offset_manager.cc b/cc/input/browser_cont
 diff --git a/cc/input/browser_controls_offset_manager.h b/cc/input/browser_controls_offset_manager.h
 --- a/cc/input/browser_controls_offset_manager.h
 +++ b/cc/input/browser_controls_offset_manager.h
-@@ -127,6 +127,15 @@ class CC_EXPORT BrowserControlsOffsetManager
+@@ -127,6 +127,17 @@ class CC_EXPORT BrowserControlsOffsetManager
  
    gfx::Vector2dF ScrollByPrecise(const gfx::Vector2dF& pending_delta);
  
 +  // OpenArc: its one bar is at the bottom and moves by rules of its own. It
 +  // goes down with the page, comes back once the page has gone a little the
-+  // other way, and comes back whole when it is let go halfway.
++  // other way. Let go past the middle, it goes down; short of it, or at the
++  // page's top, it comes back whole.
 +  bool HasOnlyBottomBar() const;
++  bool DoesBottomBarLeave() const;
 +  void ScrollBottomBar(float delta);
 +
 +  // OpenArc: how far the page has gone in its current direction.
