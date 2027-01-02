@@ -388,15 +388,19 @@
   let lastTop;
   let lastSection;
   let lastFrame;
-  let sectionTime = 0;
   let lastBottom;
   let frame = 0;
   let settle = 0;
+  /// When the page was last looked at.
+  let lookTime = -Infinity;
+  /// A look reads the layout and the styles of what lies at the page's edges. One in every frame of a scroll makes
+  /// frames late.
+  const LOOK_INTERVAL = 100;
 
-  /// `time` is a frame's; without it the page has settled.
-  function sendTopColor(time) {
+  function sendColors() {
     frame = 0;
-    sendBottomColor(time);
+    lookTime = performance.now();
+    sendBottomColor();
     const bottom = pinnedBottom();
     // Before the color, which takes the place of the one read from a frame.
     const inFrame = !bottom && endsInFrame();
@@ -415,10 +419,7 @@
     post({ topColor: color });
   }
 
-  function sendBottomColor(time) {
-    // A scroll asks ten times a second.
-    if (time !== undefined && time - sectionTime < 100) return;
-    sectionTime = time === undefined ? 0 : time;
+  function sendBottomColor() {
     const color = bottomColor();
     // Until its styles are in, a page loaded again has no color of its own; the one it had holds.
     if (!color && document.readyState !== "complete") return;
@@ -428,42 +429,43 @@
     post({ bottomColor: color });
   }
 
-  /// Once per frame, and again once a scroll or a header's animation settles.
-  function scheduleTopColor() {
-    if (!frame) frame = requestAnimationFrame(sendTopColor);
+  /// Ten times a second, and again once a scroll or a header's animation settles.
+  function scheduleColors() {
+    if (!frame && performance.now() - lookTime >= LOOK_INTERVAL) frame = requestAnimationFrame(sendColors);
     clearTimeout(settle);
-    settle = setTimeout(() => sendTopColor(), 250);
+    settle = setTimeout(sendColors, 250);
+  }
+
+  /// The app has forgotten what the page told it, or its colors are others now.
+  function startOver() {
+    lastTop = undefined;
+    lastSection = undefined;
+    lastBottom = undefined;
+    lookTime = -Infinity;
+    scheduleColors();
   }
 
   /// Adaptive Dark Mode changed the page's colors.
-  tools.refreshTopColor = () => {
-    lastTop = undefined;
-    lastSection = undefined;
-    lastBottom = undefined;
-    scheduleTopColor();
-  };
+  tools.refreshTopColor = startOver;
 
-  window.addEventListener("scroll", scheduleTopColor, { passive: true });
+  window.addEventListener("scroll", scheduleColors, { passive: true });
   // A page may scroll a part of itself, and turn dark or show another part after a tap.
-  document.addEventListener("scroll", scheduleTopColor, { passive: true, capture: true });
+  document.addEventListener("scroll", scheduleColors, { passive: true, capture: true });
   // What a tap or Back opens over the page, such as a picture's viewer, may slide in later and without a word.
-  const scheduleAfterChange = () => { for (const delay of [50, 500, 1200]) setTimeout(scheduleTopColor, delay); };
+  const scheduleAfterChange = () => { for (const delay of [50, 500, 1200]) setTimeout(scheduleColors, delay); };
   document.addEventListener("click", scheduleAfterChange, { passive: true, capture: true });
   window.addEventListener("popstate", scheduleAfterChange);
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", scheduleTopColor);
-  window.addEventListener("resize", scheduleTopColor);
-  window.addEventListener("load", scheduleTopColor);
-  document.addEventListener("transitionend", scheduleTopColor, true);
-  document.addEventListener("animationend", scheduleTopColor, true);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", scheduleColors);
+  window.addEventListener("resize", scheduleColors);
+  window.addEventListener("load", scheduleColors);
+  document.addEventListener("transitionend", scheduleColors, true);
+  document.addEventListener("animationend", scheduleColors, true);
   // A page restored from the back-forward cache starts over in the app.
   window.addEventListener("pageshow", () => {
-    lastTop = undefined;
-    lastSection = undefined;
-    lastBottom = undefined;
     lastFrame = undefined;
-    scheduleTopColor();
+    startOver();
   });
-  scheduleTopColor();
+  scheduleColors();
   // Stylesheets and scripts that arrive after the document can still pin a header.
-  setTimeout(scheduleTopColor, 1000);
+  setTimeout(scheduleColors, 1000);
 })();
