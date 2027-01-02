@@ -132,6 +132,11 @@ Things to know when changing it:
   notification and holds a service in the foreground. The engine resumes by itself when the network is back, while the
   browser's `DownloadService` keeps the process. `download-names.patch` takes out Chrome's questions about an
   unencrypted source and a full disk: the browser's own question names the first, and a transfer the disk stopped says so.
+- Chromium holds a file it has a warning about until the person says yes: every APK once it has come, a file whose type can
+  do harm, and one whose address is on a list of malware. Its dialog stood over the browser's own question, and after
+  Cancel there the question below offered a transfer that was gone. `download-warning.patch` hands the warning to the
+  browser instead (`DangerousDownloadDialogBridge.setQuestion`): the one question says it, for every APK too, and its yes
+  goes to Chromium.
 - A PDF is a "native page": `androidx.pdf` in place of a web page, over Chromium's surface. Chrome first saves the file into
   the cache, in a folder that only Chrome's own start-up makes; `pdf-in-tab.patch` makes it, and lets the browser close the
   viewer's search. Its address starts with `chrome-native://pdf`, and `ChromiumPage.address` turns that back into the file's.

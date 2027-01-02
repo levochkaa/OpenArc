@@ -5,6 +5,7 @@ import com.levochkaa.openarc.engine.EngineDownload
 import com.levochkaa.openarc.engine.EngineDownloads
 import org.chromium.base.Callback
 import org.chromium.base.ThreadUtils
+import org.chromium.chrome.browser.download.DangerousDownloadDialogBridge
 import org.chromium.chrome.browser.download.DownloadDelegateImpl
 import org.chromium.chrome.browser.download.DownloadDialogBridge
 import org.chromium.chrome.browser.download.DownloadInfo
@@ -37,6 +38,9 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
 
     private val transfers = HashMap<String, Transfer>()
 
+    /** Chromium holds these until the person's yes to its warning, which the browser's own question carries. */
+    private val warnings = HashMap<String, Runnable>()
+
     /** Whether a private page's file is still coming. */
     internal val hasPrivate get() = transfers.values.any { it.item.isPrivate }
 
@@ -51,6 +55,11 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
     private val DownloadInfo.pageUrl get() = referrer?.spec?.ifEmpty { null } ?: url.spec.removePrefix("blob:")
 
     init {
+        DangerousDownloadDialogBridge.setQuestion { id, accept ->
+            warnings[id] = accept
+            // One that comes after the yes. Chromium is still in the middle of telling about it.
+            ThreadUtils.postOnUiThread { if (transfers[id]?.isAccepted == true) release(id) }
+        }
         engine.whenStarted { profile ->
             // The service sets a delegate of its own when it is made.
             val service = DownloadManagerService.getDownloadManagerService()
@@ -116,7 +125,12 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
             transfer.isAsked = true
             listener.onAsk(info.download(id, EngineDownload.Status.ASKING)) { isAccepted ->
                 transfer.isAccepted = isAccepted
-                if (isAccepted) onItem(transfer.item) else drop(id, transfer)
+                if (isAccepted) {
+                    onItem(transfer.item)
+                    release(id)
+                } else {
+                    drop(id, transfer)
+                }
             }
             info.originalUrl?.let { url -> engine.pageEngines.forEach { it.closeEmpty(url) } }
             return
@@ -129,13 +143,21 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
             else -> if (info.isPaused) EngineDownload.Status.PAUSED else EngineDownload.Status.RUNNING
         }
         // The browser forgets these too, and would list one that failed again as another.
-        if (status != EngineDownload.Status.RUNNING && status != EngineDownload.Status.PAUSED) transfers.remove(id)
+        if (status != EngineDownload.Status.RUNNING && status != EngineDownload.Status.PAUSED) {
+            transfers.remove(id)
+            warnings.remove(id)
+        }
         listener.onChanged(info.download(id, status))
         if (item.isPrivate) ThreadUtils.postOnUiThread(engine::dropPrivateData)
     }
 
+    private fun release(id: String) {
+        warnings.remove(id)?.run()
+    }
+
     private fun drop(id: String, transfer: Transfer) {
         transfers.remove(id)
+        warnings.remove(id)
         val service = DownloadManagerService.getDownloadManagerService()
         val profile = transfer.item.downloadInfo?.otrProfileId
         service.cancelDownload(transfer.item.contentId, profile)
@@ -158,6 +180,7 @@ class ChromiumDownloads internal constructor(private val engine: ChromiumEngine)
         isPrivate = isPrivate,
         isOutOfSpace = state() == DownloadState.INTERRUPTED && failState == FailState.FILE_NO_SPACE,
         isGenerated = isGenerated,
+        isDangerous = isDangerous,
     )
 
     private inner class Observer : DownloadManagerService.DownloadObserver {

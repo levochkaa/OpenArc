@@ -1,5 +1,6 @@
 package com.levochkaa.openarc.ui.shell
 
+import android.content.Context
 import android.view.Gravity
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -57,10 +58,7 @@ internal class DownloadQuestion(
         Alert(
             activity,
             title = activity.getString(R.string.oa_downloads_confirm_title, breakable(download.fileName)),
-            message = listOfNotNull(
-                download.host?.let { activity.getString(R.string.oa_downloads_confirm_source, it) },
-                activity.getString(R.string.oa_this_file_comes_over_an_unencrypted_connection).takeIf { download.isUnencrypted },
-            ).joinToString("\n").ifEmpty { null },
+            message = message(activity, download),
             actions = listOfNotNull(
                 // The other app fetches the file itself: the transfer here is dropped.
                 intent?.let {
@@ -88,6 +86,15 @@ internal class DownloadQuestion(
     private fun accept(download: Download, answer: (Boolean) -> Unit) {
         onAccept(download) { answer(true) }
         Notifications.askForDownloads(activity)
+    }
+
+    companion object {
+        /** Where the file comes from, and everything there is to warn about: nothing else asks about it. */
+        fun message(context: Context, download: Download) = listOfNotNull(
+            download.host?.let { context.getString(R.string.oa_downloads_confirm_source, it) },
+            context.getString(R.string.oa_this_file_could_harm_your_device).takeIf { download.isDangerous },
+            context.getString(R.string.oa_this_file_comes_over_an_unencrypted_connection).takeIf { download.isUnencrypted },
+        ).joinToString("\n").ifEmpty { null }
     }
 }
 

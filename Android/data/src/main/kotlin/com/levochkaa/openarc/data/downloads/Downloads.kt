@@ -130,6 +130,8 @@ class Downloads(
         totalBytes = download.totalBytes,
         isPrivate = download.isPrivate,
         isGenerated = download.isGenerated,
+        // An app can do anything once installed, and nobody has checked this one.
+        isDangerous = download.isDangerous || download.fileName.endsWith(".apk", ignoreCase = true),
     )
 
     /**

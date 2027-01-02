@@ -14,6 +14,7 @@ intent-at-start.patch
 downloads.patch
 pdf-in-tab.patch
 download-names.patch
+download-warning.patch
 share-sheet.patch
 system-autofill.patch
 safe-browsing.patch

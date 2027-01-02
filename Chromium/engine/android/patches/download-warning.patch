@@ -1,0 +1,125 @@
+diff --git a/chrome/browser/download/android/download_controller.cc b/chrome/browser/download/android/download_controller.cc
+--- a/chrome/browser/download/android/download_controller.cc
++++ b/chrome/browser/download/android/download_controller.cc
+@@ -586,31 +586,10 @@ void DownloadController::OnDownloadDestroyed(download::DownloadItem* item) {
+ bool DownloadController::ShowDangerousDownloadWarning(DownloadUIModel& model) {
+   download::DownloadItem* item = model.GetDownloadItem();
+   CHECK(item);
+-  // Schedule the dangerous download to be canceled after a time delay.
+-  if (!safe_browsing::kMaliciousApkDownloadCheckTelemetryOnly.Get() &&
+-      model.IsEphemeralWarning()) {
+-    if (DownloadCoreService* download_core_service =
+-            DownloadCoreServiceFactory::GetForBrowserContext(
+-                content::DownloadItemUtils::GetBrowserContext(item))) {
+-      if (ChromeDownloadManagerDelegate* delegate =
+-              download_core_service->GetDownloadManagerDelegate()) {
+-        delegate->ScheduleCancelForEphemeralWarning(item->GetGuid());
+-      }
+-    }
+-    // This ephemeral warning will be shown as a download message rather than a
+-    // dialog.
+-    return true;
+-  }
+-
+-  // For generic filetype warnings, fall back to the DangerousDownloadDialog.
+-  // TODO(crbug.com/397407934): Consider implementing matching UX for
+-  // DOWNLOAD_DANGER_TYPE_DANGEROUS_FILE to replace DangerousDownloadDialog.
+-  if (item->GetDangerType() == download::DOWNLOAD_DANGER_TYPE_DANGEROUS_FILE ||
+-      item->GetDangerType() ==
+-          download::DOWNLOAD_DANGER_TYPE_POTENTIALLY_UNWANTED) {
+-    return ShowDangerousDownloadDialog(item);
+-  }
+-  return false;
++  // OpenArc asks about every kind of danger in its one question. Chrome cancels
++  // what Google lists as malware after an hour and only says so in a message,
++  // which OpenArc does not show.
++  return ShowDangerousDownloadDialog(item);
+ }
+ 
+ bool DownloadController::OnSensitiveDownload(download::DownloadItem* item) {
+@@ -627,12 +606,7 @@ bool DownloadController::OnSensitiveDownload(download::DownloadItem* item) {
+ 
+ bool DownloadController::ShowDangerousDownloadDialog(
+     download::DownloadItem* item) {
+-  // The chrome.downloads extension API uses the dangerous download prompt
+-  // shared by all extensions platforms (see download_danger_dialog.cc).
+-  if (item->GetDownloadSource() == download::DownloadSource::EXTENSION_API) {
+-    return false;
+-  }
+-
++  // OpenArc asks about an extension's download as well, so its yes counts here.
+   // Check the current active window first (or if the originating tab is
+   // inactive).
+   ui::WindowAndroid* window_android =
+diff --git a/chrome/browser/download/android/download_manager_service.cc b/chrome/browser/download/android/download_manager_service.cc
+--- a/chrome/browser/download/android/download_manager_service.cc
++++ b/chrome/browser/download/android/download_manager_service.cc
+@@ -25,6 +25,7 @@
+ #include "chrome/browser/download/android/download_startup_utils.h"
+ #include "chrome/browser/download/android/download_utils.h"
+ #include "chrome/browser/download/android/service/download_task_scheduler.h"
++#include "chrome/browser/download/download_item_model.h"
+ #include "chrome/browser/download/offline_item_utils.h"
+ #include "chrome/browser/download/simple_download_manager_coordinator_factory.h"
+ #include "chrome/browser/flags/android/chrome_feature_list.h"
+@@ -153,6 +154,15 @@ ScopedJavaLocalRef<jobject> DownloadManagerService::CreateJavaDownloadInfo(
+     otr_profile_id = profile->GetOTRProfileID().ConvertToJavaOTRProfileID(env);
+   }
+ 
++  // A file of a dangerous type gets its danger only once it has come, and OpenArc
++  // asks about it, warning included, before that.
++  const bool is_dangerous =
++      item->IsDangerous() ||
++      (item->GetDangerType() ==
++           download::DOWNLOAD_DANGER_TYPE_MAYBE_DANGEROUS_CONTENT &&
++       DownloadItemModel(item).GetDangerLevel() !=
++           safe_browsing::DownloadFileType::NOT_DANGEROUS);
++
+   return Java_DownloadInfo_createDownloadInfo(
+       env, item->GetGuid(), item->GetFileNameToReportUser().value(),
+       item->GetTargetFilePath().value(), item->GetURL(), item->GetMimeType(),
+@@ -163,7 +173,7 @@ ScopedJavaLocalRef<jobject> DownloadManagerService::CreateJavaDownloadInfo(
+       time_remaining_known ? time_delta.InMilliseconds()
+                            : kUnknownRemainingTime,
+       item->GetLastAccessTime().InMillisecondsSinceUnixEpoch(),
+-      item->GetDangerType(), item->IsDangerous(),
++      item->GetDangerType(), is_dangerous,
+       static_cast<int>(
+           OfflineItemUtils::ConvertDownloadInterruptReasonToFailState(
+               item->GetLastReason())),
+diff --git a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DangerousDownloadDialogBridge.java b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DangerousDownloadDialogBridge.java
+--- a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DangerousDownloadDialogBridge.java
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DangerousDownloadDialogBridge.java
+@@ -68,6 +68,21 @@ public class DangerousDownloadDialogBridge {
+     private final Map<String, DangerousDownloadDialog> mShowingDialogs = new HashMap<>();
+     private @Nullable ActivityStateListener mActivityStateListener;
+ 
++    /** OpenArc's question before a download, which names the danger itself. */
++    public interface Question {
++        /**
++         * The download waits until {@code accept} runs; one the person refuses is cancelled instead.
++         */
++        void onWarning(String guid, Runnable accept);
++    }
++
++    private static @Nullable Question sQuestion;
++
++    /** OpenArc asks once about a download, in place of a dialog over its own question. */
++    public static void setQuestion(Question question) {
++        sQuestion = question;
++    }
++
+     /**
+      * Constructor, taking a pointer to the native instance.
+      *
+@@ -104,6 +119,10 @@ public class DangerousDownloadDialogBridge {
+             @JniType("std::u16string") String downloadDomain,
+             int iconId,
+             boolean isDangerous) {
++        if (sQuestion != null) {
++            sQuestion.onWarning(guid, () -> onAccepted(guid));
++            return;
++        }
+         PendingDialog pending =
+                 new PendingDialog(
+                         windowAndroid,

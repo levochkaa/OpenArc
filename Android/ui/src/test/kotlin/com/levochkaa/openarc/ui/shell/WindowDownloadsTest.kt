@@ -3,6 +3,7 @@ package com.levochkaa.openarc.ui.shell
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
+import com.levochkaa.openarc.data.downloads.Download
 import com.levochkaa.openarc.data.downloads.DownloadQuestions
 import com.levochkaa.openarc.data.downloads.Downloads
 import com.levochkaa.openarc.engine.EngineDownload
@@ -49,6 +50,20 @@ class WindowDownloadsTest {
         engine.ask()
         assertEquals(listOf(false, false, false), engine.answers)
         assertTrue(downloads.entries.value.isEmpty())
+    }
+
+    @Test
+    fun theOneQuestionCarriesEveryWarning() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        fun message(url: String, isDangerous: Boolean) = DownloadQuestion.message(
+            context, Download("1", "app.apk", url, Download.Status.DOWNLOADING, isDangerous = isDangerous),
+        )
+        assertEquals("from example.com", message("https://example.com/app.apk", false))
+        assertEquals("from example.com\nThis file could harm your device.", message("https://example.com/app.apk", true))
+        assertEquals(
+            "from example.com\nThis file could harm your device.\nThis file comes over an unencrypted connection.",
+            message("http://example.com/app.apk", true),
+        )
     }
 
     private class Engine : EngineDownloads {

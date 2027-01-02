@@ -21,6 +21,8 @@ data class Download(
     val isPrivate: Boolean = false,
     /** The page made the file itself, so [sourceUrl] is the page's. */
     val isGenerated: Boolean = false,
+    /** An app, or a file the engine warns about: the question says so. */
+    val isDangerous: Boolean = false,
 ) {
     enum class Status { DOWNLOADING, PAUSED, SAVING, COMPLETED, CANCELLED, FAILED }
 

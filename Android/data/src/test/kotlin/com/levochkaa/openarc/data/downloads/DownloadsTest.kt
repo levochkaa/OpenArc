@@ -84,6 +84,16 @@ class DownloadsTest {
     }
 
     @Test
+    fun `the question warns of an app and of what the engine warns about`() {
+        val warned = mutableListOf<Boolean>()
+        downloads.addWindow { download, answer -> warned += download.isDangerous; answer(false) }
+        downloads.start("https://example.com/report.pdf")
+        downloads.start("https://example.com/App.APK")
+        downloads.start("https://example.com/tool.jar")
+        assertEquals(listOf(false, true, true), warned)
+    }
+
+    @Test
     fun `the window left asks after another closes, and with none the answer is no`() {
         val asked = mutableListOf<String>()
         val first = DownloadQuestions { _, answer -> asked += "first"; answer(true) }
@@ -413,7 +423,10 @@ class DownloadsTest {
             val id = "transfer${++count}"
             val file = File(context.cacheDir, id).apply { writeText("content") }
             val name = url.substringAfterLast('/')
-            last = EngineDownload(id, url, name, null, 0, 100, EngineDownload.Status.ASKING, file.path, isPrivate = isPrivate)
+            last = EngineDownload(
+                id, url, name, null, 0, 100, EngineDownload.Status.ASKING, file.path, isPrivate = isPrivate,
+                isDangerous = name.endsWith(".jar"),
+            )
             listener?.onAsk(last) { accepted ->
                 answers += accepted
                 if (accepted) change { it.copy(status = EngineDownload.Status.RUNNING) }

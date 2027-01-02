@@ -167,6 +167,8 @@ data class EngineDownload(
     val isOutOfSpace: Boolean = false,
     /** The page made the file itself, so [url] is the page's. */
     val isGenerated: Boolean = false,
+    /** The engine warns about it: files of its type can do harm, or its address is on a list of malware. */
+    val isDangerous: Boolean = false,
 ) {
     enum class Status { ASKING, RUNNING, PAUSED, COMPLETED, CANCELLED, FAILED }
 }
