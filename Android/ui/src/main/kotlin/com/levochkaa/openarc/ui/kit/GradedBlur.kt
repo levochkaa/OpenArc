@@ -128,18 +128,14 @@ internal open class GradedBlur(
         val deviations = steps.map { SmallPicture.deviation(dp(it.blur)) }
         var shrink = 1
         while (deviations.max() / shrink > WIDEST) shrink *= 2
-        val down = makeShader(shrink, deviations).apply { setFloatUniform("along", 0f, 1f) }
-        val across = makeShader(shrink, deviations).apply { setFloatUniform("along", 1f, 0f) }
-        small.setEffect(
-            shrink,
-            RenderEffect.createChainEffect(
-                RenderEffect.createRuntimeShaderEffect(down, "content"), RenderEffect.createRuntimeShaderEffect(across, "content"),
-            ),
-        )
+        val shader = shader.apply { setUniforms(shrink, deviations) }
+        // An effect keeps the values it was made with.
+        fun blur(x: Float, y: Float) = RenderEffect.createRuntimeShaderEffect(shader.apply { setFloatUniform("along", x, y) }, "content")
+        small.setEffect(shrink, RenderEffect.createChainEffect(blur(0f, 1f), blur(1f, 0f)))
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun makeShader(shrink: Int, deviations: List<Float>) = RuntimeShader(SHADER).apply {
+    private fun RuntimeShader.setUniforms(shrink: Int, deviations: List<Float>) {
         // A step there is none of begins below the view.
         fun setSteps(name: String, none: Float, value: (Int) -> Float) {
             val (first, second, third) = List(3) { if (it < steps.size) value(it) else none }
@@ -160,6 +156,10 @@ internal open class GradedBlur(
     private companion object {
         /** The widest blur, as a deviation in pixels of the small picture, that the shader's samples reach across. */
         const val WIDEST = 7.5f
+
+        /** One for all: the bar's wash changes in every frame as it turns dark, and each new shader is compiled. */
+        @get:RequiresApi(Build.VERSION_CODES.TIRAMISU)
+        val shader by lazy { RuntimeShader(SHADER) }
 
         /** Blurs [along] one direction. Downward, which comes second, it also fades. */
         const val SHADER = """
@@ -189,8 +189,11 @@ internal open class GradedBlur(
                 half4 color = at(p);
                 float total = 1.0;
                 // The system reads the nearest pixel, so steps that are not whole would leave stripes.
+                // Past this a sample weighs a twentieth, as the widest blur's last one does.
+                float reach = 2.4 * sqrt(variance);
                 for (int i = 1; i <= 18; i++) {
                     float off = float(i);
+                    if (off >= reach + 1.0) break;
                     float weight = exp(-off * off / (2.0 * variance));
                     color += half4(at(p + along * off) + at(p - along * off)) * half(weight);
                     total += 2.0 * weight;

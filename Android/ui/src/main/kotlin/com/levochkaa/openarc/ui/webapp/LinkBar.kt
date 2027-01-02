@@ -3,11 +3,13 @@ package com.levochkaa.openarc.ui.webapp
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.RectF
+import android.os.Build
 import android.view.MotionEvent
 import android.view.View
 import androidx.core.view.ViewCompat
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
+import com.levochkaa.openarc.ui.kit.GlassRow
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import com.levochkaa.openarc.ui.kit.GlassView
 import com.levochkaa.openarc.ui.kit.PressFeedback
@@ -89,7 +91,11 @@ internal class LinkBar(context: Context, backdrop: GlassBackdrop) : SlidingBar(c
         clipChildren = false
         address.addView(loadingLine)
         for (view in listOf(edgeBlur) + controls.values + controls.keys) addView(view)
-        for (glass in controls.values) glass.backdrop = backdrop
+        val row = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) GlassRow(this, backdrop) else null
+        for (glass in controls.values) {
+            glass.backdrop = backdrop
+            glass.row = row
+        }
         close.isBare = true
         more.isBare = true
         checkId = "link.bar"

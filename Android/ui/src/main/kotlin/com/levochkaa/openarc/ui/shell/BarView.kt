@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Build
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -15,6 +16,7 @@ import androidx.core.graphics.withTranslation
 import androidx.core.view.ViewCompat
 import com.levochkaa.openarc.ui.R
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
+import com.levochkaa.openarc.ui.kit.GlassRow
 import com.levochkaa.openarc.ui.kit.GlassStyle
 import com.levochkaa.openarc.ui.kit.GlassView
 import com.levochkaa.openarc.ui.kit.Haptics
@@ -239,7 +241,11 @@ class BarView(context: Context, backdrop: GlassBackdrop) : SlidingBar(context) {
         for (view in listOf(edgeBlur, material, hairline) + pieces + listOf(address, tabStack, more, reload, spaces, settings, newTab, loadingLine)) {
             addView(view)
         }
-        for (piece in pieces) piece.backdrop = backdrop
+        val row = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) GlassRow(this, backdrop) else null
+        for (piece in pieces) {
+            piece.backdrop = backdrop
+            piece.row = row
+        }
         address.checkId = "browser.address"
         reload.checkId = "browser.bar.reload"
         presses[address] = PressFeedback(address, 0.97f) { swell(address) }

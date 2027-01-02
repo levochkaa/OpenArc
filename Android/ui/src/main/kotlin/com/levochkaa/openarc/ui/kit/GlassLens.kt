@@ -28,7 +28,7 @@ internal object GlassLens {
      */
     fun effect(box: RectF, radius: Float, rim: Float, reach: Float = DEEP, light: Float = 0f): RenderEffect {
         val width = min(rim, min(box.width(), box.height()) * WIDEST_RIM).coerceAtLeast(1f)
-        val shader = RuntimeShader(SHADER).apply {
+        val shader = shader.apply {
             setFloatUniform("box", box.left, box.top, box.right, box.bottom)
             setFloatUniform("radius", min(radius, min(box.width(), box.height()) / 2))
             setFloatUniform("rim", width)
@@ -37,6 +37,9 @@ internal object GlassLens {
         }
         return RenderEffect.createRuntimeShaderEffect(shader, "content")
     }
+
+    /** An effect keeps the values it was made with. Another shader would be compiled again, in every frame a pane changes its size. */
+    private val shader by lazy { RuntimeShader(SHADER) }
 
     private const val SHADER = """
         uniform shader content;

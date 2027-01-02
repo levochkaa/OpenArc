@@ -20,6 +20,7 @@ import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.withTranslation
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -204,6 +205,9 @@ internal class PlaceOver(private val view: View, private val backdrop: GlassBack
                 here[1] < window.height && here[1] + view.height * view.scaleY > 0
         }
 
+    /** From the view's top to the window's lower edge. */
+    val roomBelow: Int get() = view.rootView.height - here[1]
+
     /** What is behind, in the view's pixels; false when there is nothing yet. */
     fun drawBehind(canvas: Canvas): Boolean {
         canvas.drawColor(Palette.of(view.context).background)
@@ -221,6 +225,45 @@ internal class PlaceOver(private val view: View, private val backdrop: GlassBack
 
     val width get() = view.width
     val height get() = view.height
+}
+
+/**
+ * One blurred picture of what is behind [row], for the bent panes that stand in it. A picture for each of them takes the
+ * phone's graphics several more passes in every frame of a page that scrolls under them.
+ */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal class GlassRow(private val row: View, backdrop: GlassBackdrop) {
+    private val place = PlaceOver(row, backdrop)
+    private val small = SmallPicture()
+    private var blur = 0f
+    private var saturation = 0f
+    private var drawnAt = -1L
+    private var isDrawn = false
+    private var height = 0
+
+    /** Draws what is behind [pane]; false where the row's picture does not have it. */
+    fun draw(canvas: Canvas, pane: GlassView): Boolean {
+        if (row.drawingTime != drawnAt || blur != pane.style.lensBlur || saturation != pane.style.saturation) record(pane)
+        val isInside = pane.parent === row && pane.style.tone == null &&
+            pane.left >= 0 && pane.top >= 0 && pane.right <= row.width && pane.bottom <= height
+        if (!isDrawn || !isInside) return false
+        canvas.withTranslation(-pane.left.toFloat(), -pane.top.toFloat(), small::draw)
+        return true
+    }
+
+    private fun record(pane: GlassView) {
+        val style = pane.style
+        if (blur != style.lensBlur || saturation != style.saturation) {
+            blur = style.lensBlur
+            saturation = style.saturation
+            small.setBlur(row.dp(blur), pane::makeBlur)
+        }
+        drawnAt = row.drawingTime
+        place.update()
+        // Below the window there is nothing, which would show as a shade along the lower edge of a pane near it.
+        height = min(row.height, place.roomBelow)
+        isDrawn = height > 0 && small.record(row.width, height, place::drawBehind)
+    }
 }
 
 /** For Android 11 and older, and for a picture of the window: an eighth of the size, blurred on the processor. */
@@ -274,6 +317,9 @@ class GlassView(context: Context) : FrameLayout(context) {
             if (isAttachedToWindow) value?.add(this)
             invalidate()
         }
+
+    /** The parent's picture of what is behind, for a pane that has others beside it. */
+    internal var row: GlassRow? = null
 
     /** 0 to 1; the pane fades and what stands on it stays. */
     var paneAlpha = 1f
@@ -420,29 +466,34 @@ class GlassView(context: Context) : FrameLayout(context) {
             hasEffect = true
             effectSize = size
             effectHasLens = bends
+            small.alpha = 1f
             small.setBlur(dp(if (bends) style.lensBlur else style.blur * (1 - clarity)), ::makeBlur)
             if (bends && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 rect.set(0f, 0f, width.toFloat(), height.toFloat())
                 lens.setRenderEffect(GlassLens.effect(rect, topRadius, dp(style.lens), light = 0.12f))
             }
         }
-        val isDrawn = small.record(width, height, place::drawBehind)
-        if (!isDrawn) return false
-        small.alpha = if (bends) 1f else paneAlpha
-        if (bends) {
-            lens.setPosition(0, 0, width, height)
-            lens.alpha = paneAlpha
-            small.draw(lens.beginRecording())
-            lens.endRecording()
-            canvas.drawRenderNode(lens)
-        } else {
+        if (!bends) {
+            if (!small.record(width, height, place::drawBehind)) return false
+            small.alpha = paneAlpha
             small.draw(canvas)
+            return true
         }
-        return true
+        lens.setPosition(0, 0, width, height)
+        lens.alpha = paneAlpha
+        val recording = lens.beginRecording()
+        val isDrawn = try {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && row?.draw(recording, this) == true ||
+                small.record(width, height, place::drawBehind).also { if (it) small.draw(recording) }
+        } finally {
+            lens.endRecording()
+        }
+        if (isDrawn) canvas.drawRenderNode(lens)
+        return isDrawn
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun makeBlur(radius: Float): RenderEffect {
+    internal fun makeBlur(radius: Float): RenderEffect {
         val tone = style.tone
         if (tone != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val effect = tone.effect(clarity)
