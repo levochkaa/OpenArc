@@ -5816,6 +5816,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             placePulledCard(swipe)
         } else if swipe.pullLink == nil {
             let link = CADisplayLink(target: self, selector: #selector(stepPulledCard(_:)))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
             link.add(to: .main, forMode: .common)
             swipe.pullLink = link
             swipe.pullLastTime = CACurrentMediaTime()
@@ -5862,6 +5863,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         swipe.followTarget = progress * view.bounds.width
         guard swipe.followLink == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(stepFollow(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         swipe.followLink = link
         swipe.followLastTime = CACurrentMediaTime()

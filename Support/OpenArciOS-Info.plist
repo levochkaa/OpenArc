@@ -99,6 +99,8 @@
   <string>$(OPENARC_DEFAULT_BROWSER)</string>
   <key>OpenArcSyncBaseURL</key>
   <string>$(OPENARC_SYNC_BASE_URL)</string>
+  <key>CADisableMinimumFrameDurationOnPhone</key>
+  <true/>
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>
   <key>LSRequiresIPhoneOS</key>

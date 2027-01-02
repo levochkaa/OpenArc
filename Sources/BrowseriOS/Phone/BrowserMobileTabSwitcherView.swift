@@ -2062,11 +2062,13 @@ private extension UIMenu {
                 if let self { action(self) }
             }
             link.requiresContinuousUpdates = true
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
             self.setEnabled = { link.isEnabled = $0 }
         } else {
             self.callback = action
             self.waitForCommit = afterCommit
             let link = CADisplayLink(target: self, selector: #selector(tick))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
             self.setEnabled = { [weak self] enabled in
                 if enabled { link.add(to: .main, forMode: .common) }
                 else { link.invalidate()
