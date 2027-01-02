@@ -3,6 +3,7 @@ package com.levochkaa.openarc.ui.settings
 import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.GradientDrawable
@@ -22,6 +23,7 @@ import com.levochkaa.openarc.ui.kit.Symbols
 import com.levochkaa.openarc.ui.kit.TextStyle
 import com.levochkaa.openarc.ui.kit.asButton
 import com.levochkaa.openarc.ui.kit.centered
+import com.levochkaa.openarc.ui.kit.checkId
 import com.levochkaa.openarc.ui.kit.column
 import com.levochkaa.openarc.ui.kit.dp
 import com.levochkaa.openarc.ui.kit.linear
@@ -39,7 +41,7 @@ class AppIcons(private val context: Context) {
     class Icon(val name: ComponentName, val key: String, val info: ActivityInfo)
 
     private val packages = context.packageManager
-    private val memory = context.getSharedPreferences("AppIcon", Context.MODE_PRIVATE)
+    private val memory = choice(context)
 
     /** Waits for the app to leave the screen. */
     private val chosen get() = memory.getString(CHOSEN, null)
@@ -93,6 +95,9 @@ class AppIcons(private val context: Context) {
 
         private const val CHOSEN = "chosen"
 
+        /** Changes with each choice; the home shows it at once. */
+        fun choice(context: Context): SharedPreferences = context.getSharedPreferences("AppIcon", Context.MODE_PRIVATE)
+
         val TITLES = linkedMapOf(
             "Original" to R.string.oa_original,
             "Candy" to R.string.oa_candy,
@@ -131,6 +136,7 @@ class AppIconScreen(context: Context) : Screen(context) {
                     icons.choose(icon)
                     show()
                 }
+                tile.checkId = "browser.appIcon.${icon.key.replaceFirstChar(Char::lowercase)}"
                 tiles += tile
                 addView(tile, linear(dp(76), com.levochkaa.openarc.ui.kit.WRAP).apply { marginEnd = dp(10) })
             }

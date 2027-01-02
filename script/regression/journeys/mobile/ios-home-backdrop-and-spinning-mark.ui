@@ -33,3 +33,15 @@ wait browser.settingsList
 click browser.settings.done
 wait browser.settingsList --gone
 expect browser.homeLogo
+
+# The mark takes the colors of the app icon as soon as one is chosen: Candy's outline is white, the Original's dark. Only
+# on Android: iOS answers a choice with an alert of its own.
+android: phone: pixel 62.4%,54.5% --is #1c1a1a
+android: phone: click browser.settings
+android: phone: reveal browser.settings.appIcon
+android: phone: click browser.settings.appIcon
+android: phone: click browser.appIcon.candy
+android: phone: click button "Close"
+android: phone: click browser.settings.done
+android: phone: wait browser.settingsList --gone
+android: phone: pixel 62.4%,54.5% --is #ffffff

@@ -1097,6 +1097,14 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
     #expect(path.boundingBoxOfPath == CGRect(x: 0, y: 0, width: 10, height: 10))
 }
 
+@Test func mobileHomeLogoHasColorsOfItsOwnForEveryAppIcon() {
+    let looks = BrowserMobileAppIcon.allCases.map { BrowserMobileHomeLogoLook(icon: $0) }
+    for (index, look) in looks.enumerated() {
+        #expect(!look.outline.isEmpty && !look.leg.isEmpty && !look.arch.isEmpty)
+        #expect(looks.firstIndex(of: look) == index, "No two icons look the same on the home")
+    }
+}
+
 @MainActor @Test func mobileSettingsExportListsOpenTabsWithoutPrivateOrBlankOnes() {
     func tab(_ id: String, _ url: String, isPrivate: Bool = false) -> BrowserMobileTab {
         var tab = BrowserMobileTab(

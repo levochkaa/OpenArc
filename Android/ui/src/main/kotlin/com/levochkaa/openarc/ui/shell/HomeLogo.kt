@@ -2,6 +2,7 @@ package com.levochkaa.openarc.ui.shell
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -18,11 +19,13 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.graphics.PathParser
+import androidx.core.graphics.withSave
 import com.levochkaa.openarc.ui.kit.Haptics
 import com.levochkaa.openarc.ui.kit.Motion
 import com.levochkaa.openarc.ui.kit.Spring
 import com.levochkaa.openarc.ui.kit.SpringValue
 import com.levochkaa.openarc.ui.kit.dp
+import com.levochkaa.openarc.ui.settings.AppIcons
 import kotlin.math.IEEErem
 import kotlin.math.PI
 import kotlin.math.abs
@@ -42,7 +45,8 @@ import kotlin.random.Random
  * The home: the app's mark in the middle of the empty backdrop, to play with. A touch lifts it, a finger drags it, two
  * turn and scale it, and let go it springs back. A finger moving beside it turns it by the angle it passes around the
  * middle; let go moving, the mark flies on, slowing down, to an upright turn ahead, let go at rest it rolls to the
- * nearest one. Turning, it ticks as a dial does. Its colors and light stay put on the screen while it turns.
+ * nearest one. Turning, it ticks as a dial does. Its colors and light stay put on the screen while it turns. The colors
+ * are those of the launcher icon the person chose.
  */
 class HomeLogo(context: Context) : View(context) {
     private val leg = path(LEG)
@@ -53,14 +57,29 @@ class HomeLogo(context: Context) : View(context) {
     private val middleY: Float
 
     private val ring = stroke(0x1AFFFFFF, 2 * (OUTLINE + RING))
-    private val outline = stroke(Color.rgb(28, 26, 26), 2 * OUTLINE)
+    private val outline = stroke(Color.BLACK, 2 * OUTLINE)
     private val archPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val legPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val archLine = line()
+    private val legLine = line()
     private val grain = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** Their colors stay put on the screen while the mark turns. */
+    private val held = listOf(outline, legPaint, archPaint)
     private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99FFFFFF.toInt() }
     private val moved = Path()
     private val matrix = Matrix()
     private val side: Float
+
+    private val iconChoice = AppIcons.choice(context)
+    private val onIconChoice = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> showIcon() }
+
+    private var look = HomeLogoLook.ORIGINAL
+        set(value) {
+            if (field === value) return
+            field = value
+            paint()
+        }
 
     /** Where the shapes stand in the window: the middle of the space the bars and a fold leave. */
     private var homeX = 0f
@@ -96,9 +115,8 @@ class HomeLogo(context: Context) : View(context) {
         middleX = dp(WIDTH) / 2
         middleY = size.height() * scale / 2 + dp(OUTLINE + RING)
         side = hypot(middleX, middleY)
-        archPaint.shader = gradient(0xFFFF9E6B.toInt(), 0xFFF54D63.toInt(), 0xFFCC3080.toInt())
-        legPaint.shader = gradient(0xFF5E9EFF.toInt(), 0xFF4757F0.toInt(), 0xFF5C33C4.toInt())
         grain.shader = grain()
+        paint()
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
@@ -108,6 +126,36 @@ class HomeLogo(context: Context) : View(context) {
         invalidate()
     }
 
+    /** The icon is looked up only while the home shows: a launch into a page does not wait for it. */
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        iconChoice.unregisterOnSharedPreferenceChangeListener(onIconChoice)
+        if (!isVisible) return
+        iconChoice.registerOnSharedPreferenceChangeListener(onIconChoice)
+        showIcon()
+    }
+
+    private fun showIcon() {
+        look = HomeLogoLook.of(AppIcons(context).current?.key)
+    }
+
+    private fun paint() {
+        outline.shader = gradient(look.outline)
+        legPaint.shader = gradient(look.leg)
+        archPaint.shader = gradient(look.arch)
+        for ((paint, color) in listOf(legLine to look.legLine, archLine to look.archLine)) {
+            paint.color = color ?: Color.TRANSPARENT
+            if (color == null) paint.clearShadowLayer() else paint.setShadowLayer(dp(GLOW), 0f, 0f, color)
+        }
+        invalidate()
+    }
+
+    private fun line() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(LINE)
+        strokeJoin = Paint.Join.ROUND
+    }
+
     private fun stroke(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         style = Paint.Style.FILL_AND_STROKE
@@ -115,9 +163,14 @@ class HomeLogo(context: Context) : View(context) {
         strokeJoin = Paint.Join.ROUND
     }
 
-    private fun gradient(vararg colors: Int) = LinearGradient(
-        middleX - side, middleY - side, middleX + side, middleY + side, colors, floatArrayOf(0.22f, 0.5f, 0.78f), Shader.TileMode.CLAMP,
-    )
+    /** The colors from the top left to the bottom right, across the middle of the square the mark turns in. */
+    private fun gradient(colors: List<Int>): LinearGradient {
+        val stops = if (colors.size > 1) colors else colors + colors
+        val places = FloatArray(stops.size) { 0.22f + 0.56f * it / (stops.size - 1) }
+        return LinearGradient(
+            middleX - side, middleY - side, middleX + side, middleY + side, stops.toIntArray(), places, Shader.TileMode.CLAMP,
+        )
+    }
 
     /** Fine light and dark speckles, as on printed paper. */
     private fun grain(): Shader {
@@ -145,11 +198,10 @@ class HomeLogo(context: Context) : View(context) {
         } else {
             outline.clearShadowLayer()
         }
+        matrix.setRotate(-degrees, middleX, middleY)
+        for (paint in held) paint.shader.setLocalMatrix(matrix)
         canvas.drawPath(pieces, ring)
         canvas.drawPath(pieces, outline)
-        matrix.setRotate(-degrees, middleX, middleY)
-        legPaint.shader.setLocalMatrix(matrix)
-        archPaint.shader.setLocalMatrix(matrix)
         canvas.drawPath(leg, legPaint)
         canvas.drawPath(arch, archPaint)
         canvas.drawPath(pieces, grain)
@@ -158,8 +210,12 @@ class HomeLogo(context: Context) : View(context) {
         matrix.setTranslate(shine * cos(angle) + shine * sin(angle), shine * cos(angle) - shine * sin(angle))
         moved.set(pieces)
         moved.transform(matrix)
-        canvas.clipOutPath(moved)
-        canvas.drawPath(pieces, light)
+        canvas.withSave {
+            clipOutPath(moved)
+            drawPath(pieces, light)
+        }
+        if (look.legLine != null) canvas.drawPath(leg, legLine)
+        if (look.archLine != null) canvas.drawPath(arch, archLine)
         canvas.restore()
     }
 
@@ -321,6 +377,10 @@ class HomeLogo(context: Context) : View(context) {
 
         /** A faint rim outside the outline. */
         private const val RING = 2.5f
+
+        /** The lines along the shapes' edges, for an icon drawn with them, and how far they glow. */
+        private const val LINE = 3f
+        private const val GLOW = 7f
 
         /** How far the light reaches in from an edge facing it. */
         private const val SHINE = 1.2f

@@ -18541,7 +18541,8 @@
           "do": "tap",
           "target": "New Tab capsule in the middle of the bottom bar (`browser.newTab`)",
           "detail": "capture; then close search"
-        }
+        },
+        {"do": "tap", "target": "Settings ▸ Change App Icon ▸ Candy", "detail": "close both sheets; capture"}
       ],
       "expect": [
         "The backdrop fills the screen and the mark (`browser.homeLogo`) sits at its center; no prompt text is visible",
@@ -18551,7 +18552,8 @@
         "Let go in the middle of a slow swipe, the mark never rolls back: it goes on in the finger's direction to the next upright turn; let go after the finger has stopped, it rolls to the nearest",
         "On a phone a haptic tick is felt every 18°, five to a quarter turn, under the finger and while the mark rolls by itself",
         "The mark's bright side stays toward the same edge of the screen at every angle, so the captures at 90° and 180° differ from the resting picture merely rotated; its shadow stays",
-        "Search opens over the backdrop with no page card behind it"
+        "Search opens over the backdrop with no page card behind it",
+        "The mark has Candy's colors in a white outline at once, and after a relaunch"
       ],
       "needs": ["screenshot", "device"],
       "sources": ["ios-044", "ios-045", "ios-046", "ios-047"],

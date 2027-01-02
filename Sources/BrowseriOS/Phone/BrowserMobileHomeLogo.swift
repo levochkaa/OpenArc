@@ -11,7 +11,8 @@ import UIKit
 /// passes around the middle; let go while moving and it flies on, slowing
 /// down, to an upright turn ahead, let go at rest it rolls to the nearest one.
 /// Turning, it ticks as a dial does. Its colors and light stay put on the
-/// screen while it turns.
+/// screen while it turns. The colors are those of the app icon the person
+/// chose.
 final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
     // MARK: Internal
 
@@ -68,6 +69,10 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
         mark.layer.shadowRadius = 18
         mark.layer.shadowOpacity = 0
         addSubview(mark)
+        showIcon()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(showIcon), name: BrowserMobileAppIcon.didChange, object: nil,
+        )
         backdropPan.addTarget(self, action: #selector(spun(_:)))
         let press = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
         press.minimumPressDuration = 0
@@ -126,6 +131,10 @@ final class BrowserMobileHomeLogo: UIView, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
         true
+    }
+
+    @objc private func showIcon() {
+        mark.look = .init(icon: .current)
     }
 
     @objc private func pressed(_ gesture: UILongPressGestureRecognizer) {
@@ -342,7 +351,7 @@ struct BrowserMobileHomeLogoTicks {
 // MARK: - BrowserMobileHomeLogoMark
 
 /// The mark as a sticker: an arch over a shorter leg, each filled with its
-/// own colors, in a dark outline. The colors run from the top left to the
+/// own colors, in an outline. The colors run from the top left to the
 /// bottom right of the screen, and a light catches the edges facing the top
 /// left, whichever way the mark is turned.
 final class BrowserMobileHomeLogoMark: UIView {
@@ -388,17 +397,20 @@ final class BrowserMobileHomeLogoMark: UIView {
         return path
     }()
 
-    /// Coral through red to raspberry, and sky through blue to violet.
-    private static let archColors = [
-        UIColor(red: 1, green: 0.62, blue: 0.42, alpha: 1),
-        UIColor(red: 0.96, green: 0.3, blue: 0.39, alpha: 1),
-        UIColor(red: 0.8, green: 0.19, blue: 0.5, alpha: 1),
-    ]
-    private static let legColors = [
-        UIColor(red: 0.37, green: 0.62, blue: 1, alpha: 1),
-        UIColor(red: 0.28, green: 0.34, blue: 0.94, alpha: 1),
-        UIColor(red: 0.36, green: 0.2, blue: 0.77, alpha: 1),
-    ]
+    /// The width of the lines along the shapes' edges, for an icon drawn with
+    /// them, and how far they glow.
+    private static let line: CGFloat = 3
+    private static let glow: CGFloat = 5
+
+    var look = BrowserMobileHomeLogoLook(icon: .original) {
+        didSet { paint() }
+    }
+
+    private let outlineColors = BrowserMobileHomeLogoGradient()
+    private let legColors = BrowserMobileHomeLogoGradient()
+    private let archColors = BrowserMobileHomeLogoGradient()
+    private let legLine = BrowserMobileHomeLogoShape(path: BrowserMobileHomeLogoMark.leg)
+    private let archLine = BrowserMobileHomeLogoShape(path: BrowserMobileHomeLogoMark.arch)
 
     /// Views that stay put on the screen while the mark turns.
     private var held = [UIView]()
@@ -422,18 +434,19 @@ final class BrowserMobileHomeLogoMark: UIView {
         ring.shape.strokeColor = ring.shape.fillColor
         ring.shape.lineWidth = 2 * Self.edge
         ring.shape.lineJoin = .round
-        let outline = BrowserMobileHomeLogoShape(path: Self.pieces)
-        outline.shape.fillColor = UIColor(red: 0.11, green: 0.1, blue: 0.1, alpha: 1).cgColor
-        outline.shape.strokeColor = outline.shape.fillColor
-        outline.shape.lineWidth = 2 * Self.outline
-        outline.shape.lineJoin = .round
-        var layers: [UIView] = [ring, outline]
-        for (piece, colors) in [(Self.leg, Self.legColors), (Self.arch, Self.archColors)] {
+        var layers: [UIView] = [ring]
+        for (piece, edge, gradient) in [
+            (Self.pieces, Self.outline, outlineColors), (Self.leg, 0, legColors), (Self.arch, 0, archColors),
+        ] {
             let clip = UIView(frame: bounds)
             let mask = CAShapeLayer()
             mask.path = piece
+            if edge > 0 {
+                mask.strokeColor = UIColor.black.cgColor
+                mask.lineWidth = 2 * edge
+                mask.lineJoin = .round
+            }
             clip.layer.mask = mask
-            let gradient = BrowserMobileHomeLogoGradient(colors: colors)
             gradient.bounds = CGRect(x: 0, y: 0, width: side, height: side)
             gradient.center = middle
             clip.addSubview(gradient)
@@ -471,10 +484,19 @@ final class BrowserMobileHomeLogoMark: UIView {
         held.append(heldTurn)
         light.mask = shade
         layers.append(light)
+        for line in [legLine, archLine] {
+            line.shape.fillColor = nil
+            line.shape.lineWidth = Self.line
+            line.shape.lineJoin = .round
+            line.shape.shadowOffset = .zero
+            line.shape.shadowRadius = Self.glow
+            layers.append(line)
+        }
         for view in layers {
             view.frame = bounds
             addSubview(view)
         }
+        paint()
         guard #available(iOS 16,*) else { layer.shadowPath = Self.pieces
             return
         }
@@ -524,6 +546,89 @@ final class BrowserMobileHomeLogoMark: UIView {
         }
         shiftedTurn.transform = CGAffineTransform(rotationAngle: angle)
     }
+
+    private func paint() {
+        outlineColors.show(look.outline)
+        legColors.show(look.leg)
+        archColors.show(look.arch)
+        for (line, color) in [(legLine, look.legLine), (archLine, look.archLine)] {
+            line.isHidden = color == nil
+            line.shape.strokeColor = color?.cgColor
+            line.shape.shadowColor = color?.cgColor
+            line.shape.shadowOpacity = color == nil ? 0 : 1
+        }
+    }
+}
+
+// MARK: - BrowserMobileHomeLogoLook
+
+/// The home mark's colors for an app icon, from the icon's own
+/// (`script/app_icon/make_icons.py`), for the dark backdrop. Each list runs
+/// from the top left to the bottom right. Android has the same ones in
+/// `HomeLogoLook`.
+struct BrowserMobileHomeLogoLook: Equatable {
+    // MARK: Private
+
+    private static let white = colors(0xFFFFFF)
+    private static let ink = colors(0x111111)
+    private static let hologram = colors(0xC9F5EC, 0xE4D9FF, 0xFFD9EC, 0xD3E9FF)
+
+    // MARK: Internal
+
+    let outline: [UIColor]
+    let leg: [UIColor]
+    let arch: [UIColor]
+    /// Glowing lines along the shapes' edges.
+    var legLine: UIColor?
+    var archLine: UIColor?
+
+    init(icon: BrowserMobileAppIcon) {
+        switch icon {
+        case .original:
+            self.outline = Self.colors(0x1C1A1A)
+            self.leg = Self.colors(0x5E9EFF, 0x4757F0, 0x5C33C4)
+            self.arch = Self.colors(0xFF9E6B, 0xF54D63, 0xCC3080)
+        case .candy:
+            self.outline = Self.white
+            self.leg = Self.colors(0x8EA0FF, 0x5B5FEF)
+            self.arch = Self.colors(0xFFB0BE, 0xF2648C)
+        case .neon:
+            self.outline = Self.colors(0x1B0B3D)
+            self.leg = Self.colors(0x1B0B3D, 0x3A0D58)
+            self.arch = leg
+            self.legLine = Self.colors(0xB6A8FF)[0]
+            self.archLine = Self.colors(0xFF8BE6)[0]
+        case .hologram:
+            self.outline = Self.colors(0x1E2230)
+            self.leg = Self.hologram
+            self.arch = Self.hologram
+        case .sunset:
+            self.outline = Self.colors(0x1D1236)
+            self.leg = Self.colors(0xFFC15E, 0xFF5E7E)
+            self.arch = Self.colors(0x8B6CFF, 0xE64FC8)
+        case .sticker:
+            self.outline = Self.white
+            self.leg = Self.colors(0x3F6BF0)
+            self.arch = Self.colors(0xF2633F)
+        case .monochrome:
+            self.outline = Self.white
+            self.leg = Self.ink
+            self.arch = Self.ink
+        case .hologramMonochrome:
+            self.outline = Self.hologram
+            self.leg = Self.ink
+            self.arch = Self.ink
+        }
+    }
+
+    private static func colors(_ values: Int...) -> [UIColor] {
+        values.map {
+            UIColor(
+                red: CGFloat($0 >> 16 & 0xFF) / 255, green: CGFloat($0 >> 8 & 0xFF) / 255,
+                blue: CGFloat($0 & 0xFF) / 255, alpha: 1,
+            )
+        }
+    }
 }
 
 // MARK: - BrowserMobileHomeLogoShape
@@ -550,17 +655,22 @@ private final class BrowserMobileHomeLogoShape: UIView {
 private final class BrowserMobileHomeLogoGradient: UIView {
     override static var layerClass: AnyClass { CAGradientLayer.self }
 
-    init(colors: [UIColor]) {
+    init() {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         guard let gradient = layer as? CAGradientLayer else { return }
-        gradient.colors = colors.map(\.cgColor)
-        gradient.locations = [0.22, 0.5, 0.78]
         gradient.startPoint = CGPoint(x: 0, y: 0)
         gradient.endPoint = CGPoint(x: 1, y: 1)
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func show(_ colors: [UIColor]) {
+        guard let gradient = layer as? CAGradientLayer else { return }
+        let stops = colors.count > 1 ? colors : colors + colors
+        gradient.colors = stops.map(\.cgColor)
+        gradient.locations = stops.indices.map { NSNumber(value: 0.22 + 0.56 * Double($0) / Double(stops.count - 1)) }
+    }
 }
 
 // MARK: - BrowserMobileHomeLogoGrain

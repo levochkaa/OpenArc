@@ -17,6 +17,9 @@ enum BrowserMobileAppIcon: String, CaseIterable {
 
     // MARK: Internal
 
+    /// Posted once the Home Screen shows another icon.
+    static let didChange = Notification.Name("BrowserMobileAppIconDidChange")
+
     /// The one the Home Screen shows now.
     @MainActor static var current: BrowserMobileAppIcon {
         icon(alternateIconName: UIApplication.shared.alternateIconName)
@@ -63,6 +66,7 @@ enum BrowserMobileAppIcon: String, CaseIterable {
         guard application.supportsAlternateIcons else { return false }
         do {
             try await application.setAlternateIconName(icon.alternateIconName)
+            NotificationCenter.default.post(name: didChange, object: nil)
             return true
         } catch {
             return false
