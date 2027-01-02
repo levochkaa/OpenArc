@@ -543,6 +543,77 @@ import WebKit
         #expect(await eventually { abs(scrollView.contentOffset.y - end - 76) < 1 })
     }
 
+    /// The bar moves with every frame of a scroll, and only the page on the screen moves with it.
+    @Test func anotherTabsPageTakesTheBarsPlaceAsItIsShown() async throws {
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        defer { fixture.stop() }
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let top = window.safeAreaInsets.top
+        engine.setObscuredInsets(UIEdgeInsets(top: top, left: 0, bottom: 76, right: 0))
+        for id in ["one", "two"] {
+            try engine.createTab(id: id, url: fixture.url(path: "tall"))
+            engine.selectTab(id: id)
+        }
+        let first = try #require(engine.webView(for: "one")).scrollView
+        let second = try #require(engine.webView(for: "two")).scrollView
+        #expect(await eventually { first.adjustedContentInset.bottom == 76 && second.adjustedContentInset.bottom == 76
+        })
+
+        engine.setObscuredInsets(UIEdgeInsets(top: top, left: 0, bottom: 34, right: 0))
+        #expect(await eventually { second.adjustedContentInset.bottom == 34 })
+        #expect(first.contentInset.bottom > second.contentInset.bottom)
+        engine.selectTab(id: "one")
+        #expect(await eventually { first.adjustedContentInset == UIEdgeInsets(top: top, left: 0, bottom: 34, right: 0)
+        })
+    }
+
+    /// Reading the colors at the page's edges lays the page out, which a scroll has no time for in every frame.
+    @Test func aScrollReadsThePagesColorsTenTimesASecond() async throws {
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        defer { fixture.stop() }
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        try engine.createTab(id: "one", url: fixture.url(path: "tall"))
+        engine.selectTab(id: "one")
+        #expect(await eventually { recorder.finished("one", title: "Tall") })
+        let page = try #require(engine.webView(for: "one"))
+        let looks = try await page.callAsyncJavaScript("""
+        const read = document.elementsFromPoint;
+        const times = new Set();
+        document.elementsFromPoint = function (...point) {
+            times.add(document.timeline.currentTime);
+            return read.apply(this, point);
+        };
+        const start = performance.now();
+        while (performance.now() - start < 1000) {
+            document.dispatchEvent(new Event("scroll"));
+            await new Promise(requestAnimationFrame);
+        }
+        const during = times.size;
+        await new Promise((done) => setTimeout(done, 400));
+        return [during, times.size];
+        """, contentWorld: BrowserWebKitEngine.pageToolsWorld)
+        let counts = try #require(looks as? [Int])
+        #expect((3...11).contains(counts[0]))
+        #expect(counts[1] > counts[0], "And once more as it comes to rest")
+    }
+
     /// The frames iPhone Duo sends last as it unfolds and folds with the
     /// keyboard up, against those of a real keyboard and its shortcuts bar.
     @Test func aKeyboardOnItsSideIsToldFromARealOne() {

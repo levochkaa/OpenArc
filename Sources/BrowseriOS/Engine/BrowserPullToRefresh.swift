@@ -72,13 +72,13 @@ import WebKit
     }
 
     private func update() {
-        guard let host else { return }
-        let pull = pull
+        guard let host, !isReleased else { return }
+        let progress = Self.progress(pull: pull)
+        // Every frame of a scroll comes here, and only a pull past the top has a ring to show.
+        guard progress > 0 || ring.progress > 0 else { return }
         ring.bounds = CGRect(x: 0, y: 0, width: Self.ringDiameter, height: Self.ringDiameter)
         ring.center = CGPoint(x: host.bounds.midX, y: host.safeAreaInsets.top + 21)
         host.bringSubviewToFront(ring)
-        guard !isReleased else { return }
-        let progress = Self.progress(pull: pull)
         ring.progress = progress
         ring.alpha = progress > 0 ? min(progress * 3, 1) : 0
         ring.color = ringColor()
@@ -128,6 +128,7 @@ import WebKit
         } completion: { [weak self] _ in
             guard let self, reloads, isReleased else { return }
             isReleased = false
+            ring.progress = 0
             onRefresh()
         }
     }
@@ -146,6 +147,7 @@ extension BrowserPullToRefresh {
                 CATransaction.setDisableActions(true)
                 shape.strokeEnd = 0.85 * progress
                 CATransaction.commit()
+                spins = progress > 0
             }
         }
 
@@ -157,6 +159,21 @@ extension BrowserPullToRefresh {
         }
 
         // MARK: Private
+
+        /// An animation under a hidden ring keeps the screen drawing all the same.
+        private var spins = false {
+            didSet {
+                guard spins != oldValue else { return }
+                guard spins else { return gradient.removeAnimation(forKey: "spin") }
+                let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+                spin.fromValue = 0
+                spin.toValue = 2 * Double.pi
+                spin.duration = 0.9
+                spin.repeatCount = .infinity
+                spin.isRemovedOnCompletion = false
+                gradient.add(spin, forKey: "spin")
+            }
+        }
 
         private let gradient = CAGradientLayer()
         private let shape = CAShapeLayer()
@@ -173,13 +190,6 @@ extension BrowserPullToRefresh {
             gradient.mask = shape
             layer.addSublayer(gradient)
             self.color = .white
-            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-            spin.fromValue = 0
-            spin.toValue = 2 * Double.pi
-            spin.duration = 0.9
-            spin.repeatCount = .infinity
-            spin.isRemovedOnCompletion = false
-            gradient.add(spin, forKey: "spin")
         }
 
         @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }

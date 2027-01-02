@@ -1488,7 +1488,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let start = observedScrollView?.contentOffset.y
         DispatchQueue.main.asyncAfter(deadline: .now() + interval) { [weak self] in
             guard let self else { return }
-            if BrowserMobileBackdrop.isMoving(from: start, to: observedScrollView?.contentOffset.y) {
+            let scroll = observedScrollView
+            // A finger that holds the page still is about to move it again.
+            if scroll?.isTracking == true || scroll?.isDecelerating == true
+                || BrowserMobileBackdrop.isMoving(from: start, to: scroll?.contentOffset.y)
+            {
                 oncePageRests(for: interval, sample)
             } else {
                 sample()

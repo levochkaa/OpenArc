@@ -538,6 +538,7 @@ import WebKit
         mountedWebView?.removeFromSuperview()
         mountedWebView = next
         guard let next else { return }
+        applyObscuredInsets(to: next)
         mount(next)
         if startsInitialLoad, let record, let url = record.state.url {
             navigate(record: record, url: url)
@@ -689,9 +690,8 @@ import WebKit
     func setObscuredInsets(_ insets: UIEdgeInsets) {
         obscuredInsets = insets
         storeButtonBottom?.constant = -(max(insets.bottom, hostView.safeAreaInsets.bottom) + 16)
-        for record in records.values {
-            if let webView = record.webView { applyObscuredInsets(to: webView) }
-        }
+        // The bar sets these in every frame it moves. Another tab's page takes them as it comes to the screen.
+        if let mountedWebView { applyObscuredInsets(to: mountedWebView) }
     }
 
     func pageZoom(id: String) -> CGFloat {

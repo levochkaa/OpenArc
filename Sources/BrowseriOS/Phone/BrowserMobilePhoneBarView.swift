@@ -330,8 +330,9 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if event?.type == .touches {
-            if self.point(inside: point, with: event) { onTouch?() }
+        // Every touch in the window asks here. One on the page is about to scroll it, and would pay a frame for this.
+        if event?.type == .touches, self.point(inside: point, with: event) {
+            onTouch?()
             seat()
         }
         guard isSeated, isUserInteractionEnabled, alpha > 0.01, self.point(inside: point, with: event) else {
@@ -904,18 +905,22 @@ final class BrowserMobilePhoneBarView: UIView {
 
     /// What of the floating bar shows. It moves nothing, so a panel's crossfade leaves the ride home alone.
     private func showFloating() {
+        /// UIKit goes through all a view holds each time, and the bar comes here in every frame a scroll moves it.
+        func fade(_ view: UIView, to alpha: CGFloat) {
+            if view.alpha != alpha { view.alpha = alpha }
+        }
         let isPage = !showsSwitcherControls
         let slidesAway = style == .floating
         let glassShown = slidesAway ? 1 - collapse : 1
         let sidesShown = 1 - sideCover
         let sourceShown: CGFloat = isSourceCovered ? 0 : 1
-        glass.address.alpha = isGlassLent ? 0 : sourceShown * glassShown
-        glass.trailing.alpha = sidesShown * glassShown
-        glass.leading.alpha = sidesShown * glassShown
+        fade(glass.address, to: isGlassLent ? 0 : sourceShown * glassShown)
+        fade(glass.trailing, to: sidesShown * glassShown)
+        fade(glass.leading, to: sidesShown * glassShown)
         // The controls are gone by the middle of the way; the name stays to the end.
         let shown = slidesAway ? glassShown : 1 - min(collapse * 2.6, 1)
         func show(_ view: UIView, _ visible: Bool, alpha: CGFloat) {
-            view.alpha = visible ? alpha : 0
+            fade(view, to: visible ? alpha : 0)
             view.isUserInteractionEnabled = visible && collapse < 0.5 && !isSourceCovered
         }
         // The buttons in the address's capsule leave the way of a name a swipe moves.
@@ -928,9 +933,9 @@ final class BrowserMobilePhoneBarView: UIView {
         show(tabStack, isPage, alpha: shown * sidesShown)
         show(spacesButton, !isPage, alpha: shown * sidesShown)
         show(settingsButton, !isPage, alpha: shown * sidesShown)
-        for glyph in glassGlyphs { glyph.alpha = isPage ? 0 : shown }
-        plusEcho.alpha = 0
-        lineClip.alpha = isPage ? 1 : 0
+        for glyph in glassGlyphs { fade(glyph, to: isPage ? 0 : shown) }
+        fade(plusEcho, to: 0)
+        fade(lineClip, to: isPage ? 1 : 0)
     }
 
     private func placeEdgeBlur() {

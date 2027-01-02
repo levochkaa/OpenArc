@@ -307,6 +307,19 @@ struct BrowserMobileFloatingBarTests {
         #expect(!bar.plusButton.isDescendant(of: bar.glass))
     }
 
+    /// The bar hears of every touch in the window, and getting the controls into the glass takes a scroll's first
+    /// frame.
+    @Test @MainActor func aFingerOnThePageLeavesTheControlsOverTheGlass() {
+        final class Touch: UIEvent {
+            override var type: EventType { .touches }
+        }
+        let bar = floatingBar()
+        #expect(bar.hitTest(CGPoint(x: bar.bounds.midX, y: -200), with: Touch()) == nil)
+        #expect(!bar.plusButton.isDescendant(of: bar.glass))
+        _ = bar.hitTest(bar.middle(of: bar.plusButton), with: Touch())
+        #expect(bar.plusButton.isDescendant(of: bar.glass.address))
+    }
+
     @Test @MainActor func bottomBarPageShowsEachChoiceAndSavesIt() throws {
         let name = "BrowserMobileFloatingBarTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
