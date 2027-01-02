@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Orodna vrstica OpenArc";
 "browser.settings.toolbar_full_url" = "Pokaži celoten URL, ko je orodna vrstica vklopljena";
 "browser.settings.share_theme_with_websites" = "Dovoli spletnim mestom dostop do podatkov o vaši temi";
+"browser.settings.usage_mark" = "Anonimno štetje uporabe";
+"browser.settings.usage_mark.detail" = "Enkrat na dan OpenArc našemu strežniku sporoči, da je bil uporabljen, skupaj s sistemom, različico in tednom namestitve. Brez identifikatorja in brez česar koli o vas ali straneh, ki jih obiščete.";
 "browser.settings.export_data" = "Izvoz podatkov";
 "browser.settings.export_data.detail" = "Shranite kopijo svojih zavihkov in prostorov";
 "browser.context.open_link_new_tab" = "Odpri povezavo v novem zavihku";

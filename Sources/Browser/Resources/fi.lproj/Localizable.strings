@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "OpenArcin työkalupalkki";
 "browser.settings.toolbar_full_url" = "Näytä koko URL-osoite, kun työkalupalkki on päällä";
 "browser.settings.share_theme_with_websites" = "Salli verkkosivustojen käyttää teematietojasi";
+"browser.settings.usage_mark" = "Nimetön käytön laskenta";
+"browser.settings.usage_mark.detail" = "Kerran päivässä OpenArc kertoo palvelimellemme, että sitä on käytetty, sekä järjestelmän, version ja asennusviikon. Ei tunnistetta eikä mitään sinusta tai sivuista, joilla käyt.";
 "browser.settings.export_data" = "Vie tiedot";
 "browser.settings.export_data.detail" = "Tallenna kopio välilehdistäsi ja tiloistasi";
 "browser.context.open_link_new_tab" = "Avaa linkki uudessa välilehdessä";

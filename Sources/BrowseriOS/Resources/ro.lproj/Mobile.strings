@@ -422,6 +422,8 @@
 "Full Width" = "Lățime completă";
 "Gambling" = "Jocuri de noroc";
 "HTTPS Only" = "Doar HTTPS";
+"Anonymous Usage Count" = "Numărare anonimă a utilizării";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "O dată pe zi, OpenArc anunță serverul nostru că a fost folosit, cu sistemul, versiunea și săptămâna instalării. Fără ID și fără nimic despre tine sau paginile pe care le vizitezi.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Site-urile pentru adulți cunoscute se deschid în file private după descărcarea listei. Filele și arhivele existente rămân neschimbate.";
 "Lists download when enabled. Changes apply the next time a page loads." = "Listele se descarcă când sunt activate. Modificările se aplică la următoarea încărcare a paginii.";
 "Local Storage" = "Stocare locală";

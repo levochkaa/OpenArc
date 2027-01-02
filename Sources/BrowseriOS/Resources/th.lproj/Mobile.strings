@@ -422,6 +422,8 @@
 "Full Width" = "เต็มความกว้าง";
 "Gambling" = "การพนัน";
 "HTTPS Only" = "HTTPS เท่านั้น";
+"Anonymous Usage Count" = "การนับการใช้งานแบบไม่ระบุตัวตน";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "วันละครั้ง OpenArc จะแจ้งเซิร์ฟเวอร์ของเราว่ามีการใช้งาน พร้อมระบบ เวอร์ชัน และสัปดาห์ที่ติดตั้ง ไม่มีรหัสประจำตัว และไม่มีข้อมูลใดๆ เกี่ยวกับคุณหรือหน้าเว็บที่คุณเข้าชม";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "เว็บไซต์สำหรับผู้ใหญ่ที่รู้จักจะเปิดในแท็บที่ไม่ระบุตัวตนหลังจากดาวน์โหลดรายการแล้ว แท็บและที่เก็บถาวรที่มีอยู่จะไม่เปลี่ยนแปลง";
 "Lists download when enabled. Changes apply the next time a page loads." = "รายการจะดาวน์โหลดเมื่อเปิดใช้งาน การเปลี่ยนแปลงจะมีผลเมื่อโหลดหน้าครั้งถัดไป";
 "Local Storage" = "ที่เก็บข้อมูลภายในเครื่อง";

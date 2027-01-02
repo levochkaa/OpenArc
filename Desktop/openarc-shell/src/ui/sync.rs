@@ -158,7 +158,8 @@ fn runs_in_background() -> bool {
     crate::launch::args().into_iter().any(|argument| argument == "--no-activate")
 }
 
-fn runtime_active(cx: &mut App) -> bool {
+/// Whether the person uses the app: one of its windows has the keyboard.
+pub(super) fn runtime_active(cx: &mut App) -> bool {
     if runs_in_background() || cx.active_window().is_some() {
         return true;
     }

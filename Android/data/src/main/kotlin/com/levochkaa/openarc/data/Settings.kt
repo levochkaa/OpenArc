@@ -32,6 +32,9 @@ class Settings(context: Context) {
     /** Android's own: Safari tells no site the device. */
     val hidesDevice = flag("BrowserMobileSettings.hidesDevice", false)
 
+    /** The anonymous mark once a day that the app was used. */
+    val sendsUsageMark = flag("BrowserMobileSettings.sendsUsageMark", true)
+
     /** Whether the device has a tablet's screen; a foldable's counts once the app has started on it. */
     val hasLargeScreen: Boolean = preferences.getBoolean(LARGE_SCREEN, false) ||
         (context.resources.configuration.smallestScreenWidthDp >= 600).also { if (it) preferences.edit { putBoolean(LARGE_SCREEN, true) } }

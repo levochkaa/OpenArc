@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "OpenArcs verktygsfält";
 "browser.settings.toolbar_full_url" = "Visa fullständig URL när verktygsfältet är på";
 "browser.settings.share_theme_with_websites" = "Tillåt webbplatser att hämta dina temadata";
+"browser.settings.usage_mark" = "Anonym räkning av användning";
+"browser.settings.usage_mark.detail" = "En gång om dagen talar OpenArc om för vår server att den har använts, med systemet, versionen och installationsveckan. Inget ID och inget om dig eller sidorna du besöker.";
 "browser.settings.export_data" = "Exportera data";
 "browser.settings.export_data.detail" = "Spara en kopia av dina flikar och utrymmen";
 "browser.context.open_link_new_tab" = "Öppna länk i ny flik";

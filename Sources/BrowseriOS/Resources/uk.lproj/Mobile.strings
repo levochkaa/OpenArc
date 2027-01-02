@@ -422,6 +422,8 @@
 "Full Width" = "Повна ширина";
 "Gambling" = "Азартні ігри";
 "HTTPS Only" = "Тільки HTTPS";
+"Anonymous Usage Count" = "Анонімний підрахунок використання";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "Раз на день OpenArc повідомляє нашому серверу, що ним користувалися: систему, версію та тиждень встановлення. Без ідентифікатора й без жодних даних про вас чи сторінки, які ви відвідуєте.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Відомі сайти для дорослих відкриваються в приватних вкладках після завантаження списку. Наявні вкладки та архіви залишаються без змін.";
 "Lists download when enabled. Changes apply the next time a page loads." = "Списки завантажуються після ввімкнення. Зміни застосовуються під час наступного завантаження сторінки.";
 "Local Storage" = "Локальне сховище";

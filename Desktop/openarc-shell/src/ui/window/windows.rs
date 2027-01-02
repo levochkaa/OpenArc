@@ -328,6 +328,7 @@ pub(crate) fn open_first(
     crate::protocol_handlers::start(cx);
     crate::ui::settings::accounts::take_handed_over_links(cx);
     crate::ui::sync::start(storage.as_ref(), cx);
+    crate::ui::usage_mark::start(cx);
     crate::ui::favicons::start_service(cx);
     // Shift-clicks and pinned tabs’ clicks to other sites can each open in Peek.
     #[cfg(not(target_os = "macos"))]

@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "OpenArc ツールバー";
 "browser.settings.toolbar_full_url" = "ツールバーがオンのときに完全な URL を表示する";
 "browser.settings.share_theme_with_websites" = "Web サイトがテーマ データを取得できるようにする";
+"browser.settings.usage_mark" = "匿名の利用カウント";
+"browser.settings.usage_mark.detail" = "1 日 1 回、OpenArc は使用されたことを、システム、バージョン、インストールした週とともに当社のサーバーに伝えます。ID は含まれず、お客様や閲覧したページに関する情報も一切含まれません。";
 "browser.settings.export_data" = "データをエクスポート";
 "browser.settings.export_data.detail" = "タブとスペースのコピーを保存します";
 "browser.context.open_link_new_tab" = "新しいタブでリンクを開く";

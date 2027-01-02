@@ -60,6 +60,13 @@ class PrivacyScreen(context: Context, private val shell: Shell) : SettingsList(c
         section("device", footer = context.getString(R.string.oa_sites_that_ask_dont_get_this_devices_model_and_android_version)) {
             add(ListRow.Switch("device", context.getString(R.string.oa_hide_device_model), settings.hidesDevice.value) { settings.hidesDevice.value = it })
         }
+        section("usage", footer = context.getString(R.string.oa_once_a_day_openarc_tells_our_server_that_it_was_used_with_the_system_the)) {
+            add(
+                ListRow.Switch("usage", context.getString(R.string.oa_anonymous_usage_count), settings.sendsUsageMark.value) {
+                    settings.sendsUsageMark.value = it
+                },
+            )
+        }
         section("data") {
             add(ListRow.Item("data", context.getString(R.string.oa_website_data), accessory = ListRow.Accessory.CHEVRON) {
                 push(WebsiteDataScreen(context, shell))

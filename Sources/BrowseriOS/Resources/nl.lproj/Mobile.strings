@@ -422,6 +422,8 @@
 "Full Width" = "Volledige breedte";
 "Gambling" = "Gokken";
 "HTTPS Only" = "Alleen HTTPS";
+"Anonymous Usage Count" = "Anonieme gebruikstelling";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "Eén keer per dag laat OpenArc onze server weten dat het is gebruikt, met het systeem, de versie en de week van installatie. Geen ID en niets over jou of de pagina’s die je bezoekt.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Bekende sites voor volwassenen worden geopend op privétabbladen nadat de lijst is gedownload. Bestaande tabbladen en archieven blijven ongewijzigd.";
 "Lists download when enabled. Changes apply the next time a page loads." = "Lijsten worden gedownload zodra je ze inschakelt. Wijzigingen gelden de volgende keer dat een pagina wordt geladen.";
 "Local Storage" = "Lokale opslag";

@@ -422,6 +422,8 @@
 "Full Width" = "Lebar Penuh";
 "Gambling" = "Judi";
 "HTTPS Only" = "Hanya HTTPS";
+"Anonymous Usage Count" = "Hitungan Penggunaan Anonim";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "Sekali sehari, OpenArc memberi tahu server kami bahwa aplikasi ini digunakan, beserta sistem, versi, dan minggu pemasangannya. Tanpa ID, dan tanpa apa pun tentang Anda atau halaman yang Anda kunjungi.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Setelah daftar diunduh, situs dewasa yang dikenal akan dibuka di tab privat. Tab dan arsip yang ada tidak berubah.";
 "Lists download when enabled. Changes apply the next time a page loads." = "Daftar diunduh saat diaktifkan. Perubahan berlaku saat halaman dimuat berikutnya.";
 "Local Storage" = "Penyimpanan Lokal";

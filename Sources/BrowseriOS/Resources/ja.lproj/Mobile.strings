@@ -422,6 +422,8 @@
 "Full Width" = "全幅表示";
 "Gambling" = "ギャンブル";
 "HTTPS Only" = "HTTPSのみ";
+"Anonymous Usage Count" = "匿名の利用カウント";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "1 日 1 回、OpenArc は使用されたことを、システム、バージョン、インストールした週とともに当社のサーバーに伝えます。ID は含まれず、お客様や閲覧したページに関する情報も一切含まれません。";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "リストのダウンロード後、既知のアダルトサイトはシークレットタブで開きます。既存のタブとアーカイブは変更されません。";
 "Lists download when enabled. Changes apply the next time a page loads." = "リストは有効時にダウンロードされます。変更は次回ページ読み込み時に適用されます。";
 "Local Storage" = "ローカルストレージ";

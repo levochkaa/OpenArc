@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Bara de instrumente OpenArc";
 "browser.settings.toolbar_full_url" = "Afișează adresa URL completă când bara de instrumente este activată";
 "browser.settings.share_theme_with_websites" = "Permite site-urilor să obțină datele temei tale";
+"browser.settings.usage_mark" = "Numărare anonimă a utilizării";
+"browser.settings.usage_mark.detail" = "O dată pe zi, OpenArc anunță serverul nostru că a fost folosit, cu sistemul, versiunea și săptămâna instalării. Fără ID și fără nimic despre tine sau paginile pe care le vizitezi.";
 "browser.settings.export_data" = "Exportă datele";
 "browser.settings.export_data.detail" = "Salvează o copie a filelor și spațiilor tale";
 "browser.context.open_link_new_tab" = "Deschide linkul într-o filă nouă";

@@ -422,6 +422,8 @@
 "Full Width" = "Full bredd";
 "Gambling" = "Spel om pengar";
 "HTTPS Only" = "Endast HTTPS";
+"Anonymous Usage Count" = "Anonym räkning av användning";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "En gång om dagen talar OpenArc om för vår server att den har använts, med systemet, versionen och installationsveckan. Inget ID och inget om dig eller sidorna du besöker.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Kända vuxensajter öppnas i privata flikar efter att listan laddats ner. Befintliga flikar och arkiv påverkas inte.";
 "Lists download when enabled. Changes apply the next time a page loads." = "Listor laddas ner när de aktiveras. Ändringar gäller nästa gång en sida laddas.";
 "Local Storage" = "Lokal lagring";

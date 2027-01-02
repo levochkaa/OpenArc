@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application>
-        <!-- OpenArc sends no telemetry: without its transport, ML Kit drops its usage log and works on. -->
+        <!-- OpenArc sends Google no telemetry: without its transport, ML Kit drops its usage log and works on. -->
         <service
             android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
             tools:node="remove" />

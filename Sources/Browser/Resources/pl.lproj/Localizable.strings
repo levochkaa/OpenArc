@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Pasek narzędzi OpenArc";
 "browser.settings.toolbar_full_url" = "Pokaż pełny adres URL, gdy pasek narzędzi jest włączony";
 "browser.settings.share_theme_with_websites" = "Zezwalaj witrynom na dostęp do danych motywu";
+"browser.settings.usage_mark" = "Anonimowe zliczanie użycia";
+"browser.settings.usage_mark.detail" = "Raz dziennie OpenArc informuje nasz serwer, że był używany, podając system, wersję i tydzień instalacji. Bez identyfikatora i bez niczego o Tobie ani o odwiedzanych stronach.";
 "browser.settings.export_data" = "Eksportuj dane";
 "browser.settings.export_data.detail" = "Zapisz kopię swoich kart i przestrzeni";
 "browser.context.open_link_new_tab" = "Otwórz link w nowej karcie";

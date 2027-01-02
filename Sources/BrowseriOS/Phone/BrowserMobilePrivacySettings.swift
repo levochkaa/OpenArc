@@ -75,13 +75,13 @@ final class BrowserMobilePrivacySettings: UITableViewController {
         refresh()
     }
 
-    override func numberOfSections(in _: UITableView) -> Int { more ? 1 : (exceptions.isEmpty ? 3 : 4) }
+    override func numberOfSections(in _: UITableView) -> Int { more ? 1 : (exceptions.isEmpty ? 4 : 5) }
     override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
-        more ? extras.count : [core.count + 4, supportsHTTPSOnly ? 2 : 1, 1, exceptions.count][section]
+        more ? extras.count : [core.count + 4, supportsHTTPSOnly ? 2 : 1, 1, 1, exceptions.count][section]
     }
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
-        if section == 3 { return String(mobile: "Sites with Exceptions") }
+        if section == 4 { return String(mobile: "Sites with Exceptions") }
         return !more && section == 0 ? String(mobile: "Block") : nil
     }
 
@@ -97,6 +97,11 @@ final class BrowserMobilePrivacySettings: UITableViewController {
         if section == 1 {
             return String(
                 mobile: "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged.",
+            )
+        }
+        if section == 2 {
+            return String(
+                mobile: "Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit.",
             )
         }
         return nil
@@ -167,7 +172,13 @@ final class BrowserMobilePrivacySettings: UITableViewController {
             cell.textLabel?.textColor = canUpdate ? tableView.tintColor : .secondaryLabel
             cell.isUserInteractionEnabled = canUpdate
             cell.accessibilityIdentifier = "browser.contentBlocking.update"
-        } else if path.section == 3 {
+        } else if path.section == 2 {
+            let key = BrowserMobileUsageMarks.enabledKey
+            toggle.accessibilityIdentifier = "browser.privacy.usageMark"
+            show(
+                String(mobile: "Anonymous Usage Count"), Privacy.enabled(key, defaults: defaults),
+            ) { [defaults] on in defaults.set(on, forKey: key) }
+        } else if path.section == 4 {
             let exception = exceptions[path.row]
             cell.textLabel?.text = exception.site
             cell.detailTextLabel?.text = exception.allowed?.joined(separator: ", ") ?? String(mobile: "Nothing blocked")
@@ -198,7 +209,7 @@ final class BrowserMobilePrivacySettings: UITableViewController {
                 Task { await BrowserFilterListUpdater.shared.checkForUpdates(force: true) }
             }
             refresh()
-        } else if path.section == 2 {
+        } else if path.section == 3 {
             let data = BrowserMobileWebsiteData(style: .insetGrouped)
             data.store = store
             navigationController?.pushViewController(data, animated: true)
@@ -208,7 +219,7 @@ final class BrowserMobilePrivacySettings: UITableViewController {
     override func tableView(
         _: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath,
     ) -> UISwipeActionsConfiguration? {
-        guard indexPath.section == 3 else { return nil }
+        guard indexPath.section == 4 else { return nil }
         let site = exceptions[indexPath.row].site
         let remove = UIContextualAction(
             style: .destructive, title: String(mobile: "Block"),
@@ -218,9 +229,9 @@ final class BrowserMobilePrivacySettings: UITableViewController {
             let hadSection = !exceptions.isEmpty
             reloadExceptions()
             if exceptions.isEmpty, hadSection {
-                tableView.deleteSections(IndexSet(integer: 3), with: .automatic)
+                tableView.deleteSections(IndexSet(integer: 4), with: .automatic)
             } else {
-                tableView.reloadSections(IndexSet(integer: 3), with: .automatic)
+                tableView.reloadSections(IndexSet(integer: 4), with: .automatic)
             }
             done(true)
         }

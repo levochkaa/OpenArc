@@ -95,8 +95,8 @@ import UIKit
         screen.defaults = defaults
         screen.loadViewIfNeeded()
         screen.viewWillAppear(false)
-        let details = (0..<screen.tableView(screen.tableView, numberOfRowsInSection: 3)).map {
-            screen.tableView(screen.tableView, cellForRowAt: IndexPath(row: $0, section: 3)).detailTextLabel?.text
+        let details = (0..<screen.tableView(screen.tableView, numberOfRowsInSection: 4)).map {
+            screen.tableView(screen.tableView, cellForRowAt: IndexPath(row: $0, section: 4)).detailTextLabel?.text
         }
         #expect(details == [
             String(mobile: "Nothing blocked"),

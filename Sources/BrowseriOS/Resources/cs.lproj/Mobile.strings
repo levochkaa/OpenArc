@@ -422,6 +422,8 @@
 "Full Width" = "Celá šířka";
 "Gambling" = "Hazardní hry";
 "HTTPS Only" = "Pouze HTTPS";
+"Anonymous Usage Count" = "Anonymní počítání používání";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "Jednou denně OpenArc sdělí našemu serveru, že byl použit, spolu se systémem, verzí a týdnem instalace. Bez identifikátoru a bez čehokoli o vás nebo o stránkách, které navštěvujete.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Známé weby pro dospělé se po stažení seznamu otevírají na anonymních kartách. Stávající karty a archivy zůstávají beze změny.";
 "Lists download when enabled. Changes apply the next time a page loads." = "Seznamy se stahují po zapnutí. Změny se projeví při dalším načtení stránky.";
 "Local Storage" = "Místní úložiště";

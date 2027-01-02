@@ -110,6 +110,7 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard connectionScene === scene, let connection else { return }
         privacyCover?.sceneDidBecomeActive()
         BrowserMobileReview().recordActiveDay()
+        BrowserMobileUsageMarks.shared.appeared()
         BrowserMobileSceneSessions.shared.setActive(true, for: connection)
     }
 

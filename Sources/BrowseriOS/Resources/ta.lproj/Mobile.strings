@@ -422,6 +422,8 @@
 "Full Width" = "முழு அகலம்";
 "Gambling" = "சூதாட்டம்";
 "HTTPS Only" = "HTTPS மட்டும்";
+"Anonymous Usage Count" = "பெயரற்ற பயன்பாட்டு எண்ணிக்கை";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "நாளுக்கு ஒருமுறை OpenArc தான் பயன்படுத்தப்பட்டதை எங்கள் சேவையகத்துக்குத் தெரிவிக்கிறது; சிஸ்டம், பதிப்பு, நிறுவிய வாரம் ஆகியவையும் அதில் இருக்கும். ஐடி எதுவும் இல்லை, உங்களைப் பற்றியோ நீங்கள் பார்க்கும் பக்கங்களைப் பற்றியோ எதுவும் இல்லை.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "பட்டியல் பதிவிறக்கப்பட்ட பிறகு, அறியப்பட்ட வயதுவந்தோருக்கான தளங்கள் தனிப்பட்ட தாவல்களில் திறக்கும். ஏற்கனவே உள்ள தாவல்களும் காப்பகங்களும் மாறாது.";
 "Lists download when enabled. Changes apply the next time a page loads." = "இயக்கும்போது பட்டியல்கள் பதிவிறக்கப்படும். அடுத்த முறை பக்கம் ஏற்றப்படும்போது மாற்றங்கள் பயன்படுத்தப்படும்.";
 "Local Storage" = "உள்ளகச் சேமிப்பகம்";

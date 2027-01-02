@@ -422,6 +422,8 @@
 "Full Width" = "সম্পূর্ণ প্রস্থ";
 "Gambling" = "জুয়া";
 "HTTPS Only" = "শুধুমাত্র HTTPS";
+"Anonymous Usage Count" = "বেনামী ব্যবহার গণনা";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "দিনে একবার OpenArc আমাদের সার্ভারকে জানায় যে এটি ব্যবহার করা হয়েছে, সঙ্গে থাকে সিস্টেম, সংস্করণ এবং ইনস্টলের সপ্তাহ। কোনো আইডি থাকে না, আপনার বা আপনার দেখা পেজ সম্পর্কেও কিছু থাকে না।";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "তালিকা ডাউনলোড হওয়ার পরে পরিচিত প্রাপ্তবয়স্ক সাইটগুলি ব্যক্তিগত ট্যাবে খুলবে। আগের ট্যাব ও আর্কাইভ অপরিবর্তিত থাকবে।";
 "Lists download when enabled. Changes apply the next time a page loads." = "চালু করলে তালিকা ডাউনলোড হয়। পরের বার পৃষ্ঠা লোড হলে পরিবর্তন প্রযোজ্য হবে।";
 "Local Storage" = "লোকাল স্টোরেজ";

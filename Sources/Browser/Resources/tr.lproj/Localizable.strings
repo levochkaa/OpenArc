@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "OpenArc Araç Çubuğu";
 "browser.settings.toolbar_full_url" = "Araç çubuğu açıkken tam URL'yi göster";
 "browser.settings.share_theme_with_websites" = "Web sitelerinin tema verilerinizi almasına izin ver";
+"browser.settings.usage_mark" = "Anonim kullanım sayımı";
+"browser.settings.usage_mark.detail" = "OpenArc günde bir kez kullanıldığını sunucumuza bildirir; sistem, sürüm ve yüklendiği hafta da bildirimde yer alır. Kimlik yoktur; sizinle veya ziyaret ettiğiniz sayfalarla ilgili hiçbir şey yoktur.";
 "browser.settings.export_data" = "Verileri Dışa Aktar";
 "browser.settings.export_data.detail" = "Sekmelerinizin ve Alanlarınızın bir kopyasını kaydedin";
 "browser.context.open_link_new_tab" = "Bağlantıyı Yeni Sekmede Aç";

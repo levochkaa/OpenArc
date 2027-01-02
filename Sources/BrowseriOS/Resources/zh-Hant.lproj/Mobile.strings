@@ -422,6 +422,8 @@
 "Full Width" = "全寬";
 "Gambling" = "賭博";
 "HTTPS Only" = "僅限 HTTPS";
+"Anonymous Usage Count" = "匿名使用計數";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "OpenArc 每天一次告訴我們的伺服器它被使用過，並附上系統、版本和安裝的那一週。不含任何識別碼，也不含關於您或您所造訪網頁的任何資訊。";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "清單下載後，已知的成人網站會在無痕分頁中開啟。現有的分頁和封存維持不變。";
 "Lists download when enabled. Changes apply the next time a page loads." = "啟用後清單會下載。變更將於下次頁面載入時生效。";
 "Local Storage" = "本機儲存";

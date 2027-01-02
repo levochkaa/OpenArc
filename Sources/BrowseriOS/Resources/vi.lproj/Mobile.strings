@@ -422,6 +422,8 @@
 "Full Width" = "Toàn chiều rộng";
 "Gambling" = "Cờ bạc";
 "HTTPS Only" = "Chỉ HTTPS";
+"Anonymous Usage Count" = "Đếm lượt sử dụng ẩn danh";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "Mỗi ngày một lần, OpenArc báo cho máy chủ của chúng tôi rằng ứng dụng đã được dùng, kèm hệ thống, phiên bản và tuần cài đặt. Không có mã định danh, không có gì về bạn hay các trang bạn truy cập.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Các trang web người lớn đã biết sẽ mở trong tab ẩn danh sau khi danh sách tải xuống xong. Các tab hiện có và kho lưu trữ không thay đổi.";
 "Lists download when enabled. Changes apply the next time a page loads." = "Danh sách được tải xuống khi bật. Thay đổi có hiệu lực vào lần tải trang tiếp theo.";
 "Local Storage" = "Bộ nhớ cục bộ";

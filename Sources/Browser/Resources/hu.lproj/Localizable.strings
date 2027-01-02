@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "OpenArc-eszköztár";
 "browser.settings.toolbar_full_url" = "Teljes URL megjelenítése, ha az eszköztár be van kapcsolva";
 "browser.settings.share_theme_with_websites" = "A webhelyek lekérhetik a téma adatait";
+"browser.settings.usage_mark" = "Névtelen használatszámlálás";
+"browser.settings.usage_mark.detail" = "Az OpenArc naponta egyszer jelzi a szerverünknek, hogy használták, a rendszerrel, a verzióval és a telepítés hetével együtt. Nincs benne azonosító, és semmi Önről vagy a meglátogatott oldalakról.";
 "browser.settings.export_data" = "Adatok exportálása";
 "browser.settings.export_data.detail" = "Másolat mentése a lapokról és a terekről";
 "browser.context.open_link_new_tab" = "Link megnyitása új lapon";

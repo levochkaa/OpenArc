@@ -942,6 +942,8 @@
 "browser.settings.openarc_toolbar" = "OpenArc Toolbar";
 "browser.settings.toolbar_full_url" = "Show full URL when the toolbar is on";
 "browser.settings.share_theme_with_websites" = "Allow websites to get your theme data";
+"browser.settings.usage_mark" = "Anonymous Usage Count";
+"browser.settings.usage_mark.detail" = "Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit.";
 "browser.settings.export_data" = "Export Data";
 "browser.settings.export_data.detail" = "Save a copy of your tabs and Spaces";
 "browser.context.open_link_new_tab" = "Open Link in New Tab";

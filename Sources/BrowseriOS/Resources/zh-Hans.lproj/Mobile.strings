@@ -422,6 +422,8 @@
 "Full Width" = "全宽";
 "Gambling" = "赌博";
 "HTTPS Only" = "仅限 HTTPS";
+"Anonymous Usage Count" = "匿名使用计数";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "OpenArc 每天一次告诉我们的服务器它被使用过，并附上系统、版本和安装的那一周。不含任何标识符，也不含关于您或您所访问网页的任何信息。";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "列表下载后，已知的成人网站会在无痕标签页中打开。现有标签页和存档保持不变。";
 "Lists download when enabled. Changes apply the next time a page loads." = "启用后列表会下载。更改将在下次加载页面时生效。";
 "Local Storage" = "本地存储";

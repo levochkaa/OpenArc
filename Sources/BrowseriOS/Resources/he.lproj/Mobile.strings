@@ -422,6 +422,8 @@
 "Full Width" = "רוחב מלא";
 "Gambling" = "הימורים";
 "HTTPS Only" = "HTTPS בלבד";
+"Anonymous Usage Count" = "ספירת שימוש אנונימית";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "פעם ביום OpenArc מודיע לשרת שלנו שנעשה בו שימוש, עם המערכת, הגרסה ושבוע ההתקנה. בלי מזהה, ובלי שום דבר עליך או על הדפים שבהם ביקרת.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "אתרי מבוגרים מוכרים נפתחים בכרטיסיות פרטיות לאחר הורדת הרשימה. כרטיסיות וארכיונים קיימים נשארים ללא שינוי.";
 "Lists download when enabled. Changes apply the next time a page loads." = "הרשימות יורדות כשמפעילים אותן. השינויים יחולו בפעם הבאה שדף ייטען.";
 "Local Storage" = "אחסון מקומי";

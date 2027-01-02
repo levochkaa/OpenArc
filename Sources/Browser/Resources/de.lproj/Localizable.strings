@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "OpenArc-Symbolleiste";
 "browser.settings.toolbar_full_url" = "Vollständige URL anzeigen, wenn die Symbolleiste aktiviert ist";
 "browser.settings.share_theme_with_websites" = "Websites Zugriff auf Ihre Design-Daten erlauben";
+"browser.settings.usage_mark" = "Anonyme Nutzungszählung";
+"browser.settings.usage_mark.detail" = "Einmal am Tag meldet OpenArc unserem Server, dass es benutzt wurde, mit System, Version und Installationswoche. Ohne Kennung und ohne Angaben zu Ihnen oder den Seiten, die Sie besuchen.";
 "browser.settings.export_data" = "Daten exportieren";
 "browser.settings.export_data.detail" = "Eine Kopie Ihrer Tabs und Spaces speichern";
 "browser.context.open_link_new_tab" = "Link in neuem Tab öffnen";

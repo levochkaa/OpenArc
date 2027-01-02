@@ -43,6 +43,7 @@ import com.levochkaa.openarc.data.tips.Tip
 import com.levochkaa.openarc.data.tips.TipJar
 import com.levochkaa.openarc.data.tips.TipOutcome
 import com.levochkaa.openarc.data.updates.AppUpdates
+import com.levochkaa.openarc.data.updates.UsageMarks
 import com.levochkaa.openarc.engine.AdaptiveDarkMode
 import com.levochkaa.openarc.engine.BrowserEngine
 import com.levochkaa.openarc.engine.ContentBlockingRules
@@ -102,6 +103,7 @@ fun fakeServices(context: Context, ai: ((Settings) -> AiServices)? = null): Serv
         downloads = Downloads(application, engine.downloads, MainScope(), FakeFolder(application)),
         // Never started, so it asks nobody.
         updates = AppUpdates(application, settings, MainScope()),
+        usageMarks = UsageMarks(application, settings, MainScope()),
         tips = FakeTipJar(),
         favicons = fakeFavicons(application),
         thumbnails = Thumbnails(application),

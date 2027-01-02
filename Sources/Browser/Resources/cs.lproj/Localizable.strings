@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Panel nástrojů OpenArc";
 "browser.settings.toolbar_full_url" = "Zobrazit celou adresu URL, když je panel nástrojů zapnutý";
 "browser.settings.share_theme_with_websites" = "Povolit webům získat data vašeho motivu";
+"browser.settings.usage_mark" = "Anonymní počítání používání";
+"browser.settings.usage_mark.detail" = "Jednou denně OpenArc sdělí našemu serveru, že byl použit, spolu se systémem, verzí a týdnem instalace. Bez identifikátoru a bez čehokoli o vás nebo o stránkách, které navštěvujete.";
 "browser.settings.export_data" = "Export dat";
 "browser.settings.export_data.detail" = "Uložte si kopii svých karet a prostorů";
 "browser.context.open_link_new_tab" = "Otevřít odkaz na nové kartě";

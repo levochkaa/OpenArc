@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Barra de ferramentas do OpenArc";
 "browser.settings.toolbar_full_url" = "Mostrar URL completo quando a barra de ferramentas estiver ativada";
 "browser.settings.share_theme_with_websites" = "Permitir que sites obtenham dados do seu tema";
+"browser.settings.usage_mark" = "Contagem anônima de uso";
+"browser.settings.usage_mark.detail" = "Uma vez por dia, o OpenArc informa ao nosso servidor que foi usado, com o sistema, a versão e a semana da instalação. Sem ID e sem nada sobre você ou as páginas que visita.";
 "browser.settings.export_data" = "Exportar dados";
 "browser.settings.export_data.detail" = "Salve uma cópia de suas guias e espaços";
 "browser.context.open_link_new_tab" = "Abrir link em nova guia";

@@ -422,6 +422,8 @@
 "Full Width" = "Polna širina";
 "Gambling" = "Igre na srečo";
 "HTTPS Only" = "Samo HTTPS";
+"Anonymous Usage Count" = "Anonimno štetje uporabe";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "Enkrat na dan OpenArc našemu strežniku sporoči, da je bil uporabljen, skupaj s sistemom, različico in tednom namestitve. Brez identifikatorja in brez česar koli o vas ali straneh, ki jih obiščete.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Znana spletna mesta za odrasle se po prenosu seznama odpirajo v zavihkih brez beleženja zgodovine. Obstoječi zavihki in arhivi ostanejo nespremenjeni.";
 "Lists download when enabled. Changes apply the next time a page loads." = "Seznami se prenesejo, ko jih omogočite. Spremembe veljajo ob naslednjem nalaganju strani.";
 "Local Storage" = "Lokalna shramba";

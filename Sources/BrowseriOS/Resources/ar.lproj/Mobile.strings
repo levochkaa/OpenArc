@@ -422,6 +422,8 @@
 "Full Width" = "العرض الكامل";
 "Gambling" = "المقامرة";
 "HTTPS Only" = "HTTPS فقط";
+"Anonymous Usage Count" = "إحصاء الاستخدام المجهول";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "مرة واحدة في اليوم، يخبر OpenArc خادمنا بأنه استُخدم، مع ذكر النظام والإصدار وأسبوع التثبيت. من دون أي معرّف، ومن دون أي شيء عنك أو عن الصفحات التي تزورها.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "تُفتح مواقع البالغين المعروفة في علامات تبويب خاصة بعد تنزيل القائمة. تبقى علامات التبويب والأرشيفات الحالية دون تغيير.";
 "Lists download when enabled. Changes apply the next time a page loads." = "يتم تنزيل القوائم عند تفعيلها. تُطبَّق التغييرات في المرة التالية التي تُحمَّل فيها صفحة.";
 "Local Storage" = "التخزين المحلي";

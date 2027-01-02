@@ -23,6 +23,7 @@ openarc settings set block-ads off
 openarc settings set block-trackers off
 openarc settings set block-cookie-banners off
 on macos-gpui: openarc settings set share-theme-with-websites off
+openarc settings set usage-mark off
 relaunch
 press Mod+,
 click browser.settings.pane.general
@@ -55,3 +56,4 @@ expect browser.settings.block-ads --state not-checked
 expect browser.settings.block-trackers --state not-checked
 expect browser.settings.block-cookie-banners --state not-checked
 on macos-gpui: expect browser.settings.share-theme-with-websites --state not-checked
+expect browser.settings.usage-mark --state not-checked

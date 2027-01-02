@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "OpenArc 工具列";
 "browser.settings.toolbar_full_url" = "工具列開啟時顯示完整 URL";
 "browser.settings.share_theme_with_websites" = "允許網站取得您的主題資料";
+"browser.settings.usage_mark" = "匿名使用計數";
+"browser.settings.usage_mark.detail" = "OpenArc 每天一次告訴我們的伺服器它被使用過，並附上系統、版本和安裝的那一週。不含任何識別碼，也不含關於您或您所造訪網頁的任何資訊。";
 "browser.settings.export_data" = "匯出資料";
 "browser.settings.export_data.detail" = "儲存分頁和空間的副本";
 "browser.context.open_link_new_tab" = "在新分頁中開啟連結";

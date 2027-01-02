@@ -5404,6 +5404,23 @@ RustBuffer uniffi_openarc_core_fn_func_core_translation_choices(RustBuffer choic
 RustBuffer uniffi_openarc_core_fn_func_core_translation_offer(RustBuffer language, RustBuffer preferred, RustBuffer url_string, RustBuffer choices, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_USAGE_MARK
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_USAGE_MARK
+RustBuffer uniffi_openarc_core_fn_func_core_usage_mark(RustBuffer state, RustBuffer platform, RustBuffer version, double now, RustBuffer installed_at, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_USAGE_MARK_CHECK_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_USAGE_MARK_CHECK_SECONDS
+double uniffi_openarc_core_fn_func_core_usage_mark_check_seconds(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_USAGE_MARK_RETRY_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_USAGE_MARK_RETRY_SECONDS
+double uniffi_openarc_core_fn_func_core_usage_mark_retry_seconds(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_USERSCRIPT_FILE_FOR
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_USERSCRIPT_FILE_FOR
 RustBuffer uniffi_openarc_core_fn_func_core_userscript_file_for(RustBuffer scripts, RustBuffer name, RustCallStatus *_Nonnull out_status
@@ -10141,6 +10158,24 @@ uint16_t uniffi_openarc_core_checksum_func_core_translation_choices(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TRANSLATION_OFFER
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TRANSLATION_OFFER
 uint16_t uniffi_openarc_core_checksum_func_core_translation_offer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_USAGE_MARK
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_USAGE_MARK
+uint16_t uniffi_openarc_core_checksum_func_core_usage_mark(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_USAGE_MARK_CHECK_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_USAGE_MARK_CHECK_SECONDS
+uint16_t uniffi_openarc_core_checksum_func_core_usage_mark_check_seconds(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_USAGE_MARK_RETRY_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_USAGE_MARK_RETRY_SECONDS
+uint16_t uniffi_openarc_core_checksum_func_core_usage_mark_retry_seconds(void
     
 );
 #endif

@@ -121,6 +121,7 @@ const INDEX: &[(Pane, &str, On)] = {
         (Pane::Privacy, "browser.settings.privacy.more_lists.gambling", All),
         (Pane::Privacy, "browser.settings.privacy.allowed_sites", All),
         (Pane::Privacy, "browser.settings.share_theme_with_websites", Mac),
+        (Pane::Privacy, "browser.settings.usage_mark", All),
         (Pane::Privacy, "browser.settings.site_permissions", All),
         (Pane::Privacy, "browser.settings.profiles.notifications", All),
         (Pane::Privacy, "browser.settings.profiles.clear_browsing_data", All),

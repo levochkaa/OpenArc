@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "OpenArc கருவிப்பட்டி";
 "browser.settings.toolbar_full_url" = "கருவிப்பட்டி இயக்கத்தில் இருக்கும்போது முழு URLஐக் காட்டு";
 "browser.settings.share_theme_with_websites" = "உங்கள் தீம் தரவைப் பெற இணையதளங்களை அனுமதி";
+"browser.settings.usage_mark" = "பெயரற்ற பயன்பாட்டு எண்ணிக்கை";
+"browser.settings.usage_mark.detail" = "நாளுக்கு ஒருமுறை OpenArc தான் பயன்படுத்தப்பட்டதை எங்கள் சேவையகத்துக்குத் தெரிவிக்கிறது; சிஸ்டம், பதிப்பு, நிறுவிய வாரம் ஆகியவையும் அதில் இருக்கும். ஐடி எதுவும் இல்லை, உங்களைப் பற்றியோ நீங்கள் பார்க்கும் பக்கங்களைப் பற்றியோ எதுவும் இல்லை.";
 "browser.settings.export_data" = "தரவை ஏற்றுமதி செய்";
 "browser.settings.export_data.detail" = "உங்கள் தாவல்கள், ஸ்பேஸ்களின் நகலைச் சேமிக்கும்";
 "browser.context.open_link_new_tab" = "இணைப்பைப் புதிய தாவலில் திற";

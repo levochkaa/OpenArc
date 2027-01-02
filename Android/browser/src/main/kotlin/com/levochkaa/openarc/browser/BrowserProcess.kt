@@ -14,6 +14,7 @@ import com.levochkaa.openarc.data.profile.ProfileDocument
 import com.levochkaa.openarc.data.search.SiteSearches
 import com.levochkaa.openarc.data.sync.ProcessGlue
 import com.levochkaa.openarc.data.updates.AppUpdates
+import com.levochkaa.openarc.data.updates.UsageMarks
 import com.levochkaa.openarc.deviceai.GeminiNano
 import com.levochkaa.openarc.deviceai.MlKitTranslation
 import com.levochkaa.openarc.engine.AppLinks
@@ -65,6 +66,7 @@ class BrowserProcess(app: Application, createEngine: (PageTexts) -> BrowserEngin
             sites = SiteChoices(settings, engine, scope),
             downloads = Downloads(app, engine.downloads, scope),
             updates = AppUpdates(app, settings, scope),
+            usageMarks = UsageMarks(app, settings, scope),
             tips = tips,
             favicons = favicons,
             thumbnails = thumbnails,

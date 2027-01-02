@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "סרגל הכלים של OpenArc";
 "browser.settings.toolbar_full_url" = "הצג כתובת URL מלאה כאשר סרגל הכלים פועל";
 "browser.settings.share_theme_with_websites" = "אפשר לאתרים לקבל את נתוני ערכת הנושא שלך";
+"browser.settings.usage_mark" = "ספירת שימוש אנונימית";
+"browser.settings.usage_mark.detail" = "פעם ביום OpenArc מודיע לשרת שלנו שנעשה בו שימוש, עם המערכת, הגרסה ושבוע ההתקנה. בלי מזהה, ובלי שום דבר עליך או על הדפים שבהם ביקרת.";
 "browser.settings.export_data" = "ייצוא נתונים";
 "browser.settings.export_data.detail" = "שמור עותק של הכרטיסיות והמרחבים שלך";
 "browser.context.open_link_new_tab" = "פתח קישור בכרטיסייה חדשה";

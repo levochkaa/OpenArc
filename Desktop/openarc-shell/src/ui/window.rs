@@ -1370,6 +1370,7 @@ impl BrowserWindow {
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);
             crate::ui::sync::activation_changed(cx);
+            cx.defer(crate::ui::usage_mark::send_if_due);
             // A page loading in a background tab can hand the activation to a window nobody sees (Windows); it
             // comes back a moment later.
             if !window.is_window_active() {

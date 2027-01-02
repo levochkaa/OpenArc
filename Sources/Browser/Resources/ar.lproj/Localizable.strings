@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "شريط أدوات OpenArc";
 "browser.settings.toolbar_full_url" = "إظهار عنوان URL الكامل عندما يكون شريط الأدوات قيد التشغيل";
 "browser.settings.share_theme_with_websites" = "السماح لمواقع الويب بالحصول على بيانات السمة الخاصة بك";
+"browser.settings.usage_mark" = "إحصاء الاستخدام المجهول";
+"browser.settings.usage_mark.detail" = "مرة واحدة في اليوم، يخبر OpenArc خادمنا بأنه استُخدم، مع ذكر النظام والإصدار وأسبوع التثبيت. من دون أي معرّف، ومن دون أي شيء عنك أو عن الصفحات التي تزورها.";
 "browser.settings.export_data" = "تصدير البيانات";
 "browser.settings.export_data.detail" = "حفظ نسخة من علامات التبويب والمساحات";
 "browser.context.open_link_new_tab" = "فتح الرابط في علامة تبويب جديدة";

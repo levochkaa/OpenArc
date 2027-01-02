@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Barra d'eines d'OpenArc";
 "browser.settings.toolbar_full_url" = "Mostra l'URL complet quan la barra d'eines està activada";
 "browser.settings.share_theme_with_websites" = "Permet que els llocs web obtinguin les dades del teu tema";
+"browser.settings.usage_mark" = "Recompte d’ús anònim";
+"browser.settings.usage_mark.detail" = "Un cop al dia, l’OpenArc comunica al nostre servidor que s’ha utilitzat, amb el sistema, la versió i la setmana d’instal·lació. Sense cap identificador ni res sobre tu o les pàgines que visites.";
 "browser.settings.export_data" = "Exporta dades";
 "browser.settings.export_data.detail" = "Desa una còpia de les teves pestanyes i espais";
 "browser.context.open_link_new_tab" = "Obre l'enllaç en una pestanya nova";

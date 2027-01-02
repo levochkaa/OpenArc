@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "แถบเครื่องมือ OpenArc";
 "browser.settings.toolbar_full_url" = "แสดง URL เต็มเมื่อเปิดแถบเครื่องมือ";
 "browser.settings.share_theme_with_websites" = "อนุญาตให้เว็บไซต์เข้าถึงข้อมูลธีมของคุณ";
+"browser.settings.usage_mark" = "การนับการใช้งานแบบไม่ระบุตัวตน";
+"browser.settings.usage_mark.detail" = "วันละครั้ง OpenArc จะแจ้งเซิร์ฟเวอร์ของเราว่ามีการใช้งาน พร้อมระบบ เวอร์ชัน และสัปดาห์ที่ติดตั้ง ไม่มีรหัสประจำตัว และไม่มีข้อมูลใดๆ เกี่ยวกับคุณหรือหน้าเว็บที่คุณเข้าชม";
 "browser.settings.export_data" = "ส่งออกข้อมูล";
 "browser.settings.export_data.detail" = "บันทึกสำเนาของแท็บและพื้นที่ของคุณ";
 "browser.context.open_link_new_tab" = "เปิดลิงก์ในแท็บใหม่";

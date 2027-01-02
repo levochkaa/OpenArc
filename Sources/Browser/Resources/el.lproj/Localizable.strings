@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Γραμμή εργαλείων OpenArc";
 "browser.settings.toolbar_full_url" = "Εμφάνιση πλήρους διεύθυνσης URL όταν η γραμμή εργαλείων είναι ενεργή";
 "browser.settings.share_theme_with_websites" = "Να επιτρέπεται στους ιστοτόπους να λαμβάνουν τα δεδομένα του θέματός σας";
+"browser.settings.usage_mark" = "Ανώνυμη καταμέτρηση χρήσης";
+"browser.settings.usage_mark.detail" = "Μία φορά την ημέρα, το OpenArc ενημερώνει τον διακομιστή μας ότι χρησιμοποιήθηκε, με το σύστημα, την έκδοση και την εβδομάδα εγκατάστασης. Χωρίς αναγνωριστικό και χωρίς τίποτα για εσάς ή τις σελίδες που επισκέπτεστε.";
 "browser.settings.export_data" = "Εξαγωγή δεδομένων";
 "browser.settings.export_data.detail" = "Αποθήκευση αντιγράφου των καρτελών και των χώρων σας";
 "browser.context.open_link_new_tab" = "Άνοιγμα συνδέσμου σε νέα καρτέλα";

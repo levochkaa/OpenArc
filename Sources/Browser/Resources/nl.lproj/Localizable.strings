@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "OpenArc-werkbalk";
 "browser.settings.toolbar_full_url" = "Volledige URL tonen wanneer de werkbalk is ingeschakeld";
 "browser.settings.share_theme_with_websites" = "Websites toegang geven tot je themagegevens";
+"browser.settings.usage_mark" = "Anonieme gebruikstelling";
+"browser.settings.usage_mark.detail" = "Eén keer per dag laat OpenArc onze server weten dat het is gebruikt, met het systeem, de versie en de week van installatie. Geen ID en niets over jou of de pagina’s die je bezoekt.";
 "browser.settings.export_data" = "Gegevens exporteren";
 "browser.settings.export_data.detail" = "Een kopie van je tabbladen en ruimtes opslaan";
 "browser.context.open_link_new_tab" = "Link openen op nieuw tabblad";

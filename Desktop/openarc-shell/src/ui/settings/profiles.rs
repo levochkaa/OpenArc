@@ -307,6 +307,16 @@ pub(super) fn render_privacy(
         );
         sections.push(controls::card(vec![share], colors).into_any_element());
     }
+    let usage = toggle(
+        "usage-mark",
+        "browser.settings.usage_mark",
+        Some("browser.settings.usage_mark.detail"),
+        key::SENDS_USAGE_MARK,
+        true,
+        colors,
+        |_, _| {},
+    );
+    sections.push(controls::card(vec![usage], colors).into_any_element());
     let profile = settings_profile(view);
     sections.extend(settings_profile_picker(&profile, false, colors, window, cx));
     sections.push(

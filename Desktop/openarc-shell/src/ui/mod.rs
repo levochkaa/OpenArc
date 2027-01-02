@@ -67,6 +67,7 @@ pub mod tooltip;
 mod trace;
 mod transient;
 pub mod updates;
+pub(crate) mod usage_mark;
 pub mod web_app;
 pub mod whats_new;
 pub mod window;

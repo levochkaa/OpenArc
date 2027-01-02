@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Toolbar OpenArc";
 "browser.settings.toolbar_full_url" = "Tampilkan URL lengkap saat toolbar aktif";
 "browser.settings.share_theme_with_websites" = "Izinkan situs web mendapatkan data tema Anda";
+"browser.settings.usage_mark" = "Hitungan Penggunaan Anonim";
+"browser.settings.usage_mark.detail" = "Sekali sehari, OpenArc memberi tahu server kami bahwa aplikasi ini digunakan, beserta sistem, versi, dan minggu pemasangannya. Tanpa ID, dan tanpa apa pun tentang Anda atau halaman yang Anda kunjungi.";
 "browser.settings.export_data" = "Ekspor Data";
 "browser.settings.export_data.detail" = "Simpan salinan tab dan Ruang Anda";
 "browser.context.open_link_new_tab" = "Buka Tautan di Tab Baru";

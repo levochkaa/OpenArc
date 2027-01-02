@@ -320,6 +320,9 @@ pub mod key {
     pub const SITE_PERMISSIONS: &str = "browser.settings.sitePermissionDecisions";
     pub const FOLDER_PREVIEWS: &str = "browser.settings.folderPreviewsEnabled";
     pub const SHARES_THEME: &str = "browser.settings.sharesThemeWithWebsites";
+    pub const SENDS_USAGE_MARK: &str = "browser.settings.sendsUsageMark";
+    /// What the last usage mark reported, for the core.
+    pub const USAGE_MARK: &str = "browser.usageMark.state";
     pub const BOOSTS_ENABLED: &str = "browser.settings.boostsEnabled";
     /// A Flatpak's last answer from the desktop's portal; elsewhere the system keeps it.
     #[cfg(target_os = "linux")]

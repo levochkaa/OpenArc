@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Alatna traka OpenArc";
 "browser.settings.toolbar_full_url" = "Prikaži cijeli URL kada je alatna traka uključena";
 "browser.settings.share_theme_with_websites" = "Dopusti web-mjestima pristup podacima o vašoj temi";
+"browser.settings.usage_mark" = "Anonimno brojanje korištenja";
+"browser.settings.usage_mark.detail" = "Jednom dnevno OpenArc javlja našem poslužitelju da je korišten, uz sustav, verziju i tjedan instalacije. Bez identifikatora i bez ičega o vama ili stranicama koje posjećujete.";
 "browser.settings.export_data" = "Izvoz podataka";
 "browser.settings.export_data.detail" = "Spremite kopiju svojih kartica i prostora";
 "browser.context.open_link_new_tab" = "Otvori vezu u novoj kartici";

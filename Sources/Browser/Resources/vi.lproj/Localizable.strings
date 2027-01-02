@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Thanh công cụ OpenArc";
 "browser.settings.toolbar_full_url" = "Hiển thị URL đầy đủ khi thanh công cụ được bật";
 "browser.settings.share_theme_with_websites" = "Cho phép trang web lấy dữ liệu chủ đề của bạn";
+"browser.settings.usage_mark" = "Đếm lượt sử dụng ẩn danh";
+"browser.settings.usage_mark.detail" = "Mỗi ngày một lần, OpenArc báo cho máy chủ của chúng tôi rằng ứng dụng đã được dùng, kèm hệ thống, phiên bản và tuần cài đặt. Không có mã định danh, không có gì về bạn hay các trang bạn truy cập.";
 "browser.settings.export_data" = "Xuất dữ liệu";
 "browser.settings.export_data.detail" = "Lưu bản sao các tab và không gian của bạn";
 "browser.context.open_link_new_tab" = "Mở liên kết trong tab mới";

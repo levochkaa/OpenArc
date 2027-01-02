@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Barre d'outils OpenArc";
 "browser.settings.toolbar_full_url" = "Afficher l'URL complète lorsque la barre d'outils est activée";
 "browser.settings.share_theme_with_websites" = "Autoriser les sites Web à obtenir les données de votre thème";
+"browser.settings.usage_mark" = "Décompte d’utilisation anonyme";
+"browser.settings.usage_mark.detail" = "Une fois par jour, OpenArc signale à notre serveur qu’il a été utilisé, avec le système, la version et la semaine d’installation. Aucun identifiant, et rien sur vous ni sur les pages que vous consultez.";
 "browser.settings.export_data" = "Exporter des données";
 "browser.settings.export_data.detail" = "Enregistrez une copie de vos onglets et espaces";
 "browser.context.open_link_new_tab" = "Ouvrir le lien dans un nouvel onglet";

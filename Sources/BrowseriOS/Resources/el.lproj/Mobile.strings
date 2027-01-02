@@ -422,6 +422,8 @@
 "Full Width" = "Πλήρες πλάτος";
 "Gambling" = "Τυχερά παιχνίδια";
 "HTTPS Only" = "Μόνο HTTPS";
+"Anonymous Usage Count" = "Ανώνυμη καταμέτρηση χρήσης";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "Μία φορά την ημέρα, το OpenArc ενημερώνει τον διακομιστή μας ότι χρησιμοποιήθηκε, με το σύστημα, την έκδοση και την εβδομάδα εγκατάστασης. Χωρίς αναγνωριστικό και χωρίς τίποτα για εσάς ή τις σελίδες που επισκέπτεστε.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Οι γνωστοί ιστότοποι για ενηλίκους ανοίγουν σε ιδιωτικές καρτέλες μετά τη λήψη της λίστας. Οι υπάρχουσες καρτέλες και η αρχειοθήκη δεν αλλάζουν.";
 "Lists download when enabled. Changes apply the next time a page loads." = "Η λήψη κάθε λίστας γίνεται όταν την ενεργοποιείτε. Οι αλλαγές εφαρμόζονται την επόμενη φορά που θα φορτωθεί μια σελίδα.";
 "Local Storage" = "Τοπικός χώρος αποθήκευσης";

@@ -422,6 +422,8 @@
 "Full Width" = "Teljes szélesség";
 "Gambling" = "Szerencsejáték";
 "HTTPS Only" = "Csak HTTPS";
+"Anonymous Usage Count" = "Névtelen használatszámlálás";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "Az OpenArc naponta egyszer jelzi a szerverünknek, hogy használták, a rendszerrel, a verzióval és a telepítés hetével együtt. Nincs benne azonosító, és semmi Önről vagy a meglátogatott oldalakról.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Az ismert felnőtt tartalmú webhelyek a lista letöltése után privát lapokon nyílnak meg. A meglévő lapok és az archívum nem változik.";
 "Lists download when enabled. Changes apply the next time a page loads." = "A listák bekapcsoláskor töltődnek le. A módosítások a következő oldalbetöltéskor lépnek életbe.";
 "Local Storage" = "Helyi tároló";

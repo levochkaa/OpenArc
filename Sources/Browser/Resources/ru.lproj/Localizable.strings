@@ -938,6 +938,8 @@
 "browser.settings.openarc_toolbar" = "Панель инструментов OpenArc";
 "browser.settings.toolbar_full_url" = "Показывать полный URL, когда панель инструментов включена";
 "browser.settings.share_theme_with_websites" = "Разрешить сайтам получать данные вашей темы";
+"browser.settings.usage_mark" = "Анонимный подсчёт использования";
+"browser.settings.usage_mark.detail" = "Раз в день OpenArc сообщает нашему серверу, что им пользовались: систему, версию и неделю установки. Без идентификатора и без каких-либо данных о вас и страницах, которые вы открываете.";
 "browser.settings.export_data" = "Экспортировать данные";
 "browser.settings.export_data.detail" = "Сохранить копию вкладок и пространств";
 "browser.context.open_link_new_tab" = "Открыть ссылку в новой вкладке";

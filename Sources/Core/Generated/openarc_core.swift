@@ -28178,6 +28178,75 @@ public func FfiConverterTypeCoreUnreadMail_lift(_ buf: RustBuffer) throws -> Cor
 
 
 /**
+ * A mark to send.
+ */
+public struct CoreUsageMark: Equatable, Hashable {
+    /**
+     * The JSON to POST to `/v1/usage`.
+     */
+    public var body: String
+    /**
+     * What to store once the server took it (any 2xx), and give to the next call.
+     */
+    public var state: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The JSON to POST to `/v1/usage`.
+         */body: String, 
+        /**
+         * What to store once the server took it (any 2xx), and give to the next call.
+         */state: String) {
+        self.body = body
+        self.state = state
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreUsageMark: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreUsageMark: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreUsageMark {
+        return
+            try CoreUsageMark(
+                body: FfiConverterString.read(from: &buf), 
+                state: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreUsageMark, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.body, into: &buf)
+        FfiConverterString.write(value.state, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreUsageMark_lift(_ buf: RustBuffer) throws -> CoreUsageMark {
+    return try FfiConverterTypeCoreUsageMark.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreUsageMark_lower(_ value: CoreUsageMark) -> RustBuffer {
+    return FfiConverterTypeCoreUsageMark.lower(value)
+}
+
+
+/**
  * An installed script, read.
  */
 public struct CoreUserScript: Equatable, Hashable {
@@ -42261,6 +42330,30 @@ fileprivate struct FfiConverterOptionTypeCoreTodayGroupEdit: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreUsageMark: FfiConverterRustBuffer {
+    typealias SwiftType = CoreUsageMark?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreUsageMark.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreUsageMark.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreWebExtensionStoreItem: FfiConverterRustBuffer {
     typealias SwiftType = CoreWebExtensionStoreItem?
 
@@ -55579,6 +55672,43 @@ public func coreTranslationOffer(language: String?, preferred: [String], urlStri
 })
 }
 /**
+ * The mark due at `now`, or none when this UTC day has one already. `state` is what the last mark left stored.
+ * `installed_at` is when the system says this copy was installed or first ran; it tells a new copy from one that
+ * only updated to the first version with marks. Times are in seconds since 1970.
+ */
+public func coreUsageMark(state: String?, platform: String, version: String, now: Double, installedAt: Double?) -> CoreUsageMark?  {
+    return try!  FfiConverterOptionTypeCoreUsageMark.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_usage_mark(
+        FfiConverterOptionString.lower(state),
+        FfiConverterString.lower(platform),
+        FfiConverterString.lower(version),
+        FfiConverterDouble.lower(now),
+        FfiConverterOptionDouble.lower(installedAt),uniffiCallStatus
+    )
+})
+}
+/**
+ * [`CHECK_SECONDS`] for Swift and Kotlin.
+ */
+public func coreUsageMarkCheckSeconds() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_usage_mark_check_seconds(uniffiCallStatus
+    )
+})
+}
+/**
+ * [`RETRY_SECONDS`] for Swift and Kotlin.
+ */
+public func coreUsageMarkRetrySeconds() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_usage_mark_retry_seconds(uniffiCallStatus
+    )
+})
+}
+/**
  * The file of an installed script by its slug or its name, or `None`.
  */
 public func coreUserscriptFileFor(scripts: [CoreUserScript], name: String) -> String?  {
@@ -58329,6 +58459,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_translation_offer() != 42074) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_usage_mark() != 62196) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_usage_mark_check_seconds() != 34662) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_usage_mark_retry_seconds() != 48706) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_userscript_file_for() != 31075) {

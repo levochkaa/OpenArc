@@ -422,6 +422,8 @@
 "Full Width" = "Largura total";
 "Gambling" = "Jogos de azar";
 "HTTPS Only" = "Apenas HTTPS";
+"Anonymous Usage Count" = "Contagem anónima de utilização";
+"Once a day, OpenArc tells our server that it was used, with the system, the version and the week you installed it. No ID, and nothing about you or the pages you visit." = "Uma vez por dia, o OpenArc informa o nosso servidor de que foi utilizado, com o sistema, a versão e a semana da instalação. Sem ID e sem nada sobre si ou as páginas que visita.";
 "Known adult sites open in private tabs after the list downloads. Existing tabs and archives stay unchanged." = "Os sites para adultos conhecidos abrem em separadores privados após a transferência da lista. Os separadores e itens arquivados existentes mantêm-se inalterados.";
 "Lists download when enabled. Changes apply the next time a page loads." = "As listas são transferidas quando ativadas. As alterações aplicam-se na próxima vez que uma página for carregada.";
 "Local Storage" = "Armazenamento local";
