@@ -66,9 +66,10 @@ The LaunchAgent runs `chromium_watch.py mac-tick` from the main checkout:
 3. For an update it has no thread for (running, built, conflicts or failed), starts one T3 thread in this project, in
    a new worktree on `tech/chromium-<version>` from `main`, told to follow the `engine-update` skill and its Chromium
    part (`.claude/skills/engine-update/chromium.md`), and sends the owner the "started" message with its link.
-4. For an update that has a thread, sends it each milestone of the host's current run once, with `t3 thread send`:
-   the conflicts the merge left, a failure (phase and error), the end of the build. A busy thread gets the message as
-   its next turn; a finished one wakes up. A retried run reports its milestones again.
+4. For an update that has a thread, sends it each milestone of the host's current run once: the conflicts the
+   merge left, a failure (phase and error), the end of the build. A working agent reads the message in its running
+   turn, through `~/.local/bin/t3-steer`; without that tool `t3 thread send` queues it as the next turn. A finished
+   thread wakes up. A retried run reports its milestones again.
 
 Its state, with each update's thread and the milestones sent, is
 `~/Library/Application Support/OpenArc-Automation/engine-update.json`; a lock keeps two ticks from starting two

@@ -1057,13 +1057,18 @@ def pipeline_events(status: dict) -> list[tuple[str, str]]:
     return events
 
 
-def send_to_thread(thread_id: str, message: str, dry_run: bool) -> None:
-    t3 = os.environ.get("OPENARC_T3_BIN") or shutil.which("t3") or "t3"
-    cmd = [t3, "thread", "send", thread_id, "-"]
+def send_to_thread(thread_id: str, event_id: str, message: str, dry_run: bool) -> None:
+    """Into the running turn of a busy thread when the Mac has `t3-steer`; `t3 thread send` waits for the turn to end.
+    The event's id keeps a retry from arriving twice."""
+    steer = Path.home() / ".local/bin/t3-steer"
+    if steer.exists():
+        cmd = [str(steer), thread_id, "--id", f"chromium-watch/{event_id}"]
+    else:
+        cmd = [os.environ.get("OPENARC_T3_BIN") or shutil.which("t3") or "t3", "thread", "send", thread_id, "-"]
     if dry_run:
         log(f"dry run: would run {shlex.join(cmd)}: {message}")
         return
-    run(cmd, input=f"[chromium-watch] {message}".encode(), timeout=120)
+    run(cmd, input=f"[chromium-watch] {message}".encode(), timeout=300)
 
 
 def cmd_mac_tick(args) -> int:
@@ -1128,9 +1133,9 @@ def cmd_mac_tick(args) -> int:
             if event_id in sent:
                 continue
             try:
-                send_to_thread(thread_id, message, args.dry_run)
+                send_to_thread(thread_id, event_id, message, args.dry_run)
             except (RuntimeError, subprocess.TimeoutExpired) as error:
-                log(f"t3 thread send failed: {str(error)[:300]}")
+                log(f"sending to {thread_id} failed: {str(error)[:300]}")
                 return 1
             if args.dry_run:
                 continue
