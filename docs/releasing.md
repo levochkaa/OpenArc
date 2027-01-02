@@ -704,3 +704,31 @@ Secret portal, which GNOME Keyring and KWallet provide; on a desktop without one
 
 A person who does not want OpenArc to see the other browsers closes a folder with, for example,
 `flatpak override --user --nofilesystem=xdg-config/google-chrome su.openarc.OpenArc`.
+
+## Counting downloads
+
+The apps send no analytics, GitHub counts only what people take from GitHub, and the CDN counts nothing for us. So the
+server counts its own redirects: `openarc-usage.timer` runs `script/usage_counts.py count` every hour over Caddy's
+access log and keeps the totals of each UTC day by platform in `/var/lib/openarc-usage/daily.csv`.
+
+```bash
+OPENARC_REPO_HOST=user@server script/usage_counts.py report    # the table; --csv as it is stored
+OPENARC_REPO_HOST=user@server script/usage_counts.py install   # after a change of the script or its units
+```
+
+Each kind has the day's different addresses and its requests:
+
+- `site`: a browser took an installer from the website. Robots, checksums and command-line clients are left out.
+- `update`: the app fetched an update, on the Mac also a delta.
+- `check`: the app asked for a newer version: Android at most every 6 hours, Windows and Linux at launch and every
+  6 hours, the Mac every hour. This is the nearest to copies in use, but mobile networks give one phone several
+  addresses a day, so on Android it is well above the number of devices.
+- `package`: apt, dnf or Flatpak read our Linux repositories. Those copies do not ask the feed.
+
+iPhone and iPad are in App Store Connect, and downloads from GitHub (Homebrew, Nix and the AUR too) in its
+`download_count`. A day is `open` until it ends, and `partial` when the counter began in its middle or the log dropped
+lines before a run read them.
+
+No address is stored. To count an address once a day, the state holds a hash of it with a random key of that day; the
+key and the hashes are deleted when the day is over. The access log itself is Caddy's and keeps addresses until it rolls.
+`python3 script/test_usage_counts.py` tests the script without the server.
