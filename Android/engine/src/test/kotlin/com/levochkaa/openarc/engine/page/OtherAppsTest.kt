@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import com.levochkaa.openarc.engine.AppLinks
 import com.levochkaa.openarc.engine.PageDialog
 import com.levochkaa.openarc.engine.PageDialogResponse
@@ -22,6 +24,22 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowApplicationPackageManager
+
+/** Robolectric takes a sleeping app for a disabled one; the system shows it to who asks for such apps. */
+@Implements(className = "android.app.ApplicationPackageManager")
+class SleepingApps : ShadowApplicationPackageManager() {
+    private fun all(flags: Int) =
+        if (flags and PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS == 0) flags else flags or PackageManager.MATCH_DISABLED_COMPONENTS
+
+    @Implementation
+    override fun queryIntentActivities(intent: Intent, flags: Int): MutableList<ResolveInfo> = super.queryIntentActivities(intent, all(flags))
+
+    @Implementation
+    override fun resolveActivity(intent: Intent, flags: Int): ResolveInfo? = super.resolveActivity(intent, all(flags))
+}
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29, 36])
@@ -254,6 +272,24 @@ class OtherAppsTest {
         assertEquals("Tube", offers.single().first)
         offers.single().second()
         assertEquals("https://tube.com/1", started?.dataString)
+    }
+
+    @Test
+    @Config(sdk = [36], shadows = [SleepingApps::class])
+    fun `a site's app the system put to sleep still gets its links`() {
+        install("Browser", "https")
+        install("Tube", "https", "tube.com")
+        install("Tube", "https", "m.tube.com")
+        fun apps(vararg sites: String) = OtherApps(activity, texts) { if (it == "app.Tube") sites.toSet() else emptySet() }
+        fun set(state: Int) = activity.packageManager.setApplicationEnabledSetting("app.Tube", state, 0)
+        set(PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED)
+        assertEquals("Tube", apps("tube.com").webLinkApp("https://tube.com/1"))
+        assertEquals("Tube", apps("*.tube.com").webLinkApp("https://m.tube.com/1"))
+        assertNull("the person keeps its links in the browser", apps().webLinkApp("https://tube.com/1"))
+        assertNull("another of its sites", apps("m.tube.com").webLinkApp("https://tube.com/1"))
+        assertNull("no site of its own", apps("tube.com").webLinkApp("https://b.com/1"))
+        set(PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER)
+        assertNull("the person turned it off", apps("tube.com").webLinkApp("https://tube.com/1"))
     }
 
     @Test

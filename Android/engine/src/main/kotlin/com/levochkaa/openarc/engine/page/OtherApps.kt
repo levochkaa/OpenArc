@@ -5,12 +5,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.content.pm.verify.domain.DomainVerificationManager
+import android.content.pm.verify.domain.DomainVerificationUserState
 import android.net.Uri
 import android.os.Build
 import androidx.core.net.toUri
 
-/** Which of a page's addresses go to other apps, and how: `tel:` or `intent://`, and web links an app claims. */
-class OtherApps(private val context: Context, private val texts: PageTexts) {
+/**
+ * Which of a page's addresses go to other apps, and how: `tel:` or `intent://`, and web links an app claims. [sites]: the
+ * hosts whose links an app gets, `*.` before one for all below it.
+ */
+class OtherApps(
+    private val context: Context, private val texts: PageTexts, private val sites: (app: String) -> Set<String> = { sites(context, it) },
+) {
     private val packages get() = context.packageManager
 
     /**
@@ -49,9 +56,14 @@ class OtherApps(private val context: Context, private val texts: PageTexts) {
         return if (isPlainLink || hasNoApp) fallback(url) else null
     }
 
-    /** Opens a web address in the one app that claims its site. False when a browser would get it, or a list to choose from. */
-    fun openWebLink(url: String): Boolean {
-        val intent = view(url)
+    /**
+     * Opens a web address in the one app that claims its site, [sleeper] included. False when a browser would get it, or a
+     * list to choose from.
+     */
+    fun openWebLink(url: String): Boolean = openClaimed(view(url)) ||
+        sleeper(url)?.let { start(view(url).setPackage(it.activityInfo.packageName)) } == true
+
+    private fun openClaimed(intent: Intent): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             intent.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT)
         } else {
@@ -61,7 +73,8 @@ class OtherApps(private val context: Context, private val texts: PageTexts) {
     }
 
     /** The name of the app [openWebLink] opens the address in, or null. */
-    fun webLinkApp(url: String): String? = claimant(view(url))?.loadLabel(packages)?.toString()?.ifBlank { null }
+    fun webLinkApp(url: String): String? =
+        (claimant(view(url)) ?: sleeper(url))?.loadLabel(packages)?.toString()?.ifBlank { null }
 
     /** Whether one app claims both web addresses. */
     fun isSameApp(url: String, other: String): Boolean {
@@ -76,6 +89,30 @@ class OtherApps(private val context: Context, private val texts: PageTexts) {
             packages.queryIntentActivities(intent, flags).any { it.activityInfo.packageName == app.activityInfo.packageName }
         // The list is no app that takes the address, and a browser takes any host.
         return app.takeIf { takes(intent, PackageManager.MATCH_DEFAULT_ONLY) && !takes(view("https:"), PackageManager.MATCH_ALL) }
+    }
+
+    /**
+     * The one app that would take a web address, had the system not put it to sleep for lack of use, as Samsung's does: its
+     * links go to the browser until the app is started by name, which wakes it. Null when the person or the system keeps the
+     * site's links from it.
+     */
+    private fun sleeper(url: String): ResolveInfo? {
+        val flags = PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS
+        // Without MATCH_DEFAULT_ONLY the system does not leave out the apps it gives no links, and a sleeping one is among them.
+        val app = packages.queryIntentActivities(view(url), flags).map { it.activityInfo.packageName }.distinct()
+            .singleOrNull { isAsleep(it) && takesLinks(it, url) } ?: return null
+        return packages.resolveActivity(view(url).setPackage(app), flags or PackageManager.MATCH_DEFAULT_ONLY)
+    }
+
+    private fun isAsleep(app: String): Boolean = try {
+        packages.getApplicationEnabledSetting(app) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
+    } catch (_: IllegalArgumentException) {
+        false // Removed meanwhile.
+    }
+
+    private fun takesLinks(app: String, url: String): Boolean {
+        val host = host(url) ?: return false
+        return sites(app).any { if (it.startsWith("*.")) host.endsWith(it.drop(1)) else host == it }
     }
 
     private fun start(intent: Intent): Boolean = try {
@@ -140,6 +177,18 @@ class OtherApps(private val context: Context, private val texts: PageTexts) {
             if (!isUserAction || !isMainFrame || scheme(url) != "https") return false
             val host = host(url) ?: return false
             return host != pageUrl?.let(::host)
+        }
+
+        /** None with "Open supported links" off for the app, and before Android 12, which does not tell. */
+        private fun sites(context: Context, app: String): Set<String> {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return emptySet()
+            val state = try {
+                context.getSystemService(DomainVerificationManager::class.java)?.getDomainVerificationUserState(app)
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            }
+            if (state?.isLinkHandlingAllowed != true) return emptySet()
+            return state.hostToStateMap.filterValues { it != DomainVerificationUserState.DOMAIN_STATE_NONE }.keys
         }
 
         private fun host(url: String): String? = Uri.parse(url).host?.lowercase()?.ifEmpty { null }

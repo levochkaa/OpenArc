@@ -25,10 +25,14 @@
         android:required="false" />
 
     <queries>
-        <!-- The names of the apps a page's address can go to. -->
+        <!-- The apps a page's address can go to. Without a host the system keeps back those whose every link names one. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:host="*" android:scheme="*" />
         </intent>
     </queries>
 
