@@ -336,7 +336,7 @@
       }
       const color = visibleRGBA(getComputedStyle(element).backgroundColor);
       const isLow = rect.height < LOWEST_SECTION && !(atEdge && rect.bottom <= window.innerHeight + 1);
-      if (!color || !isPage && isLow && !isHeld(element)) continue;
+      if (!color || !isPage && isLow && !isHeldAtBottom(element, rect)) continue;
       if (color[3] < 0.99) {
         layers.push(color);
         continue;
@@ -346,7 +346,9 @@
     return !atEdge && document.readyState === "complete" ? dimmed(tools.canvasColor()) : null;
   }
 
-  function isHeld(element) {
+  /// A site's own bar at the viewport's lower edge. A button in a sheet held there stands above the edge and is no section.
+  function isHeldAtBottom(element, rect) {
+    if (rect.bottom < window.innerHeight - 1) return false;
     for (let node = element; node && node !== document.body; node = node.parentElement) {
       if (["fixed", "sticky"].includes(getComputedStyle(node).position)) return true;
     }

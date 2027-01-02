@@ -453,6 +453,12 @@ import WebKit
         try engine.navigate(id: "one", url: fixture.url(path: "baredark"))
         #expect(await eventually { recorder.finished("one", title: "Bare Dark") })
         #expect(await shows([18, 18, 18]), "The same page asking for the dark scheme")
+        try engine.navigate(id: "one", url: fixture.url(path: "heldbar"))
+        #expect(await eventually { recorder.finished("one", title: "Held Bar") })
+        #expect(await shows([255, 255, 255]), "A site's low white bar at the edge of a black page")
+        try engine.navigate(id: "one", url: fixture.url(path: "heldbutton"))
+        #expect(await eventually { recorder.finished("one", title: "Held Button") })
+        #expect(await shows([0, 0, 0]), "A white button in a sheet held at the edge of a black page")
     }
 
     /// A site that scrolls only a part of itself ends above the bar, where its own background would show.
@@ -1312,6 +1318,17 @@ private func barePageHTML(title: String, head: String = "") -> String {
     """
 }
 
+/// A long black page that holds a clear sheet at its lower edge, with a low white row in it.
+private func heldPageHTML(title: String, padding: Int) -> String {
+    """
+    <!doctype html><html><head><title>\(title)</title><meta name="viewport" content="width=device-width"><style>
+    body { margin: 0; height: 3000px; background: #000; }
+    div { position: fixed; left: 0; right: 0; bottom: 0; padding: \(padding)px; }
+    button { display: block; width: 100%; height: 60px; border: 0; background: #fff; }
+    </style></head><body><div><button></button></div></body></html>
+    """
+}
+
 /// A light page with a light theme-color and a light header pinned to its top edge.
 private let lightPageHTML = """
 <html><head><title>Light</title><meta name="viewport" content="width=device-width">
@@ -1399,6 +1416,8 @@ private let mobileArticleHTML = """
                         case "/bare": barePageHTML(title: "Bare")
                         case "/baredark":
                             barePageHTML(title: "Bare Dark", head: "<meta name='color-scheme' content='dark'>")
+                        case "/heldbar": heldPageHTML(title: "Held Bar", padding: 0)
+                        case "/heldbutton": heldPageHTML(title: "Held Button", padding: 16)
                         case "/shell":
                             "<title>Shell</title><meta name=viewport content='width=device-width'><style>html,body{margin:0;"
                                 + "height:100%;background:#0b0b0b;overflow:hidden}</style><div style='height:100%;"

@@ -10,6 +10,12 @@ wait --url article.html
 wait --settled
 ios: phone: pixel 50%,822 --is #000000
 android: phone: pixel 50%,878 --is #363636
+# A white button in a sheet the page holds over the bar: the black page is what counts.
+open {site}/held-button.html
+wait --url held-button.html
+wait --settled
+ios: phone: pixel 50%,822 --is #ffffff
+android: phone: pixel 50%,878 --is #ffffff
 appearance light
 # The page's root is blue; what counts is the section under the bar, first a white one, then a dark one.
 open {site}/sections.html
