@@ -55,6 +55,17 @@ class TabPlacesTest {
     }
 
     @Test
+    fun `the card in the middle follows the newer one`() {
+        val row = TabRow(402f, 874f, 62f, 4, 1f)
+        val rest = Pose().also { row.place(2, 2f, it) }
+        row.place(2, 2f, pose, row.recession(136f))
+        assertEquals(18f, rest.left - pose.left, 4f)
+        row.place(2, 2f, pose, row.recession(-115f))
+        assertEquals(21.5f, pose.left - rest.left, 4.5f)
+        assertEquals(rest.height, pose.height, 0f)
+    }
+
+    @Test
     fun `older cards recede behind one pulled down`() {
         val row = TabRow(402f, 874f, 62f, 4, 1f)
         for (index in 0..1) {

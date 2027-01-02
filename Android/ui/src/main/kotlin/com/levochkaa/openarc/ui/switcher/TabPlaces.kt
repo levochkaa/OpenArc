@@ -11,6 +11,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Where a card is and how it looks, in pixels. Reused from frame to frame. */
 class Pose {
@@ -120,7 +121,7 @@ class TabRow(private val width: Float, private val height: Float, topInset: Floa
         pose.angle = 0f
         pose.scale = 1f
         pose.alpha = 1f
-        pose.caption = (if (offset < 0) 1 + 0.32f * (offset - recession) else 2 - offset).coerceIn(0f, 1f)
+        pose.caption = ((if (offset < 0) 1 + 0.32f * offset else min(1f, 2 - offset)) - 0.32f * recession).coerceIn(0f, 1f)
         pose.name = max(0f, 1 - abs(offset) * 1.4f)
         pose.dim = 0.17f * back
         pose.shadow = 1f
@@ -136,14 +137,14 @@ class TabRow(private val width: Float, private val height: Float, topInset: Floa
         val between = position.coerceIn(0f, 1f) * (last - position).coerceIn(0f, 1f)
         val centered = (width - cardWidth) / 2
         val focused = centered + (width * 0.211f - centered) * between
-        if (offset >= 0) {
-            // The newest card leaves more of the one before it in view.
-            val extra = if (index == count - 1) min(offset, 1f) * between * width * 0.062f else 0f
-            return focused + offset * width * 0.495f + extra
-        }
-        // Older cards bunch up toward the edge, closer still at the row's end.
+        // Older cards bunch up toward the edge, closer still at the row's end. A card in the middle goes on along the same
+        // curve when a newer one on its way up draws it forward.
         val spread = width * 0.18f * (0.76f + 0.24f * between) / (1 - exp(-BUNCH))
-        return focused - spread * (1 - exp(BUNCH * min(offset - recession, 0f)))
+        val left = focused - spread * (1 - exp(BUNCH * (min(offset, 0f) - recession)))
+        if (offset <= 0) return left
+        // The newest card leaves more of the one before it in view.
+        val extra = if (index == count - 1) min(offset, 1f) * between * width * 0.062f else 0f
+        return left + offset * width * 0.495f + extra
     }
 
     /**
@@ -169,6 +170,9 @@ class TabRow(private val width: Float, private val height: Float, topInset: Floa
 
         /** How long a flick's speed carries the row on, in seconds. */
         const val FLICK_REACH = 0.14f
+
+        /** How far down a card goes, in dp: easily at first, even ahead of the finger, and harder and harder further. */
+        fun pulled(travel: Float): Float = 10 * sqrt(travel)
 
         /** The card the row settles on after a flick at [speed], in cards per second; one card at least. */
         fun landing(position: Float, speed: Float, isFlick: Boolean): Int {

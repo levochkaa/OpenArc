@@ -52,6 +52,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlin.math.tanh
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -748,9 +749,9 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
     private fun recession(index: Int): Float {
         if (!Motion.isOn) return 0f
         var pulled = 0f
-        // The cards further back are buried. Behind one to the right of the middle none moves.
+        // The cards further back are buried.
         for (newer in index + 1..min(index + TabRow.NEAR, tabs.lastIndex)) {
-            if (newer - position < 0.5f && abs(tabs[newer].dragY) > abs(pulled)) pulled = tabs[newer].dragY
+            if (abs(tabs[newer].dragY) > abs(pulled)) pulled = tabs[newer].dragY
         }
         return row.recession(pulled)
     }
@@ -884,8 +885,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             val along = dx * direction
             card.dragX = (if (along <= 0) along else along / (1 + along / (165 * density))) * direction
         } else {
-            val limit = 175 * density
-            card.dragY = if (dy < 0) dy else limit * tanh(dy / limit)
+            card.dragY = if (dy < 0) dy else TabRow.pulled(dy / density) * density
         }
         changed()
     }
@@ -908,8 +908,7 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
             return
         }
         if (!cancelled && (vy < -500 * density || dy < -card.pose.height * 0.3f)) return closeCard(card, vy)
-        val limit = 175 * density
-        val speed = if (dy < 0) vy else vy * (1 - tanh(dy / limit).let { it * it })
+        val speed = if (dy < 0) vy else vy * 5 / sqrt(max(dy / density, 1f))
         SpringValue(card.dragY) {
             card.dragY = it
             changed()

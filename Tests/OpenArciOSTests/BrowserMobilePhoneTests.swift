@@ -480,8 +480,12 @@ import WebKit
     #expect(isStill || abs(cards[0].frame.minX - rest[1].minX) < 0.01)
     #expect(isStill || cards[1].depthDim == 0 && cards[1].titleAlpha == 1)
 
-    switcher.recede(behind: "3", offset: 175)
-    #expect(cards.map(\.frame) == rest, "A card to the right of the middle moves no other")
+    switcher.recede(behind: "3", offset: 136)
+    #expect(isStill || (14...22).contains(rest[2].minX - cards[2].frame.minX), "So does the card in the middle")
+    #expect(isStill || (4...8).contains(rest[1].minX - cards[1].frame.minX))
+    switcher.recede(behind: "3", offset: -115)
+    #expect(isStill || (17...26).contains(cards[2].frame.minX - rest[2].minX))
+    #expect(cards[2].frame.size == rest[2].size && cards[3].frame == rest[3])
     switcher.recede(behind: "0", offset: 175)
     #expect(cards.map(\.frame) == rest, "Nothing is behind the oldest card")
     switcher.recede(behind: "gone", offset: 175)
@@ -1275,11 +1279,12 @@ func backSwipeClosesAPageMenuSheetWhenFarOrFastEnough(distance: CGFloat, release
     #expect(generated.preferredAction?.title == start)
 }
 
-@Test func switcherCardPulledDownKeepsUpAtFirstThenGivesHarder() {
+@Test func switcherCardPulledDownGivesHarderAndHarder() {
     #expect(BrowserMobileTabSwitcherView.liftedOffset(translation: -120) == -120)
-    #expect(abs(BrowserMobileTabSwitcherView.liftedOffset(translation: 40) - 40) < 2)
-    #expect(abs(BrowserMobileTabSwitcherView.liftedOffset(translation: 250) - 155) < 3)
-    #expect(BrowserMobileTabSwitcherView.liftedOffset(translation: 2000) <= 175)
+    #expect(BrowserMobileTabSwitcherView.liftedOffset(translation: 0) == 0)
+    #expect(BrowserMobileTabSwitcherView.liftedOffset(translation: 25) == 50)
+    #expect(BrowserMobileTabSwitcherView.liftedOffset(translation: 100) == 100)
+    #expect(BrowserMobileTabSwitcherView.liftedOffset(translation: 400) == 200)
 }
 
 @Test func shortLiftOutOfTheBarOpensSearchUnlessTheFingerHeadsDown() {

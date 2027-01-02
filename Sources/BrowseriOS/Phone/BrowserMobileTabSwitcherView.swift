@@ -277,10 +277,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         max(offset / max(way, 1), -1)
     }
 
-    /// A card follows the finger up; pulled down it keeps up at first and
-    /// gives harder further, never past 175 points.
+    /// A card follows the finger up; pulled down it gives easily at first, even
+    /// ahead of the finger, and harder and harder further.
     nonisolated static func liftedOffset(translation: CGFloat) -> CGFloat {
-        translation < 0 ? translation : 175 * tanh(translation / 175)
+        translation < 0 ? translation : 10 * sqrt(translation)
     }
 
     /// Pulling right starts at finger speed, then meets progressively more resistance.
@@ -726,7 +726,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             card.center = CGPoint(x: frame.midX, y: frame.midY)
             card.gridShare = isGrid ? 1 : 0
             let offset = CGFloat(index) - position
-            let titleAlpha = offset < 0 ? 1 + 0.32 * (offset - recession) : 2 - offset
+            let titleAlpha = (offset < 0 ? 1 + 0.32 * offset : min(1, 2 - offset)) - 0.32 * recession
             card.titleAlpha = isGrid ? 1 : min(1, max(0, titleAlpha))
             card.nameAlpha = isGrid ? 1 : max(0, 1 - abs(offset) * 1.4)
             card.depthDim = isGrid ? 0 : 0.17 * Self.depth(back: -offset, recession: recession)
@@ -795,11 +795,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         if isGrid { closeGridTab(id) } else { onClose?(id) }
     }
 
-    /// The cards before `index` move by `recession`. Behind a card to the right
-    /// of the middle none does: the row stays as it is without it.
+    /// The cards before `index` move by `recession`.
     private func pullOnOlderCards() -> (index: Int, recession: CGFloat) {
-        guard !isGrid, let pulled, let index = entries.firstIndex(where: { $0.id == pulled.id }),
-              CGFloat(index) - position < 0.5 else { return (0, 0) }
+        guard !isGrid, let pulled, let index = entries.firstIndex(where: { $0.id == pulled.id })
+        else { return (0, 0) }
         let way = rowFrame(index: index, position: position).maxY
         return (index, Self.recession(offset: pulled.offset, way: way))
     }
@@ -899,16 +898,15 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         let between = min(max(position, 0), 1) * min(max(lastIndex - position, 0), 1)
         let centeredX = (width - size.width) / 2
         let focusedX = centeredX + (width * 0.211 - centeredX) * between
-        let x: CGFloat
-        if offset >= 0 {
-            x = focusedX + offset * width * Self.forwardStep
+        // The older cards bunch up toward the left edge, closer still at the row's end. A card in the middle goes on
+        // along the same curve when a newer one on its way up draws it forward.
+        let k: CGFloat = 1.16
+        let spread = width * Self.backwardStep * (0.76 + 0.24 * between) / (1 - exp(-k))
+        var x = focusedX - spread * (1 - exp(k * (min(offset, 0) - recession)))
+        if offset > 0 {
+            x += offset * width * Self.forwardStep
                 // The newest card leaves more of the one before it in view.
                 + (index == entries.count - 1 ? min(offset, 1) * between * width * Self.newestExtraStep : 0)
-        } else {
-            // The older cards bunch up toward the left edge, closer still at the row's end.
-            let k: CGFloat = 1.16
-            let spread = width * Self.backwardStep * (0.76 + 0.24 * between) / (1 - exp(-k))
-            x = focusedX - spread * (1 - exp(k * min(offset - recession, 0)))
         }
         let y = (bounds.height - size.height) / 2 + bounds.height * 0.0157
         let frame = CGRect(x: x, y: y, width: size.width, height: size.height)
@@ -1113,7 +1111,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
                 // It goes back carrying the speed it had under the finger.
                 let speed = translation < 0
                     ? velocity
-                    : velocity * (1 - pow(tanh(translation / 175), 2))
+                    : velocity * 5 / sqrt(max(translation, 1))
                 let distance = frame.midY - card.center.y
                 pulled = nil
                 UIView.browserSpring(
