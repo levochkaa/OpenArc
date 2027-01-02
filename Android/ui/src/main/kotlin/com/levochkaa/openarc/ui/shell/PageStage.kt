@@ -15,7 +15,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
-import com.levochkaa.openarc.engine.PageLayer
 import com.levochkaa.openarc.engine.PageState
 import com.levochkaa.openarc.ui.kit.GlassBackdrop
 import com.levochkaa.openarc.ui.kit.frame
@@ -90,8 +89,6 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
 
     /** Between the bands at the sides and under the one at the top. */
     val pageSize: Size get() = Size(width - insets.left - insets.right, height - insets.top)
-    val pageLeft: Int get() = insets.left
-    val pageTop: Int get() = insets.top
 
     var showsPage = false
         set(value) {
@@ -103,16 +100,6 @@ class PageStage(context: Context, private val page: View) : FrameLayout(context)
         }
 
     // Under the status bar
-
-    /** The layer the page shows in, for the glass under the clock. */
-    fun setLayer(layer: PageLayer) {
-        pages.layer = layer
-        val told = layer.onPicture
-        layer.onPicture = {
-            told()
-            pages.invalidateGlass()
-        }
-    }
 
     /** The page shows behind the status bar once it has scrolled there, under a blur in place of the band. */
     var showsBehindStatus = false

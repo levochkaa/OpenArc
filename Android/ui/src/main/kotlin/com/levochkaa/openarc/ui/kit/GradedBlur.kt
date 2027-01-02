@@ -101,7 +101,6 @@ internal open class GradedBlur(
         if (!place.isInWindow) return
         val level = GlassLevel.current
         if (level != GlassLevel.SOLID && backdrop.isAttachedToWindow) {
-            place.wantPage()
             val isByGraphics = level != GlassLevel.PICTURE && canvas.isHardwareAccelerated
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && isByGraphics && shaded != null) {
                 if (shaded.record(width, height, place::drawBehind)) return shaded.draw(canvas)

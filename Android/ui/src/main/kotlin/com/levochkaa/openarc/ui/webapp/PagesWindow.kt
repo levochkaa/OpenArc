@@ -67,7 +67,6 @@ abstract class PagesWindow internal constructor(
         }
         view = WindowView(activity)
         stage = PageStage(activity, engine.view)
-        view.pageLayer = engine.layer
         view.content.addView(stage, frame())
     }
 

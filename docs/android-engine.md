@@ -61,16 +61,14 @@ the same moments through `createBrowserView`, `onWindowDestroyed` and the other 
 
 Things to know when changing it:
 
-- Pages draw into a `SurfaceView` (`PageSurface`), a layer of the system's under the window. In a `TextureView`, as they
-  did at first, each frame of a page waits for the window's next one: on a busy device one in five came late while
-  scrolling, and in Chrome one in a hundred. SurfaceControl is off (`hasSurfaceControl`), as nothing could take a picture
-  of the page then.
-- `PageHole` cuts the hole the page shows through itself. The system's own hole goes through every glass that draws the
-  page's view again, while a plain `CLEAR` leaves only that glass empty there. `GlassBackdrop.fillHole` puts a small
-  picture of the page in (`PageLayer`, `PagePictures`). Glass asks for its part each time it draws, and the part is copied
-  once the page has drawn again. The picture is a frame or two late, so it is drawn as far on as the page has scrolled.
-  The strip under the clock has a picture of its own (`PageSurface.topPictures`): its blur asks for it with every frame,
-  and one picture for it and the bar would be the whole page.
+- Pages draw into a `TextureView` (`TextureSurfaceManager`). A `SurfaceView` lies outside the window's picture, so glass
+  could not blur it and cards could not move it. OpenArc 0.6.17 and 0.6.18 had one, with a small copy of the page for the
+  glass: on an emulator with a busy processor it came late less often, but on a tablet half the frames of a page that
+  scrolled did, and with the `TextureView` none. Judge a change here on a device: an emulator's graphics are no phone's.
+- The system draws every blur over a page again with each of the page's frames, also where no view asks for it, so a blur
+  cannot leave out frames: it has to be cheap.
+- The window keeps the screen's fastest rate (`ChromiumActivity.onWindowAttributesChanged`). Chromium asks for the rate
+  of a video on the page, and it is the rate of the bar and the menus as well.
 - Copying the page for a card of the switcher, a swipe or a pinch means waiting for the graphics processor, so the main
   thread asks and goes on (`PageEngine.picture`, `PictureFrame`). The finger that comes down on the bar, or the second one on
   the page, has the picture taken, and the tap or the pinch that follows gets that one (`BrowserWindow.picture`). Only a page
@@ -79,15 +77,8 @@ Things to know when changing it:
   the app. The first way into the switcher took two dozen in the midst of its motion. Once the first page has loaded and
   nothing moves, `Rehearsal` (Android 14 and newer) draws the switcher's kinds (`SwitcherScenes`) where nobody sees them, one at a time. A new kind
   of drawing there needs a scene. An emulator keeps no programs between launches, so it shows every launch as the first one.
-- The system moves that layer to each place its view is drawn at, on threads of its own, and two at once crash Android 13
-  (`SurfaceControl.Transaction.setPosition`). Glass draws the page again, in a menu that opens at a part of the size. So
-  `PageHole`, where the page is among the views, never draws the layer's view: `WindowView` does, once in a frame and
-  after everything else, and again when a view around the page moved (`PageLayer.place`). The layer also changes a frame
-  before the window does, so whatever is to cover a page that changes has to be on the screen first (`Flights.handOver`).
-- No parent of the page may fade or become a layer of its own: the hole would only go through that. Moving, scaling and
-  round corners are fine.
-- A full screen video draws with its page: Chrome's window for it lies under a hole in the page, which an opaque
-  surface cannot have (`OverlayFullscreenVideo` is off). Protected video therefore plays only in the quality a site gives
+- A full screen video draws with its page: Chrome's window for it lies under a hole in the page, which a `TextureView`
+  cannot have (`OverlayFullscreenVideo` is off). Protected video therefore plays only in the quality a site gives
   software decoding.
 - The whole app is what gets small when a video goes on outside it (`MiniPlayer`), so the video first has to fill the
   page. Chrome does that for one in full screen; for one in its place on the page `PageBridge.showVideoAlone` puts it in

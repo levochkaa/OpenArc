@@ -14,9 +14,6 @@ interface PageEngine {
     /** Fills the window behind the browser's bars and shows the selected page. */
     val view: View
 
-    /** Where the engine shows pages in a layer under the window; null when they are part of the window's own drawing. */
-    val layer: PageLayer? get() = null
-
     var listener: Listener?
 
     interface Listener {

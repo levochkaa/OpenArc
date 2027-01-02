@@ -3,15 +3,11 @@ package com.levochkaa.openarc.engine.chromium
 import android.app.Activity
 import android.app.ActivityManager
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.Rect
 import android.os.SystemClock
-import android.view.View
 import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-import androidx.core.graphics.withTranslation
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -22,7 +18,6 @@ import com.levochkaa.openarc.engine.PageDialog
 import com.levochkaa.openarc.engine.PageDialogResponse
 import com.levochkaa.openarc.engine.PageEngine
 import com.levochkaa.openarc.engine.PageInsets
-import com.levochkaa.openarc.engine.PageLayer
 import com.levochkaa.openarc.engine.PagePermission
 import com.levochkaa.openarc.engine.PageScroll
 import com.levochkaa.openarc.engine.PageText
@@ -69,7 +64,6 @@ import uniffi.openarc_core.coreFaviconRankedUrls
 class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngine, internal val activity: ChromiumActivity) :
     PageEngine {
     override val view = PageHost(activity)
-    override val layer get() = view
     override var listener: PageEngine.Listener? = null
 
     internal val questions = PageQuestions(
@@ -515,7 +509,6 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
     internal fun onScroll(page: ChromiumPage, scroll: PageScroll) {
         if (!isSelected(page)) return
-        view.scrolled(scroll.offset)
         listener?.onScroll(page.id, scroll)
     }
 
@@ -775,9 +768,8 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
  * Holds Chromium's page view behind the browser's bars. The page starts below the top inset, and is drawn behind it only
  * with [isBehindTop]. It reaches behind the bottom bar, which Chromium knows as its own bottom controls.
  */
-class PageHost internal constructor(activity: ChromiumActivity) : android.widget.FrameLayout(activity), PageLayer {
+class PageHost internal constructor(activity: ChromiumActivity) : android.widget.FrameLayout(activity) {
     private var holder: CompositorViewHolder? = null
-    private val surface get() = holder?.descendant<PageSurface>()
     private var isPageShown = false
 
     internal var insets = PageInsets()
@@ -823,7 +815,7 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
     }
 
     internal fun changePage() {
-        surface?.changePage()
+        holder?.let(TextureSurfaceManager::changePage)
     }
 
     private fun place() {
@@ -834,15 +826,15 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
         if (!isFullscreen) setMargins(insets.left, insets.top - strip, insets.right, 0)
     }
 
-    internal val hasDrawn: Boolean get() = surface?.showsPage == true
+    internal val hasDrawn: Boolean get() = holder?.let(TextureSurfaceManager::hasDrawn) == true
 
     internal fun afterNextFrame(action: () -> Unit) {
-        surface?.afterNextFrame(action)
+        holder?.let { TextureSurfaceManager.afterNextFrame(it, action) }
     }
 
     internal fun snapshot(area: Rect?, width: Int, page: ChromiumPage): Bitmap? {
         val frame = frame(area, width, page) ?: return null
-        return surface?.snapshot(frame.copyWidth, frame.copyHeight)?.let(frame::compose)
+        return holder?.let { TextureSurfaceManager.snapshot(it, frame.copyWidth, frame.copyHeight) }?.let(frame::compose)
     }
 
     /** A [snapshot] of the whole page a few frames later, which the main thread does not wait for. */
@@ -850,8 +842,8 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
         // The viewer of a PDF is a view, which draws on the main thread alone.
         if (page.pdf?.view != null) return completion(snapshot(null, width, page))
         val frame = frame(null, width, page) ?: return completion(null)
-        val surface = surface ?: return completion(null)
-        surface.picture(frame.copyWidth, frame.copyHeight, frame::compose, completion)
+        val holder = holder ?: return completion(null)
+        TextureSurfaceManager.picture(holder, frame.copyWidth, frame.copyHeight, frame::compose, completion)
     }
 
     private fun frame(area: Rect?, width: Int, page: ChromiumPage): PictureFrame? {
@@ -864,33 +856,6 @@ class PageHost internal constructor(activity: ChromiumActivity) : android.widget
             barTop = (height - insets.bottom).takeIf { page.pdf == null && !isFullscreen },
             density = resources.displayMetrics.density, pageTop = pageTop, viewer = page.pdf?.view,
         )
-    }
-
-    // The layer the page is in
-
-    override val view: View get() = this
-    override var onPicture: () -> Unit = {}
-
-    override fun want(area: Rect) {
-        val holder = holder?.takeIf { isPageShown } ?: return
-        val surface = surface ?: return
-        surface.onPicture = onPicture
-        surface.want(Rect(area).apply { offset(-holder.left, -(holder.top + pull.roundToInt())) })
-    }
-
-    internal fun scrolled(offset: Int) {
-        surface?.scrolled(offset)
-    }
-
-    override fun draw(canvas: Canvas, paint: Paint) {
-        val holder = holder?.takeIf { isPageShown } ?: return
-        canvas.withTranslation(holder.left.toFloat(), holder.top + pull) { surface?.drawPicture(this, paint) }
-    }
-
-    override val hole: View? get() = holder?.descendant<PageHole>()
-
-    override fun place(canvas: Canvas) {
-        (hole as? PageHole)?.place(canvas)
     }
 
     /** Where the page's own corner is in this view, in pixels. */

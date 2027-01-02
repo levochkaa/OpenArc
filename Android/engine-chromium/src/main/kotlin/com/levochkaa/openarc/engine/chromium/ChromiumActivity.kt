@@ -9,6 +9,7 @@ import android.util.Pair
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.children
@@ -82,7 +83,7 @@ abstract class ChromiumActivity : ChromeActivity() {
     )
 
     override fun performPreInflationStartup() {
-        CompositorView.setSurfaceManagerFactory(::PageSurfaceManager)
+        CompositorView.setSurfaceManagerFactory(::TextureSurfaceManager)
         ChromiumDownloads.takeInterface()
         super.performPreInflationStartup()
     }
@@ -94,6 +95,21 @@ abstract class ChromiumActivity : ChromeActivity() {
         pages.attach(checkNotNull(content.descendant<CompositorViewHolder>()) { "Chrome's layout has no page view" })
         checkNotNull(content.descendant<CoordinatorLayout>()) { "Chrome's layout has no coordinator" }.removeOrphans()
         content.addView(createBrowserView(savedInstanceState), 0, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    /**
+     * Chromium asks for the rate of the screen that suits the page: on one with a video, the video's. It is the rate of the
+     * whole window, whose bar and menus would move at 30 or 60 frames a second then, so the window keeps the fastest.
+     */
+    override fun onWindowAttributesChanged(params: WindowManager.LayoutParams) {
+        if (params.preferredDisplayModeId != 0) fastestMode()?.let { params.preferredDisplayModeId = it }
+        super.onWindowAttributesChanged(params)
+    }
+
+    private fun fastestMode(): Int? {
+        val display = window.decorView.display ?: return null
+        val size = display.mode.run { physicalWidth to physicalHeight }
+        return display.supportedModes.filter { it.physicalWidth to it.physicalHeight == size }.maxByOrNull { it.refreshRate }?.modeId
     }
 
     internal val exclusiveAccess get() = mRootUiCoordinator?.exclusiveAccessManager
@@ -232,15 +248,15 @@ abstract class ChromiumActivity : ChromeActivity() {
             if (anchor != View.NO_ID && findViewById<View>(anchor) == null) removeView(child)
         }
     }
-}
 
-internal inline fun <reified T : View> ViewGroup.descendant(): T? = descendant(T::class.java)
+    private inline fun <reified T : View> ViewGroup.descendant(): T? = descendant(T::class.java)
 
-internal fun <T : View> ViewGroup.descendant(type: Class<T>): T? {
-    for (index in 0 until childCount) {
-        val child = getChildAt(index)
-        if (type.isInstance(child)) return type.cast(child)
-        (child as? ViewGroup)?.descendant(type)?.let { return it }
+    private fun <T : View> ViewGroup.descendant(type: Class<T>): T? {
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            if (type.isInstance(child)) return type.cast(child)
+            (child as? ViewGroup)?.descendant(type)?.let { return it }
+        }
+        return null
     }
-    return null
 }
