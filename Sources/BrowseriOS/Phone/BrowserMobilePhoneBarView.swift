@@ -862,17 +862,20 @@ final class BrowserMobilePhoneBarView: UIView {
         lineClip.frame = CGRect(origin: .zero, size: address.size)
         lineClip.layer.cornerRadius = address.height / 2
 
-        // Beside New Tab the name comes down with it.
-        let nameOffset = panelShowsAddress ? rideOffset : CGPoint(x: 0, y: showsAddress ? rideOffset.y : 0)
-        // The page's own width over the switcher too: the name fades out whole as its capsule narrows around New Tab.
-        var page = layout
-        page.centersPlus = false
-        addressButton.openWidth = page.address.width
-        addressButton.shrink = share
-        addressButton.bounds = CGRect(origin: .zero, size: address.size)
-        stand(addressButton, at: CGPoint(x: address.midX + nameOffset.x, y: address.midY + nameOffset.y))
-        addressButton.setNeedsLayout()
-        addressButton.layoutIfNeeded()
+        // Without an address in the bar there is no name to lay out in every frame of a scroll.
+        if style == .address {
+            // Beside New Tab the name comes down with it.
+            let nameOffset = panelShowsAddress ? rideOffset : CGPoint(x: 0, y: showsAddress ? rideOffset.y : 0)
+            // The page's own width over the switcher too: the name fades out whole as its capsule narrows.
+            var page = layout
+            page.centersPlus = false
+            addressButton.openWidth = page.address.width
+            addressButton.shrink = share
+            addressButton.bounds = CGRect(origin: .zero, size: address.size)
+            stand(addressButton, at: CGPoint(x: address.midX + nameOffset.x, y: address.midY + nameOffset.y))
+            addressButton.setNeedsLayout()
+            addressButton.layoutIfNeeded()
+        }
 
         reloadButton.bounds.size = CGSize(width: Layout.side, height: Layout.side)
         for button in roundButtons { button.bounds.size = CGSize(
