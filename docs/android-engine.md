@@ -181,7 +181,9 @@ Things to know when changing it:
 - Safe Browsing checks addresses on the device, as the desktop does and with the same key
   ([chrome-engine.md](chrome-engine.md#safe-browsing)): Chrome's Android build asks Google Play services instead, which
   answer only to Chrome. The lists take about 19 MB, come 1 to 5 minutes after the first launch and stay on disk. The
-  server refuses them to Chromium's Android client name, `chromium-a`, so the patch keeps `chromium`.
+  server refuses them to Chromium's Android client name, `chromium-a`, so the patch keeps `chromium`. Chromium also sends
+  Google the address and the checksum of every APK, for a verdict only Chrome gets (ours were refused: no valid key).
+  The patch leaves that out; the addresses of downloads are checked on the device like any other.
 - At the first launch, with no page open, the engine asks Google for the time and for component updates, and opens a
   connection to the default search engine. Requests for an AI search box, a browser sign-in and a protected media
   certificate, which Chrome also makes, are off in `desktop-android-defaults.patch`.

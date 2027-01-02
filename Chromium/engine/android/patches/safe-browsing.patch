@@ -128,3 +128,30 @@ diff --git a/components/subresource_filter/content/browser/ads_blocked_message_d
      // There is already an active ads blocked message or dialog.
      return;
    }
+diff --git a/chrome/browser/safe_browsing/download_protection/download_protection_delegate_android.cc b/chrome/browser/safe_browsing/download_protection/download_protection_delegate_android.cc
+--- a/chrome/browser/safe_browsing/download_protection/download_protection_delegate_android.cc
++++ b/chrome/browser/safe_browsing/download_protection/download_protection_delegate_android.cc
+@@ -159,6 +159,12 @@ bool DownloadProtectionDelegateAndroid::ShouldCheckDownloadUrl(
+ 
+ bool DownloadProtectionDelegateAndroid::MayCheckClientDownload(
+     download::DownloadItem* item) const {
++  // OpenArc sends Google nothing about a download: this would name the file's
++  // address, and the service answers only to Chrome. The address is still
++  // checked against the lists on the device (ShouldCheckDownloadUrl).
++  if ((true)) {
++    return false;
++  }
+   bool is_enabled = IsAndroidDownloadProtectionEnabledForDownloadProfile(item);
+   if (is_enabled && !IsDownloadRequestUrlValid(GetDownloadRequestUrl())) {
+     DownloadProtectionMetricsData::SetOutcome(item, Outcome::kMisconfigured);
+@@ -175,6 +181,10 @@ bool DownloadProtectionDelegateAndroid::MayCheckClientDownload(
+ 
+ bool DownloadProtectionDelegateAndroid::MayCheckFileSystemAccessWrite(
+     content::FileSystemAccessWriteItem* item) const {
++  // Nor about a file a page writes.
++  if ((true)) {
++    return false;
++  }
+   Profile* profile = Profile::FromBrowserContext(item->browser_context);
+   if (!IsAndroidDownloadProtectionEnabled(profile)) {
+     return false;
