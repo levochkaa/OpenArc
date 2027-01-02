@@ -131,6 +131,32 @@ describe("PostgreSQL sync convergence over authenticated localhost HTTP", {
   registerExpirySyncTests({ pool: () => pool, account, post, startServerProcess });
   registerBoostSyncTests({ pool: () => pool, account, post });
 
+  it("adds usage marks to totals and keeps nothing else of them", async () => {
+    const today = new Date();
+    const date = (value: Date) => value.toISOString().slice(0, 10);
+    const day = date(today);
+    const installWeek = date(new Date(today.getTime() - ((today.getUTCDay() + 6) % 7) * 86_400_000));
+    const mark = { platform: "linux", version: "0.6.20", day, installWeek, isNew: true, isFirstOfWeek: true, isFirstOfMonth: true };
+    const send = async (body: unknown) => {
+      const response = await fetch(new URL("/v1/usage", baseURL), {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+      });
+      await response.text();
+      return response.status;
+    };
+    const again = { ...mark, version: "0.6.21", isNew: false, isFirstOfWeek: false, isFirstOfMonth: false };
+    const answers = await Promise.all([...Array(20).fill(mark), again].map(send));
+    assert.deepEqual(new Set(answers), new Set([204]));
+    for (const refused of [{ ...mark, id: "device" }, { ...mark, day: "2020-01-01" }, { ...mark, platform: "beos" }]) {
+      assert.equal(await send(refused), 400);
+    }
+    const rows = await pool.query("SELECT platform, measure, label, count::int FROM usage_counts ORDER BY measure, label");
+    assert.deepEqual(rows.rows.map((row) => `${row.platform} ${row.measure} ${row.label} ${row.count}`), [
+      `linux cohort ${installWeek} 20`, "linux day  21", "linux month  20", "linux new  20",
+      "linux version 0.6.20 20", "linux version 0.6.21 1", "linux week  20"
+    ]);
+  });
+
   it("syncs custom sites across devices, keeps accounts separate and remembers deletions", async () => {
     const [a, b] = (await account()).devices;
     const [other] = (await account()).devices;

@@ -10,7 +10,7 @@ use crate::identities::IdentityService;
 use crate::requests::{
     AUTH_APPLE_REQUEST, AUTH_EMAIL_START_REQUEST, AUTH_EMAIL_VERIFY_REQUEST, AUTH_REFRESH_REQUEST,
     AUTH_WEB_EXCHANGE_REQUEST, ISSUE_REPORT, LINK_APPLE_REQUEST, LINK_IDENTITY_REQUEST, REGISTER_DEVICE_REQUEST,
-    SHARE_PUBLISH_REQUEST, SYNC_PULL_REQUEST, SYNC_PUSH_REQUEST,
+    SHARE_PUBLISH_REQUEST, SYNC_PULL_REQUEST, SYNC_PUSH_REQUEST, USAGE_MARK,
 };
 use crate::schema::{Schema, format_issues};
 use crate::shares::{Kind, ShareService, ShareVersion, page};
@@ -20,6 +20,7 @@ use crate::updates::{
     Channel, Download, EDITION_ERROR, UpdatesService, content_disposition, parse_appimage_zsync, parse_channel,
     parse_desktop_platform, parse_edition, with_items_reversed, without_deltas,
 };
+use crate::usage::UsageService;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
@@ -49,6 +50,7 @@ pub struct AppState {
     pub sign_in: SignInService,
     pub updates: UpdatesService,
     pub shares: Arc<ShareService>,
+    pub usage: UsageService,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -68,6 +70,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/auth/github/callback", get(github_callback))
         .route("/v1/auth/web/exchange", post(exchange_web_sign_in))
         .route("/v1/issues", post(report_issue).layer(DefaultBodyLimit::max(LOG_LIMIT + 64 * 1024)))
+        .route("/v1/usage", post(add_usage_mark))
         .route("/v1/auth/email/start", post(start_email_sign_in))
         .route("/v1/auth/email/verify", post(verify_email_sign_in))
         .route("/v1/auth/refresh", post(refresh_session))
@@ -244,6 +247,12 @@ async fn report_issue(State(state): State<AppState>, request: Request) -> ApiRes
     let (body, log) = read_report(request).await?;
     state.sign_in.report_issue(&body, log).await?;
     Ok(no_store(json_response(StatusCode::ACCEPTED, &json!({"accepted": true}))))
+}
+
+/// A copy of the app says it was used today. Nobody is named, so there is nothing to answer.
+async fn add_usage_mark(State(state): State<AppState>, JsonBody(body): JsonBody) -> ApiResult<Response> {
+    state.usage.add(&parse(&USAGE_MARK, body)?).await?;
+    Ok(no_store(StatusCode::NO_CONTENT.into_response()))
 }
 
 async fn start_email_sign_in(State(state): State<AppState>, JsonBody(body): JsonBody) -> ApiResult<Response> {
@@ -735,6 +744,7 @@ const STATIC_ROUTES: &[&str] = &[
     "/v1/auth/github/callback",
     "/v1/auth/web/exchange",
     "/v1/issues",
+    "/v1/usage",
     "/v1/auth/email/start",
     "/v1/auth/email/verify",
     "/v1/auth/refresh",

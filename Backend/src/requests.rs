@@ -72,6 +72,19 @@ pub static ISSUE_REPORT: LazyLock<Schema> = LazyLock::new(|| {
     ])
 });
 
+/// What an app's daily usage mark holds; `usage.rs` checks the values. Strict: nothing more may come along.
+pub static USAGE_MARK: LazyLock<Schema> = LazyLock::new(|| {
+    strict(vec![
+        ("platform", string_between(Some(1), Some(16))),
+        ("version", string_between(Some(1), Some(20))),
+        ("day", string_between(Some(10), Some(10))),
+        ("installWeek", string_between(Some(10), Some(10))),
+        ("isNew", Schema::Boolean),
+        ("isFirstOfWeek", Schema::Boolean),
+        ("isFirstOfMonth", Schema::Boolean),
+    ])
+});
+
 pub static AUTH_EMAIL_START_REQUEST: LazyLock<Schema> =
     LazyLock::new(|| object(vec![("email", string_between(Some(3), Some(254)))]));
 

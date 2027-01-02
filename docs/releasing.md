@@ -707,8 +707,8 @@ A person who does not want OpenArc to see the other browsers closes a folder wit
 
 ## Counting downloads
 
-The apps send no analytics, GitHub counts only what people take from GitHub, and the CDN counts nothing for us. So the
-server counts its own redirects: `openarc-usage.timer` runs `script/usage_counts.py count` every hour over Caddy's
+Copies in use are counted by the apps' [usage marks](usage-marks.md). Downloads are not: GitHub counts only what people
+take from GitHub, and the CDN counts nothing for us. So the server counts its own redirects: `openarc-usage.timer` runs `script/usage_counts.py count` every hour over Caddy's
 access log and keeps the totals of each UTC day by platform in `/var/lib/openarc-usage/daily.csv`.
 
 ```bash
@@ -721,8 +721,8 @@ Each kind has the day's different addresses and its requests:
 - `site`: a browser took an installer from the website. Robots, checksums and command-line clients are left out.
 - `update`: the app fetched an update, on the Mac also a delta.
 - `check`: the app asked for a newer version: Android at most every 6 hours, Windows and Linux at launch and every
-  6 hours, the Mac every hour. This is the nearest to copies in use, but mobile networks give one phone several
-  addresses a day, so on Android it is well above the number of devices.
+  6 hours, the Mac every hour. Mobile networks give one phone several addresses a day, so on Android it is well above
+  the number of devices.
 - `package`: apt, dnf or Flatpak read our Linux repositories. Those copies do not ask the feed.
 
 iPhone and iPad are in App Store Connect, and downloads from GitHub (Homebrew, Nix and the AUR too) in its

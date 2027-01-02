@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Daily counts of downloads and update checks by platform, from the server's access log.
+"""Daily counts of downloads and update checks by platform, from the server's access log, and the apps' usage marks.
 
 Files go out through a CDN that counts nothing for us, and the log keeps only its last hours, so the server
 counts every hour and keeps the totals of each UTC day.
 
   usage_counts.py count     on the server, from openarc-usage.timer: reads what the log gained since the last run
   usage_counts.py report    prints the server's table, --csv as it is stored
+  usage_counts.py marks     prints the copies in use: the apps' usage marks (docs/usage-marks.md) from the database
   usage_counts.py install   puts this script and its timer on the server
 
-`report` and `install` take the server's SSH destination from OPENARC_REPO_HOST and its key, if any, from
+`report`, `marks` and `install` take the server's SSH destination from OPENARC_REPO_HOST and its key, if any, from
 OPENARC_REPO_SSH_KEY. What is counted: docs/releasing.md, "Counting downloads".
 
 No address is stored. To count an address once a day, the state holds a keyed hash of it, and the key and the
@@ -243,6 +244,33 @@ def command_report(args: argparse.Namespace) -> None:
         print(f"{row['day']:<11}{row['platform']:<9}{cells}{'' if row['state'] == 'whole' else '  ' + row['state']}")
 
 
+# Marks say "first of this week" and "first of this month", so a week's or a month's copies are the sum of its days.
+MARKS = {
+    "Copies in use and new ones by day": """
+        SELECT day, platform, sum(count) FILTER (WHERE measure = 'day') AS in_use,
+            coalesce(sum(count) FILTER (WHERE measure = 'new'), 0) AS new
+        FROM usage_counts WHERE day > current_date - 14 GROUP BY 1, 2 ORDER BY 1, 2""",
+    "Copies in use by week (from Monday)": """
+        SELECT date_trunc('week', day)::date AS week, platform, sum(count) AS in_use
+        FROM usage_counts WHERE measure = 'week' AND day > current_date - 84 GROUP BY 1, 2 ORDER BY 1, 2""",
+    "Copies in use by month": """
+        SELECT to_char(day, 'YYYY-MM') AS month, platform, sum(count) AS in_use
+        FROM usage_counts WHERE measure = 'month' GROUP BY 1, 2 ORDER BY 1, 2""",
+    "Who comes back: copies in use by week of installation": """
+        SELECT label AS installed, date_trunc('week', day)::date AS week, sum(count) AS in_use
+        FROM usage_counts WHERE measure = 'cohort' AND day > current_date - 84 GROUP BY 1, 2 ORDER BY 1, 2""",
+    "Versions in use yesterday": """
+        SELECT platform, label AS version, sum(count) AS in_use
+        FROM usage_counts WHERE measure = 'version' AND day = current_date - 1 GROUP BY 1, 2 ORDER BY 1, 3 DESC""",
+}
+
+
+def command_marks(_: argparse.Namespace) -> None:
+    queries = "\n".join(f"\\echo '{title}'\n{query};" for title, query in MARKS.items())
+    command = "cd /home/agent/openarc && docker compose exec -T postgres psql -U openarc -v ON_ERROR_STOP=1 -P footer=off"
+    subprocess.run([*ssh(), command], check=True, input=queries.encode())
+
+
 def command_install(_: argparse.Namespace) -> None:
     here = Path(__file__).resolve().parent
     files = {
@@ -268,6 +296,7 @@ def main() -> None:
     report = commands.add_parser("report", help="print the server's table")
     report.add_argument("--csv", action="store_true")
     report.set_defaults(run=command_report)
+    commands.add_parser("marks", help="print the copies in use").set_defaults(run=command_marks)
     commands.add_parser("install", help="put the counter on the server").set_defaults(run=command_install)
     args = parser.parse_args()
     args.run(args)

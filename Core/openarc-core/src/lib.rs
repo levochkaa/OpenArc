@@ -82,6 +82,7 @@ pub mod today_groups;
 pub mod toolbar;
 pub mod top_sites;
 pub mod translation;
+pub mod usage_mark;
 pub mod userscripts;
 pub mod web;
 pub mod web_apps;

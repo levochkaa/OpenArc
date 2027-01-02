@@ -156,6 +156,32 @@ paths:
                   accepted: { type: boolean }
         default:
           $ref: "#/components/responses/Error"
+  /v1/usage:
+    post:
+      operationId: addUsageMark
+      tags: [System]
+      description: A copy of the app says, once a UTC day, that it was used. The server adds to totals by platform and keeps nothing of the mark; it names no device, account or person. A day more than one off the server's is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [platform, version, day, installWeek, isNew, isFirstOfWeek, isFirstOfMonth]
+              properties:
+                platform: { type: string, enum: [android, ios, ipados, macos, windows, linux] }
+                version: { type: string, pattern: '^\d{1,4}(\.\d{1,4}){1,3}$' }
+                day: { type: string, format: date }
+                installWeek: { type: string, format: date, description: The Monday of the week the copy was installed }
+                isNew: { type: boolean }
+                isFirstOfWeek: { type: boolean }
+                isFirstOfMonth: { type: boolean }
+      responses:
+        "204":
+          description: Counted.
+        default:
+          $ref: "#/components/responses/Error"
   /v1/auth/email/start:
     post:
       operationId: startEmailSignIn

@@ -22,6 +22,8 @@ pub enum Rule {
     /// Requests that send an email with a sign-in code.
     EmailCode,
     IssueReport,
+    /// A copy sends one a day; many phones of a carrier can share an address.
+    UsageMark,
     /// Allow a page with all 60 pictures, then pace further bucket reads.
     ShareImage,
 }
@@ -34,6 +36,7 @@ impl Rule {
             Self::ShareImage => (60.0, 2.0),
             Self::SignIn => (30.0, 0.5),
             Self::IssueReport => (3.0, 3.0 / 3600.0),
+            Self::UsageMark => (60.0, 1.0 / 60.0),
             Self::EmailCode => (5.0, 5.0 / 3600.0),
         }
     }
@@ -41,6 +44,8 @@ impl Rule {
     fn for_request(method: &Method, path: &str) -> &'static [Rule] {
         if *method == Method::POST && path == "/v1/issues" {
             &[Self::General, Self::IssueReport]
+        } else if *method == Method::POST && path == "/v1/usage" {
+            &[Self::General, Self::UsageMark]
         } else if *method == Method::POST && path == "/v1/auth/email/start" {
             &[Self::General, Self::SignIn, Self::EmailCode]
         } else if path.starts_with("/s/") && path.contains("/images/") {

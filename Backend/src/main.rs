@@ -21,6 +21,7 @@ mod signin;
 mod sync;
 mod time;
 mod updates;
+mod usage;
 
 use crate::account::{AccountService, AppleTokens};
 use crate::app::{AppState, router};
@@ -113,6 +114,7 @@ async fn serve() -> anyhow::Result<()> {
         account: account.clone(),
         sign_in,
         shares: shares.clone(),
+        usage: usage::UsageService::new(pool.clone()),
         updates: UpdatesService::new(config.clone(), http, GITHUB_API_URL, APP_STORE_LOOKUP_URL),
         auth,
         config: config.clone(),
