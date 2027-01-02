@@ -38,6 +38,23 @@ class TabPlacesTest {
     }
 
     @Test
+    fun `older cards recede behind one pulled down`() {
+        val row = TabRow(402f, 874f, 62f, 4, 1f)
+        assertEquals("flicked up", 0f, TabRow.recession(-120f), 0f)
+        for (index in 0..1) {
+            val rest = Pose().also { row.place(index, 2f, it) }
+            row.place(index, 2f, pose, TabRow.recession(175f))
+            assertTrue(pose.left < rest.left && pose.height < rest.height)
+            assertTrue(pose.dim > rest.dim && pose.caption < rest.caption)
+            assertEquals(rest.y, pose.y, 0f)
+            if (index == 1) {
+                assertEquals(8f, rest.left - pose.left, 2f)
+                assertEquals(0.99f, pose.height / rest.height, 0.005f)
+            }
+        }
+    }
+
+    @Test
     fun `a flick moves the row one card at least and a slow drag settles on the nearest`() {
         assertEquals(6, TabRow.landing(5.1f, 0.5f, isFlick = true))
         assertEquals(5, TabRow.landing(5.9f, -0.5f, isFlick = true))

@@ -452,6 +452,32 @@ import WebKit
     )
 }
 
+@MainActor @Test func olderSwitcherCardsRecedeBehindOnePulledDown() throws {
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    switcher.pageInsets.top = 62
+    let entries = (0..<4).map { BrowserMobileTabSwitcherView.Entry(id: "\($0)", title: "", urlString: "") }
+    switcher.setEntries(entries, focus: 2)
+    let cards = try entries.map { try #require(switcher.card(for: $0.id)) }
+    let rest = cards.map(\.frame)
+    let dim = cards[1].depthDim
+
+    switcher.recede(behind: "2", offset: 175)
+    let isStill = UIAccessibility.isReduceMotionEnabled
+    #expect(cards[2].frame == rest[2] && cards[3].frame == rest[3], "The newer card stays")
+    #expect(isStill || (6...10).contains(rest[1].minX - cards[1].frame.minX))
+    #expect(isStill || (0.985...0.995).contains(cards[1].frame.height / rest[1].height))
+    #expect(abs(cards[1].frame.midY - rest[1].midY) < 0.01)
+    #expect(isStill || cards[1].depthDim > dim)
+    #expect(isStill || cards[0].frame.minX < rest[0].minX && cards[0].frame.height < rest[0].height)
+
+    switcher.recede(behind: "2", offset: -120)
+    #expect(cards.map(\.frame) == rest, "A card flicked up moves no other")
+    switcher.recede(behind: "0", offset: 175)
+    #expect(cards.map(\.frame) == rest, "Nothing is behind the oldest card")
+    switcher.recede(behind: "gone", offset: 175)
+    #expect(cards.map(\.frame) == rest)
+}
+
 @MainActor @Test func mobileSwitcherCardsOutrunTheDraggingFinger() {
     let width: CGFloat = 402
     let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: width, height: 874))

@@ -116,6 +116,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private weak var liftGesture: UIPanGestureRecognizer?
     private var liftedCard: Card?
     private var liftedID: String?
+    /// The card of the row pulled down and how far it is: the older ones recede behind it.
+    private var pulled: (id: String, offset: CGFloat)?
     /// Brings the row to rest on a card after a flick, faster than the
     /// scroll view's own deceleration.
     private var settleLink: CADisplayLink?
@@ -257,11 +259,15 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     /// How much smaller an older card is than the one in the middle, `back`
-    /// steps behind it: a little one back, much more two back.
-    static func olderCardScale(back: CGFloat) -> CGFloat {
-        let back = min(max(back, 0), 2)
+    /// steps behind it: a little one back, much more two back. `recession`
+    /// takes it further back.
+    static func olderCardScale(back: CGFloat, recession: CGFloat = 0) -> CGFloat {
+        let back = min(max(back, 0), 2) + recession
         return 1 - 0.0065 * back - 0.0125 * back * back
     }
+
+    /// How many steps the older cards go back behind a card pulled `offset` points down.
+    nonisolated static func recession(offset: CGFloat) -> CGFloat { max(offset, 0) / 700 }
 
     /// A card follows the finger up; pulled down it keeps up at first and
     /// gives harder further, never past 175 points.
@@ -703,20 +709,29 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func layoutCards(where includes: (String) -> Bool = { _ in true }) {
         let tiles = isGrid ? grid : nil
         cardsLayer.bounds.origin.y = isGrid ? scroller.contentOffset.y : 0
+        let pulledIndex = pulled.flatMap { pulled in entries.firstIndex { $0.id == pulled.id } } ?? 0
         for (index, entry) in entries.enumerated() where includes(entry.id) {
             guard let card = cards[entry.id], card !== liftedCard, !card.isDetached else { continue }
-            let frame = tiles?.frame(at: index) ?? rowFrame(index: index, position: position)
+            let recession = index < pulledIndex ? Self.recession(offset: pulled?.offset ?? 0) : 0
+            let frame = tiles?.frame(at: index) ?? rowFrame(index: index, position: position, recession: recession)
             card.bounds.size = frame.size
             card.center = CGPoint(x: frame.midX, y: frame.midY)
             card.gridShare = isGrid ? 1 : 0
             let offset = CGFloat(index) - position
-            card.titleAlpha = isGrid ? 1 : (offset < 0 ? max(0, 1 + 0.32 * offset) : min(1, max(0, 2 - offset)))
+            let titleAlpha = (offset < 0 ? 1 + 0.32 * offset : min(1, 2 - offset)) - 0.32 * recession
+            card.titleAlpha = isGrid ? 1 : max(0, titleAlpha)
             card.nameAlpha = isGrid ? 1 : max(0, 1 - abs(offset) * 1.4)
-            card.depthDim = isGrid ? 0 : 0.17 * min(max(-offset, 0), 2)
+            card.depthDim = isGrid ? 0 : 0.17 * (min(max(-offset, 0), 2) + recession)
             card.titleRoom = !isGrid && index + 1 < entries.count
                 ? rowFrame(index: index + 1, position: position).minX - frame.minX
                 : nil
         }
+    }
+
+    /// The cards older than `id` go back as it is pulled `offset` points down.
+    func recede(behind id: String, offset: CGFloat) {
+        pulled = UIAccessibility.isReduceMotionEnabled ? nil : (id, offset)
+        layoutCards()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -856,7 +871,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         return min(max(0, tile.midY - center), grid.contentHeight - bounds.height)
     }
 
-    private func rowFrame(index: Int, position: CGFloat) -> CGRect {
+    private func rowFrame(index: Int, position: CGFloat, recession: CGFloat = 0) -> CGRect {
         let size = cardSize
         let offset = CGFloat(index) - position
         let width = bounds.width
@@ -866,22 +881,20 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         let between = min(max(position, 0), 1) * min(max(lastIndex - position, 0), 1)
         let centeredX = (width - size.width) / 2
         let focusedX = centeredX + (width * 0.211 - centeredX) * between
-        let x: CGFloat
-        if offset >= 0 {
-            x = focusedX + offset * width * Self.forwardStep
+        // The older cards bunch up toward the left edge, closer still at the row's end.
+        let k: CGFloat = 1.16
+        let spread = width * Self.backwardStep * (0.76 + 0.24 * between) / (1 - exp(-k))
+        var x = focusedX - spread * (1 - exp(k * (min(offset, 0) - recession)))
+        if offset > 0 {
+            x += offset * width * Self.forwardStep
                 // The newest card leaves more of the one before it in view.
                 + (index == entries.count - 1 ? min(offset, 1) * between * width * Self.newestExtraStep : 0)
-        } else {
-            // The older cards bunch up toward the left edge, closer still at the row's end.
-            let k: CGFloat = 1.16
-            let spread = width * Self.backwardStep * (0.76 + 0.24 * between) / (1 - exp(-k))
-            x = focusedX - spread * (1 - exp(k * offset))
         }
         let y = (bounds.height - size.height) / 2 + bounds.height * 0.0157
         let frame = CGRect(x: x, y: y, width: size.width, height: size.height)
         // Older cards recede a little into the stack: their left edges keep
         // their places in the row, their middles stay level.
-        let shrink = Self.olderCardScale(back: -offset)
+        let shrink = Self.olderCardScale(back: -offset, recession: recession)
         return CGRect(
             x: frame.minX, y: frame.minY + frame.height * (1 - shrink) / 2,
             width: frame.width * shrink, height: frame.height * shrink,
@@ -1070,6 +1083,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             let translation = gesture.translation(in: self).y
             let y = Self.liftedOffset(translation: translation)
             card.center = CGPoint(x: frame.midX, y: frame.midY + y)
+            recede(behind: id, offset: y)
         case .cancelled, .ended, .failed:
             let translation = gesture.translation(in: self).y
             let velocity = gesture.velocity(in: self).y
@@ -1081,12 +1095,15 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
                     ? velocity
                     : velocity * (1 - pow(tanh(translation / 175), 2))
                 let distance = frame.midY - card.center.y
+                pulled = nil
                 UIView.browserSpring(
                     springDuration: 0.29, bounce: 0.1,
                     initialSpringVelocity: abs(distance) > 0.5 ? speed / distance : 0, delay: 0,
                     options: [.allowUserInteraction, .beginFromCurrentState],
                 ) {
                     card.center = CGPoint(x: frame.midX, y: frame.midY)
+                    self.layoutCards()
+                    self.cardsLayer.layoutIfNeeded()
                 }
             }
         default: break
@@ -1119,12 +1136,14 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         // the newer one slides in instead.
         let newPosition = clampedPosition(position > CGFloat(index) - 0.5 ? position - 1 : position)
         let step = bounds.width * Self.scrollStep
+        pulled = nil
         UIView.browserSpring(
             springDuration: Self.closeDuration, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
         ) {
             self.position = newPosition
             self.layoutCards()
+            self.cardsLayer.layoutIfNeeded()
         }
         scroller.contentSize.width = bounds.width + step * CGFloat(max(entries.count - 1, 0))
         scroller.contentOffset.x = newPosition * step

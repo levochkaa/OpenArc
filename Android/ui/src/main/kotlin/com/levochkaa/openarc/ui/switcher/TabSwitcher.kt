@@ -740,8 +740,17 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
 
     /** Where the card belongs when nothing moves it. */
     private fun place(index: Int, pose: Pose) {
-        if (isGrid) grid.place(index, scroll.offset, pose) else row.place(index, position, pose)
+        if (isGrid) grid.place(index, scroll.offset, pose) else row.place(index, position, pose, recession(index))
         if (painter.isRtl) pose.x = width - pose.x
+    }
+
+    /** The cards behind one pulled down recede, and come back with it. */
+    private fun recession(index: Int): Float {
+        if (!Motion.isOn) return 0f
+        var pulled = 0f
+        // The cards further back are buried.
+        for (newer in index + 1..min(index + TabRow.NEAR, tabs.lastIndex)) pulled = max(pulled, tabs[newer].dragY)
+        return TabRow.recession(pulled / density)
     }
 
     private fun updatePoses() {
