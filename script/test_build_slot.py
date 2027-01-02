@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,62 @@ class Queue(unittest.TestCase):
             if (found := HEAVY.search(code)) and "build_slot" not in text:
                 around.append(f"{name}: {found[0]}")
         self.assertEqual(around, [], "take a slot (docs/build-slots.md), or say in ELSEWHERE why not")
+
+
+@unittest.skipUnless(sys.platform == "darwin", "the Mac's builds")
+class HostFirst(unittest.TestCase):
+    """The build host has a queue of its own: nobody may wait there while holding a slot of this Mac."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.log = self.root / "log"
+        (self.root / "script").mkdir()
+        for name in ("build.sh", "script/sparkle_tools.sh", "script/build_slot.sh", "script/rust_core.sh",
+                     "script/rust_env.sh"):
+            shutil.copy(SCRIPT.parent / name, self.root / name)
+        # A slot ends the run here: what the scripts did before is what counts.
+        self.stub("script/build_slot.py", "import os\nopen(os.environ['LOG'], 'a').write('slot\\n')\n")
+
+    def stub(self, name: str, text: str) -> None:
+        path = self.root / name
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o755)
+
+    def start(self, *command: str, **more: str) -> tuple[int, list[str]]:
+        clean = {name: value for name, value in os.environ.items()
+                 if not name.startswith(("MAC_SLOT", "OPENARC_")) and name not in ("CONFIGURATION", "ARCHS")}
+        done = subprocess.run(command, cwd=self.root, env={**clean, "LOG": str(self.log), **more}, timeout=30,
+                              capture_output=True, text=True)
+        return done.returncode, self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
+
+    def stub_core(self, status: int = 0) -> None:
+        self.stub("script/rust_core.sh", f'#!/bin/bash\necho "$1 $CONFIGURATION $ARCHS" >>"$LOG"\nexit {status}\n')
+
+    def test_a_build_goes_to_the_host_before_it_takes_a_slot(self):
+        self.stub_core()
+        self.assertEqual(self.start("./build.sh", "build"), (0, [f"prepare Debug {os.uname().machine}", "slot"]))
+
+    def test_a_local_release_prepares_both_of_its_builds(self):
+        self.stub_core()
+        self.assertEqual(self.start("./build.sh", "local-release"),
+                         (0, [f"prepare Debug {os.uname().machine}", "prepare Release arm64", "slot"]))
+
+    def test_a_core_that_does_not_compile_takes_no_slot(self):
+        self.stub_core(101)
+        self.assertEqual(self.start("./build.sh", "build")[1], [f"prepare Debug {os.uname().machine}"])
+
+    def test_a_host_that_went_away_leaves_the_core_to_this_mac(self):
+        self.stub_core(255)
+        self.assertEqual(self.start("./build.sh", "build")[1][-1], "slot")
+
+    def test_inside_a_slot_the_core_never_goes_to_the_host(self):
+        self.stub("script/build_host.sh", '#!/bin/bash\necho "$1" >>"$LOG"\nmkdir -p .build/rust-core/host\n')
+        (self.root / "Core").mkdir()
+        named = {"OPENARC_CORE_BUILD_HOST": "somewhere"}
+        self.assertEqual(self.start("script/rust_core.sh", "prepare", MAC_SLOT_HELD=f"build:{os.getpid()}", **named), (0, []))
+        self.assertEqual(self.start("script/rust_core.sh", "prepare", **named), (0, ["answers", "run"]))
 
 
 class Slots(unittest.TestCase):

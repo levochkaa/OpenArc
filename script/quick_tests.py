@@ -45,6 +45,7 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent import futures
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -273,7 +274,7 @@ def host(part: Part, command: str, limit: int = LIMIT) -> subprocess.CompletedPr
 
 
 class Tree:
-    """The build host's tree with this checkout's sources in it, kept for this run while it lasts."""
+    """The build host's tree with this checkout's sources in it, kept while this run has parts that build there."""
 
     def __init__(self, out: Path):
         self.part = Part("host", "sources", out)
@@ -290,7 +291,7 @@ class Tree:
 
     def _open(self) -> None:
         folder = str(Path(TREE).parent)
-        # The lock is this connection's: it ends with the run, however that ends.
+        # The lock is this connection's: it ends with the run at the latest, however that ends.
         self.holder = subprocess.Popen(
             ["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", BUILD_HOST,
              f"mkdir -p {TREE} && exec 9>{folder}/.lock && {{ flock -n 9 || {{ echo waiting; flock 9; }}; }} && "
@@ -593,6 +594,7 @@ def main() -> int:
         with ThreadPoolExecutor(32) as pool:
             if {"linux", "windows", "walks"} & set(lanes):
                 pool.submit(tree.open)
+            there = []
             for lane in lanes:
                 for name, work in parts_of(lane, tree, options.only).items():
                     if wanted.get(lane) and name not in wanted[lane]:
@@ -600,7 +602,12 @@ def main() -> int:
                     part = Part(lane, name, out)
                     part.log.unlink(missing_ok=True)
                     parts.append(part)
-                    pool.submit(part.run, turn.before(work) if lane in ("mac", "server") else work)
+                    done = pool.submit(part.run, turn.before(work) if lane in ("mac", "server") else work)
+                    if lane in ("linux", "windows", "walks"):
+                        there.append(done)
+            # Other runs wait for the tree, and the parts left here may wait long for this Mac's slot.
+            futures.wait(there)
+            tree.close()
     finally:
         turn.held.close()
         tree.close()

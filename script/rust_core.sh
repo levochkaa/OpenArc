@@ -29,6 +29,8 @@ Actions:
               phase runs it.
   build       Build the library for --platform (macosx, iphoneos, iphonesimulator; default macosx), for the Release
               app, or with --debug for the Debug one.
+  prepare     Have the Linux build host compile what `build` takes from there, if it goes there. ./build.sh does this
+              before it waits for a slot on this Mac.
   compile     On the Linux build host: what `build` needs, for the Mac to put together. `build` calls it there.
   bindings    Build for macOS and rewrite the Swift bindings.
   check       Fail when the checked-in bindings differ from the Rust sources.
@@ -229,10 +231,12 @@ host_build_is_current() {
   [[ -f "$HOST_DIR/$1-$configuration" && "$(<"$HOST_DIR/$1-$configuration")" == "$(build_fingerprint "${targets[@]}")" ]]
 }
 
-# Whether `build` compiles on the build host.
+# Whether `build` compiles on the build host. Not from inside a slot of this Mac: the host has a queue of its own, and a
+# slot would stay taken, with nothing running in it, until the turn comes there. `prepare` went there before.
 builds_on_host() {
   local host="${OPENARC_CORE_BUILD_HOST:-}"
   [[ "$(uname)" == Darwin && "$host" != local ]] || return 1
+  ! openarc_in_build_slot || return 1
   [[ -n "$host" || "$configuration" != Debug ]] || return 1
   OPENARC_PART_HOST="$host" "$ROOT_DIR/script/build_host.sh" answers
 }
@@ -390,6 +394,9 @@ case "$action" in
     platform="${PLATFORM_NAME:?Xcode sets PLATFORM_NAME}"
     build_library "$platform"
     refresh_bindings "$platform"
+    ;;
+  prepare)
+    ! builds_on_host || compile_on_host "$platform"
     ;;
   build)
     ! builds_on_host || compile_on_host "$platform"

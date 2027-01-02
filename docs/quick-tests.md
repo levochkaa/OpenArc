@@ -29,7 +29,7 @@ of the iOS app (`./build.sh ios-test`) and the phone and tablet journeys (`scrip
 ## Linux and Windows
 
 Both build in one tree on the build host, `/Users/lev/OpenArcTests/tree`, which every checkout shares, so a new worktree
-starts warm. One run at a time has it; the next says that it waits. The laptop gets the test programs and the files they
+starts warm. One run at a time has it, until its Linux and Windows parts are done; the next says that it waits. The laptop gets the test programs and the files they
 read at the same path of its C: drive: the paths compiled into the tests hold there too.
 
 On Windows nothing opens a window or takes the pointer, so a run disturbs nobody at the laptop, unlike

@@ -209,6 +209,22 @@ case "$CONFIGURATION" in
     ;;
 esac
 
+# The architectures the Rust core is built for with the Mac app.
+rust_core_archs() {
+  if [[ "$1" == Release ]]; then echo "${OPENARC_MAC_ARCHS:-arm64 x86_64}"; else uname -m; fi
+}
+
+# The Rust core for the Mac app's build of configuration $1, compiled on the build host when it goes there. Before the
+# slot: a build that waits for its turn on the host would keep the slot from those who have work for this Mac.
+prepare_rust_core() {
+  local status=0
+  openarc_build_slots_on && ! openarc_in_build_slot || return 0
+  CONFIGURATION="$1" ARCHS="$(rust_core_archs "$1")" "$ROOT_DIR/script/rust_core.sh" prepare || status=$?
+  # Cargo's own failure would come again here; a host that went away leaves the core to this Mac.
+  [[ "$status" != 101 ]] || exit "$status"
+  [[ "$status" == 0 ]] || echo "note: the build host did not compile the Rust core; it builds here" >&2
+}
+
 # Heavy work waits for its turn among all checkouts on this Mac (docs/build-slots.md): the script starts again in a slot.
 case "$action" in
   local-release)
@@ -216,6 +232,8 @@ case "$action" in
     local_release_jobs=$(($(/usr/sbin/sysctl -n hw.ncpu) / 4))
     [[ "$local_release_jobs" -ge 2 ]] || local_release_jobs=2
     openarc_in_build_slot || export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$local_release_jobs}"
+    prepare_rust_core Debug
+    OPENARC_MAC_ARCHS=arm64 prepare_rust_core Release
     openarc_take_build_slot "$ROOT_DIR/build.sh" "$action" ${options[@]+"${options[@]}"}
     ;;
   ios-build)
@@ -230,6 +248,7 @@ case "$action" in
     openarc_take_build_slot "$ROOT_DIR/build.sh" "$action" ${options[@]+"${options[@]}"}
     ;;
   build|test)
+    [[ "$action" != build ]] || prepare_rust_core "$CONFIGURATION"
     openarc_take_build_slot "$ROOT_DIR/build.sh" "$action" ${options[@]+"${options[@]}"}
     ;;
   ios-test)
@@ -477,10 +496,7 @@ finish_gpui_shell() {
 # there: a head start, beside the shell, while Xcode plans its build. A failure is reported by the "Build Rust Core"
 # phase, which runs the same build.
 start_rust_core() {
-  local archs
-  archs="$(uname -m)"
-  [[ "$CONFIGURATION" != "Release" ]] || archs="${OPENARC_MAC_ARCHS:-arm64 x86_64}"
-  CONFIGURATION="$CONFIGURATION" ARCHS="$archs" "$ROOT_DIR/script/rust_core.sh" build >/dev/null 2>&1 &
+  CONFIGURATION="$CONFIGURATION" ARCHS="$(rust_core_archs "$CONFIGURATION")" "$ROOT_DIR/script/rust_core.sh" build >/dev/null 2>&1 &
   rust_core_pid=$!
 }
 

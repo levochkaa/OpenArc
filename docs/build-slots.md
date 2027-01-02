@@ -40,6 +40,8 @@ script/build_slot.py -- cargo build      # a slot for a heavy command no script 
 - After 10 minutes the simulator starts even with too many running, so threads that keep theirs cannot block each other
   for good. `script/mobile_journeys.py` waits for its first one only and plays on fewer when there is no room.
 - Work on the build host takes no slot here but one of the host's own (`~/.cache/mac-slot` there).
+- Nobody waits for the host while holding a slot here: `./build.sh build` has the Rust core compiled there first
+  (`script/rust_core.sh prepare`), then waits for this Mac. When the sources change in between, the core builds here.
 - `./build.sh run` and `script/android.sh gallery` hold a slot for the build, not while the app is open.
 
 `MAC_SLOT_BUILDS`, `MAC_SLOT_SIMS`, `MAC_SLOT_SIM_IDLE` and `MAC_SLOT_SIM_WAIT` (seconds) change the limits for one

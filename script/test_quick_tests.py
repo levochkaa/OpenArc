@@ -9,8 +9,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -55,6 +57,18 @@ class QuickTests(unittest.TestCase):
             "FAIL walk-83812  8.0 s\n     no end\n46 of 48 walks passed in 60.0 s, 200 steps each\n", 1))
         self.assertEqual((self.part.passed, self.part.failures[0]), (46, "walk-7: panicked at a.rs"))
         self.assertIn("walks --walks 1 --seed 83812", self.part.failures[1])
+
+    def test_the_hosts_tree_goes_back_while_this_mac_still_waits(self):
+        returned = threading.Event()
+        seen = []
+        works = {"linux": lambda part: None, "mac": lambda part: seen.append(returned.wait(10))}
+        with (mock.patch.object(quick_tests.Tree, "open"), mock.patch.object(quick_tests.Turn, "wait"),
+              mock.patch.object(quick_tests.Tree, "close", lambda tree: returned.set()),
+              mock.patch.object(quick_tests, "parts_of", lambda lane, tree, words: {"tests": works[lane]}),
+              mock.patch.object(sys, "argv", ["quick_tests.py", "mac", "linux", "--out", str(self.part.log.parent)]),
+              contextlib.redirect_stdout(io.StringIO())):
+            self.assertEqual(quick_tests.main(), 0)
+        self.assertEqual(seen, [True])
 
     def test_a_part_that_cannot_run_fails(self):
         def work(_):
