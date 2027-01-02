@@ -107,7 +107,9 @@ Things to know when changing it:
 - A bar that hides fully leaves the page under the gesture line. `ChromiumPage.leaveRoom` then gives the page the system
   bar's height as its safe area (`setDisplayCutoutSafeArea`, in dp), which a bar above that height takes back.
 - The pages' view keeps its size under the keyboard, so the keyboard counts as Chrome's strip above the keyboard would
-  (`overlayKeyboard`), and only while a page has the focus.
+  (`overlayKeyboard`), and only while a page has the focus. It counts from the bar up, which stays where it is under the
+  keyboard (`cover`), so the page gets smaller once. It used to grow again as the bar's room went, a third of a second later,
+  and a page that takes this for a closed keyboard gave up its field.
 - Tabs are Chrome's, but the app's own model restores them: a restored page is a name and an address until it shows.
 - Every live page has a process of its own, and nothing in Chrome's Java ends one before Android is short of memory: fifty
   tabs took 4.6 GB on a 6 GB tablet. `SleepingPages` keeps the pages shown last and puts the others to sleep through

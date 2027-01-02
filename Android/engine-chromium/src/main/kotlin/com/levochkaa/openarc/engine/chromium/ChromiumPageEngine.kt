@@ -52,7 +52,6 @@ import org.chromium.components.embedder_support.util.UrlConstants
 import org.chromium.content_public.browser.WebContents
 import org.chromium.printing.PrintManagerDelegateImpl
 import org.chromium.printing.PrintingControllerImpl
-import org.chromium.ui.KeyboardVisibilityDelegate
 import org.chromium.ui.base.WindowAndroid
 import org.chromium.url.GURL
 import uniffi.openarc_core.coreFaviconRankedUrls
@@ -96,8 +95,12 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
     private var maximumInsets = PageInsets()
     private var finding: ChromiumPage? = null
 
-    /** The keyboard is up for the page and covers the bar. */
-    private var isTyping = false
+    /** How far up from the window's bottom edge the page's keyboard reaches; 0 without one. */
+    private var keyboard = 0
+    private val covered = ObservableSuppliers.createNonNull(0)
+
+    /** The keyboard is up for the page and covers the bar. A PDF's viewer lifts its search over it by itself. */
+    private val isTyping get() = keyboard > 0 && selected?.pdf == null
 
     /** Null until Chromium's native side runs, and after the window closes. */
     internal var selector: TabModelSelector? = null
@@ -127,13 +130,6 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         selector.addObserverToAllModels(TabsObserver())
         activity.fullscreenManager.addObserver(Fullscreen())
         activity.windowAndroid?.let(::overlayKeyboard)
-        activity.windowAndroid?.keyboardDelegate?.addKeyboardVisibilityListener(
-            object : KeyboardVisibilityDelegate.KeyboardVisibilityListener {
-                // The viewer for PDF files lifts its search over the keyboard by itself, from where the bar leaves it.
-                override fun keyboardVisibilityChanged(isVisible: Boolean) =
-                    type(isVisible && view.hasFocus() && selected?.pdf == null)
-            },
-        )
         activity.lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 // A page that ended behind another app loads again now.
@@ -162,19 +158,29 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
      * leaves the page alone. Chromium counts it from the system's bar up, and the pages go on behind that bar.
      */
     private fun overlayKeyboard(window: WindowAndroid) {
-        val keyboard = window.insetObserver?.supplierForKeyboardInset ?: return
-        val covered = ObservableSuppliers.createNonNull(0)
-        keyboard.addSyncObserver {
-            val height = if (it > 0 && view.hasFocus()) it + systemBar else 0
-            val isTaller = height > covered.get()
-            covered.set(height)
+        val inset = window.insetObserver?.supplierForKeyboardInset ?: return
+        inset.addSyncObserver {
+            val isTaller = it > 0 && it + systemBar > keyboard
+            keyboard = if (it > 0 && view.hasFocus()) it + systemBar else 0
+            cover()
             view.removeCallbacks(revealField)
-            if (isTaller) view.postDelayed(revealField, REVEAL_TIME)
+            if (isTaller && keyboard > 0) view.postDelayed(revealField, REVEAL_TIME)
         }
         window.applicationBottomInsetTracker.run {
             setKeyboardInsetSupplier(null)
             setKeyboardAccessoryInsetSupplier(covered)
         }
+    }
+
+    /**
+     * The page ends at the bar, or where scrolling has left it. That stays as it is under the keyboard while the person types,
+     * and only what the keyboard covers beyond it counts. So the page gets smaller once and never larger: some sites, Google's among them,
+     * take a page that grows for a keyboard that was closed, and close it.
+     */
+    private fun cover() {
+        applyBarRule()
+        val bar = if (hasNoBar) 0 else if (isBarDown) minimumInsets.bottom else maximumInsets.bottom
+        covered.set((keyboard - bar).coerceAtLeast(0))
     }
 
     /**
@@ -536,6 +542,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         minimumInsets = minimum
         maximumInsets = maximum
         placeControls()
+        cover()
     }
 
     /** Chromium takes the bottom bar for its own, so what a site fixes to the bottom stands on it and moves with it. */
@@ -580,7 +587,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
     override fun scrollOffset(id: String): Int = pages[id]?.scrollOffset ?: 0
 
-    private val hasNoBar get() = view.isFullscreen || isTyping
+    private val hasNoBar get() = view.isFullscreen
 
     // The bar moves with the page in Chromium's compositor (bottom-bar-scroll.patch), and the browser's follows.
 
@@ -593,8 +600,22 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
 
     override val movesBar get() = true
 
-    override fun setBarCollapses(collapses: Boolean) =
-        barRule.set(if (collapses) BrowserControlsState.BOTH else BrowserControlsState.SHOWN)
+    private var barCollapses = true
+
+    override fun setBarCollapses(collapses: Boolean) {
+        barCollapses = collapses
+        applyBarRule()
+    }
+
+    private fun applyBarRule() =
+        barRule.set(
+            when {
+                !barCollapses -> BrowserControlsState.SHOWN
+                !isTyping -> BrowserControlsState.BOTH
+                isBarDown -> BrowserControlsState.HIDDEN
+                else -> BrowserControlsState.SHOWN
+            },
+        )
 
     override fun showBar(isAnimated: Boolean) {
         isBarDown = false
@@ -620,12 +641,6 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
         listener?.onBar(page.id, down)
     }
 
-    private fun type(isTyping: Boolean) {
-        if (this.isTyping == isTyping) return
-        this.isTyping = isTyping
-        placeControls()
-    }
-
     override fun setPullOffset(offset: Float) {
         view.pull = offset
     }
@@ -639,6 +654,7 @@ class ChromiumPageEngine internal constructor(internal val engine: ChromiumEngin
             if (view.isFullscreen == isFullscreen) return
             view.isFullscreen = isFullscreen
             placeControls()
+            cover()
             placeTop()
             page(tab)?.let { listener?.onFullscreen(it.id, isFullscreen) }
         }
