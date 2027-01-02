@@ -8,4 +8,4 @@ No iPad, mantenha as guias na barra lateral e arraste-as entre as janelas. No iP
 
 Faça login para sincronizar espaços, guias e pastas com seu Mac. Histórico, senhas, cookies e dados do site nunca são sincronizados. Sem uma conta, tudo fica no seu dispositivo.
 
-Sem anúncios, análises ou relatórios de falhas.
+Sem anúncios nem relatórios de falhas.

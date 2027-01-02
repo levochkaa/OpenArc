@@ -8,4 +8,4 @@ Na iPadu držite svoje kartice na bočnoj traci i povlačite ih između prozora.
 
 Prijavite se kako biste sinkronizirali prostore, kartice i mape s vašim Mac računalom. Povijest, lozinke, kolačići i podaci web-mjesta nikad se ne sinkroniziraju. Bez računa sve ostaje na vašem uređaju.
 
-Nema oglasa, analitike ili izvješća o padu programa.
+Nema oglasa ni izvješća o padu programa.

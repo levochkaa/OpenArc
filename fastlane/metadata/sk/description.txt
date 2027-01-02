@@ -8,4 +8,4 @@ Na iPade ponechajte karty na bočnom paneli a presúvajte ich medzi oknami. Na i
 
 Prihláste sa na synchronizáciu priestorov, kariet a priečinkov s Macom. História, heslá, súbory cookie a údaje stránok sa nikdy nesynchronizujú. Bez účtu zostane všetko na vašom zariadení.
 
-Žiadne reklamy, analýzy ani správy o zlyhaní.
+Žiadne reklamy ani správy o zlyhaní.

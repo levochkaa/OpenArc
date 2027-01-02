@@ -8,4 +8,4 @@ Sur iPad, conservez vos onglets dans la barre latérale et faites-les glisser en
 
 Connectez-vous pour synchroniser les espaces, les onglets et les dossiers avec votre Mac. L'historique, les mots de passe, les cookies et les données du site ne sont jamais synchronisés. Sans compte, tout reste sur votre appareil.
 
-Pas de publicités, d'analyses ou de rapports d'erreur.
+Pas de publicités ni de rapports d'erreur.

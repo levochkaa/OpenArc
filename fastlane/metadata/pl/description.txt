@@ -8,4 +8,4 @@ Na iPadzie trzymaj karty na pasku bocznym i przeciągaj je między oknami. Na iP
 
 Zaloguj się, aby synchronizować przestrzenie, karty i foldery z komputerem Mac. Historia, hasła, pliki cookie i dane witryn nigdy nie są synchronizowane. Bez konta wszystko pozostaje na Twoim urządzeniu.
 
-Żadnych reklam, analiz i raportów o awariach.
+Żadnych reklam ani raportów o awariach.

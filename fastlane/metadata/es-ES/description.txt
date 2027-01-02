@@ -8,4 +8,4 @@ En iPad, mantén tus pestañas en la barra lateral y arrástralas entre ventanas
 
 Inicia sesión para sincronizar espacios, pestañas y carpetas con tu Mac. El historial, las contraseñas, las cookies y los datos del sitio nunca se sincronizan. Sin una cuenta, todo permanece en tu dispositivo.
 
-Sin anuncios, análisis ni informes de fallos.
+Sin anuncios ni informes de fallos.

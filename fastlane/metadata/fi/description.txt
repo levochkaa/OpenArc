@@ -8,4 +8,4 @@ Pidä iPadissa välilehdet sivupalkissa ja vedä niitä ikkunoiden välillä. Av
 
 Kirjaudu sisään synkronoidaksesi tilat, välilehdet ja kansiot Macin kanssa. Historiaa, salasanoja, evästeitä ja sivuston tietoja ei koskaan synkronoida. Ilman tiliä kaikki jää laitteellesi.
 
-Ei mainoksia, analytiikkaa tai virheraportteja.
+Ei mainoksia eikä virheraportteja.

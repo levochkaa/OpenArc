@@ -8,4 +8,4 @@ iPaden tartsa a lapokat az oldalsávon, és húzza őket az ablakok között. Az
 
 Jelentkezzen be a terek, lapok és mappák szinkronizálásához Mac számítógépével. Az előzmények, a jelszavak, a cookie-k és a webhelyadatok soha nem szinkronizálódnak. Fiók nélkül minden az eszközén marad.
 
-Nincsenek hirdetések, elemzések vagy összeomlási jelentések.
+Nincsenek hirdetések vagy összeomlási jelentések.

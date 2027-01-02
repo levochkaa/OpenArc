@@ -8,4 +8,4 @@ Trên iPad, giữ các tab của bạn ở thanh bên và kéo chúng giữa cá
 
 Đăng nhập để đồng bộ hóa không gian, tab và thư mục với máy Mac của bạn. Lịch sử, mật khẩu, cookie và dữ liệu trang web không bao giờ được đồng bộ hóa. Nếu không có tài khoản, mọi thứ vẫn còn trên thiết bị của bạn.
 
-Không có quảng cáo, phân tích hoặc báo cáo sự cố.
+Không có quảng cáo hoặc báo cáo sự cố.

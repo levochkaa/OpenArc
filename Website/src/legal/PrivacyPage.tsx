@@ -5,7 +5,7 @@ export function PrivacyPage() {
   const { t } = useSite();
   const marks = useMarks();
   return (
-    <TextPage title={t("Privacy Policy")} effective="2026-12-27">
+    <TextPage title={t("Privacy Policy")} effective="2027-01-02">
       <p>
         {rich(t(`OpenArc is an open-source browser created by Lev Poznyakov. This policy covers the OpenArc apps for Mac,
             Windows, Linux, iPhone, iPad and Android, the sync and update service at api.openarcbrowser.app, and this
@@ -15,12 +15,21 @@ export function PrivacyPage() {
       <h2>{t("Without an account")}</h2>
       <p>
         {t(`Your Spaces, tabs, history, passwords and website data stay on your device. The app shows no ads and sends
-            no analytics or crash reports. On Android, OpenArc keeps no passwords: the password manager you turned on
+            no crash reports. On Android, OpenArc keeps no passwords: the password manager you turned on
             in the system does.`)}
       </p>
       <p>
         {t(`Websites you visit, the search engine you choose and the extensions you install receive information under
             their own terms, as in any browser.`)}
+      </p>
+
+      <h2>{t("Anonymous Usage Count")}</h2>
+      <p>
+        {t(`Once a day, when you use the app, it tells api.openarcbrowser.app that it was used: the system, the app's
+            version, the week you installed it, and whether this is the first time this week, this month or at all.
+            This has no ID and nothing about you, your account or the pages you visit, and the server only adds it to
+            totals. Like any web request, it reveals your IP address, but the server does not write it down. The count
+            is on from the start, and you can turn it off in the app's privacy settings.`)}
       </p>
 
       <h2>{t("With a sync account")}</h2>
