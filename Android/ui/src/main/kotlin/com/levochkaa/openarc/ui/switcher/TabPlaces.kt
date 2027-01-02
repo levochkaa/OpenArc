@@ -102,11 +102,14 @@ class TabRow(private val width: Float, private val height: Float, topInset: Floa
     /** The finger's travel that moves the row one card. */
     val step = max(width * 0.345f, 1f)
 
-    /** [recession] is how many steps further back the card goes, behind one pulled down. */
+    /** How far up a card in the middle goes until it is off the top. */
+    val wayOff = height / 2 + height * 0.0157f + cardHeight / 2
+
+    /** [recession] is how many steps further back an older card goes behind one pulled down, or forward, below zero. */
     fun place(index: Int, position: Float, pose: Pose, recession: Float = 0f) {
         val offset = index - position
         // Older cards recede a little into the stack: their leading edges keep their places in the row.
-        val back = (-offset).coerceIn(0f, 2f) + recession
+        val back = (-offset + min(recession, 0f)).coerceIn(0f, 2f) + max(recession, 0f)
         val shrink = 1 - 0.0065f * back - 0.0125f * back * back
         val left = left(index, position, recession)
         pose.width = cardWidth * shrink
@@ -117,7 +120,7 @@ class TabRow(private val width: Float, private val height: Float, topInset: Floa
         pose.angle = 0f
         pose.scale = 1f
         pose.alpha = 1f
-        pose.caption = max(0f, (if (offset < 0) 1 + 0.32f * offset else min(1f, 2 - offset)) - 0.32f * recession)
+        pose.caption = (if (offset < 0) 1 + 0.32f * (offset - recession) else 2 - offset).coerceIn(0f, 1f)
         pose.name = max(0f, 1 - abs(offset) * 1.4f)
         pose.dim = 0.17f * back
         pose.shadow = 1f
@@ -133,14 +136,21 @@ class TabRow(private val width: Float, private val height: Float, topInset: Floa
         val between = position.coerceIn(0f, 1f) * (last - position).coerceIn(0f, 1f)
         val centered = (width - cardWidth) / 2
         val focused = centered + (width * 0.211f - centered) * between
+        if (offset >= 0) {
+            // The newest card leaves more of the one before it in view.
+            val extra = if (index == count - 1) min(offset, 1f) * between * width * 0.062f else 0f
+            return focused + offset * width * 0.495f + extra
+        }
         // Older cards bunch up toward the edge, closer still at the row's end.
         val spread = width * 0.18f * (0.76f + 0.24f * between) / (1 - exp(-BUNCH))
-        val left = focused - spread * (1 - exp(BUNCH * (min(offset, 0f) - recession)))
-        if (offset <= 0) return left
-        // The newest card leaves more of the one before it in view.
-        val extra = if (index == count - 1) min(offset, 1f) * between * width * 0.062f else 0f
-        return left + offset * width * 0.495f + extra
+        return focused - spread * (1 - exp(BUNCH * min(offset - recession, 0f)))
     }
+
+    /**
+     * How many steps the older cards go back behind a card pulled [offset] down, or forward, below zero, behind one on its
+     * way up: a whole step, to close the gap, by the time it is off the top.
+     */
+    fun recession(offset: Float): Float = max(-1f, offset / wayOff)
 
     /** Whether the cards over this one hide it. */
     fun isBuried(index: Int, position: Float): Boolean = index - position < -OLDER
@@ -159,9 +169,6 @@ class TabRow(private val width: Float, private val height: Float, topInset: Floa
 
         /** How long a flick's speed carries the row on, in seconds. */
         const val FLICK_REACH = 0.14f
-
-        /** How many steps the older cards go back behind a card pulled [offset] down, in dp. */
-        fun recession(offset: Float): Float = max(0f, offset) / 700
 
         /** The card the row settles on after a flick at [speed], in cards per second; one card at least. */
         fun landing(position: Float, speed: Float, isFlick: Boolean): Int {

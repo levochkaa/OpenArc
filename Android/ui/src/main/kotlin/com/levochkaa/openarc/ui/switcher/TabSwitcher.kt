@@ -744,13 +744,15 @@ class TabSwitcher(context: Context, private val shell: Shell, private val thumbn
         if (painter.isRtl) pose.x = width - pose.x
     }
 
-    /** The cards behind one pulled down recede, and come back with it. */
+    /** The cards behind one under the finger go back as it is pulled down and come forward as it goes up. */
     private fun recession(index: Int): Float {
         if (!Motion.isOn) return 0f
         var pulled = 0f
-        // The cards further back are buried.
-        for (newer in index + 1..min(index + TabRow.NEAR, tabs.lastIndex)) pulled = max(pulled, tabs[newer].dragY)
-        return TabRow.recession(pulled / density)
+        // The cards further back are buried. Behind one to the right of the middle none moves.
+        for (newer in index + 1..min(index + TabRow.NEAR, tabs.lastIndex)) {
+            if (newer - position < 0.5f && abs(tabs[newer].dragY) > abs(pulled)) pulled = tabs[newer].dragY
+        }
+        return row.recession(pulled)
     }
 
     private fun updatePoses() {

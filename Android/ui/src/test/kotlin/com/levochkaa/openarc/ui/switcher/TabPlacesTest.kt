@@ -38,12 +38,28 @@ class TabPlacesTest {
     }
 
     @Test
+    fun `older cards come forward behind one on its way up`() {
+        val row = TabRow(402f, 874f, 62f, 4, 1f)
+        val rest = Pose().also { row.place(1, 2f, it) }
+        row.place(1, 2f, pose, row.recession(-120f))
+        assertEquals(8f, pose.left - rest.left, 4f)
+        assertTrue(pose.height > rest.height && pose.dim < rest.dim && pose.caption > rest.caption)
+        // Off the top, the card leaves its place to the next one, and that goes no further.
+        for (index in 0..1) {
+            val next = Pose().also { row.place(index + 1, 2f, it) }
+            row.place(index, 2f, pose, row.recession(-2000f))
+            assertEquals(next.left, pose.left, 0.01f)
+            assertEquals(next.height, pose.height, 0.01f)
+            assertEquals(next.dim, pose.dim, 0.001f)
+        }
+    }
+
+    @Test
     fun `older cards recede behind one pulled down`() {
         val row = TabRow(402f, 874f, 62f, 4, 1f)
-        assertEquals("flicked up", 0f, TabRow.recession(-120f), 0f)
         for (index in 0..1) {
             val rest = Pose().also { row.place(index, 2f, it) }
-            row.place(index, 2f, pose, TabRow.recession(175f))
+            row.place(index, 2f, pose, row.recession(175f))
             assertTrue(pose.left < rest.left && pose.height < rest.height)
             assertTrue(pose.dim > rest.dim && pose.caption < rest.caption)
             assertEquals(rest.y, pose.y, 0f)
